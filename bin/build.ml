@@ -1,10 +1,5 @@
 open Import
 
-let action_builder_of_request request =
-  let open Action_builder.O in
-  Action_builder.of_memo (Memo.of_thunk Util.setup) >>= request
-;;
-
 let run_build_system ~action_runner ~request =
   let open Fiber.O in
   let build =
@@ -14,7 +9,7 @@ let run_build_system ~action_runner ~request =
       ~cancellation:(Fiber.Cancel.create ())
   in
   let+ result =
-    action_builder_of_request request
+    Common.action_builder_of_request request
     |> Dune_engine.Build_system.Request.Goal.create
     |> List.singleton
     |> Dune_engine.Build_system.Request.create
@@ -46,7 +41,7 @@ let run_build_command ~(common : Common.t) ~config ~request =
   | Yes kind ->
     let sticky_goal =
       match kind with
-      | Eager -> Some (action_builder_of_request request)
+      | Eager -> Some (Common.action_builder_of_request request)
       | Passive ->
         (* CR-someday aalekseyev: It would've been better to complain if
            [request] is non-empty, but we can't check that here because

@@ -6,6 +6,10 @@ val x : t -> Dune_engine.Context_name.t option
 val root : t -> Workspace_root.t
 val build_loop : t -> Dune_engine.Build_loop.t
 
+val action_builder_of_request
+  :  (Dune_rules.Main.build_system -> unit Dune_engine.Action_builder.t)
+  -> unit Dune_engine.Action_builder.t
+
 val rpc
   :  t
   -> [ `Allow of Dune_rpc_impl.Server.t

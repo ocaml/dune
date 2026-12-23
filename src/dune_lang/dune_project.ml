@@ -26,14 +26,28 @@ module Implicit_transitive_deps = struct
 
     let default ~lang:_ = Enabled
 
-    let to_dyn = function
-      | Enabled -> Dyn.variant "Enabled" []
-      | Disabled -> Dyn.variant "Disabled" []
-      | Disabled_if_hidden_includes_supported ->
-        Dyn.variant "Disabled_if_hidden_includes_supported" []
+    let repr =
+      Repr.variant
+        "implicit-transitive-deps-stanza"
+        [ Repr.case0 "Enabled" ~test:(function
+            | Enabled -> true
+            | Disabled | Disabled_if_hidden_includes_supported -> false)
+        ; Repr.case0 "Disabled" ~test:(function
+            | Disabled -> true
+            | Enabled | Disabled_if_hidden_includes_supported -> false)
+        ; Repr.case0 "Disabled_if_hidden_includes_supported" ~test:(function
+            | Disabled_if_hidden_includes_supported -> true
+            | Enabled | Disabled -> false)
+        ]
     ;;
 
-    let equal = Poly.equal
+    include Repr.Poly (struct
+        type nonrec t = t
+
+        let repr = repr
+      end)
+
+    let to_dyn = Repr.to_dyn repr
 
     let encode = function
       | Enabled -> Encoder.bool true

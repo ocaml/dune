@@ -4,7 +4,23 @@ type t =
   | Simple of bool
   | Yes_with_transition of string
 
-let equal = Poly.equal
+let repr =
+  Repr.variant
+    "wrapped"
+    [ Repr.case "Simple" Repr.bool ~proj:(function
+        | Simple b -> Some b
+        | Yes_with_transition _ -> None)
+    ; Repr.case "Yes_with_transition" Repr.string ~proj:(function
+        | Yes_with_transition s -> Some s
+        | Simple _ -> None)
+    ]
+;;
+
+include Repr.Poly (struct
+    type nonrec t = t
+
+    let repr = repr
+  end)
 
 let decode =
   let open Decoder in

@@ -34,6 +34,12 @@ module Inline_tests = struct
     | _, _ -> false
   ;;
 
+  let hash = function
+    | Enabled -> 0
+    | Disabled -> 1
+    | Ignored -> 2
+  ;;
+
   let decode = enum [ "enabled", Enabled; "disabled", Disabled; "ignored", Ignored ]
 
   let to_string = function
@@ -59,6 +65,15 @@ module Odoc = struct
   ;;
 
   let equal x y = Option.equal warnings_equal x.warnings y.warnings
+
+  let hash { warnings } =
+    Option.hash
+      (function
+        | Fatal -> 0
+        | Nonfatal -> 1)
+      warnings
+  ;;
+
   let warnings_decode = enum [ "fatal", Fatal; "nonfatal", Nonfatal ]
 
   let decode =
@@ -134,7 +149,70 @@ let equal_config
   && Option.equal Bool.equal bin_annot_cms t.bin_annot_cms
 ;;
 
-let hash_config = Poly.hash
+let hash_ocaml_flags_spec { Ocaml_flags.Spec.flags = { common; specific }; melange } =
+  let hash_osl = Ordered_set_lang.Unexpanded.hash in
+  let { Lib_mode.Map.ocaml = { byte; native }; melange = melange_flags } = specific in
+  let hash_melange = function
+    | Ocaml_flags.Spec.Flags -> 0
+    | Compile_flags -> 1
+  in
+  List.hash
+    Int.hash
+    [ hash_osl common
+    ; hash_osl byte
+    ; hash_osl native
+    ; hash_osl melange_flags
+    ; Option.hash hash_melange melange
+    ]
+;;
+
+let hash_js_of_ocaml_env (env : Ordered_set_lang.Unexpanded.t Js_of_ocaml.Env.t) =
+  let hash_osl = Ordered_set_lang.Unexpanded.hash in
+  let { Js_of_ocaml.Flags.build_runtime; compile; link } = env.flags in
+  Tuple.T3.hash hash_osl hash_osl hash_osl (build_runtime, compile, link)
+;;
+
+let hash_config
+      { flags
+      ; foreign_flags = { Foreign_language.Dict.c; cxx }
+      ; link_flags
+      ; env_vars
+      ; binaries
+      ; inline_tests
+      ; menhir = { Menhir_env.flags = menhir_flags; explain }
+      ; odoc
+      ; js_of_ocaml
+      ; wasm_of_ocaml
+      ; rocq = _
+      ; format_config
+      ; error_on_use
+      ; warn_on_load
+      ; bin_annot
+      ; bin_annot_cms
+      }
+  =
+  let hash_osl = Ordered_set_lang.Unexpanded.hash in
+  List.hash
+    Int.hash
+    [ hash_ocaml_flags_spec flags
+    ; hash_osl c
+    ; hash_osl cxx
+    ; hash_osl link_flags
+    ; Env.hash env_vars
+    ; Option.hash List.length binaries
+    ; Option.hash Inline_tests.hash inline_tests
+    ; hash_osl menhir_flags
+    ; Bool.hash (Option.is_some explain)
+    ; Odoc.hash odoc
+    ; hash_js_of_ocaml_env js_of_ocaml
+    ; hash_js_of_ocaml_env wasm_of_ocaml
+    ; Bool.hash (Option.is_some format_config)
+    ; Bool.hash (Option.is_some error_on_use)
+    ; Bool.hash (Option.is_some warn_on_load)
+    ; Option.hash Bool.hash bin_annot
+    ; Option.hash Bool.hash bin_annot_cms
+    ]
+;;
 
 let empty_config =
   { flags = Ocaml_flags.Spec.standard
@@ -174,7 +252,10 @@ let equal_pattern x y =
   | _, _ -> false
 ;;
 
-let hash_pattern = Poly.hash
+let hash_pattern = function
+  | Any -> 0
+  | Profile p -> Tuple.T2.hash Int.hash Profile.hash (1, p)
+;;
 
 type t =
   { loc : Loc.t

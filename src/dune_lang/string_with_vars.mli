@@ -12,6 +12,7 @@ val equal : t -> t -> bool
 val compare : t -> t -> Ordering.t
 val compare_no_loc : t -> t -> Ordering.t
 val equal_no_loc : t -> t -> bool
+val hash_no_loc : t -> int
 
 (** Add text before the first part of the string. *)
 val add_prefix : t -> string -> t

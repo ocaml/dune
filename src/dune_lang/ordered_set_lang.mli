@@ -38,6 +38,7 @@ val is_standard : t -> bool
 val has_standard : t -> bool
 val field : ?check:unit Decoder.t -> string -> t Decoder.fields_parser
 val equal : t -> t -> bool
+val hash : t -> int
 
 module Unexpanded : sig
   type expanded := t
@@ -45,6 +46,7 @@ module Unexpanded : sig
 
   val loc : t -> Loc.t option
   val equal : t -> t -> bool
+  val hash : t -> int
 
   include Conv.S with type t := t
 

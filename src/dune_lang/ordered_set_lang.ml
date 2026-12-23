@@ -25,6 +25,15 @@ module Ast = struct
     | _, _ -> false
   ;;
 
+  let rec hash : type b. ('a -> int) -> ('a, b) t -> int =
+    fun f -> function
+    | Element x -> Tuple.T2.hash Int.hash f (0, x)
+    | Standard -> 1
+    | Union xs -> Tuple.T2.hash Int.hash (List.hash (hash f)) (2, xs)
+    | Diff (x, y) -> Tuple.T3.hash Int.hash (hash f) (hash f) (3, x, y)
+    | Include x -> Tuple.T2.hash Int.hash String_with_vars.hash_no_loc (4, x)
+  ;;
+
   let union = function
     | [ x ] -> x
     | xs -> Union xs
@@ -38,6 +47,7 @@ type 'ast generic =
   }
 
 let equal_generic f { ast; loc = _; context } t = f ast t.ast && context == t.context
+let hash_generic f { ast; loc = _; context = _ } = f ast
 
 type ast_expanded = (Loc.t * string, Ast.expanded) Ast.t
 
@@ -46,6 +56,7 @@ type ast_expanded = (Loc.t * string, Ast.expanded) Ast.t
 type t = ast_expanded generic
 
 let equal = equal_generic (Ast.equal (fun (_, x) (_, y) -> String.equal x y))
+let hash = hash_generic (Ast.hash (fun (_, x) -> String.hash x))
 let loc t = t.loc
 
 module Parse = struct
@@ -245,6 +256,7 @@ module Unexpanded = struct
 
   let loc t = t.loc
   let equal x y = equal_generic (Ast.equal String_with_vars.equal_no_loc) x y
+  let hash = hash_generic (Ast.hash String_with_vars.hash_no_loc)
 
   let decode : t Decoder.t =
     let open Decoder in

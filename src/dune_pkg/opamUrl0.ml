@@ -3,7 +3,47 @@ open Stdune
 include Dune_lang.Url
 
 let rev t = t.hash
-let hash = Poly.hash
+
+let backend_repr =
+  Repr.variant
+    "opam-url-backend"
+    [ Repr.case0 "http" ~test:(function
+        | `http -> true
+        | _ -> false)
+    ; Repr.case0 "rsync" ~test:(function
+        | `rsync -> true
+        | _ -> false)
+    ; Repr.case0 "git" ~test:(function
+        | `git -> true
+        | _ -> false)
+    ; Repr.case0 "hg" ~test:(function
+        | `hg -> true
+        | _ -> false)
+    ; Repr.case0 "darcs" ~test:(function
+        | `darcs -> true
+        | _ -> false)
+    ]
+;;
+
+let repr =
+  Repr.record
+    "opam-url"
+    [ Repr.field "transport" Repr.string ~get:(fun (t : t) -> t.transport)
+    ; Repr.field "path" Repr.string ~get:(fun (t : t) -> t.path)
+    ; Repr.field "hash" (Repr.option Repr.string) ~get:(fun (t : t) -> t.hash)
+    ; Repr.field "backend" backend_repr ~get:(fun (t : t) -> t.backend)
+    ]
+;;
+
+include (
+  Repr.Poly (struct
+    type nonrec t = t
+
+    let repr = repr
+  end) :
+  sig
+    val hash : t -> int
+  end)
 
 let is_version_control t =
   match t.backend with

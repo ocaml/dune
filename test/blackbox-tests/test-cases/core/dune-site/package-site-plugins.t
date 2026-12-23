@@ -73,3 +73,50 @@ A prebuilt install tree must not make the same plugin appear twice.
   plugin site configured: true
   plugin1
   Registration of Plugin1
+
+Reordering includes that supply libraries should change which implementation
+the same plugin descriptor loads. Neither include contributes a site location.
+
+  $ cat > app.ml <<'EOF'
+  > let () =
+  >   if List.mem "choose" (Sites.Plugins.Plugins.list ())
+  >   then Sites.Plugins.Plugins.load "choose"
+  >   else print_endline "plugin missing"
+  > EOF
+  $ echo 'requires = "choice"' > plugin/choice.META
+  $ cat >> plugin/dune <<'EOF'
+  > (install
+  >  (package plugin1)
+  >  (section (site (app plugins)))
+  >  (files (choice.META as choose/META)))
+  > EOF
+  $ for name in first second; do
+  >   echo "(package (name $name))" >> dune-project
+  >   mkdir "$name"
+  >   echo "let () = print_endline \"$name\"" > "$name/$name.ml"
+  >   echo "plugin(byte) = \"$name.cma\"" > "$name/META.choice"
+  >   cat > "$name/dune" <<EOF
+  > (library (name $name) (modes byte))
+  > (install
+  >  (package $name)
+  >  (section lib_root)
+  >  (files (META.choice as choice/META) ($name.cma as choice/$name.cma)))
+  > EOF
+  >   echo "((package $name))" > "$name.sexp"
+  > done
+  $ cat >> dune <<'EOF'
+  > (rule
+  >  (target chosen-plugin)
+  >  (deps (package app) (package plugin1)
+  >   (include first.sexp) (include second.sexp))
+  >  (action (with-stdout-to %{target} (run app))))
+  > EOF
+  $ dune build chosen-plugin
+  $ cat _build/default/chosen-plugin
+  plugin missing
+  $ dune_cmd subst 'first.sexp\) \(include second.sexp' \
+  >   'second.sexp) (include first.sexp' < dune > reordered
+  $ mv reordered dune
+  $ dune build chosen-plugin
+  $ cat _build/default/chosen-plugin
+  plugin missing

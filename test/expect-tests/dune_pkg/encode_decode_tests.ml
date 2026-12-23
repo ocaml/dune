@@ -586,3 +586,38 @@ let%expect_test "encode/decode round trip test with locked repo revision" =
     }
     |}]
 ;;
+
+let%expect_test "Resolved_package.digest handles missing files/ dir" =
+  let opam_pkg = Dune_pkg.Resolved_package.package Dune_pkg.Resolved_package.dune in
+  let opam_file = Dune_pkg.Resolved_package.opam_file Dune_pkg.Resolved_package.dune in
+  let dir = Temp.create Dir ~prefix:"resolved-pkg-digest" ~suffix:"test" in
+  Exn.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    ~f:(fun () ->
+      let without_files =
+        Dune_pkg.Resolved_package.local_fs
+          opam_pkg
+          (Loc.none, opam_file)
+          ~dir
+          ~files_dir:None
+          ~url:None
+      in
+      let with_missing_files =
+        Dune_pkg.Resolved_package.local_fs
+          opam_pkg
+          (Loc.none, opam_file)
+          ~dir
+          ~files_dir:(Some (Path.Local.of_string "files"))
+          ~url:None
+      in
+      let d_none = Dune_pkg.Resolved_package.digest without_files in
+      match Dune_pkg.Resolved_package.digest with_missing_files with
+      | d_missing -> Printf.printf "equal: %b\n" (Dune_digest.equal d_none d_missing)
+      | exception User_error.E msg ->
+        let s = Format.asprintf "%a" Pp.to_fmt (User_message.pp msg) in
+        print_endline
+          (if String.starts_with s ~prefix:"Error: Can't stat path"
+           then "User_error: Can't stat path"
+           else s));
+  [%expect {| User_error: Can't stat path |}]
+;;

@@ -1136,6 +1136,15 @@ module Resolved = struct
     ; re_exports : lib list Resolve.t
     }
 
+  let empty =
+    { requires = Resolve.return []
+    ; user_written = Resolve.return []
+    ; pps = Resolve.return []
+    ; selects = []
+    ; re_exports = Resolve.return []
+    }
+  ;;
+
   let user_written resolved =
     let open Resolve.O in
     let+ resolved = resolved in
@@ -1430,25 +1439,40 @@ end = struct
       in
       let* parameters = Resolve.Memo.lift parameters in
       let dune_version = Lib_info.dune_version info in
-      let resolved =
-        Compilation_mode.Per_mode.map pps ~f:(fun ~for_ pps ->
-          let open Memo.O in
-          let+ resolved =
-            Lib_info.requires info ~for_
-            |> resolve_deps_and_add_runtime_deps
-                 db
-                 ~private_deps
-                 ~parameters
-                 ~dune_version
-                 ~pps
-                 ~for_
-          in
-          resolved)
+      let resolve_mode ~for_ pps =
+        match Lib_info.requires info ~for_, pps, parameters with
+        | [], [], [] -> None
+        | deps, pps, _ ->
+          Some
+            (resolve_deps_and_add_runtime_deps
+               db
+               ~private_deps
+               ~parameters
+               ~dune_version
+               ~pps
+               ~for_
+               deps)
       in
       let open Memo.O in
-      let+ ocaml = resolved.ocaml
-      and+ melange = resolved.melange in
-      Resolve.return { Compilation_mode.Per_mode.ocaml; melange }
+      match
+        resolve_mode ~for_:Ocaml pps.ocaml, resolve_mode ~for_:Melange pps.melange
+      with
+      | None, None ->
+        Memo.return
+          (Resolve.return
+             { Compilation_mode.Per_mode.ocaml = Resolved.empty
+             ; melange = Resolved.empty
+             })
+      | Some ocaml, None ->
+        let+ ocaml = ocaml in
+        Resolve.return { Compilation_mode.Per_mode.ocaml; melange = Resolved.empty }
+      | None, Some melange ->
+        let+ melange = melange in
+        Resolve.return { Compilation_mode.Per_mode.ocaml = Resolved.empty; melange }
+      | Some ocaml, Some melange ->
+        let+ ocaml = ocaml
+        and+ melange = melange in
+        Resolve.return { Compilation_mode.Per_mode.ocaml; melange }
     in
     let* implements =
       match Lib_info.implements info with
@@ -1509,7 +1533,7 @@ end = struct
                    ])))
     in
     let* requires =
-      Compilation_mode.Per_mode.Memo.from_fun (fun ~for_ ->
+      let compute_requires ~for_ =
         let open Resolve.Memo.O in
         let* resolved = Memo.return resolved in
         let { Resolved.requires; _ } = Compilation_mode.Per_mode.get ~for_ resolved in
@@ -1526,13 +1550,16 @@ end = struct
                let requires_for_closure_check =
                  List.filter requires ~f:(fun lib -> not (equal lib impl))
                in
-               let+ () =
-                 check_forbidden
-                   requires_for_closure_check
-                   ~forbidden_libraries:(Map.singleton impl Loc.none)
-                   ~for_
-               in
-               [ impl ]
+               if List.is_empty requires_for_closure_check
+               then Resolve.Memo.return [ impl ]
+               else
+                 let+ () =
+                   check_forbidden
+                     requires_for_closure_check
+                     ~forbidden_libraries:(Map.singleton impl Loc.none)
+                     ~for_
+                 in
+                 [ impl ]
              | Dune_file _ ->
                Code_error.raise
                  "expected Virtual or Parameter"
@@ -1544,13 +1571,33 @@ end = struct
           List.fold_left requires ~init:(Set.empty, []) ~f:(fun (seen, lst) lib ->
             if Set.mem seen lib then seen, lst else Set.add seen lib, lib :: lst)
         in
-        List.rev requires)
+        List.rev requires
+      in
+      let modes = Lib_info.modes info in
+      if
+        (not modes.melange)
+        && Option.is_none implements
+        &&
+        match Resolve.peek resolved, Resolve.peek parameters with
+        | Ok { melange; _ }, Ok [] -> phys_equal melange Resolved.empty
+        | _ -> false
+      then
+        let+ ocaml = compute_requires ~for_:Ocaml in
+        { Compilation_mode.Per_mode.ocaml; melange = Resolve.return [] }
+      else Compilation_mode.Per_mode.Memo.from_fun compute_requires
     in
     let* ppx_runtime_deps =
       let ppx_runtime_deps = Lib_info.ppx_runtime_deps info in
-      Compilation_mode.Per_mode.Memo.from_fun (fun ~for_ ->
-        let deps = Compilation_mode.Per_mode.get ppx_runtime_deps ~for_ in
-        resolve_simple_deps db ~private_deps deps)
+      if phys_equal ppx_runtime_deps.ocaml ppx_runtime_deps.melange
+      then (
+        match ppx_runtime_deps.ocaml with
+        | [] -> Memo.return (Compilation_mode.Per_mode.both (Resolve.return []))
+        | deps ->
+          resolve_simple_deps db ~private_deps deps >>| Compilation_mode.Per_mode.both)
+      else
+        Compilation_mode.Per_mode.Memo.from_fun (fun ~for_ ->
+          let deps = Compilation_mode.Per_mode.get ppx_runtime_deps ~for_ in
+          resolve_simple_deps db ~private_deps deps)
     in
     let* allow_unused_libraries =
       Lib_info.allow_unused_libraries info |> resolve_simple_deps db ~private_deps

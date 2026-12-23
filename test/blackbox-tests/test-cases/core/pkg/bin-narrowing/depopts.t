@@ -59,8 +59,8 @@ makes no difference:
   $ cat _build/default/out
   from optional-tool
 
-The filter on a depopt is ignored when another local package makes it
-available in the lockdir:
+A filtered depopt is not selected merely because another local package makes
+it available in the lockdir:
 
   $ mkdir x y
   $ cat >x/dune <<'EOF'
@@ -83,4 +83,4 @@ available in the lockdir:
 
   $ dune build x/filtered-avail
   $ cat _build/default/x/filtered-avail
-  true
+  false

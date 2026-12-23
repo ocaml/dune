@@ -28,8 +28,4 @@ Patch filters should be partially evaluated against the solver environment
   
   (build
    (all_platforms
-    ((action
-      (progn
-       (when %{pkg-self:with-test} (patch test.patch))
-       (when %{build} (patch always.patch))
-       (run true))))))
+    ((action (progn (when %{build} (patch always.patch)) (run true))))))

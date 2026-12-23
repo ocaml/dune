@@ -61,16 +61,12 @@ module Map (M : Map.S) = struct
 end
 
 module Stack_frame = struct
-  include Dep_node.Packed
-
-  let name (Dep_node.T t) = t.spec.name
-  let input (Dep_node.T t) = Dep_node.input_to_dyn t
-  let to_dyn = Dep_node.Packed.to_dyn_without_state
+  include Node.Stack_frame
 
   let as_instance_of stack_frame ~(of_ : _ Spec.t) =
     match of_.witness with
     | None -> None
-    | Some witness -> Dep_node.Packed.as_instance_of stack_frame witness
+    | Some witness -> Node.Stack_frame.as_instance_of stack_frame witness
   ;;
 end
 
@@ -277,9 +273,7 @@ let lazy_node ~name ?cutoff ?human_readable_description ?on_event f =
   make_dep_node ~spec ~input:()
 ;;
 
-let push_stack_frame ~human_readable_description f =
-  Node.read (lazy_node ~name:"stack-frame" ~human_readable_description f)
-;;
+let push_stack_frame = Exec.push_stack_frame
 
 module Lazy = struct
   type 'a t = unit -> 'a Fiber.t

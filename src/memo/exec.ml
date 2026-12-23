@@ -75,6 +75,9 @@ let rec restore_from_cache
        stack traces in profiling. *)
     Deps.changed_or_not
       node.deps
+      ~is_current:(fun (Dep_node.T dep) ->
+        Run.is_current (Dep_node.last_validated_at dep))
+      ~with_frame:(fun frame f -> Call_stack.push_custom_frame frame f ())
       ~f:(fun[@inline] ~ok_to_recompute_eagerly (Dep_node.T dep) ->
         (* If the [Run.is_current] check succeeds then the node must have been [Cached] in
            the current run, so there is no need to restore it (which would allocate a
@@ -229,7 +232,7 @@ let add_dep_from_caller_and_get_value : type i o. (i, o) Dep_node.t -> o Fiber.t
   | Ok value -> Deps_collector.add_dep_from_caller_and_return node value
   | Error _ | Uninitialized ->
     let* () = Deps_collector.add_dep_from_caller node in
-    let stack_frame = Dep_node.T node in
+    let stack_frame = Stack_frame.Dep_node node in
     Value.get_exn_error node.value ~map_exn:(fun exn ->
       Error.extend_stack exn ~stack_frame)
 ;;
@@ -274,3 +277,27 @@ let exec_dep_node_now : type i o. (i, o) Dep_node.t -> o Fiber.t =
 ;;
 
 let exec_dep_node node = Fiber.of_thunk_apply exec_dep_node_now node
+
+let extend_stack_preserving_non_reproducible ~stack_frame = function
+  | Non_reproducible exn -> Non_reproducible (Error.extend_stack exn ~stack_frame)
+  | Cycle_error.E _ as exn -> Non_reproducible (Error.extend_stack exn ~stack_frame)
+  | exn -> Error.extend_stack exn ~stack_frame
+;;
+
+let push_stack_frame ~human_readable_description f =
+  Fiber.of_thunk (fun () ->
+    let custom_frame = Custom_stack_frame.create ~human_readable_description in
+    let stack_frame = Stack_frame.Custom custom_frame in
+    Fiber.with_error_handler
+      (fun () ->
+         Call_stack.push_custom_frame
+           custom_frame
+           (fun () -> Deps_collector.with_frame custom_frame f)
+           ())
+      ~on_error:(fun exn ->
+        Fiber.reraise_all
+          [ Exn_with_backtrace.map
+              exn
+              ~f:(extend_stack_preserving_non_reproducible ~stack_frame)
+          ]))
+;;

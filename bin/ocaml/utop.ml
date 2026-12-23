@@ -38,14 +38,13 @@ let term =
     Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
       Build_system.run_exn (fun () ->
         let open Memo.O in
-        let* setup = Util.setup () in
-        let context = Dune_rules.Main.find_context_exn setup ~name:ctx_name in
+        let* sctx = Util.setup () >>| Dune_rules.Main.find_scontext_exn ~name:ctx_name in
+        let context = Super_context.context sctx in
         let build_dir = Path.Build.append_source (Context.build_dir context) dir in
         let utop_target_path filename =
           Path.build (Path.Build.relative build_dir filename)
         in
         let utop_exe = utop_target_path Utop.utop_exe in
-        let utop_findlib_conf = utop_target_path Utop.utop_findlib_conf in
         let* () =
           (* Calling [Build_system.file_exists] has the side effect of checking
              and memoizing whether or not the utop dev tool lockdir exists.
@@ -63,25 +62,22 @@ let term =
             ]
         | true ->
           let* () = Build_system.build_file utop_exe in
-          let* utop_dev_tool_lock_dir_exists =
+          let* findlib_conf =
             Memo.Lazy.force Utop.utop_dev_tool_lock_dir_exists
+            >>= function
+            | false -> Memo.return None
+            | true ->
+              let path = utop_target_path Utop.utop_findlib_conf in
+              let+ () = Build_system.build_file path in
+              Some path
           in
-          let* () =
-            if utop_dev_tool_lock_dir_exists
-            then
-              (* Generate the custom findlib.conf file needed when utop is run
-                 as a dev tool. *)
-              Build_system.build_file utop_findlib_conf
-            else Memo.return ()
-          in
-          let sctx = Dune_rules.Main.find_scontext_exn setup ~name:ctx_name in
-          let* requires = Utop.requires_under_dir sctx ~dir:build_dir in
-          let+ requires = Resolve.read_memo requires
-          and+ lib_config =
-            let+ ocaml = Context.ocaml context in
-            ocaml.lib_config
-          and+ env = Super_context.context_env_by_dir ~dir:build_dir sctx in
-          let env =
+          let+ env =
+            let* requires = Utop.requires_under_dir sctx ~dir:build_dir in
+            let+ requires = Resolve.read_memo requires
+            and+ lib_config =
+              let+ ocaml = Context.ocaml context in
+              ocaml.lib_config
+            and+ env = Super_context.context_env_by_dir ~dir:build_dir sctx in
             Dune_rules.Lib_flags.L.toplevel_ld_paths requires lib_config
             |> Path.Set.fold
                  ~f:(fun dir env ->
@@ -89,20 +85,11 @@ let term =
                  ~init:env
           in
           let env =
-            if utop_dev_tool_lock_dir_exists
-            then
-              (* If there's a utop lockdir then dune will have built utop as a
-                 dev tool. In order for it to run correctly dune needed to
-                 generate a custom findlib.conf that contains the locations of
-                 all of utop's dependencies within the project's _build
-                 directory. Setting this environment variable causes the custom
-                 findlib.conf file to be used instead of the default
-                 findlib.conf. *)
-              Env.add
-                env
-                ~var:Env.Var._OCAMLFIND_CONF
-                ~value:(Path.to_string utop_findlib_conf)
-            else env
+            match findlib_conf with
+            | None -> env
+            | Some path ->
+              (* Point findlib at the dev tool's locked dependencies. *)
+              Env.add env ~var:Env.Var._OCAMLFIND_CONF ~value:(Path.to_string path)
           in
           env, Path.to_string utop_exe))
   in

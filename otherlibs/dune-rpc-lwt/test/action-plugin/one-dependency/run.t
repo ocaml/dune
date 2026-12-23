@@ -100,10 +100,11 @@ that require subprocesses rather than built-in Dune actions.
 Ignore signal-handler output when terminating a deadlocked build, but preserve
 all diagnostics when the build exits without timing out.
 
+  $ timeout="$(command -v timeout || echo gtimeout)"
   $ build_with_timeout() {
   >   output=$(mktemp)
   >   status=0
-  >   timeout 3 dune build "$@" >"$output" 2>&1 || status=$?
+  >   "$timeout" 3 dune build "$@" >"$output" 2>&1 || status=$?
   >   if [ "$status" -ne 124 ]; then cat "$output"; fi
   >   rm "$output"
   >   return "$status"
@@ -147,9 +148,9 @@ Reservations larger than the concurrency limit are capped before lending.
   >  (job_slots (run echo 2))
   >  (action (dynamic-run ./foo.exe read weighted-input)))
   > EOF
-  $ timeout 5 dune build -j 2 @weighted
+  $ "$timeout" 5 dune build -j 2 @weighted
   leaf
   weighted
-  $ timeout 5 dune build -j 1 --build-dir=_build-weighted @weighted
+  $ "$timeout" 5 dune build -j 1 --build-dir=_build-weighted @weighted
   leaf
   weighted

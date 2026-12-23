@@ -1,6 +1,6 @@
 (library
  (name memo)
- (libraries stdune dyn dag fiber unix)
+ (libraries stdune dag fiber unix)
  (foreign_stubs
   (language c)
   (names dune_memo_stubs))

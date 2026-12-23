@@ -2,4 +2,4 @@
 
 (executables
  (names dune_fsevents dune_fswatch_win)
- (libraries threads.posix dyn stdune dune_scheduler))
+ (libraries threads.posix stdune dune_scheduler))

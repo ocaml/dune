@@ -218,7 +218,6 @@ let local_libraries =
               ; "Dune_scheduler"
               ; "Dune_trace"
               ; "Dune_util"
-              ; "Dyn"
               ; "Fiber"
               ; "Memo"
               ; "Predicate_lang"

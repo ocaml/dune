@@ -22,7 +22,6 @@
   (pps ppx_expect -- %{read-lines:ppx-extra-flags}))
  (libraries
   stdune
-  dyn
   opam_file_format
   ocaml
   dune_util

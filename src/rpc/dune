@@ -12,6 +12,4 @@
   dune_scheduler
   xdg
   dune_rpc
-  dyn
-  ordering
   dune_trace))

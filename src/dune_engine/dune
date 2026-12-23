@@ -8,7 +8,6 @@
   unix
   csexp
   stdune
-  dyn
   fiber
   memo
   predicate_lang

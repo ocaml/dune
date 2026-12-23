@@ -25,5 +25,5 @@ Updating one row of the screen should not redraw the others.
 
   $ ./pty_driver.exe unchanged-rows
   initial terminal mode is raw: true
-  typing repaints unchanged rows: true
+  typing repaints unchanged rows: false
   exit status: 0

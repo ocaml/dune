@@ -12,6 +12,16 @@ let equal
   Bool.equal a_status_line b_status_line && Display.equal a_verbosity b_verbosity
 ;;
 
+let hash { status_line; verbosity } =
+  let verbosity =
+    match verbosity with
+    | Display.Quiet -> 0
+    | Short -> 1
+    | Verbose -> 2
+  in
+  Tuple.T2.hash Bool.hash Int.hash (status_line, verbosity)
+;;
+
 let tui_removed_message =
   "The `tui` display mode has been removed. Use `dune monitor` instead."
 ;;

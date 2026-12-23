@@ -17,6 +17,7 @@ module Reproducibility_check : sig
     | Check
 
   val equal : t -> t -> bool
+  val hash : t -> int
 
   (** Should we check the current build rule for reproducibility?
 

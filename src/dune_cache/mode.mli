@@ -23,6 +23,7 @@ type t =
   | Copy
 
 val equal : t -> t -> bool
+val hash : t -> int
 val all : (string * t) list
 val to_string : t -> string
 val to_dyn : t -> Dyn.t

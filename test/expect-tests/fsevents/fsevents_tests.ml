@@ -248,16 +248,27 @@ let%expect_test "move file" =
 ;;
 
 let%expect_test "raise inside callback" =
+  let mutex = Mutex.create () in
+  let cond = Condition.create () in
+  let raised = ref false in
   test_with_operations
     ~on_event:(fun ~logger _ ->
       Logger.printfn logger "exiting.";
+      Mutex.lock mutex;
+      raised := true;
+      Condition.signal cond;
+      Mutex.unlock mutex;
       raise Exit)
     (fun () ->
        Io.String_path.write_file_exn "old" "foobar";
        Io.String_path.write_file_exn "old" "foobar";
-       (* Delay to allow the event handler callback to catch the exception
-         before stopping the watcher. *)
-       Unix.sleepf 1.0);
+       Mutex.lock mutex;
+       Fun.protect
+         ~finally:(fun () -> Mutex.unlock mutex)
+         (fun () ->
+            while not !raised do
+              Condition.wait cond mutex
+            done));
   [%expect
     {|
     [EXIT]

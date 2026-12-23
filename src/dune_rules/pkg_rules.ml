@@ -240,7 +240,13 @@ module Value_list_env = struct
 
   let global : t Lazy.t =
     let parse_strings s = Bin.parse s |> List.map ~f:(fun s -> Value.String s) in
-    let of_env env : t = Env.to_map env |> Env.Map.map ~f:parse_strings in
+    let of_env env : t =
+      let env =
+        Env.Var.Set.remove Install.Roots.path_vars Env_path.var
+        |> Env.Var.Set.fold ~init:env ~f:(fun var env -> Env.remove env ~var)
+      in
+      Env.to_map env |> Env.Map.map ~f:parse_strings
+    in
     lazy (of_env (Global.rule_env ()))
   ;;
 

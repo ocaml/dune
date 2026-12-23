@@ -31,7 +31,6 @@
   (names dune_trace_stubs))
  (libraries
   stdune
-  re
   csexp
   bigstringaf
   (select

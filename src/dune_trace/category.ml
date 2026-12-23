@@ -160,16 +160,25 @@ let enabled () =
     | None -> default
     | Some s ->
       let tokens =
-        let dune_trace_re = Re.compile (Re.set ",+-") in
-        Re.split_full dune_trace_re s
-        |> List.map ~f:(function
-          | `Text s -> `Category (of_string_exn s)
-          | `Delim g ->
-            (match Re.Group.get g 0 with
-             | "," -> `Comma
-             | "+" -> `Add
-             | "-" -> `Remove
-             | _ -> assert false))
+        let len = String.length s in
+        let rec loop acc start i =
+          let push_category acc =
+            if i > start
+            then (
+              let cat = String.sub s ~pos:start ~len:(i - start) in
+              `Category (of_string_exn cat) :: acc)
+            else acc
+          in
+          if i >= len
+          then List.rev (push_category acc)
+          else (
+            match s.[i] with
+            | ',' -> loop (`Comma :: push_category acc) (i + 1) (i + 1)
+            | '+' -> loop (`Add :: push_category acc) (i + 1) (i + 1)
+            | '-' -> loop (`Remove :: push_category acc) (i + 1) (i + 1)
+            | _ -> loop acc start (i + 1))
+        in
+        loop [] 0 0
       in
       if
         List.for_all tokens ~f:(function

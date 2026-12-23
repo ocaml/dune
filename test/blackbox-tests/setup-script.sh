@@ -256,10 +256,9 @@ with_timeout () {
     if [ "$exit_code" = 124 ]
     then
         echo Timed out
-        cat .#dune-output
-    else
-        return "$exit_code"
+        [ -f .#dune-output ] && cat .#dune-output
     fi
+    return "$exit_code"
 }
 
 with_timeout_quiet () {
@@ -270,7 +269,7 @@ with_timeout_quiet () {
     then
         echo Timed out
         cat "$output"
-        cat .#dune-output
+        [ -f .#dune-output ] && cat .#dune-output
     elif [ "$exit_code" != 0 ]
     then
         cat "$output"

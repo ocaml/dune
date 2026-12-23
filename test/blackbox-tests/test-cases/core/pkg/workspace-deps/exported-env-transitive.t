@@ -54,3 +54,37 @@ must still have access to files under `$WS1_SHARE`.
   hello-from-ws1
   $ cat _build/_private/default/.pkg/l2/target/share/l2/out.txt
   hello-from-ws1
+
+Also check `l2.exported_env` referencing section dirs (`%{pkg:l1:share}`) and
+built-in vars (`%{pkg:l1:installed}`) of a locked dependency `l1` that depends
+on a workspace package:
+
+  $ make_lockpkg l2 <<EOF
+  > (version 0.0.1)
+  > (depends l1 ws2)
+  > (exported_env
+  >  (= L2_L1_SHARE %{pkg:l1:share})
+  >  (= L2_L1_INSTALLED %{pkg:l1:installed}))
+  > (build
+  >  (system "cat \$WS1_SHARE/hello.txt > out.txt"))
+  > (install
+  >  (system "mkdir -p %{share}/l2 && cp out.txt %{share}/l2/"))
+  > EOF
+  $ cat > app/dune <<EOF
+  > (rule
+  >  (alias check)
+  >  (deps (package l2))
+  >  (action (echo "l1_installed=%{env:L2_L1_INSTALLED=missing}\n")))
+  > EOF
+
+  $ dune build @check 2>&1 | censor
+  Error: Dependency cycle between:
+     loading the OCaml compiler for context "default"
+  -> _build/_private/default/.pkg/l1/target/cookie
+  -> Computing closure for package "l2"
+  -> - package l2
+  -> lock directory environment for context "default"
+  -> base environment for context "default"
+  -> loading findlib for context "default"
+  -> loading the OCaml compiler for context "default"
+  [1]

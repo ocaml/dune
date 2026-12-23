@@ -18,7 +18,13 @@ module Var = struct
       | Os_family -> "os_family"
     ;;
 
-    let to_dyn t = Dyn.variant (to_string t) []
+    let repr =
+      Repr.variant
+        "pform-var-os"
+        (List.map all ~f:(fun os -> Repr.case0 (to_string os) ~test:(phys_equal os)))
+    ;;
+
+    let to_dyn = Repr.to_dyn repr
   end
 
   module Pkg = struct
@@ -56,6 +62,13 @@ module Var = struct
         | (s, x') :: xs -> if x' = x then Some s else of_string x xs
       ;;
 
+      let repr =
+        Repr.variant
+          "pform-var-pkg-section"
+          (List.map all ~f:(fun (section, name) ->
+             Repr.case0 name ~test:(phys_equal section)))
+      ;;
+
       let of_string x = of_string x all
     end
 
@@ -71,7 +84,47 @@ module Var = struct
       | Sys_ocaml_version
       | Section_dir of Section.t
 
-    let compare = Poly.compare
+    let repr =
+      Repr.variant
+        "pform-var-pkg"
+        [ Repr.case0 "switch" ~test:(function
+            | Switch -> true
+            | _ -> false)
+        ; Repr.case "os" Os.repr ~proj:(function
+            | Os os -> Some os
+            | _ -> None)
+        ; Repr.case0 "build" ~test:(function
+            | Build -> true
+            | _ -> false)
+        ; Repr.case0 "prefix" ~test:(function
+            | Prefix -> true
+            | _ -> false)
+        ; Repr.case0 "user" ~test:(function
+            | User -> true
+            | _ -> false)
+        ; Repr.case0 "group" ~test:(function
+            | Group -> true
+            | _ -> false)
+        ; Repr.case0 "jobs" ~test:(function
+            | Jobs -> true
+            | _ -> false)
+        ; Repr.case0 "arch" ~test:(function
+            | Arch -> true
+            | _ -> false)
+        ; Repr.case0 "sys_ocaml_version" ~test:(function
+            | Sys_ocaml_version -> true
+            | _ -> false)
+        ; Repr.case "section_dir" Section.repr ~proj:(function
+            | Section_dir s -> Some s
+            | _ -> None)
+        ]
+    ;;
+
+    include Repr.Poly (struct
+        type nonrec t = t
+
+        let repr = repr
+      end)
 
     let encode_to_latest_dune_lang_version = function
       | Os s -> Os.to_string s
@@ -140,7 +193,73 @@ module Var = struct
     | Dune_warnings
     | Git_sha
 
-  let compare : t -> t -> Ordering.t = Poly.compare
+  let repr =
+    let case0 name ctor = Repr.case0 name ~test:(phys_equal ctor) in
+    Repr.variant
+      "pform-var"
+      [ Repr.case "User_var" Repr.string ~proj:(function
+          | User_var v -> Some v
+          | _ -> None)
+      ; case0 "Nothing" Nothing
+      ; case0 "Project_root" Project_root
+      ; case0 "Workspace_root" Workspace_root
+      ; case0 "First_dep" First_dep
+      ; case0 "Deps" Deps
+      ; case0 "Targets" Targets
+      ; case0 "Target" Target
+      ; case0 "Cc" Cc
+      ; case0 "Cxx" Cxx
+      ; case0 "Ccomp_type" Ccomp_type
+      ; case0 "Cpp" Cpp
+      ; case0 "Pa_cpp" Pa_cpp
+      ; case0 "Make" Make
+      ; case0 "Ocaml_version" Ocaml_version
+      ; case0 "Ocaml" Ocaml
+      ; case0 "Ocamlc" Ocamlc
+      ; case0 "Ocamlopt" Ocamlopt
+      ; case0 "Ocaml_bin_dir" Ocaml_bin_dir
+      ; case0 "Ocaml_stdlib_dir" Ocaml_stdlib_dir
+      ; case0 "Dev_null" Dev_null
+      ; case0 "Ext_obj" Ext_obj
+      ; case0 "Ext_asm" Ext_asm
+      ; case0 "Ext_lib" Ext_lib
+      ; case0 "Ext_dll" Ext_dll
+      ; case0 "Ext_exe" Ext_exe
+      ; case0 "Ext_plugin" Ext_plugin
+      ; case0 "Profile" Profile
+      ; case0 "Context_name" Context_name
+      ; case0 "Os_type" Os_type
+      ; Repr.case "Os" Os.repr ~proj:(function
+          | Os os -> Some os
+          | _ -> None)
+      ; case0 "Architecture" Architecture
+      ; case0 "Arch_sixtyfour" Arch_sixtyfour
+      ; case0 "System" System
+      ; case0 "Model" Model
+      ; case0 "Ignoring_promoted_rules" Ignoring_promoted_rules
+      ; case0 "Input_file" Input_file
+      ; case0 "Library_name" Library_name
+      ; case0 "Partition" Partition
+      ; case0 "Impl_files" Impl_files
+      ; case0 "Intf_files" Intf_files
+      ; case0 "Test" Test
+      ; case0 "Corrected_suffix" Corrected_suffix
+      ; case0 "Inline_tests" Inline_tests
+      ; case0 "Toolchain" Toolchain
+      ; Repr.case "Pkg" Pkg.repr ~proj:(function
+          | Pkg pkg -> Some pkg
+          | _ -> None)
+      ; case0 "Oxcaml_supported" Oxcaml_supported
+      ; case0 "Dune_warnings" Dune_warnings
+      ; case0 "Git_sha" Git_sha
+      ]
+  ;;
+
+  include Repr.Poly (struct
+      type nonrec t = t
+
+      let repr = repr
+    end)
 
   let to_dyn =
     let open Dyn in

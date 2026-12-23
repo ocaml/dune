@@ -50,6 +50,26 @@ let rocq ~loc ~dir ~sctx =
 let select_native_mode ~sctx ~dir (buildable : Rocq_stanza.Buildable.t) =
   Memo.Option.value buildable.mode ~default:(fun () ->
     let* rocq = rocq ~sctx ~dir ~loc:buildable.loc in
+    (* Running a binary from [dir/.bin] would load the rules of [dir], which we
+       are computing. *)
+    (match rocq with
+     | Ok path
+       when Option.equal
+              Path.Build.equal
+              (Option.bind (Path.as_in_build_dir path) ~f:Path.Build.parent)
+              (Some (Artifacts.local_bin dir)) ->
+       User_error.raise
+         ~loc:buildable.loc
+         [ Pp.text
+             "Dune cannot run rocq to choose the mode of this stanza, because rocq is \
+              set by the (binaries) field of an env stanza in the same directory."
+         ]
+         ~hints:
+           [ Pp.text
+               "Add a (mode ...) field to this stanza, or move the binaries field to an \
+                env stanza in a parent directory."
+           ]
+     | _ -> ());
     let+ config = Rocq_config.make ~rocq in
     match config with
     | Error _ -> Rocq_mode.VoOnly

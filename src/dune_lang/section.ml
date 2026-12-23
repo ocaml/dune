@@ -1,15 +1,18 @@
 open Import
 include Dune_section
 
-let compare : t -> t -> Ordering.t = Poly.compare
-let equal : t -> t -> bool = Poly.equal
-
 let repr =
   Repr.variant
     "section"
     (List.map Dune_section.all ~f:(fun (section, name) ->
-       Repr.case0 (String.uppercase_ascii name) ~test:(equal section)))
+       Repr.case0 (String.uppercase_ascii name) ~test:(phys_equal section)))
 ;;
+
+include Repr.Poly (struct
+    type nonrec t = t
+
+    let repr = repr
+  end)
 
 let to_dyn = Repr.to_dyn repr
 

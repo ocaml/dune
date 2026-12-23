@@ -14,6 +14,24 @@ module Spec = struct
     | Flags
     | Compile_flags
 
+  let melange_repr =
+    Repr.variant
+      "melange-flags"
+      [ Repr.case0 "Flags" ~test:(function
+          | Flags -> true
+          | Compile_flags -> false)
+      ; Repr.case0 "Compile_flags" ~test:(function
+          | Compile_flags -> true
+          | Flags -> false)
+      ]
+  ;;
+
+  module Melange_poly = Repr.Poly (struct
+      type t = melange
+
+      let repr = melange_repr
+    end)
+
   type nonrec t =
     { flags : Ordered_set_lang.Unexpanded.t t
     ; melange : melange option
@@ -21,7 +39,7 @@ module Spec = struct
 
   let equal { flags; melange } t =
     let equal = equal Ordered_set_lang.Unexpanded.equal in
-    equal flags t.flags && Poly.equal melange t.melange
+    equal flags t.flags && Option.equal Melange_poly.equal melange t.melange
   ;;
 
   let standard =

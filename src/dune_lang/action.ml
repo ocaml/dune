@@ -170,7 +170,7 @@ module Env_update = struct
 
   let encode { op; var; value } =
     let op =
-      List.find_map Op.all ~f:(fun (k, v) -> if Poly.equal v op then Some k else None)
+      List.find_map Op.all ~f:(fun (k, v) -> if Op.equal v op then Some k else None)
       |> Option.value_exn
     in
     List [ atom op; atom (Env.Var.to_string var); String_with_vars.encode value ]

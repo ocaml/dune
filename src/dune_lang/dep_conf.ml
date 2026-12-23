@@ -26,7 +26,31 @@ module Sandbox_config = struct
 
   type t = Loc.t * mode list
 
-  let equal_mode : mode -> mode -> bool = Poly.equal
+  let mode_repr =
+    Repr.variant
+      "sandbox-mode"
+      [ Repr.case0 "None" ~test:(function
+          | `None -> true
+          | `Always | `Preserve_file_kind | `Patch_back_source_tree -> false)
+      ; Repr.case0 "Always" ~test:(function
+          | `Always -> true
+          | `None | `Preserve_file_kind | `Patch_back_source_tree -> false)
+      ; Repr.case0 "Preserve_file_kind" ~test:(function
+          | `Preserve_file_kind -> true
+          | `None | `Always | `Patch_back_source_tree -> false)
+      ; Repr.case0 "Patch_back_source_tree" ~test:(function
+          | `Patch_back_source_tree -> true
+          | `None | `Always | `Preserve_file_kind -> false)
+      ]
+  ;;
+
+  module Mode_poly = Repr.Poly (struct
+      type t = mode
+
+      let repr = mode_repr
+    end)
+
+  let equal_mode : mode -> mode -> bool = Mode_poly.equal
   let equal = Tuple.T2.equal Loc.equal (List.equal equal_mode)
 
   let all =
@@ -41,7 +65,7 @@ module Sandbox_config = struct
 
   let string_of_mode mode =
     List.find_map all ~f:(fun (s, mode', _) ->
-      if Poly.equal mode mode' then Some s else None)
+      if equal_mode mode mode' then Some s else None)
     |> Option.value_exn
   ;;
 

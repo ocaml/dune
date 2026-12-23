@@ -60,3 +60,34 @@ source tree. The group inherits the lock that dune generates:
 
   $ dune exec foo
   hello from foo
+
+The same when the project has dependencies. The project depends on dep, and
+needs-dep needs dep and other. Installing the group solves the project on
+demand in the build directory, and the group reuses the dep of that solution:
+
+  $ mkpkg dep <<EOF
+  > EOF
+  $ mkpkg other <<EOF
+  > EOF
+  $ mkpkg needs-dep <<EOF
+  > depends: [ "dep" "other" ]
+  > EOF
+  $ cat > dune-project <<EOF
+  > (lang dune 3.26)
+  > (package
+  >  (name x)
+  >  (allow_empty)
+  >  (depends dep))
+  > EOF
+  $ sed 's/(tools foo)/(tools needs-dep)/' dune-workspace > dune-workspace.new
+  $ mv dune-workspace.new dune-workspace
+  $ dune tools install needs-dep
+  Solution for _build/.dev-tools.locks/needs-dep:
+  - dep.0.0.1
+  - needs-dep.0.0.1
+  - other.0.0.1
+  $ test -e dune.lock
+  [1]
+  $ ls _build/_private/default/.dev-tool/needs-dep
+  needs-dep
+  other

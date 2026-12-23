@@ -27,7 +27,7 @@ A tool that is not needed on the current platform is not built.
   $ dune exec foo
   hello from foo
 
-An inheriting group should filter its tools the same way. The project already
+An inheriting group filters its tools the same way. The project already
 depends on foo, so the group takes it from the context:
 
   $ make_named_package_project x 3.26 foo

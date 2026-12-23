@@ -87,3 +87,8 @@ foo compiles against the bar of the project, and its binary is installed:
   $ dune build _build/_private/default/.dev-tool/foo/foo/target
   $ _build/_private/default/.dev-tool/foo/foo/target/bin/foo
   hello from bar
+
+The group built only foo. bar is the project's build, not a second copy:
+
+  $ ls _build/_private/default/.dev-tool/foo
+  foo

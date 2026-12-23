@@ -1,5 +1,5 @@
 An inheriting tool group reuses the packages of its context where it can.
-Packages it must lock itself are those whose version, or whose dependency
+Packages it must build itself are those whose version, or whose dependency
 closure, differs from the context's.
 
   $ mkrepo
@@ -48,7 +48,7 @@ The project locks bar.0.0.1 and qax on top of it:
   - qax.0.0.1
 
 
-A tool whose dependency closure is identical to the context's locks only
+A tool whose dependency closure is identical to the context's builds only
 itself. qax and bar are reused, even though bar.0.0.2 is available:
 
   $ workspace "(tool_group
@@ -60,11 +60,8 @@ itself. qax and bar are reused, even though bar.0.0.2 is available:
   - qax.0.0.1
   - quux.0.0.1
 
-  $ ls _build/.dev-tools.locks/quux
-  bar.pkg
-  lock.dune
-  qax.pkg
-  quux.pkg
+  $ ls _build/_private/default/.dev-tool/quux
+  quux
 
 A tool that needs a different version of a shared package gets its own
 copy, since nothing requires the context's version:
@@ -77,13 +74,12 @@ copy, since nothing requires the context's version:
   - bar.0.0.2
   - qux.0.0.1
 
-  $ ls _build/.dev-tools.locks/qux
-  bar.pkg
-  lock.dune
-  qux.pkg
+  $ ls _build/_private/default/.dev-tool/qux
+  bar
+  qux
 
 A package that keeps the context's version but depends on a package the
-group changed is not shared either. The group locks and builds it itself:
+group changed is not shared either. The group builds it itself:
 
   $ workspace "(tool_group
   >  (name mixed)
@@ -95,11 +91,10 @@ group changed is not shared either. The group locks and builds it itself:
   - qax.0.0.1
   - qux.0.0.1
 
-  $ ls _build/.dev-tools.locks/mixed
-  bar.pkg
-  lock.dune
-  qax.pkg
-  qux.pkg
+  $ ls _build/_private/default/.dev-tool/mixed
+  bar
+  qax
+  qux
 
 Listing a package in shared_packages makes reuse a requirement: the solve
 fails rather than lock a different version:
@@ -132,7 +127,7 @@ A package named in shared_packages must be in the context's lock dir:
   "default": nosuch
   [1]
 
-A conflict declared by a shared package should still be enforced. rival
+A conflict declared by a shared package is still enforced. rival
 conflicts with needs-rival, which depends on it:
 
   $ mkpkg rival <<EOF

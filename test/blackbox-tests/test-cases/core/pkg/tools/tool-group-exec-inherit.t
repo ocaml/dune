@@ -85,8 +85,7 @@ With qux locked as well, two groups offer hello and dune refuses to pick one:
   Error: Program "hello" is provided by several tool groups: foo, qux.
   [1]
 
-The project moves to a newer bar, which leaves the groups' lock directories
-out of date:
+The project moves to a newer bar:
 
   $ mkpkg bar 0.0.2 <<EOF
   > EOF

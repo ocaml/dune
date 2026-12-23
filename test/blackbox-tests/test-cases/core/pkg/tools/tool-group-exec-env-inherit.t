@@ -69,7 +69,7 @@ because only PATH is exported:
   shared=from bar
   own=from baz
 
-When both packages set the same variable, the one declared last should win,
+When both packages set the same variable, the one declared last wins,
 whether or not it is shared. ordertool depends on bar then on baz:
 
   $ mkpkg bar <<EOF

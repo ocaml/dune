@@ -1,5 +1,6 @@
-Installing a tool group that inherits from a context: only the packages the
-context does not have are locked.
+Installing a tool group that inherits from a context: the tools are solved
+with the context's compiler, and with the context's versions of the shared
+packages.
 
   $ mkrepo
   $ mk_ocaml 5.2.0
@@ -202,7 +203,52 @@ The context's pins are inherited too:
   - ocaml-base-compiler.5.2.0
   - ocaml-compiler.5.2.0
 
-A tool that the project itself depends on should be taken from the context:
+A pin also applies to a package that only the group needs. The project pins
+baz at version 3 without depending on it, and needs-baz depends on baz:
+
+  $ mkpkg baz 1
+  $ mkpkg needs-baz <<EOF
+  > depends: [ "baz" ]
+  > EOF
+  $ mkdir _baz
+  $ cat > _baz/dune-project <<EOF
+  > (lang dune 3.26)
+  > (package (name baz) (allow_empty))
+  > EOF
+  $ cat > dune-project <<EOF
+  > (lang dune 3.26)
+  > (pin
+  >  (url "file://$PWD/_baz")
+  >  (package
+  >   (name baz)
+  >   (version 3)))
+  > (package
+  >  (name x)
+  >  (allow_empty)
+  >  (depends (ocaml (= 5.2.0))))
+  > EOF
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
+  > (pkg enabled)
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > (lock_dir
+  >  (repositories mock))
+  > (tool_group
+  >  (tools needs-baz)
+  >  (inherit (context default)))
+  > EOF
+  $ dune pkg lock > /dev/null 2>&1
+  $ dune tools install needs-baz
+  Solution for _build/.dev-tools.locks/needs-baz:
+  - baz.3
+  - needs-baz.0.0.1
+  - ocaml-base-compiler.5.2.0
+  - ocaml-compiler.5.2.0
+
+A tool that the project itself depends on is taken from the context:
 
   $ make_mock_dev_tool_package both both "hello from both"
   $ make_named_package_project x 3.26 both
@@ -225,9 +271,8 @@ A tool that the project itself depends on should be taken from the context:
   - both.0.0.1
   $ ls _build/_private/default/.pkg/both/target/bin
   both
-  $ ls _build/_private/default/.dev-tool/both
-  ls: cannot access '_build/_private/default/.dev-tool/both': No such file or directory
-  [2]
+  $ test -e _build/_private/default/.dev-tool/both
+  [1]
 
 Relocking the context can change a dependency without changing any version.
 The project has p.1 and q.1; check-q shares p and needs its own q.2:
@@ -252,8 +297,8 @@ The project has p.1 and q.1; check-q shares p and needs its own q.2:
   check-q
   q
 
-p.1 now depends on q, so the project builds it against q.1. check-q should
-still build, with q.2:
+p.1 now depends on q, so the project builds it against q.1. check-q still
+builds, with q.2:
 
   $ mkpkg p 1 <<EOF
   > depends: [ "q" ]

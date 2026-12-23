@@ -86,7 +86,7 @@ A group replacing a builtin dev tool is relocked, like the builtin:
   $ dune exec foo
   foo 2
 
-An inheriting group should be reported as out of sync in the same way:
+An inheriting group is reported as out of sync in the same way:
 
   $ mkpkg lib </dev/null
   $ make_named_package_project x 3.26 lib

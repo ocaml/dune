@@ -190,7 +190,7 @@ let%expect_test "recursive record builder and digest" =
     {|
     ((children (((children ()) (label leaf)))) (label root))
     round trip: true; independently constructed digests agree: true
-    (Fixpoint (Record (Record_fields (Field label (Required String)) (Field children (Required (List (Recurse 0))))))) |}]
+    (Fixpoint (Record (Fields (Field children (Required (List (Recurse 0)))) (Field label (Required String))))) |}]
 ;;
 
 let%expect_test "Pid.conv validates positive pids" =
@@ -272,5 +272,76 @@ let%expect_test "records exceeding small field threshold round-trip and report e
     missing: { message = "missing required field"; payload = [ ("name", "f01") ] }
     malformed: { message = "unable to read field"; payload = [] }
     dup+malformed: { message = "unable to read field"; payload = [] }
+    |}]
+;;
+
+let%expect_test
+    "sexp_for_digest normalizes iso, record builders, field order, enum, and sum"
+  =
+  let same label a b =
+    Printf.printf
+      "%s: %b\n"
+      label
+      (Sexp.equal (Conv.sexp_for_digest a) (Conv.sexp_for_digest b))
+  in
+  same "iso vs plain" (Conv.iso Conv.string Fun.id Fun.id) Conv.string;
+  same "iso_result vs plain" (Conv.iso_result Conv.int Result.ok Fun.id) Conv.int;
+  same "record legacy vs builder" Sample.legacy Sample.conv;
+  let reordered =
+    let open Conv in
+    record
+      (Record.make (fun tags name age -> { Sample.name; age; tags })
+       |> Record.add Sample.tags ~get:(fun { Sample.tags; _ } -> tags)
+       |> Record.field "name" (required string) ~get:(fun { Sample.name; _ } -> name)
+       |> Record.field "age" (optional int) ~get:(fun { Sample.age; _ } -> age)
+       |> Record.finish)
+  in
+  same "reordered record fields" Sample.conv reordered;
+  same "reordered enum" (Conv.enum [ "a", `A; "b", `B ]) (Conv.enum [ "b", `B; "a", `A ]);
+  let sum_ab =
+    let open Conv in
+    let a = constr "a" int (fun x -> `A x) in
+    let b = constr "b" string (fun x -> `B x) in
+    sum
+      [ econstr a; econstr b ]
+      (function
+        | `A x -> case x a
+        | `B x -> case x b)
+  in
+  let sum_ba =
+    let open Conv in
+    let a = constr "a" int (fun x -> `A x) in
+    let b = constr "b" string (fun x -> `B x) in
+    sum
+      [ econstr b; econstr a ]
+      (function
+        | `A x -> case x a
+        | `B x -> case x b)
+  in
+  same "reordered sum" sum_ab sum_ba;
+  same "different primitive" Conv.int Conv.string;
+  let different_field =
+    let open Conv in
+    record
+      (Record.make (fun name age tags -> { Sample.name; age = Some age; tags })
+       |> Record.field "name" (required string) ~get:(fun { Sample.name; _ } -> name)
+       |> Record.field "age" (required int) ~get:(fun { Sample.age; _ } ->
+         Option.value_exn age)
+       |> Record.add Sample.tags ~get:(fun { Sample.tags; _ } -> tags)
+       |> Record.finish)
+  in
+  same "optional vs required field" Sample.conv different_field;
+  Conv.sexp_for_digest Sample.conv |> Sexp.to_string |> print_endline;
+  [%expect
+    {|
+    iso vs plain: true
+    iso_result vs plain: false
+    record legacy vs builder: true
+    reordered record fields: true
+    reordered enum: true
+    reordered sum: true
+    different primitive: false
+    optional vs required field: false
+    (Record (Fields (Field age (Optional Int)) (Field name (Required String)) (Field tags (Required (List String)))))
     |}]
 ;;

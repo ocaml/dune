@@ -226,45 +226,70 @@ let sexp_for_digest t =
       | Float -> Atom "Float"
       | Unit -> Atom "Unit"
       | Char -> Atom "Char"
-      | Iso (t, _, _) -> List [ Atom "Iso"; iter ids t ]
-      | Iso_result (t, _, _) -> List [ Atom "Iso_result"; iter ids t ]
-      | Both (a, b) -> List [ Atom "Both"; iter ids a; iter ids b ]
       | Sexp -> Atom "Sexp"
+      | Iso (t, _, _) -> iter ids t
+      | Iso_result (t, _, _) -> List [ Atom "Iso_result"; iter ids t ]
       | List t -> List [ Atom "List"; iter ids t ]
-      | Field (name, field) ->
-        let field : Sexp.t =
-          match field with
-          | Required t -> List [ Atom "Required"; iter ids t ]
-          | Optional t -> List [ Atom "Optional"; iter ids t ]
-        in
-        List [ Atom "Field"; Atom name; field ]
       | Enum cases ->
-        List (Atom "Enum" :: List.map cases ~f:(fun (name, _) : Sexp.t -> Atom name))
+        let cases =
+          List.map cases ~f:fst
+          |> List.sort ~compare:String.compare
+          |> List.map ~f:(fun name : Sexp.t -> Atom name)
+        in
+        List (Atom "Enum" :: cases)
       | Sum (constrs, _) ->
-        List
-          (Atom "Sum"
-           :: List.map constrs ~f:(fun (Constr { name; arg; inj = _ }) : Sexp.t ->
-             List [ Atom name; iter ids arg ]))
+        let constrs =
+          List.map constrs ~f:(fun (Constr { name; arg; inj = _ }) -> name, iter ids arg)
+          |> List.sort ~compare:(fun (a, _) (b, _) -> String.compare a b)
+          |> List.map ~f:(fun (name, arg) : Sexp.t -> List [ Atom name; arg ])
+        in
+        List (Atom "Sum" :: constrs)
       | Pair (a, b) -> List [ Atom "Pair"; iter ids a; iter ids b ]
       | Triple (a, b, c) -> List [ Atom "Triple"; iter ids a; iter ids b; iter ids c ]
       | Fdecl (id, fdecl) ->
         (* Although the id is represented as an auto-incrementing integer, we
-         find De Bruijn indices to put in the digest so that equivalent
-         structures produce the same digest. *)
+           find De Bruijn indices to put in the digest so that equivalent
+           structures produce the same digest. *)
         (match List.findi ids ~f:(Int.equal id) with
          | Some (_, index) -> List [ Atom "Recurse"; Atom (Int.to_string index) ]
          | None -> List [ Atom "Fixpoint"; iter (id :: ids) (Fdecl.get fdecl) ])
-      | Either (a, b) -> List [ Atom "Either"; iter ids a; iter ids b ]
-      | Record t -> List [ Atom "Record"; iter ids t ]
-      | Record_fields builder ->
-        List (Atom "Record_fields" :: record_fields ids builder [])
-  and record_fields
+      | Record t -> List [ Atom "Record"; fields_sexp ids t ]
+      | Field _ as t -> fields_sexp ids t
+      | Both _ as t -> fields_sexp ids t
+      | Either _ as t -> fields_sexp ids t
+      | Record_fields _ as t -> fields_sexp ids t
+  and flatten_fields : type a. int list -> (a, fields) t -> Sexp.t list -> Sexp.t list =
+    fun ids t acc ->
+    match t with
+    | Iso (t, _, _) -> flatten_fields ids t acc
+    | Iso_result (t, _, _) -> List [ Atom "Iso_result"; fields_sexp ids t ] :: acc
+    | Both (a, b) -> flatten_fields ids a (flatten_fields ids b acc)
+    | Record_fields builder -> flatten_record_fields ids builder acc
+    | Field (name, field) ->
+      let field : Sexp.t =
+        match field with
+        | Required t -> List [ Atom "Required"; iter ids t ]
+        | Optional t -> List [ Atom "Optional"; iter ids t ]
+      in
+      List [ Atom "Field"; Atom name; field ] :: acc
+    | Either (a, b) -> List [ Atom "Either"; fields_sexp ids a; fields_sexp ids b ] :: acc
+    | Fdecl (id, fdecl) ->
+      (match List.findi ids ~f:(Int.equal id) with
+       | Some (_, index) -> List [ Atom "Recurse"; Atom (Int.to_string index) ] :: acc
+       | None ->
+         List [ Atom "Fixpoint"; fields_sexp (id :: ids) (Fdecl.get fdecl) ] :: acc)
+  and flatten_record_fields
     : type r f. int list -> (r, f) record_builder -> Sexp.t list -> Sexp.t list
     =
     fun ids builder acc ->
     match builder with
     | Make _ -> acc
-    | Add (builder, fields, _) -> record_fields ids builder (iter ids fields :: acc)
+    | Add (builder, fields, _) ->
+      flatten_record_fields ids builder (flatten_fields ids fields acc)
+  and fields_sexp : type a. int list -> (a, fields) t -> Sexp.t =
+    fun ids t ->
+    let fields = flatten_fields ids t [] |> List.sort ~compare:Sexp.compare in
+    List (Atom "Fields" :: fields)
   in
   iter [] t
 ;;

@@ -82,8 +82,11 @@ module Implicit_transitive_deps = struct
   end
 end
 
+module Id = Id.Make ()
+
 type t =
-  { name : Dune_project_name.t
+  { id : Id.t
+  ; name : Dune_project_name.t
   ; root : Path.Source.t
   ; version : Package_version.t option
   ; dune_version : Syntax.Version.t
@@ -128,7 +131,7 @@ let get_exn () =
 ;;
 
 let equal : t -> t -> bool = ( == )
-let hash = Poly.hash
+let hash t = Id.hash t.id
 let including_hidden_packages t = t.packages
 let name t = t.name
 let version t = t.version
@@ -158,7 +161,11 @@ let implicit_transitive_deps t ocaml_version =
 let generate_opam_files t = t.generate_opam_files
 let generate_compile_commands t = t.generate_compile_commands
 let warnings t = t.warnings
-let set_generate_opam_files generate_opam_files t = { t with generate_opam_files }
+
+let set_generate_opam_files generate_opam_files t =
+  { t with id = Id.gen (); generate_opam_files }
+;;
+
 let use_standard_c_and_cxx_flags t = t.use_standard_c_and_cxx_flags
 let dialects t = t.dialects
 let explicit_js_mode t = t.explicit_js_mode
@@ -166,7 +173,8 @@ let format_generated_corrections t = t.format_generated_corrections
 let dune_version t = t.dune_version
 
 let to_dyn
-      { name
+      { id = _
+      ; name
       ; root
       ; version
       ; dune_version
@@ -605,7 +613,8 @@ let infer ~dir info packages =
   let expand_aliases_in_sandbox = expand_aliases_in_sandbox_default ~lang in
   let root = dir in
   let opam_file_location = opam_file_location_default ~lang in
-  { name
+  { id = Id.gen ()
+  ; name
   ; allow_approximate_merlin = None
   ; pins = Pin_stanza.Project.empty
   ; packages
@@ -643,7 +652,8 @@ let infer ~dir info packages =
 let anonymous ~dir info packages = infer ~dir info packages
 
 let encode : t -> Dune_sexp.t list =
-  fun { name
+  fun { id = _
+      ; name
       ; allow_approximate_merlin = _
       ; pins
       ; version
@@ -1133,7 +1143,8 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
       List.fold_left dialects ~init:Dialect.DB.builtin ~f:(fun dialects (loc, dialect) ->
         Dialect.DB.add dialects ~loc dialect)
     in
-    { name
+    { id = Id.gen ()
+    ; name
     ; root
     ; version
     ; dune_version

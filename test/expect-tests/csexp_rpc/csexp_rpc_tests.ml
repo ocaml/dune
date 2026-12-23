@@ -378,29 +378,24 @@ let%expect_test "csexp client stop does not close an active session" =
     let* sessions = Server.serve server in
     let client = Csexp_rpc.Server.listening_address server |> List.hd |> client in
     let server_read = Fiber.Ivar.create () in
-    let cleanup = ref false in
     Fiber.fork_and_join_unit
       (fun () ->
          let* session = Client.connect_exn client in
          let* () = Client.stop client in
-         let* () = Scheduler.sleep (Time.Span.of_secs 0.1) in
-         (match Fiber.Ivar.peek server_read with
-          | Some () -> ()
-          | None -> printfn "server: session remained open");
-         cleanup := true;
-         let* () = Session.close session in
+         let* () = Session.write session [ Atom "ping" ] >>| ok_exn in
          let* () = Fiber.Ivar.read server_read in
+         let* () = Session.close session in
          Server.stop server)
       (fun () ->
          Fiber.Stream.In.parallel_iter sessions ~f:(fun session ->
            let* response = Session.read session in
            (match response with
-            | None -> if not !cleanup then printfn "server: session closed"
+            | None -> printfn "server: session closed"
             | Some sexp -> printfn "server: received %s" (Csexp.to_string sexp));
            Fiber.Ivar.fill server_read ()))
   in
   run_scheduler run;
-  [%expect {| server: session remained open |}]
+  [%expect {| server: received 4:ping |}]
 ;;
 
 let%expect_test "csexp server stop after serve releases tcp port" =

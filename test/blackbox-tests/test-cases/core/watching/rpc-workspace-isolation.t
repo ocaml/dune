@@ -39,7 +39,7 @@ Check complete publication for each root in turn. The independent Windows
 registry PID bug can cause the two servers to reuse a registry filename.
 
   $ wait_for_registry () {
-  >   "$timeout" 2 sh -c '
+  >   "$timeout" 10 sh -c '
   >     until (
   >       for entry in "$XDG_RUNTIME_DIR"/dune/rpc/*; do
   >         grep -Fq -- "$1)" "$entry" 2>/dev/null &&

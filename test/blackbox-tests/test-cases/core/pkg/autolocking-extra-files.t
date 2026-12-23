@@ -63,9 +63,4 @@ directory should succeed without failing to stat the missing files/ directory:
   >  (depends pinned))
   > EOF
   $ dune build _build/_private/default/.lock/dune.lock
-  File "default/.lock/_unknown_", line 1, characters 0-0:
-  Error: Can't stat path
-  "$TESTCASE_ROOT/pinned/opam/files":
-  lstat($TESTCASE_ROOT/pinned/opam/files): No such file or directory
-  [1]
 

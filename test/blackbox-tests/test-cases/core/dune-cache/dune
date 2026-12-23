@@ -6,3 +6,8 @@
  (applies_to partial-copy.t)
  (enabled_if
   (= %{system} linux)))
+
+(cram
+ (applies_to trim-unreadable.t)
+ (enabled_if
+  (<> %{os_type} "Win32")))

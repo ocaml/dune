@@ -3,7 +3,7 @@ module Svar = Fiber.Svar
 module Id = Stdune.Id.Make ()
 
 type job =
-  { pid : Pid.t
+  { pid : Pid.t option
   ; description : unit Pp.t
   ; started_at : Time.t
   ; id : Id.t

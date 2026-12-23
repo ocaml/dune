@@ -119,7 +119,10 @@ end
 
 module Active_process : sig
   type t =
-    { categories : string list
+    { prog : string
+    ; args : string list
+    ; dir : string option
+    ; categories : string list
     ; target_files : string list
     ; queued : Time.Span.t option
     ; job_slots : int option

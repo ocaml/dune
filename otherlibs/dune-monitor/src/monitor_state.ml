@@ -188,7 +188,10 @@ end
 
 module Active_process = struct
   type t =
-    { categories : string list
+    { prog : string
+    ; args : string list
+    ; dir : string option
+    ; categories : string list
     ; target_files : string list
     ; queued : Time.Span.t option
     ; job_slots : int option
@@ -750,13 +753,16 @@ let apply_trace_event t acc (event : Trace_event.t) =
     if String.Set.mem acc.promoted dst
     then acc
     else { acc with promoted = String.Set.add acc.promoted dst }
-  | Process_start { pid = Some pid; categories; target_files; queued; job_slots; _ } ->
+  | Process_start
+      { prog; args; pid = Some pid; dir; categories; target_files; queued; job_slots } ->
     let active =
       if Int.Map.cardinal acc.active >= max_active_processes
       then Int.Map.empty
       else acc.active
     in
-    let info : Active_process.t = { categories; target_files; queued; job_slots } in
+    let info : Active_process.t =
+      { prog; args; dir; categories; target_files; queued; job_slots }
+    in
     { acc with active = Int.Map.set active (Pid.to_int pid) info }
   | Process_finish
       { prog

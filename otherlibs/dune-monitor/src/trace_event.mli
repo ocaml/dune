@@ -68,6 +68,7 @@ module Kind : sig
         { prog : string
         ; args : string list
         ; pid : Pid.t option
+        ; dir : string option
         ; categories : string list
         ; target_files : string list
         ; queued : Time.Span.t option

@@ -1526,6 +1526,24 @@ let run_internal
       | Internal_job -> Dtemp.add_to_env env ~purpose
       | Build_job _ -> env
     in
+    let start_running_job pid ~started_at =
+      let description =
+        match metadata.Process_metadata.purpose with
+        | Process_metadata.Internal_job -> Pp.text "(internal)"
+        | Process_metadata.Build_job None -> Pp.text "(no targets)"
+        | Process_metadata.Build_job (Some target) ->
+          Targets.Validated.head target
+          |> Path.Build.to_string_maybe_quoted
+          |> Pp.verbatim
+      in
+      Running_jobs.start
+        id
+        pid
+        ~description
+        ~started_at
+        ~stdout_file:prepared_outputs.stdout_capture
+        ~stderr_file:prepared_outputs.stderr_capture
+    in
     let local () =
       let t =
         spawn
@@ -1543,24 +1561,7 @@ let run_internal
           ~sandbox
           ()
       in
-      let* () =
-        let description =
-          match metadata.Process_metadata.purpose with
-          | Process_metadata.Internal_job -> Pp.text "(internal)"
-          | Process_metadata.Build_job None -> Pp.text "(no targets)"
-          | Process_metadata.Build_job (Some target) ->
-            Targets.Validated.head target
-            |> Path.Build.to_string_maybe_quoted
-            |> Pp.verbatim
-        in
-        Running_jobs.start
-          id
-          t.pid
-          ~description
-          ~started_at:t.started_at
-          ~stdout_file:prepared_outputs.stdout_capture
-          ~stderr_file:prepared_outputs.stderr_capture
-      in
+      let* () = start_running_job (Some t.pid) ~started_at:t.started_at in
       let* process_info, termination_reason = await ?cancellation ~timeout t in
       let+ () = Running_jobs.stop id in
       let times =
@@ -1595,6 +1596,7 @@ let run_internal
             | Some request ->
               Io.release prepared_outputs.stdout;
               Io.release prepared_outputs.stderr;
+              let* () = start_running_job None ~started_at:(Time.now ()) in
               let+ { Process_runner.started_at
                    ; process_info
                    ; termination_reason
@@ -1602,11 +1604,14 @@ let run_internal
                    ; trace_args
                    }
                 =
-                Action_runner.exec_process
-                  action_runner
-                  ~run_id:(Build.run_id build)
-                  ~cancellation:(Build.cancellation build)
-                  request
+                Fiber.finalize
+                  ~finally:(fun () -> Running_jobs.stop id)
+                  (fun () ->
+                     Action_runner.exec_process
+                       action_runner
+                       ~run_id:(Build.run_id build)
+                       ~cancellation:(Build.cancellation build)
+                       request)
               in
               emit_process_start
                 ~extra_args:trace_args

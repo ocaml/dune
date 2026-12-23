@@ -414,7 +414,7 @@ let handler (t : t) : unit Handler.t =
   let () =
     let start_job { Running_jobs.pid; description; started_at; id; _ } =
       let id = Running_jobs.Id.to_int id |> Job.Id.create in
-      let pid = Pid.to_int pid in
+      let pid = Option.map pid ~f:Pid.to_int |> Option.value ~default:0 in
       let started_at = Time.to_secs started_at in
       Job.Event.Start { Job.started_at; id; pid; description }
     in

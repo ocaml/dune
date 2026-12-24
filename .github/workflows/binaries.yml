@@ -2,7 +2,7 @@ name: Binaries
 
 on:
   schedule:
-    - cron: '0 0 * * *'
+    - cron: '17 7 * * *'
   workflow_dispatch:
     inputs:
       upload:

@@ -11,10 +11,7 @@ let solve ~name ~(lock_dir_config : Workspace.Lock_dir.t) ~project_pins ~local_p
   and* workspace = Workspace.workspace ()
   and* dune_version = Source_tree.root_dune_version () in
   let lock_dir =
-    let path =
-      Dune_rules.Lock_dir.tool_external_lock_dir name
-      |> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir
-    in
+    let path = Path.external_ (Dune_rules.Lock_dir.tool_external_lock_dir name) in
     { lock_dir_config with path }
   in
   let local_packages =

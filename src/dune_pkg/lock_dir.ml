@@ -522,19 +522,16 @@ end
 
 let in_source_tree path =
   match (path : Path.t) with
-  | In_source_tree s -> s
+  | In_source_tree _ -> path
+  | External _ -> Path.Expert.try_localize_external path
   | In_build_dir b ->
     let in_source = Path.drop_build_context_exn path in
     (match Path.Source.explode in_source |> Filename.L.to_string with
      | "default" :: ".lock" :: components ->
-       Path.Source.L.relative Path.Source.root components
+       Path.source (Path.Source.L.relative Path.Source.root components)
      | source_components ->
        (match Path.Build.explode b |> Filename.L.to_string with
-        | (".dev-tools.locks" as prefix) :: dev_tool :: components ->
-          let build_as_source =
-            Path.build_dir |> Path.to_string |> Path.Source.of_string
-          in
-          Path.Source.L.relative build_as_source (prefix :: dev_tool :: components)
+        | ".dev-tools.locks" :: _ :: _ -> path
         | build_components ->
           Code_error.raise
             "Unexpected location of lock directory in build directory"
@@ -543,7 +540,6 @@ let in_source_tree path =
             ; "source_components", Dyn.(list string) source_components
             ; "build_components", Dyn.(list string) build_components
             ]))
-  | External e -> Workspace.dev_tool_path_to_source_dir e
 ;;
 
 let package_basename package_name maybe_package_version =
@@ -901,7 +897,7 @@ module Pkg = struct
   let source_files_dir package_name maybe_package_version ~lock_dir =
     let source = in_source_tree lock_dir in
     let basename = package_basename package_name maybe_package_version in
-    Path.Source.relative source (basename ^ ".files")
+    Path.relative source (basename ^ ".files")
   ;;
 
   (* Combine the platform-specific parts of a pair of [t]s, raising a code
@@ -1400,15 +1396,9 @@ module Write_disk = struct
     match check_existing_lock_dir path with
     | Ok `Non_existant -> Fun.const ()
     | Ok `Is_existing_lock_dir ->
-      fun () ->
-        let path =
-          match path with
-          | In_source_tree _ | In_build_dir _ -> path
-          | External e ->
-            (* it might be a dev-tool path, try to convert *)
-            Workspace.dev_tool_path_to_source_dir e |> Path.source
-        in
-        Path.rm_rf path
+      (* [path] was checked to be a lock directory, it can be removed even if it
+         is outside the workspace. *)
+      fun () -> Path.rm_rf ~allow_external:true path
     | Error e -> raise_user_error_on_check_existance path e
   ;;
 
@@ -1766,7 +1756,7 @@ let loc_in_source_tree loc =
   |> Loc.map_pos ~f:(fun ({ pos_fname; _ } as pos) ->
     let path = Path.of_string pos_fname in
     let new_path = in_source_tree path in
-    let pos_fname = Path.Source.to_string new_path in
+    let pos_fname = Path.to_string new_path in
     { pos with pos_fname })
 ;;
 

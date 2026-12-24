@@ -43,6 +43,7 @@ jobs:
       - uses: cachix/install-nix-action@v32
       - run: echo "(version $(git describe --always --dirty --abbrev=7))" >> dune-project
       - run: nix build ${{ matrix.installable }}
+      - run: ci/check-binary.sh result/bin/${{ matrix.binary || 'dune' }} ${{ matrix.name }}
       - if: ${{ inputs.upload }}
         uses: actions/upload-artifact@v7
         with:

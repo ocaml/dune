@@ -127,8 +127,13 @@ let uses_utop_dev_tool context =
   >>= function
   | false -> Memo.return false
   | true ->
-    Lock_dir.dev_tool_external_lock_dir Utop
-    >>= fun path -> Fs_memo.dir_exists (Path.Outside_build_dir.External path)
+    Lock_dir.tool_of_executable (Pkg_dev_tool.exe_name Utop)
+    >>= (function
+     | group, _ when not (Workspace.Tool_group.usable_from group context) ->
+       Memo.return false
+     | _ ->
+       Lock_dir.dev_tool_external_lock_dir Utop
+       >>= fun path -> Fs_memo.dir_exists (Path.Outside_build_dir.External path))
 ;;
 
 let utop_findlib_conf =

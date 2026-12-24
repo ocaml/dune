@@ -72,7 +72,11 @@ jobs:
           cat bench.json
           cat synthetic-benchmark-result.json
 
+      # An alert fails the job in the last step, once all the benchmarks have
+      # run and their results are pushed.
       - name: Store synthetic watch benchmark result
+        id: watch
+        continue-on-error: true
         uses: benchmark-action/github-action-benchmark@v1
         with:
           name: Synthetic Watch Benchmark
@@ -123,6 +127,8 @@ jobs:
         run: jq -s add cold.json warm.json > synthetic-benchmark-result.json
 
       - name: Store synthetic benchmark results
+        id: synthetic
+        continue-on-error: true
         uses: benchmark-action/github-action-benchmark@v1
         with:
           name: Synthetic Benchmark
@@ -147,6 +153,10 @@ jobs:
       - name: Push benchmark results
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         run: ci/push-benchmarks.sh
+
+      - name: Fail if results were not stored or raised an alert
+        if: steps.watch.outcome == 'failure' || steps.synthetic.outcome == 'failure'
+        run: exit 1
 
   report:
     name: Report the failure

@@ -3,7 +3,7 @@ name: Cancel CI of closed PRs
 # Joining the concurrency group of a PR's CI run cancels that run. The only job
 # is always skipped, so this needs no runner.
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions: {}

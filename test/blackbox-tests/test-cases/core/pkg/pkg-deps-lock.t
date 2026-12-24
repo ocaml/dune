@@ -13,7 +13,7 @@ lock-file package.
 
   $ make_dune_project 3.26
 
-The rule depends on the lock-file package cookie and the resolved file:
+The rule depends on the resolved file:
 
   $ cat >dune <<EOF
   > (rule
@@ -21,18 +21,12 @@ The rule depends on the lock-file package cookie and the resolved file:
   >  (action (with-stdout-to %{target} (echo %{pkg:lockpkg:share:data.txt}))))
   > EOF
 
-CR-someday alizter: inspecting the rule requires a prior build because
-Install_cookie.load_exn runs eagerly during dep evaluation.
-
-  $ dune build _build/default/output 2>&1
-
   $ prefix="$(get_build_pkg_dir lockpkg)/target/"
   $ dune rules --format=json _build/default/output |
   >   jq_dune -r --arg prefix "$prefix" '.[] | ruleDepFilePaths | ltrimstr($prefix)'
-  cookie
   share/lockpkg/data.txt
 
-An action using a file of a package reruns when the package installs an
+An action using a file of a package does not rerun when the package installs an
 unrelated file:
 
   $ make_changing() {
@@ -70,9 +64,8 @@ unrelated file:
   $ make_changing one unrelated
   $ build_output
   one
-  ran
 
-It also reruns when the file itself changes:
+It reruns when the file itself changes:
 
   $ make_changing two unrelated
   $ build_output

@@ -27,6 +27,15 @@ let find_sub ~sub s =
     loop 0)
 ;;
 
+let count_sub ~sub s =
+  let rec loop count s =
+    match find_sub ~sub s with
+    | None -> count
+    | Some i -> loop (count + 1) (String.drop s (i + String.length sub))
+  in
+  loop 0 s
+;;
+
 let read_chunk master =
   let buf = Bytes.create 65536 in
   let rec loop () =
@@ -36,6 +45,14 @@ let read_chunk master =
     | exception Unix.Unix_error (Unix.EIO, _, _) -> ""
   in
   loop ()
+;;
+
+let rec read_until_idle master ~idle =
+  match Unix.select [ master ] [] [] idle with
+  | [], _, _ -> ""
+  | _ :: _, _, _ ->
+    let data = read_chunk master in
+    data ^ read_until_idle master ~idle
 ;;
 
 let wait_sequence master pending seq =
@@ -165,6 +182,7 @@ let open_build_prompt master pending =
 let () =
   let mode =
     match Sys.argv with
+    | [| _; "burst" |] -> `Burst
     | [| _; "suspend-resume" |] -> `Suspend_resume
     | [| _; "synchronized-output" |] -> `Synchronized_output
     | [| _; "sigterm-while-stopped" |] -> `Sigterm_while_stopped
@@ -242,6 +260,24 @@ let () =
          Printf.printf "exit status: %d\n%!" (exit_code status)
        in
        match mode with
+       | `Burst ->
+         open_build_prompt master pending;
+         let start = Unix.gettimeofday () in
+         (* Keep reading, as a full PTY buffer would slow the monitor down. *)
+         let output =
+           List.init 200 ~f:(fun _ ->
+             write_all master "x";
+             read_until_idle master ~idle:0.002)
+           |> String.concat ~sep:""
+         in
+         let output = output ^ read_until_idle master ~idle:0.05 in
+         let elapsed = Unix.gettimeofday () -. start in
+         (* Every frame draws the prompt being typed into. *)
+         let frames = count_sub ~sub:"Target(s): " output in
+         Printf.printf
+           "burst of updates stays within 30 frames per second: %b\n%!"
+           (frames > 0 && float_of_int frames <= (30. *. elapsed) +. 2.);
+         terminate ()
        | `Suspend_resume ->
          for cycle = 1 to 2 do
            Unix.kill pid Sys.sigtstp;

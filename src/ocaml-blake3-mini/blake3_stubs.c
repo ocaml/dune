@@ -9,6 +9,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+#ifdef _WIN32
+#include <io.h>
+#define read _read
+#endif
 
 #include <caml/alloc.h>
 #include <caml/bigarray.h>

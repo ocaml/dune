@@ -282,13 +282,13 @@ Jobs:
 * ``build``: opam builds on Linux, macOS, Windows and 32-bit Linux; the core
   tests on macOS, ``@runtest-windows`` on Windows (``ci/opam-ci.sh``).
 * ``nix-shard``: every shard, on Linux.
-* ``nix-check``: formatting and docs.
+* ``nix-check``: formatting, line endings and docs.
 * ``nix-build-check``: bootstraps on OCaml 4.02, 4.14 and trunk, and the
   microbenchmark build. These wait for the core tests on pull requests, but
   start alongside them on ``main``.
 * ``nix-cache`` (``main`` only): binary caches of the Nix shells' store paths
   no public substituter serves (``ci/nix-export-binary-cache.sh``).
-* ``cygwin``, ``diff-on-checkout``: Cygwin bootstrap, line endings.
+* ``cygwin``: Cygwin bootstrap.
 
 Setting Up Your Development Environment Using Nix
 =================================================

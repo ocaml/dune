@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Usage: ci/check-binary.sh FILE TARGET
+#
+# Check that the binary FILE, built for TARGET, runs on systems without Nix:
+# it must only load libraries that come with the operating system. If FILE is
+# Dune, its version must also be the one set in dune-project. Windows binaries
+# run under Wine.
+
+set -euo pipefail
+
+file=$1
+target=$2
+
+fail() {
+  echo "::error::$file ($target): $*"
+  exit 1
+}
+
+# Print the lines of stdin that do not match the pattern.
+except() { grep -vE "$1" || true; }
+
+expect_file() {
+  local description
+  description=$(file -bL "$file")
+  echo "$description"
+  [[ $description =~ $1 ]] || fail "expected a file matching '$1'"
+}
+
+# The oldest macOS that the binaries support.
+macos_version=14.0
+
+check_macos() {
+  expect_file "Mach-O 64-bit.* arm64"
+  local libraries foreign minos
+  libraries=$(otool -L "$file" | tail -n +2)
+  echo "$libraries"
+  foreign=$(except '^[[:space:]]+(/usr/lib|/System/Library)/' <<<"$libraries")
+  [ -z "$foreign" ] || fail "loads libraries that are not part of macOS"
+  minos=$(otool -l "$file" | awk '$1 == "minos" { print $2 }')
+  echo "Needs macOS $minos"
+  [ "$minos" = "$macos_version" ] || fail "expected macOS $macos_version"
+  codesign --verify --strict --verbose "$file" || fail "invalid signature"
+}
+
+check_linux() {
+  expect_file "ELF 64-bit.* x86-64.* (statically|static-pie) linked"
+}
+
+# The DLLs of Windows that Dune uses.
+windows_dlls="advapi32|kernel32|msvcrt|ntdll|ole32|shell32|shlwapi|version|ws2_32"
+windows_dlls+="|api-ms-win-core-synch-l1-2-0"
+
+check_windows() {
+  expect_file "PE32\+ executable.* x86-64"
+  local libraries foreign
+  libraries=$(objdump -p "$file" | sed -n 's/^.*DLL Name: //p')
+  echo "$libraries"
+  [ -n "$libraries" ] || fail "found no DLLs"
+  foreign=$(except "^($windows_dlls)\.dll$" <<<"${libraries,,}")
+  [ -z "$foreign" ] || fail "loads DLLs that are not part of Windows"
+}
+
+run_windows() {
+  WINEPREFIX=$(mktemp -d) WINEDEBUG=-all \
+    nix shell --inputs-from . nixpkgs#wine64Packages.minimal \
+    -c wine "$file" "$@" | tr -d '\r'
+}
+
+case $target in
+  aarch64-apple-darwin) check_macos ;;
+  x86_64-unknown-linux-musl) check_linux ;;
+  x86_64-pc-windows-gnu) check_windows ;;
+  *) fail "unknown target" ;;
+esac
+
+case $(basename "$file") in
+  dune) version=$("$file" --version) ;;
+  dune.exe) version=$(run_windows --version) ;;
+  *) exit 0 ;;
+esac
+expected=$(sed -n 's/^(version \(.*\))$/\1/p' dune-project)
+echo "Version $version"
+[ "$version" = "$expected" ] || fail "expected version $expected"

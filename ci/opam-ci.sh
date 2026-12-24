@@ -98,6 +98,8 @@ case ${1:-} in
       # Keep Apple's codesign first; the sigtool test selects its own frontend.
       echo "PATH=$PATH:$sigtool_dir" >> "$GITHUB_ENV"
     fi
+    # `make release` has already built Dune.
+    opam install dune --assume-built
     if [ "$os" = Windows ]; then
       # CR-soon Alizter: ocaml_intrinsics_kernel v0.17 doesn't compile on
       # MSVC. Pin before the unreleased basement dependency was added.

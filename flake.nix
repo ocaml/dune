@@ -84,26 +84,39 @@
         }
       );
 
-      packages = forAllSystems (
-        pkgs:
+      packages =
         let
-          dune-package = import ./nix/dune-package.nix {
-            inherit nixpkgs pkgs;
-            src = ./.;
-          };
+          # The last nixpkgs release with x86_64-darwin.
+          nixpkgsIntelDarwin = builtins.getFlake "github:NixOS/nixpkgs/fca2dbd4c00c3063235e56bb91758e24fc67b7b8?narHash=sha256-uH9LkreZXkpZXD0QOXBkQWnAHhlVuT0wUABFw7AN9BU%3D";
         in
-        rec {
-          inherit (dune-package)
-            default
-            monitor
-            monitor-static
-            musl-static
-            windows-static
-            ;
-          dune = default;
-          dune-static = musl-static;
+        {
+          x86_64-darwin.dune =
+            (import ./nix/dune-package.nix {
+              nixpkgs.inputs.nixpkgs = nixpkgsIntelDarwin;
+              pkgs = nixpkgsIntelDarwin.legacyPackages.x86_64-darwin;
+              src = ./.;
+            }).default;
         }
-      );
+        // forAllSystems (
+          pkgs:
+          let
+            dune-package = import ./nix/dune-package.nix {
+              inherit nixpkgs pkgs;
+              src = ./.;
+            };
+          in
+          rec {
+            inherit (dune-package)
+              default
+              monitor
+              monitor-static
+              musl-static
+              windows-static
+              ;
+            dune = default;
+            dune-static = musl-static;
+          }
+        );
 
       devShells = forAllSystems (
         pkgs:

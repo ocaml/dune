@@ -30,7 +30,7 @@ expect_file() {
 macos_version=14.0
 
 check_macos() {
-  expect_file "Mach-O 64-bit.* arm64"
+  expect_file "Mach-O 64-bit.* $1"
   local libraries foreign minos
   libraries=$(otool -L "$file" | tail -n +2)
   echo "$libraries"
@@ -39,7 +39,10 @@ check_macos() {
   minos=$(otool -l "$file" | awk '$1 == "minos" { print $2 }')
   echo "Needs macOS $minos"
   [ "$minos" = "$macos_version" ] || fail "expected macOS $macos_version"
-  codesign --verify --strict --verbose "$file" || fail "invalid signature"
+  # Only Apple Silicon needs a signature, and Nix does not sign for Intel.
+  if [ "$1" = arm64 ]; then
+    codesign --verify --strict --verbose "$file" || fail "invalid signature"
+  fi
 }
 
 check_linux() {
@@ -67,7 +70,8 @@ run_windows() {
 }
 
 case $target in
-  aarch64-apple-darwin) check_macos ;;
+  aarch64-apple-darwin) check_macos arm64 ;;
+  x86_64-apple-darwin) check_macos x86_64 ;;
   x86_64-unknown-linux-musl) check_linux ;;
   x86_64-pc-windows-gnu) check_windows ;;
   *) fail "unknown target" ;;

@@ -66,3 +66,17 @@ As expected, Dune did not try to generate the missing implem for [Parser_raw]
 As expected, Dune did not try to generate the missing implem for [Other_gen]
   $ dune_cmd exists _build/default/other_gen.ml
   false
+
+A promoted rule can depend on the fmt alias of its own directory. Formatting
+its target used to need the rule itself, which was a cycle:
+
+  $ mkdir cycle
+  $ cat > cycle/dune <<EOF
+  > (rule
+  >  (targets gen.ml)
+  >  (mode promote)
+  >  (deps (alias fmt))
+  >  (action (with-stdout-to gen.ml (echo "let x = 1\n"))))
+  > EOF
+  $ echo 'let x = 1' > cycle/gen.ml
+  $ dune build @cycle/fmt cycle/gen.ml

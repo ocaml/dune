@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Usage: ci/nix-export-binary-cache.sh PROFILE DEST LIMIT_MB
+# Usage: ci/nix-cache.sh key SHELL
+#        ci/nix-cache.sh export SHELL DEST LIMIT_MB
 #
-# Write to DEST a file:// binary cache holding the store paths of PROFILE's
-# closure that neither cache.nixos.org nor the flake's extra substituters
-# serve. Fail if DEST ends up larger than LIMIT_MB, and warn from 90% of it. The limit applies to the
-# pruned DEST only: the full closure is copied to DEST first, so the peak
-# disk use is the closure's size.
+# key: print the key of the GitHub Actions cache entry for the dev shell
+# SHELL. It changes whenever the shell does.
+#
+# export: build the dev shell SHELL and write to DEST a file:// binary cache
+# holding the store paths of its closure that neither cache.nixos.org nor the
+# flake's extra substituters serve. Fail if DEST ends up larger than LIMIT_MB,
+# and warn from 90% of it. The limit applies to the pruned DEST only: the full
+# closure is copied to DEST first, so the peak disk use is the closure's size.
 #
 # A lookup error that Nix reports (e.g. an unreachable host or a server
-# error) fails the script, so it is not taken for a miss. Nix's HTTP binary
+# error) fails the export, so it is not taken for a miss. Nix's HTTP binary
 # cache store treats 403 and similar responses as a missing path, though,
 # so an authentication problem looks like a miss. As a guard against that,
-# the script fails if cache.nixos.org serves under 20% of the closure: it
+# the export fails if cache.nixos.org serves under 20% of the closure: it
 # serves about 40% of the rocq and ox closures, and the flake's substituter
 # most of the rest.
 #
@@ -19,9 +23,26 @@
 
 set -euo pipefail
 
-profile=$1
-dest=$2
-limit_mb=$3
+usage() {
+  sed -n '2,3s/^# //p' "$0" >&2
+  exit 2
+}
+
+case $#-${1-} in
+  2-key)
+    drv=$(nix eval --raw ".#devShells.x86_64-linux.$2.drvPath")
+    echo "$drv" >&2
+    hash=${drv#/nix/store/}
+    echo "nix-$RUNNER_OS-$2--bin1-${hash:0:32}"
+    exit
+    ;;
+  4-export) ;;
+  *) usage ;;
+esac
+
+shell=$2
+dest=$3
+limit_mb=$4
 
 # extra-substituters may be missing, a list or a whitespace-separated string.
 extra_json=$(nix eval --json --file flake.nix \
@@ -49,6 +70,8 @@ echo "Substituters: ${substituters[*]}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+profile=$tmp/profile
+nix develop ".#$shell" --profile "$profile" -c true
 closure=$(nix path-info -r "$profile")
 mapfile -t paths <<< "$closure"
 echo "The closure has ${#paths[@]} paths."

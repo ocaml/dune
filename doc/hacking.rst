@@ -291,7 +291,7 @@ Jobs:
   microbenchmark build. These wait for the core tests on pull requests, but
   start alongside them on ``main``.
 * ``nix-cache`` (``main`` only): binary caches of the Nix shells' store paths
-  no public substituter serves (``ci/nix-export-binary-cache.sh``).
+  no public substituter serves (``ci/nix-cache.sh``).
 * ``nix-git-cache`` (``main`` only): the unpacked flake inputs, which the Nix
   jobs restore instead of fetching them from GitHub.
 

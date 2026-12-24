@@ -67,3 +67,30 @@ Now we demonstrate we get a proper error from invalid .config files:
   Reason: Parse error
   -> required by _build/_private/default/.pkg/test/target
   [1]
+
+A package may bind a variable twice in its .config file. Like opam, the first
+binding should be used:
+
+  $ make_lockpkg twice <<'EOF'
+  > (version 0.0.1)
+  > (build
+  >  (system "\| cat >twice.config <<EOF
+  >          "\| opam-version: "2.0"
+  >          "\| variables {
+  >          "\|   x: "first"
+  >          "\|   x: "second"
+  >          "\| }
+  >          "\| EOF
+  >  ))
+  > EOF
+
+  $ make_lockpkg usetwice <<'EOF'
+  > (version 0.0.1)
+  > (depends twice)
+  > (build
+  >  (system "echo x: %{pkg:twice:x}"))
+  > EOF
+
+  $ build_pkg usetwice 2>&1 | grep 'Map.of_list_exn\|x:'
+    ("Map.of_list_exn", { key = "x" })
+  [1]

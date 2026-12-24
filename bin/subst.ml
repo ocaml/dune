@@ -169,7 +169,7 @@ let subst_file path ~map opam_package_files =
       | None, Some x -> Some x
       | Some x, Some y -> Some (replace_or_prepend_version x y)
     in
-    Option.iter contents ~f:(Io.write_file_exn path)
+    Option.iter contents ~f:(Io.overwrite_file_exn path)
 ;;
 
 (* Extending the Dune_project APIs, but adding capability to modify *)

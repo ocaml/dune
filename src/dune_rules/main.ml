@@ -64,15 +64,22 @@ let execution_parameters ~sandbox_actions =
 ;;
 
 let init ~sandbox_actions ~sandboxing_preference () : unit =
-  let promote_source ~chmod ~delete_dst_if_it_is_a_directory ~src ~dst =
+  let promote_source ~src ~dst =
     let open Fiber.O in
-    let* ctx = Path.Build.parent_exn src |> Context.DB.by_dir |> Memo.run in
+    let dir = Path.Build.parent_exn src in
+    let* ctx = Memo.run (Context.DB.by_dir dir) in
+    let* project = Memo.run (Dune_load.find_project ~dir) in
+    let chmod =
+      if Dune_project.dune_version project >= (3, 26)
+      then Permissions.remove Permissions.write
+      else Permissions.add Permissions.write
+    in
     let conf = Artifact_substitution.Conf.of_context ctx in
     let src = Path.build src in
     let dst = Path.source dst in
     Artifact_substitution.copy_file
       ~chmod
-      ~delete_dst_if_it_is_a_directory
+      ~delete_dst_if_it_is_a_directory:true
       ~src
       ~dst
       ~conf

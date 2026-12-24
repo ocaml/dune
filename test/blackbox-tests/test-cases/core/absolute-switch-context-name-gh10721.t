@@ -17,3 +17,6 @@ Rejects switch-derived context names that come from absolute paths.
   Please use (name) to disambiguate.
   Hint: (name switchname) would be a valid context name
   [1]
+
+  $ echo hi
+  bye

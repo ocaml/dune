@@ -45,7 +45,10 @@ let add_exe prog =
 
 let strip_exe prog =
   if Sys.win32
-  then Option.value ~default:prog (String.drop_suffix prog ~suffix:".exe")
+  then (
+    match String.drop_suffix prog ~suffix:".exe" with
+    | None | Some "" -> prog
+    | Some prog -> prog)
   else prog
 ;;
 

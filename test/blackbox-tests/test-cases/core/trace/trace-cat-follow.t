@@ -24,7 +24,7 @@ The poll must not find an ancestor build's trace before this build starts:
 
   $ dune build ./x --trace-file "$trace_file" &
 
-  $ while ! checkStart; do sleep 0.1; done
+  $ i=200; while ! checkStart; do [ "$i" = 0 ] && exit 1; i=$((i - 1)); sleep 0.05; done
 
   $ ( dune trace cat --follow --trace-file "$trace_file" \
   > | jq 'select(.cat == "config" and (.name == "init" or .name == "exit")) | .name' ) &

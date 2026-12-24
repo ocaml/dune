@@ -42,4 +42,4 @@ removes the bound socket:
   _build/.rpc/dune missing
 
   $ kill "$DUNE_PID"
-  $ wait_for_dune_exit_with_timeout || true
+  $ wait_for_dune_exit_with_timeout || (kill -KILL "$DUNE_PID" 2>/dev/null; wait "$DUNE_PID" 2>/dev/null; false)

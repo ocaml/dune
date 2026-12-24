@@ -78,7 +78,7 @@ Wait for its initialization response rather than racing the server's accept.
 
   $ action_plugin_helper initialize-only "$TMPDIR/started" "$TMPDIR/release" &
   $ HELD_PID=$!
-  $ wait_for_file "$TMPDIR/started"
+  $ wait_for_file_with_timeout "$TMPDIR/started"
   $ dune rpc status 2>&1 | grep '^Client \[held-client\]'
   Client [held-client], conducting version negotiation
   $ touch "$TMPDIR/release"

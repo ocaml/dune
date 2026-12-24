@@ -33,7 +33,7 @@ Set up a nested dune project:
 
   $ dune build ./x --trace-file "$trace_file" &
 
-  $ while ! checkStart; do sleep 0.1; done
+  $ i=200; while ! checkStart; do [ "$i" = 0 ] && exit 1; i=$((i - 1)); sleep 0.05; done
 
 Follow mode should see both init/exit pairs. Inner dune has a digest hash in its
 events, outer dune does not:

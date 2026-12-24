@@ -8,7 +8,7 @@ about using the unstable module Dune_rpc.
   $ dune build -w 2> /dev/null &
 
 Wait for the program produced by the above step to exist.
-  $ while ! test -f _build/default/hello.exe; do sleep 1; done
+  $ i=200; while ! test -f _build/default/hello.exe; do [ "$i" = 0 ] && exit 1; i=$((i - 1)); sleep 0.05; done
 
 Run the program. The program takes care of shutting down the build server.
   $ ../../rpc_client.exe

@@ -183,7 +183,7 @@ closed and completes after the gate is released.
   $ echo '(plugin.generate pid)' > use/dune
   $ STALL_AT_EXIT=1 dune build use/pid > .#dune-output 2>&1 &
   $ DUNE_PID=$!
-  $ wait_for_file "$PLUGIN_TEST_DIR/.exiting"
+  $ wait_for_file_with_timeout "$PLUGIN_TEST_DIR/.exiting"
   $ read PLUGIN_PID < _build/default/use/pid
   $ kill -0 "$DUNE_PID"
   $ kill -0 "$PLUGIN_PID"
@@ -209,7 +209,7 @@ shell starts background jobs with SIGINT ignored.
   $ echo '(plugin.generate)' > use/dune
   $ STALL_AT_EXIT=1 dune build use > .#dune-output 2>&1 &
   $ DUNE_PID=$!
-  $ wait_for_file "$PLUGIN_TEST_DIR/.exiting"
+  $ wait_for_file_with_timeout "$PLUGIN_TEST_DIR/.exiting"
   $ wait_for_trace_jq_true 'any(.[]; .name == "rule-plugin-spawn")'
   $ PLUGIN_PID=$(trace_jq '
   >   first(.[] | select(.name == "rule-plugin-spawn")) | .args.pid')
@@ -227,7 +227,7 @@ The timeout is only a guard: on failure, release the callback to allow cleanup.
   $ start_dune
   $ dune rpc build --wait use/after-change.txt > .#build-result 2>&1 &
   $ REQUEST_PID=$!
-  $ wait_for_file "$PLUGIN_TEST_DIR/.blocked"
+  $ wait_for_file_with_timeout "$PLUGIN_TEST_DIR/.blocked"
   $ wait_for_trace_jq_true 'any(.[]; .name == "rule-plugin-spawn")'
   $ OLD_PLUGIN_PID=$(trace_jq '
   >   first(.[] | select(.name == "rule-plugin-spawn")) | .args.pid')
@@ -278,7 +278,7 @@ original startup gate remains closed.
   $ start_dune
   $ dune rpc build --wait use/after-start.txt > .#build-result 2>&1 &
   $ REQUEST_PID=$!
-  $ wait_for_file "$PLUGIN_TEST_DIR/.starting"
+  $ wait_for_file_with_timeout "$PLUGIN_TEST_DIR/.starting"
   $ wait_for_trace_jq_true 'any(.[]; .name == "rule-plugin-spawn")'
   $ OLD_PLUGIN_PID=$(trace_jq '
   >   first(.[] | select(.name == "rule-plugin-spawn")) | .args.pid')
@@ -347,7 +347,7 @@ exits on its own.
   $ echo '(plugin.generate pid)' > use/dune
   $ IGNORE_EOF=1 dune build use/pid > .#dune-output 2>&1 &
   $ DUNE_PID=$!
-  $ wait_for_file "$PLUGIN_TEST_DIR/.ignoring-eof"
+  $ wait_for_file_with_timeout "$PLUGIN_TEST_DIR/.ignoring-eof"
   $ read PLUGIN_PID < _build/default/use/pid
   $ wait_for_pid_to_exit_with_timeout "$DUNE_PID" 500 || (
   >   echo "dune hung waiting for plugin to exit"
@@ -377,7 +377,7 @@ The same hang happens when the plugin also ignores SIGTERM.
   $ rm -f "$PLUGIN_TEST_DIR/.release-exit"
   $ IGNORE_EOF=1 IGNORE_SIGTERM=1 dune build use/pid > .#dune-output 2>&1 &
   $ DUNE_PID=$!
-  $ wait_for_file "$PLUGIN_TEST_DIR/.ignoring-eof"
+  $ wait_for_file_with_timeout "$PLUGIN_TEST_DIR/.ignoring-eof"
   $ read PLUGIN_PID < _build/default/use/pid
   $ wait_for_pid_to_exit_with_timeout "$DUNE_PID" 500 || (
   >   echo "dune hung waiting for plugin to exit"

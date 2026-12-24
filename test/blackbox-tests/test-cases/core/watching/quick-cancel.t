@@ -34,8 +34,10 @@ before we're able to cancel the build.
 
   $ echo unstable > x
 
-  $ (dune_cmd wait-for-file-to-appear go-ahead; echo new-contents > x) & build y
+  $ (wait_for_file_with_timeout go-ahead && echo new-contents > x) & HELPER_PID=$!
+  $ build y
   Success
+  $ wait "$HELPER_PID"
 
   $ cat _build/default/y
   new-contents

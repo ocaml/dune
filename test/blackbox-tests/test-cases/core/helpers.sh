@@ -906,13 +906,6 @@ wait_for_runner_event_count() {
         "include \"dune\"; runnerEventCount(\"$event_name\") >= $count"
 }
 
-wait_for_file () {
-    until [ -e "$1" ]
-    do
-        sleep 0.01
-    done
-}
-
 wait_for_file_with_timeout () {
     with_timeout_quiet dune_cmd wait-for-file-to-appear "$1"
 }

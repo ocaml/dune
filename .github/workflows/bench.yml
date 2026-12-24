@@ -146,7 +146,4 @@ jobs:
       # recorded before a failing alert.
       - name: Push benchmark results
         if: ${{ !cancelled() }}
-        run: |
-          if git rev-parse --verify --quiet refs/heads/gh-pages; then
-            git push origin gh-pages:gh-pages
-          fi
+        run: ci/push-benchmarks.sh

@@ -166,6 +166,7 @@ let () =
   let mode =
     match Sys.argv with
     | [| _; "suspend-resume" |] -> `Suspend_resume
+    | [| _; "synchronized-output" |] -> `Synchronized_output
     | [| _; "sigterm-while-stopped" |] -> `Sigterm_while_stopped
     | [| _; "unchanged-rows" |] -> `Unchanged_rows
     | [| _; "build-install-selected" |] -> `Build `Install_preset
@@ -270,6 +271,15 @@ let () =
          Printf.printf
            "shutdown restores terminal: %b\n%!"
            (termios_equal (Unix.tcgetattr slave) original)
+       | `Synchronized_output ->
+         open_build_prompt master pending;
+         write_all master "typed-target";
+         let output = wait_output master pending "typed-target" in
+         Printf.printf
+           "frames use synchronized output: %b\n%!"
+           (Option.is_some (find_sub ~sub:"\x1b[?2026h" output)
+            && Option.is_some (find_sub ~sub:"\x1b[?2026l" output));
+         terminate ()
        | `Build input ->
          let target =
            match input with

@@ -75,6 +75,15 @@
   (<> "macosx" %{ocaml-config:system})))
 
 (cram
+ (applies_to redraw-synchronized-output.t)
+ (package dune-monitor)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (deps
+  (package dune-monitor)
+  ./pty_driver.exe))
+
+(cram
  (applies_to install-rpc.t)
  (deps ./pty_driver.exe))
 

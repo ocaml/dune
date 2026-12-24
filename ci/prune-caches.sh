@@ -8,8 +8,9 @@
 # more than GRACE_SECONDS ago. Then append a table of the remaining entries
 # to GITHUB_STEP_SUMMARY, and warn if what remains is at least 90% of
 # BUDGET_BYTES. The core Dune cache and the caches of the opam dependencies
-# instead retain only the newest main entry for each system and compiler, and
-# the Nix Git cache only its newest main entry.
+# instead retain only the newest main entry for each system and compiler,
+# whatever the version of the runner image, and the Nix Git cache only its
+# newest main entry.
 #
 # Environment: GH_TOKEN, GH_REPO, GITHUB_RUN_ID, GITHUB_STEP_SUMMARY,
 # MARGIN_SECONDS, GRACE_SECONDS, BUDGET_BYTES.
@@ -35,7 +36,7 @@ doomed=$(jq -r --argjson cutoff "$cutoff" --argjson grace "$grace" '
   def per_system: .key | startswith("dune-core-v1-") or startswith("opam-deps-");
   def git: .key | startswith("nix-git-");
   (map(select(.ref == "refs/heads/main" and per_system))
-   | group_by(.key | sub("-[0-9a-f]{40}$"; ""))
+   | group_by(.key | sub("(-[0-9]{8}[.0-9]*)?-[0-9a-f]{40}$"; ""))
    | map(max_by(.createdAt) | .id)) as $per_system_kept
   | (map(select(.ref == "refs/heads/main" and git))
      | max_by(.createdAt) | .id) as $git_kept

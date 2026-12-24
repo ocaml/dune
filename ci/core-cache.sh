@@ -2,15 +2,16 @@
 # Usage: ci/core-cache.sh setup|trim
 #        ci/core-cache.sh pack|unpack ARCHIVE
 #
-# Set up and trim the Dune cache of the nix-test job in workflow.yml.in, and
-# pass it to the nix-shard jobs along with the bootstrapped Dune.
+# Set up and trim the Dune cache of the core tests in the nix-test job and the
+# macOS build job of workflow.yml.in, and pass the former to the nix-shard jobs
+# along with the bootstrapped Dune.
 
 set -euo pipefail
 
 enable_cache() {
-  db=$(realpath -m "$GITHUB_WORKSPACE/../dune-core-cache/db")
+  db=$(cd "$GITHUB_WORKSPACE/.." && pwd -P)/dune-core-cache/db
   mkdir -p "$db" "$HOME/.cache/dune" "$HOME/.config/dune" _build
-  ln -sT "$db" "$HOME/.cache/dune/db"
+  ln -s "$db" "$HOME/.cache/dune/db"
   probe=$(mktemp "$db/probe.XXXXXX")
   ln "$probe" _build/.cache-hardlink-probe
   rm "$probe" _build/.cache-hardlink-probe

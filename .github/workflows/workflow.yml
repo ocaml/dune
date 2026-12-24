@@ -206,6 +206,23 @@ jobs:
           path: ${{ runner.temp }}/dune-cache
           key: ${{ steps.deps-cache.outputs.key }}
           restore-keys: ${{ steps.deps-cache.outputs.prefix }}
+      # Dune cannot tell that the image changed, so key the results on it.
+      - name: Set up the core Dune cache
+        id: core-cache
+        if: runner.os == 'macOS'
+        run: >-
+          PREFIX="dune-core-v1-$RUNNER_OS-$RUNNER_ARCH-$ImageVersion-"
+          ci/core-cache.sh setup
+        env:
+          REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
+      - uses: actions/cache/restore@v6
+        id: core-restore
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        with:
+          path: ${{ steps.core-cache.outputs.db }}
+          key: ${{ steps.core-cache.outputs.key }}
+          restore-keys: ${{ steps.core-cache.outputs.prefix }}
 
       - name: Use OCaml ${{ matrix.ocaml-compiler }}
         uses: ocaml/setup-ocaml@v3

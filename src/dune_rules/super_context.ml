@@ -19,6 +19,7 @@ type t =
   ; get_node : Path.Build.t -> Env_node.t Memo.t
   ; get_expander : Path.Build.t -> Expander.t Memo.t
   ; get_action_env : Path.Build.t -> Action_env.t Memo.t
+  ; get_context_env : Path.Build.t -> Env.t Memo.t
   }
 
 let hash t = Context.hash t.context
@@ -142,7 +143,31 @@ let create ~context ~host_env_tree ~default_env ~root_expander ~artifacts ~conte
          })
     |> Memo.exec
   in
-  { context; host = host_env_tree; artifacts; get_node; get_expander; get_action_env }
+  let get_context_env =
+    Memo.create
+      "super-context-context-env"
+      ~input:(module Path.Build)
+      (fun dir ->
+         let* node = get_node dir in
+         let* env = Env_node.base_env node in
+         let* local_bin_dirs = Env_node.local_bin_dirs node in
+         let+ lockdir_bin_paths =
+           let* packages = get_expander dir >>= Expander.visible_packages in
+           let* context = Context.host context in
+           Pkg_rules.bin_paths_for_packages ~packages (Context.name context)
+         in
+         Env_path.cons_multi env ~dirs:lockdir_bin_paths
+         |> Env_path.cons_multi ~dirs:local_bin_dirs)
+    |> Memo.exec
+  in
+  { context
+  ; host = host_env_tree
+  ; artifacts
+  ; get_node
+  ; get_expander
+  ; get_action_env
+  ; get_context_env
+  }
 ;;
 
 let extend_action_env t ~dir action =
@@ -401,16 +426,4 @@ let () =
 
 let context t = t.context
 let env_node t ~dir = t.get_node dir
-
-let context_env_by_dir t ~dir =
-  let* node = env_node t ~dir in
-  let* env = Env_node.base_env node in
-  let* local_bin_dirs = Env_node.local_bin_dirs node in
-  let+ lockdir_bin_paths =
-    let* packages = expander t ~dir >>= Expander.visible_packages in
-    let* context = Context.host t.context in
-    Pkg_rules.bin_paths_for_packages ~packages (Context.name context)
-  in
-  Env_path.cons_multi env ~dirs:lockdir_bin_paths
-  |> Env_path.cons_multi ~dirs:local_bin_dirs
-;;
+let context_env_by_dir t ~dir = t.get_context_env dir

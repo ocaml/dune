@@ -67,6 +67,7 @@ The stanza accepts the following fields:
    :doc:`/reference/boolean-language` expression is true. Available since
    version 3.0 of the Menhir extension, which enables conflict explanations
    by default unless overridden in :doc:`env`. Use ``(explain false)`` to
-   disable them for this stanza.
+   disable them for this stanza. It has no effect if ``--only-tokens``
+   is passed.
 
 .. _menhir: https://gitlab.inria.fr/fpottier/menhir

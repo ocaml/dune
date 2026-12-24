@@ -991,10 +991,11 @@ module Action_expander = struct
             let binaries =
               Section.Map.Multi.find cookie.files Bin
               |> List.fold_left ~init:binaries ~f:(fun acc bin ->
+                let basename = Path.basename bin in
+                let name = Bin.strip_exe (Filename.to_string basename) in
                 Filename.Map.set
                   acc
-                  (Filename.of_string_exn
-                     (Bin.strip_exe (Path.basename bin |> Filename.to_string)))
+                  (Option.value (Filename.of_string name) ~default:basename)
                   bin)
             in
             let dep_info =

@@ -3,8 +3,8 @@
 #        ci/core-cache.sh pack|unpack ARCHIVE
 #
 # Set up and trim the Dune cache of the core tests in the nix-test job and the
-# macOS build job of workflow.yml.in, and pass the former to the nix-shard jobs
-# along with the bootstrapped Dune.
+# macOS build job of workflow.yml.in, and of the OxCaml tests. Pass that of
+# nix-test to the other nix-shard jobs along with the bootstrapped Dune.
 
 set -euo pipefail
 

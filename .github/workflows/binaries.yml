@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   binary:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.package || 'dune' }}-${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
@@ -27,9 +27,17 @@ jobs:
           - os: macos-26
             name: aarch64-apple-darwin
             installable: .#dune
+          - os: macos-26
+            name: aarch64-apple-darwin
+            installable: .#monitor
+            package: dune-monitor
           - os: ubuntu-26.04
             name: x86_64-unknown-linux-musl
             installable: .#dune-static
+          - os: ubuntu-26.04
+            name: x86_64-unknown-linux-musl
+            installable: .#monitor-static
+            package: dune-monitor
           - os: ubuntu-26.04
             name: x86_64-pc-windows-gnu
             installable: .#windows-static
@@ -43,12 +51,12 @@ jobs:
       - uses: cachix/install-nix-action@v32
       - run: echo "(version $(git describe --always --dirty --abbrev=7))" >> dune-project
       - run: nix build ${{ matrix.installable }}
-      - run: ci/check-binary.sh result/bin/${{ matrix.binary || 'dune' }} ${{ matrix.name }}
+      - run: ci/check-binary.sh result/bin/${{ matrix.binary || matrix.package || 'dune' }} ${{ matrix.name }}
       - if: ${{ inputs.upload }}
         uses: actions/upload-artifact@v7
         with:
-          path: result/bin/${{ matrix.binary || 'dune' }}
-          name: dune-${{ matrix.name }}
+          path: result/bin/${{ matrix.binary || matrix.package || 'dune' }}
+          name: ${{ matrix.package || 'dune' }}-${{ matrix.name }}
 
   report:
     name: Report the failure

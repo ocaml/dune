@@ -55,7 +55,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: ./.github/actions/nix-shell
       - name: Set up the core Dune cache
         id: dune-cache
         env:
@@ -421,6 +421,29 @@ jobs:
           echo "::error::Cache $KEY was not saved"
           echo "Cache $KEY was not saved." >> "$GITHUB_STEP_SUMMARY"
 
+  # Save the flake inputs that every dev shell uses, for the nix-shell action.
+  # This job never restores an older entry, so entries do not grow.
+  nix-git-cache:
+    name: Nix Git cache
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        id: lookup
+        with:
+          path: ~/.cache/nix
+          key: nix-git-${{ hashFiles('flake.lock') }}
+          lookup-only: true
+      - uses: nixbuild/nix-quick-install-action@v35
+        if: steps.lookup.outputs.cache-hit != 'true'
+      - run: nix eval --raw .#devShells.x86_64-linux.core.drvPath
+        if: steps.lookup.outputs.cache-hit != 'true'
+      - uses: actions/cache/save@v6
+        if: steps.lookup.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/nix
+          key: ${{ steps.lookup.outputs.cache-primary-key }}
+
   # Delete the caches main no longer uses, which would otherwise pile up until
   # the cache budget is exhausted. Every caching job restores and/or saves its
   # entry, which bumps its last access time. Once all jobs are done, delete
@@ -431,7 +454,8 @@ jobs:
   # are removed earlier by the "Make room" steps of nix-cache. Core Dune
   # cache snapshots instead keep the two newest main entries, regardless of
   # access time, limiting archive accumulation while retaining a fallback, and
-  # the caches of the opam dependencies only the newest entry per system.
+  # the caches of the opam dependencies only the newest entry per system, and
+  # the Nix Git cache only its newest entry.
   # A job that fails before restoring (e.g. a flaky apt mirror) does not touch
   # its entry this run; the grace period still protects it if it was used in
   # the last GRACE_SECONDS. After a long idle period or repeated early failures
@@ -447,6 +471,7 @@ jobs:
       - build
       - nix-shard
       - nix-cache
+      - nix-git-cache
     if: >-
       ${{ !cancelled()
       && github.repository == 'ocaml/dune'

@@ -52,7 +52,7 @@ jobs:
       - name: Set up the core Dune cache
         id: dune-cache
         env:
-          PREFIX: dune-core-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**', '.ocamlformat') }}-
+          PREFIX: dune-core-v1-${{ runner.os }}-${{ runner.arch }}-
           REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
         run: ci/core-cache.sh setup
       - uses: actions/cache/restore@v6

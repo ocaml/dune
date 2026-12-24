@@ -59,6 +59,26 @@ A directory install should advertise locations under its destination even when
 the site is missing or is a regular file inside the installed directory.
 Lookup can still fall back to other locations.
 
+  $ mkdir -p fallback/tools
+  $ echo fallback > fallback/tools/tool
+  $ cat >> dune <<'EOF'
+  > (executable
+  >  (name encode)
+  >  (modules encode)
+  >  (libraries dune-site.private))
+  > EOF
+  $ cat > encode.ml <<'EOF'
+  > let () =
+  >   let entry =
+  >     { Dune_site_private.package = "owner"
+  >     ; section = Dune_section.Libexec
+  >     ; dir = Sys.argv.(1)
+  >     }
+  >   in
+  >   print_endline (Dune_site_private.encode_dune_dir_locations [entry])
+  > EOF
+  $ fb=$(dune_cmd native-path "$PWD/fallback")
+  $ fallback_loc=$(dune exec ./encode.exe -- "$fb")
   $ cat > main.ml <<'EOF'
   > let () =
   >   Printf.printf "%d possible locations\n" (List.length Sites.Sites.tools);
@@ -66,11 +86,11 @@ Lookup can still fall back to other locations.
   > EOF
   $ dune_cmd subst 'mkdir -p payload/tools' 'mkdir -p payload' < dune > rule
   $ dune_cmd subst 'payload/tools/tool' 'payload/marker' < rule > dune
-  $ dune runtest
-  1 possible locations
-  tool: missing
+  $ DUNE_DIR_LOCATIONS="$fallback_loc" dune runtest
+  2 possible locations
+  tool: fallback
   $ dune_cmd subst 'payload/marker' 'payload/tools' < dune > rule
   $ mv rule dune
-  $ dune runtest
-  1 possible locations
-  tool: missing
+  $ DUNE_DIR_LOCATIONS="$fallback_loc" dune runtest
+  2 possible locations
+  tool: fallback

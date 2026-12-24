@@ -112,6 +112,7 @@ jobs:
           # sync with the lower bound in opam/dune.opam.template and
           # boot/bootstrap.ml
           - name: Bootstrap with OCaml 4.02
+            shell: bootstrap-check
             run: nix develop -i .#bootstrap-check -c make test-bootstrap-script
           - name: Bootstrap with OCaml 4.14
             run: nix develop -i .#bootstrap-check_4_14 -c make release
@@ -121,6 +122,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
+        with:
+          shell: ${{ matrix.shell }}
       - run: ${{ matrix.run }}
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}

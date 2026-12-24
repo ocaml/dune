@@ -55,32 +55,13 @@ Now we add [mli] files for the two modules whose implementation is generated:
   $ touch other_gen.mli
   $ touch parser_raw.mli 
 
-We format again. Filter menhir warnings (which vary by version) to keep output stable.
-  $ dune build @fmt 2>&1 | grep -v "end-of-stream" | grep -v "never reduced" | grep -v 'File "parser_raw.mly"' | grep -v "in total"
-  File "parser_raw.mli", line 1, characters 0-0:
-  --- parser_raw.mli
-  +++ parser_raw.mli.corrected
-  @@ -1,8 +1,6 @@
-  -
-   (* The type of tokens. *)
-   
-  -type token = 
-  -  | EOL
-  +type token = EOL
-   
-   (* This exception is raised by the monolithic API functions. *)
-   
-  @@ -10,4 +8,4 @@
-   
-   (* The monolithic API. *)
-   
-  -val prog: (Lexing.lexbuf -> token) -> Lexing.lexbuf -> (unit)
-  +val prog : (Lexing.lexbuf -> token) -> Lexing.lexbuf -> unit
-  [1]
+We format again. [parser_raw.mli] is a target of the promoted menhir rule, so it
+is not formatted:
+  $ dune build @fmt
 
-FIXME: unexpectedly, Dune generated the missing parser
+As expected, Dune did not try to generate the missing implem for [Parser_raw]
   $ dune_cmd exists _build/default/parser_raw.ml
-  true
+  false
 
 As expected, Dune did not try to generate the missing implem for [Other_gen]
   $ dune_cmd exists _build/default/other_gen.ml

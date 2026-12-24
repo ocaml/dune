@@ -4,6 +4,7 @@
   :standard
   \
   appendable_list_quick_tests
+  bin_tests
   fd_tests
   path_external_build_tests
   path_tests
@@ -60,6 +61,16 @@
   (pps ppx_expect)))
 
 (library
+ (name stdune_bin_tests)
+ (modules bin_tests)
+ (enabled_if
+  (= %{os_type} Win32))
+ (inline_tests)
+ (libraries stdune)
+ (preprocess
+  (pps ppx_expect)))
+
+(library
  (name stdune_fd_tests)
  (modules fd_tests)
  (inline_tests)
@@ -72,6 +83,7 @@
  (enabled_if
   (= %{os_type} Win32))
  (deps
+  (alias runtest-stdune_bin_tests)
   (alias runtest-stdune_fd_tests)))
 
 (alias

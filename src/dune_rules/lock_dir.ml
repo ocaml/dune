@@ -521,6 +521,12 @@ let lock_dir_active ctx =
      | Some source -> Source_tree.find_dir source >>| Option.is_some)
 ;;
 
+let dev_tools_enabled ctx =
+  match Config.get Compile_time.lock_dev_tools with
+  | `Enabled -> Memo.return true
+  | `Disabled -> lock_dir_active ctx
+;;
+
 let source_kind (source : Dune_pkg.Source.t) =
   let loc, url = source.url in
   let error paragraphs = Error (User_error.make ~loc paragraphs) in

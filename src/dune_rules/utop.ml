@@ -122,10 +122,13 @@ let requires ~loc ~db ~libs =
   >>= Lib.closure ~linking:true ~for_
 ;;
 
-let utop_dev_tool_lock_dir_exists =
-  Memo.Lazy.create ~name:"utop-dev-tool-lock-dir-exists" (fun () ->
+let uses_utop_dev_tool context =
+  Lock_dir.dev_tools_enabled context
+  >>= function
+  | false -> Memo.return false
+  | true ->
     Lock_dir.dev_tool_external_lock_dir Utop
-    >>= fun path -> Fs_memo.dir_exists (Path.Outside_build_dir.External path))
+    >>= fun path -> Fs_memo.dir_exists (Path.Outside_build_dir.External path)
 ;;
 
 let utop_findlib_conf =
@@ -140,7 +143,7 @@ let utop_ocamlpath =
 (* Utop uses findlib at runtime. Give it a findlib.conf pointing to the
    locked library directories instead of relying on the system configuration. *)
 let findlib_conf sctx ~dir =
-  Memo.Lazy.force utop_dev_tool_lock_dir_exists
+  uses_utop_dev_tool (Context.name (Super_context.context sctx))
   >>= function
   | false ->
     (* If there isn't lockdir don't create the findlib.conf rule. *)
@@ -159,8 +162,10 @@ let findlib_conf sctx ~dir =
 
 let lib_db sctx ~dir =
   let* scope = Scope.DB.find_by_dir dir in
-  let* lock_dir_exists = Memo.Lazy.force utop_dev_tool_lock_dir_exists in
-  match lock_dir_exists with
+  let* uses_utop_dev_tool =
+    uses_utop_dev_tool (Context.name (Super_context.context sctx))
+  in
+  match uses_utop_dev_tool with
   | false -> Memo.return (Scope.libs scope)
   | true ->
     let* ocamlpath = Memo.Lazy.force utop_ocamlpath in

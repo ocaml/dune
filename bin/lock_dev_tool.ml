@@ -81,10 +81,6 @@ let lock_dev_tool dev_tool =
 
 let lock_dev_tool_if_enabled dev_tool =
   let open Memo.O in
-  let* enabled =
-    match Config.get Dune_rules.Compile_time.lock_dev_tools with
-    | `Enabled -> Memo.return true
-    | `Disabled -> Dune_rules.Lock_dir.lock_dir_active Context_name.default
-  in
+  let* enabled = Dune_rules.Lock_dir.dev_tools_enabled Context_name.default in
   if enabled then lock_dev_tool dev_tool else Memo.return ()
 ;;

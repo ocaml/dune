@@ -57,7 +57,7 @@ let term =
         | true ->
           let* () = Build_system.build_file utop_exe in
           let* findlib_conf =
-            Memo.Lazy.force Utop.utop_dev_tool_lock_dir_exists
+            Utop.uses_utop_dev_tool ctx_name
             >>= function
             | false -> Memo.return None
             | true ->

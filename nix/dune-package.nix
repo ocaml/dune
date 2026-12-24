@@ -7,6 +7,8 @@
 #   - `windows-static`: mingw static cross build (via `dune build -x windows`,
 #     driven from the `dune-target.nix` derivation)
 #   - `dune-static`: alias for `musl-static`
+#   - `monitor`, `monitor-static`: `dune-monitor`, with the packages and the
+#     dune of `default` and of `musl-static`
 {
   nixpkgs,
   pkgs,
@@ -42,6 +44,11 @@ let
         (fs.fileFilter (file: file.hasExt "opam" || file.hasExt "template") src)
       ]
     );
+
+  dune-build-source = lib.fileset.toSource {
+    root = src;
+    fileset = dune-build-files;
+  };
 
   # Static musl build: nixpkgs' own dune, pointed at this source tree and
   # bootstrapped with `--static`. Matches the setup on `main`. The
@@ -125,6 +132,62 @@ let
         );
       })
     ];
+
+  # Only the executable: its libraries from this source tree are linked in.
+  monitorFor =
+    ocamlPackages:
+    (ocamlPackages.overrideScope (
+      oself: osuper: {
+        # The macOS binary would link to the libev of the Nix store.
+        lwt = osuper.lwt.overrideAttrs { LWT_DISCOVER_ARGUMENTS = "--use-libev false"; };
+      }
+    )).callPackage
+      (
+        {
+          stdenv,
+          dune_3,
+          ocaml,
+          findlib,
+          csexp,
+          lwd,
+          lwt,
+          nottui,
+          notty-community,
+          pp,
+          re,
+        }:
+        stdenv.mkDerivation {
+          pname = "dune-monitor";
+          version = "3.x-n/a";
+          src = dune-build-source;
+          nativeBuildInputs = [
+            ocaml
+            findlib
+            dune_3
+          ];
+          buildInputs = [
+            csexp
+            lwd
+            lwt
+            nottui
+            notty-community
+            pp
+            re
+          ];
+          strictDeps = true;
+          dontConfigure = true;
+          buildPhase = ''
+            runHook preBuild
+            dune build --release -j $NIX_BUILD_CORES _build/install/default/bin/dune-monitor
+            runHook postBuild
+          '';
+          installPhase = ''
+            runHook preInstall
+            install -D _build/install/default/bin/dune-monitor $out/bin/dune-monitor
+            runHook postInstall
+          '';
+        }
+      );
 in
 rec {
   # Built with plain nixpkgs, whose OCaml is in cache.nixos.org.
@@ -133,10 +196,7 @@ rec {
     stdenv.mkDerivation {
       pname = "dune";
       version = "3.x-n/a";
-      src = lib.fileset.toSource {
-        root = src;
-        fileset = dune-build-files;
-      };
+      src = dune-build-source;
       nativeBuildInputs = with ocamlPackages; [
         ocaml
       ];
@@ -152,6 +212,14 @@ rec {
     };
 
   musl-static = pkgs-static.pkgsCross.musl64.ocamlPackages.dune;
+
+  monitor =
+    monitorFor nixpkgs.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.ocamlPackages
+      { dune_3 = default; };
+
+  monitor-static = (monitorFor pkgs-static.pkgsCross.musl64.ocamlPackages { }).overrideAttrs {
+    OCAMLPARAM = "_,ccopt=-static";
+  };
 
   # `framePointerSupport` is forced off because mingw can't build OCaml.
   # Use the bootstrapped Dune from this source tree so unreleased language

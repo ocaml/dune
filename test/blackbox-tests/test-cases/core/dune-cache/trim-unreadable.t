@@ -21,9 +21,9 @@ shared cache) and should not crash when a files shard directory is unreadable.
 Case 1: unreadable metadata file should be preserved, not deleted.
   $ chmod 000 "$meta"
   $ dune cache trim --trimmed-size=0B
-  Freed 63B (1 files removed)
+  Freed 0B (0 files removed)
   $ test -f "$meta" && echo "metadata preserved" || echo "metadata deleted!"
-  metadata deleted!
+  metadata preserved
   $ chmod 400 "$meta" 2>/dev/null || true
 
 Case 2: unreadable files shard directory should not crash trim.

@@ -578,50 +578,41 @@ module Produced = struct
         { root; contents }
     =
     let open Fiber.O in
-    let errors = ref [] in
-    let f path =
-      let+ result = f path in
-      match result with
-      | Ok value -> Some value
-      | Error error ->
-        errors := (path, error) :: !errors;
-        None
-    in
-    let map_files path files =
-      let+ files =
+    let rec aux path { files; subdirs } =
+      let+ files, subdirs =
+        Fiber.fork_and_join
+          (fun () ->
+             Filename_traversal.parallel_map files ~f:(fun file_name _payload ->
+               f (Path.Build.relative_fname path file_name)))
+          (fun () ->
+             Filename_traversal.parallel_map subdirs ~f:(fun dir_name dir_contents ->
+               aux (Path.Build.relative_fname path dir_name) dir_contents))
+      in
+      let ok_files, errors =
         Filename.Array.Map.foldi
           files
-          ~init:(Fiber.return [])
-          ~f:(fun file_name _payload acc ->
-            let* acc = acc in
-            let path = Path.Build.relative_fname path file_name in
-            let* result = f path in
+          ~init:([], [])
+          ~f:(fun file_name result (ok_files, errors) ->
             match result with
-            | None -> Fiber.return acc
-            | Some value -> Fiber.return ((file_name, value) :: acc))
+            | Ok value -> (file_name, value) :: ok_files, errors
+            | Error error ->
+              ok_files, (Path.Build.relative_fname path file_name, error) :: errors)
       in
-      Filename.Array.Map.of_sorted_list_exn (List.rev files)
-    in
-    let rec map_subdirs path subdirs =
-      let+ subdirs =
+      let ok_subdirs, errors =
         Filename.Array.Map.foldi
           subdirs
-          ~init:(Fiber.return [])
-          ~f:(fun dir_name dir_contents acc ->
-            let* acc = acc in
-            let dir = Path.Build.relative_fname path dir_name in
-            let* mapped = aux dir dir_contents in
-            Fiber.return ((dir_name, mapped) :: acc))
+          ~init:([], errors)
+          ~f:(fun dir_name (mapped, dir_errors) (ok_subdirs, errors) ->
+            (dir_name, mapped) :: ok_subdirs, dir_errors @ errors)
       in
-      Filename.Array.Map.of_sorted_list_exn (List.rev subdirs)
-    and aux path { files; subdirs } =
-      let* files = map_files path files in
-      let+ subdirs = map_subdirs path subdirs in
-      { files; subdirs }
+      ( { files = Filename.Array.Map.of_sorted_list_exn (List.rev ok_files)
+        ; subdirs = Filename.Array.Map.of_sorted_list_exn (List.rev ok_subdirs)
+        }
+      , errors )
     in
-    let+ contents = aux root contents in
+    let+ contents, errors = aux root contents in
     let result = { root; contents } in
-    match Nonempty_list.of_list !errors with
+    match Nonempty_list.of_list errors with
     | None -> Ok result
     | Some list -> Error list
   ;;

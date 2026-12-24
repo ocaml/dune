@@ -283,13 +283,15 @@ Jobs:
   Linux; the core tests on macOS, ``@runtest-windows`` on Windows
   (``ci/opam-ci.sh``).
 * ``nix-shard``: every shard, on Linux.
-* ``nix-check``: formatting, line endings and docs.
+* ``format``: formatting and line endings.
 * ``nix-build-check``: bootstraps on OCaml 4.02, 4.14 and trunk, and the
   microbenchmark build. These wait for the core tests on pull requests, but
   start alongside them on ``main``.
 * ``nix-cache`` (``main`` only): binary caches of the Nix shells' store paths
   no public substituter serves (``ci/nix-export-binary-cache.sh``).
 * ``cygwin``: Cygwin bootstrap.
+
+``doc.yml`` builds the documentation, only when a file it depends on changes.
 
 Setting Up Your Development Environment Using Nix
 =================================================

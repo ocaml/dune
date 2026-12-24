@@ -65,26 +65,16 @@ jobs:
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
-  # Checks that each run one command in a Nix dev shell.
-  nix-check:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Format
-            run: nix develop .#fmt -c make fmt-preview
-          - name: Documentation
-            run: LC_ALL=C nix develop .#doc -c make doc
+  format:
+    name: Format
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       # Must run before anything else touches the tree.
       - name: Ensure no files with CRLF line endings are committed
-        if: matrix.name == 'Format'
         run: git diff --exit-code
       - uses: ./.github/actions/nix-shell
-      - run: ${{ matrix.run }}
+      - run: nix develop .#fmt -c make fmt-preview
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 

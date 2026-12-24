@@ -1,0 +1,37 @@
+name: Documentation
+
+on:
+  pull_request:
+    paths: &paths
+      - doc/**
+      # Not part of the website (see exclude_patterns in doc/conf.py).
+      - "!doc/changes/**"
+      - "!doc/dev/**"
+      - "!doc/papers/**"
+      # doc/conf.py reads the latest version from it.
+      - otherlibs/dune-rpc/types.ml
+      - Makefile
+      - flake.nix
+      - flake.lock
+      - .github/actions/nix-shell/**
+      - .github/workflows/doc.yml
+  push:
+    branches:
+      - main
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  doc:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix-shell
+      - run: LC_ALL=C nix develop .#doc -c make doc

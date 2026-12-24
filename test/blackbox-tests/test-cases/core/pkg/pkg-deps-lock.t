@@ -3,11 +3,16 @@ lock-file package.
 
   $ make_lockdir
 
+On Windows, stripping the suffix from a binary named .exe would leave an
+empty name. This must not break looking up the package's files or building its
+dependents.
+
   $ make_lockpkg lockpkg <<'EOF'
   > (version 0.0.1)
   > (install
   >  (progn
-  >   (run mkdir -p %{pkg-self:share})
+  >   (run mkdir -p %{pkg-self:share} %{pkg-self:bin})
+  >   (run touch %{pkg-self:bin}/.exe)
   >   (system "echo lock-data > %{pkg-self:share}/data.txt")))
   > EOF
 
@@ -46,3 +51,15 @@ Requesting a file that doesn't exist in the lock-file package is rejected:
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   Error: File missing.txt not found in section share of package lockpkg
   [1]
+
+A dependent of the package can be built:
+
+  $ make_lockpkg dependent <<'EOF'
+  > (version 0.0.1)
+  > (depends lockpkg)
+  > (build
+  >  (run echo built))
+  > EOF
+
+  $ build_pkg dependent
+  built

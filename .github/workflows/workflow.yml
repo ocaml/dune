@@ -62,6 +62,13 @@ jobs:
           key: ${{ steps.dune-cache.outputs.key }}
           restore-keys: ${{ steps.dune-cache.outputs.prefix }}
       - run: nix develop -i -k HOME -s CI true .#core -c make test-core
+      - name: Upload the bootstrapped Dune for nix-shard
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: dune-bootstrap
+          path: _boot/dune.exe
+          retention-days: 1
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
@@ -242,6 +249,18 @@ jobs:
       - uses: ./.github/actions/nix-shell
         with:
           shell: ${{ matrix.shell }}
+      # OxCaml bootstraps its own, to check that Dune bootstraps with it.
+      - name: Download the bootstrapped Dune
+        id: bootstrap
+        if: matrix.shell != 'ox'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: dune-bootstrap
+          path: ${{ runner.temp }}/dune-bootstrap
+      - name: Install the bootstrapped Dune
+        if: steps.bootstrap.outcome == 'success'
+        run: install -D "$RUNNER_TEMP/dune-bootstrap/dune.exe" _boot/dune.exe
       - run: ${{ matrix.run }}
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}

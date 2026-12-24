@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Usage: ci/opam-ci.sh prepare
+#        ci/opam-ci.sh cache-key COMPILER
 #        ci/opam-ci.sh setup VERSION
 #        ci/opam-ci.sh deps
 #        ci/opam-ci.sh test
@@ -9,6 +10,7 @@
 #
 #   prepare  Before setup-ocaml: refresh the apt package listing if
 #            APT_UPDATE is true.
+#   cache-key  Name the cache of the dependencies at this commit.
 #   setup    After setup-ocaml: install the dependencies dune needs to build
 #            itself, pinning the repository at VERSION, and set up the macOS
 #            runner.
@@ -23,6 +25,15 @@
 set -euo pipefail
 
 os=${RUNNER_OS:?RUNNER_OS is not set}
+
+# opam builds with `dune build -p`, which ignores the user config. Keep the
+# cache on the same drive as the switch, so that dune can hardlink. It cannot
+# in opam's sandbox on Linux.
+enable_dune_cache() {
+  if [ "$os" != Linux ]; then
+    export DUNE_CACHE=enabled DUNE_CACHE_ROOT="$RUNNER_TEMP/dune-cache"
+  fi
+}
 
 case ${1:-} in
   prepare)
@@ -44,7 +55,18 @@ case ${1:-} in
     fi
     ;;
 
+  cache-key)
+    compiler=${2:?Usage: ci/opam-ci.sh cache-key COMPILER}
+    # Cache keys cannot contain commas.
+    prefix=opam-deps-$os-${compiler//,/-}-
+    {
+      echo "key=$prefix$GITHUB_SHA"
+      echo "prefix=$prefix"
+    } >> "$GITHUB_OUTPUT"
+    ;;
+
   setup)
+    enable_dune_cache
     version=${2:?Usage: ci/opam-ci.sh setup VERSION}
     # Install ocamlfind-secondary and ocaml-secondary-compiler, if needed
     opam pin -n . --with-version="$version"
@@ -62,6 +84,7 @@ case ${1:-} in
       echo "RUN_TESTS is not true: skipping."
       exit 0
     fi
+    enable_dune_cache
     if [ "$os" = macOS ]; then
       brew install openssl@3 libplist
       sigtool_rev=8909403b9e13544d6653611061edabf5bee65e0b
@@ -95,6 +118,8 @@ case ${1:-} in
       # Add only the dev tools needed by @runtest-core.
       opam install ocamlfind 'ppx_expect>=v0.17' ppx_inline_test \
         ppx_optcomp 'ppxlib>=0.37.0'
+      opam exec -- make install-ocamlformat
+      opam exec -- ocamlformat --version
     fi
     ;;
 
@@ -107,14 +132,12 @@ case ${1:-} in
       # No test in @runtest-windows needs the real ocamlformat.
       opam exec -- make test-windows
     else
-      opam exec -- make install-ocamlformat
-      opam exec -- ocamlformat --version
       opam exec -- make test-core
     fi
     ;;
 
   *)
-    echo "Usage: ci/opam-ci.sh prepare|setup VERSION|deps|test" >&2
+    echo "Usage: ci/opam-ci.sh prepare|cache-key COMPILER|setup VERSION|deps|test" >&2
     exit 2
     ;;
 esac

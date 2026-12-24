@@ -203,6 +203,13 @@ jobs:
       - name: Prepare the runner
         run: bash ci/opam-ci.sh prepare
 
+      - name: Name the cache of the dependencies
+        id: deps-cache
+        if: runner.os != 'Linux'
+        run: bash ci/opam-ci.sh cache-key "$COMPILER"
+        env:
+          COMPILER: ${{ matrix.ocaml-compiler }}
+
       - name: Use OCaml ${{ matrix.ocaml-compiler }}
         uses: ocaml/setup-ocaml@v3
         with:
@@ -217,6 +224,13 @@ jobs:
 
       - name: Install deps
         run: bash ci/opam-ci.sh deps
+
+      # main never restores this cache, so it only holds what this run built.
+      - uses: actions/cache/save@v6
+        if: runner.os != 'Linux'
+        with:
+          path: ${{ runner.temp }}/dune-cache
+          key: ${{ steps.deps-cache.outputs.key }}
 
       - name: Run test suite
         run: bash ci/opam-ci.sh test
@@ -401,7 +415,8 @@ jobs:
   # that other workflows on main use (e.g. bench.yml); superseded Nix entries
   # are removed earlier by the "Make room" steps of nix-cache. Core Dune
   # cache snapshots instead keep the two newest main entries, regardless of
-  # access time, limiting archive accumulation while retaining a fallback.
+  # access time, limiting archive accumulation while retaining a fallback, and
+  # the caches of the opam dependencies only the newest entry per system.
   # A job that fails before restoring (e.g. a flaky apt mirror) does not touch
   # its entry this run; the grace period still protects it if it was used in
   # the last GRACE_SECONDS. After a long idle period or repeated early failures

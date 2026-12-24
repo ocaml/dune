@@ -424,7 +424,7 @@ let%expect_test "empty panes, tab hotkeys, synopsis truncation, and tiny sizes" 
   [%expect
     {|
     empty diag: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No diagnostics.
-    empty jobs: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No running jobs.
+    empty jobs: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | PID      ELAPSED   COMMAND | ――――――――――――――――――――――――――――――――――――――― | No running jobs.
     empty trace: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | Trace: <none> | Events: 0 | Cache: n/a ( | ―――――――――――――――――――――――――――――――――――――――― | Waiting for trace events...
     collapsed has ellipsis: true
     tiny sizes rendered cleanly: true |}]
@@ -1401,11 +1401,11 @@ let%expect_test "slowest actions position as running jobs come and go" =
     print_position "idle again" [ stop 2; stop 4 ]);
   [%expect
     {|
-    idle: row 7
-    1 job: row 9
+    idle: row 12
+    1 job: row 12
     4 jobs: row 12
-    2 jobs: row 10
-    idle again: row 7 |}]
+    2 jobs: row 12
+    idle again: row 12 |}]
 ;;
 
 let%expect_test "promoted badge ignores staged diffs and matches workspace-relative path" =

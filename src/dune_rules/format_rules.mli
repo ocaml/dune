@@ -4,3 +4,7 @@ open Import
     not available in $PATH, just display an error message when the alias is
     built. *)
 val setup_alias : Super_context.t -> dir:Path.Build.t -> unit Memo.t
+
+(** [uses_ocamlformat dir] is whether the format alias of [dir] or of one of its
+    subdirectories, in the default context, formats a file with ocamlformat. *)
+val uses_ocamlformat : Path.Source.t -> bool Memo.t

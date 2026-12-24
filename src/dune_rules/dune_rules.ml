@@ -3,6 +3,7 @@ module Action_builder = Action_builder
 module Alias = Alias0
 module Findlib = Findlib
 module Main = Main
+module Format_rules = Format_rules
 module Context = Context
 module Env_node = Env_node
 module Link_flags = Link_flags

@@ -189,6 +189,22 @@ jobs:
       - name: Prepare the runner
         run: bash ci/opam-ci.sh prepare
 
+      - name: Name the cache of the dependencies
+        id: deps-cache
+        if: runner.os != 'Linux'
+        run: bash ci/opam-ci.sh cache-key "$COMPILER"
+        env:
+          COMPILER: ${{ matrix.ocaml-compiler }}
+      # Before setup-ocaml: on Windows, unpacking takes over ten times longer
+      # after it.
+      - uses: actions/cache/restore@v6
+        if: runner.os != 'Linux'
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/dune-cache
+          key: ${{ steps.deps-cache.outputs.key }}
+          restore-keys: ${{ steps.deps-cache.outputs.prefix }}
+
       - name: Use OCaml ${{ matrix.ocaml-compiler }}
         uses: ocaml/setup-ocaml@v3
         with:

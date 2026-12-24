@@ -24,7 +24,7 @@ jobs:
         with:
           sparse-checkout: ci
       - id: check
-        run: ci/cygwin-failure.sh check
+        run: ci/scheduled-failure.sh check cygwin.yml
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -61,7 +61,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: ci
-      - run: ci/cygwin-failure.sh report "$FIRST_RUN" "$GITHUB_RUN_ID"
+      - run: >-
+          ci/scheduled-failure.sh report
+          "The weekly Cygwin bootstrap is failing" "$FIRST_RUN" "$GITHUB_RUN_ID"
         env:
           FIRST_RUN: ${{ needs.first-failure.outputs.run }}
           GH_TOKEN: ${{ github.token }}

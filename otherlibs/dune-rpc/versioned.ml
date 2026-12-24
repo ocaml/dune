@@ -167,19 +167,26 @@ struct
      version negotiation for the session. To resolve this, we also keep a
      mapping of all known keys and their associated method names, which we use
      to construct the initial version menu, then discard. *)
+  type 'state snapshot =
+    { declared_requests : Method.Version.Set.t Method.Name.Map.t * Univ_map.t
+    ; declared_notifications : Method.Version.Set.t Method.Name.Map.t * Univ_map.t
+    ; implemented_requests : 'state r_handler Method.Version.Map.t Method.Name.Map.t
+    ; implemented_notifications : 'state n_handler Method.Version.Map.t Method.Name.Map.t
+    }
+
   type 'state builder =
     { mutable declared_requests : Method.Version.Set.t Method.Name.Map.t * Univ_map.t
     ; mutable declared_notifications : Method.Version.Set.t Method.Name.Map.t * Univ_map.t
-    ; implemented_requests :
-        (Method.Name.t, 'state r_handler Method.Version.Map.t) Table.t
-    ; implemented_notifications :
-        (Method.Name.t, 'state n_handler Method.Version.Map.t) Table.t
+    ; mutable implemented_requests :
+        'state r_handler Method.Version.Map.t Method.Name.Map.t
+    ; mutable implemented_notifications :
+        'state n_handler Method.Version.Map.t Method.Name.Map.t
     }
 
   module Handler = struct
     type 'state t =
       { menu : Menu.t
-      ; builder : 'state builder
+      ; snapshot : 'state snapshot
       }
 
     let code_error ~message exn =
@@ -188,56 +195,62 @@ struct
     ;;
 
     let handle_request
-          { menu; builder = { implemented_requests; _ } }
+          { menu; snapshot = { implemented_requests; _ } }
           state
           (id, { Call.method_; params })
       =
       match
-        Table.find implemented_requests method_
+        Method.Name.Map.find implemented_requests method_
         |> lookup_version ~menu ~method_ ~verb:"unimplemented"
       with
       | Error e -> Fiber.return (Error (Version_error.to_response_error e))
       | Ok (R (f, T gen)) ->
-        (match Conv.of_sexp gen.req params with
-         | Error e -> Fiber.return (Error (Response.Error.of_conv e))
+        (match
+           match Conv.of_sexp gen.req params with
+           | Error e -> Error (Response.Error.of_conv e)
+           | Ok req -> Ok (gen.upgrade_req req)
+         with
+         | Error _ as err -> Fiber.return err
+         | exception Response.Error.E err -> Fiber.return (Error err)
+         | exception e -> Fiber.return (code_error ~message:"Unable to decode request" e)
          | Ok req ->
            let open Fiber.O in
-           (match gen.upgrade_req req with
-            | exception e ->
-              Fiber.return (code_error ~message:"Unable to decode request" e)
-            | req ->
-              let+ resp = f state id req in
-              (match gen.downgrade_resp resp with
-               | resp -> Ok (Conv.to_sexp gen.resp resp)
-               | exception e -> code_error ~message:"Unable to encode response" e)))
+           let+ resp = f state id req in
+           (match Conv.to_sexp gen.resp (gen.downgrade_resp resp) with
+            | resp -> Ok resp
+            | exception Response.Error.E err -> Error err
+            | exception e -> code_error ~message:"Unable to encode response" e))
     ;;
 
     let handle_notification
-          { menu; builder = { implemented_notifications; _ } }
+          { menu; snapshot = { implemented_notifications; _ } }
           state
           { Call.method_; params }
       =
       match
-        Table.find implemented_notifications method_
+        Method.Name.Map.find implemented_notifications method_
         |> lookup_version ~menu ~method_ ~verb:"unimplemented"
       with
       | Error e -> Fiber.return (Error (Version_error.to_response_error e))
       | Ok (N (f, T gen)) ->
-        (match Conv.of_sexp gen.req params with
-         | Error e -> Fiber.return (Error (Response.Error.of_conv e))
+        (match
+           match Conv.of_sexp gen.req params with
+           | Error e -> Error (Response.Error.of_conv e)
+           | Ok req -> Ok (gen.upgrade_req req)
+         with
+         | Error _ as err -> Fiber.return err
+         | exception Response.Error.E err -> Fiber.return (Error err)
+         | exception e ->
+           Fiber.return (code_error ~message:"Unable to decode notification" e)
          | Ok req ->
-           (match gen.upgrade_req req with
-            | exception e ->
-              Fiber.return (code_error ~message:"Unable to decode notification" e)
-            | req ->
-              let open Fiber.O in
-              let+ () = f state req in
-              Ok ()))
+           let open Fiber.O in
+           let+ () = f state req in
+           Ok ())
     ;;
 
     let prepare_request
           (type a b)
-          { menu; builder = { declared_requests; _ } }
+          { menu; snapshot = { declared_requests; _ } }
           ({ Decl.method_; key } : (a, b) Decl.Request.witness)
       : ((a, b) Staged.request, Version_error.t) result
       =
@@ -257,7 +270,7 @@ struct
 
     let prepare_notification
           (type a)
-          { menu; builder = { declared_notifications; _ } }
+          { menu; snapshot = { declared_notifications; _ } }
           ({ Decl.method_; key } : a Decl.Notification.witness)
       : (a Staged.notification, Version_error.t) result
       =
@@ -296,9 +309,9 @@ struct
       in
       let declared_requests = batch_declarations declared_request_versions in
       let declared_notifications = batch_declarations declared_notification_versions in
-      let batch_implementations table =
-        Table.foldi table ~init:[] ~f:(fun name listing acc ->
-          (name, Method.Version.Map.keys listing) :: acc)
+      let batch_implementations map =
+        Method.Name.Map.to_list_map map ~f:(fun name listing ->
+          name, Method.Version.Map.keys listing)
       in
       let implemented_requests = batch_implementations implemented_requests in
       let implemented_notifications = batch_implementations implemented_notifications in
@@ -315,8 +328,8 @@ struct
     let create () =
       let declared_requests = Method.Name.Map.empty, Univ_map.empty in
       let declared_notifications = Method.Name.Map.empty, Univ_map.empty in
-      let implemented_requests = Table.create (module Method.Name) 16 in
-      let implemented_notifications = Table.create (module Method.Name) 16 in
+      let implemented_requests = Method.Name.Map.empty in
+      let implemented_notifications = Method.Name.Map.empty in
       { declared_requests
       ; declared_notifications
       ; implemented_requests
@@ -324,14 +337,37 @@ struct
       }
     ;;
 
-    let has_request t method_ =
-      Method.Name.Map.mem (fst t.declared_requests) method_
-      || Table.mem t.implemented_requests method_
+    let copy
+          { declared_requests
+          ; declared_notifications
+          ; implemented_requests
+          ; implemented_notifications
+          }
+      =
+      { declared_requests
+      ; declared_notifications
+      ; implemented_requests
+      ; implemented_notifications
+      }
     ;;
 
-    let has_notification t method_ =
-      Method.Name.Map.mem (fst t.declared_notifications) method_
-      || Table.mem t.implemented_notifications method_
+    let has_request
+          { declared_requests = declared_request_versions, _; implemented_requests; _ }
+          method_
+      =
+      Method.Name.Map.mem declared_request_versions method_
+      || Method.Name.Map.mem implemented_requests method_
+    ;;
+
+    let has_notification
+          { declared_notifications = declared_notification_versions, _
+          ; implemented_notifications
+          ; _
+          }
+          method_
+      =
+      Method.Name.Map.mem declared_notification_versions method_
+      || Method.Name.Map.mem implemented_notifications method_
     ;;
 
     let declare_request
@@ -339,7 +375,7 @@ struct
           ({ Decl.Request.decl = { method_; key }; generations } : _ Decl.request)
       =
       if has_notification t method_ then raise_request_and_notification method_;
-      if Table.mem t.implemented_requests method_
+      if Method.Name.Map.mem t.implemented_requests method_
       then raise_declared_and_implemented method_;
       t.declared_requests <- declare_in t.declared_requests ~method_ ~key ~generations
     ;;
@@ -350,7 +386,7 @@ struct
             _ Decl.notification)
       =
       if has_request t method_ then raise_request_and_notification method_;
-      if Table.mem t.implemented_notifications method_
+      if Method.Name.Map.mem t.implemented_notifications method_
       then raise_declared_and_implemented method_;
       t.declared_notifications
       <- declare_in t.declared_notifications ~method_ ~key ~generations
@@ -359,9 +395,9 @@ struct
     let implement_in ~declared_keys ~implemented ~method_ generations ~wrap =
       if Method.Name.Map.mem declared_keys method_
       then raise_declared_and_implemented method_;
-      let prior = Table.find implemented method_ in
+      let prior = Method.Name.Map.find implemented method_ in
       let generations = List.map generations ~f:(fun (n, gen) -> n, wrap gen) in
-      Table.set
+      Method.Name.Map.set
         implemented
         method_
         (merge_generations ~method_ ~existing:Method.Version.Set.empty ~prior generations)
@@ -374,12 +410,13 @@ struct
       =
       if has_notification t method_ then raise_request_and_notification method_;
       let declared_keys, _ = t.declared_requests in
-      implement_in
-        ~declared_keys
-        ~implemented:t.implemented_requests
-        ~method_
-        generations
-        ~wrap:(fun gen -> R (f, gen))
+      t.implemented_requests
+      <- implement_in
+           ~declared_keys
+           ~implemented:t.implemented_requests
+           ~method_
+           generations
+           ~wrap:(fun gen -> R (f, gen))
     ;;
 
     let implement_request t proc f =
@@ -394,14 +431,32 @@ struct
       =
       if has_request t method_ then raise_request_and_notification method_;
       let declared_keys, _ = t.declared_notifications in
-      implement_in
-        ~declared_keys
-        ~implemented:t.implemented_notifications
-        ~method_
-        generations
-        ~wrap:(fun gen -> N (f, gen))
+      t.implemented_notifications
+      <- implement_in
+           ~declared_keys
+           ~implemented:t.implemented_notifications
+           ~method_
+           generations
+           ~wrap:(fun gen -> N (f, gen))
     ;;
 
-    let to_handler builder ~menu = { Handler.menu; builder }
+    let to_handler
+          ({ declared_requests
+           ; declared_notifications
+           ; implemented_requests
+           ; implemented_notifications
+           } :
+            _ t)
+          ~menu
+      =
+      let snapshot : _ snapshot =
+        { declared_requests
+        ; declared_notifications
+        ; implemented_requests
+        ; implemented_notifications
+        }
+      in
+      { Handler.menu; snapshot }
+    ;;
   end
 end

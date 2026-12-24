@@ -7,11 +7,9 @@
 # run started (less MARGIN_SECONDS, for clock skew) and was last accessed
 # more than GRACE_SECONDS ago. Then append a table of the remaining entries
 # to GITHUB_STEP_SUMMARY, and warn if what remains is at least 90% of
-# BUDGET_BYTES. Core Dune cache snapshots instead retain only the two
-# newest main entries across compatibility partitions (about 1.1 GiB total
-# in the measured workload). This also retains a fallback if core fails.
-# Caches of the opam dependencies retain only the newest main entry for each
-# system and compiler, and the Nix Git cache only its newest main entry.
+# BUDGET_BYTES. The core Dune cache and the caches of the opam dependencies
+# instead retain only the newest main entry for each system and compiler, and
+# the Nix Git cache only its newest main entry.
 #
 # Environment: GH_TOKEN, GH_REPO, GITHUB_RUN_ID, GITHUB_STEP_SUMMARY,
 # MARGIN_SECONDS, GRACE_SECONDS, BUDGET_BYTES.
@@ -34,22 +32,17 @@ caches=$(gh cache list --limit 1000 \
 total=$(jq '[.[].sizeInBytes] | add // 0' <<<"$caches")
 doomed=$(jq -r --argjson cutoff "$cutoff" --argjson grace "$grace" '
   def ts: sub("\\.[0-9]+"; "") | fromdateiso8601;
-  def core: .key | startswith("dune-core-v1-");
-  def deps: .key | startswith("opam-deps-");
+  def per_system: .key | startswith("dune-core-v1-") or startswith("opam-deps-");
   def git: .key | startswith("nix-git-");
-  (map(select(.ref == "refs/heads/main" and core))
-   | sort_by(.createdAt) | reverse | .[:2] | map(.id)) as $core_kept
-  | (map(select(.ref == "refs/heads/main" and deps))
-     | group_by(.key | sub("-[0-9a-f]{40}$"; ""))
-     | map(max_by(.createdAt) | .id)) as $deps_kept
+  (map(select(.ref == "refs/heads/main" and per_system))
+   | group_by(.key | sub("-[0-9a-f]{40}$"; ""))
+   | map(max_by(.createdAt) | .id)) as $per_system_kept
   | (map(select(.ref == "refs/heads/main" and git))
      | max_by(.createdAt) | .id) as $git_kept
   | .[]
   | select(.ref != "refs/heads/main"
-           or (if core then
-                 .id as $id | $core_kept | index($id) | not
-               elif deps then
-                 .id as $id | $deps_kept | index($id) | not
+           or (if per_system then
+                 .id as $id | $per_system_kept | index($id) | not
                elif git then
                  .id != $git_kept
                else

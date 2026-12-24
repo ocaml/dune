@@ -51,7 +51,11 @@ BUG: utop is locked even though foo does not use package management.
   $ dune utop --context foo lib
   Solution for _build/.dev-tools.locks/utop:
   - utop.0.0.1
-  utop dev tool
+  File "_build/foo/lib", line 1, characters 0-0:
+  Error: Library "utop" not found.
+  -> required by _build/foo/lib/.utop/.utop.eobjs/byte/dune__exe__Utop.cmo
+  -> required by _build/foo/lib/.utop/utop.bc
+  [1]
 
 foo uses package management, the default context does not.
 BUG: utop is not locked even though foo uses package management.
@@ -75,6 +79,10 @@ default context uses it, foo does not:
   $ dune utop --context foo lib
   Solution for _build/.dev-tools.locks/utop:
   - utop.0.0.1
-  utop dev tool
+  File "_build/foo/lib", line 1, characters 0-0:
+  Error: Library "utop" not found.
+  -> required by _build/foo/lib/.utop/.utop.eobjs/byte/dune__exe__Utop.cmo
+  -> required by _build/foo/lib/.utop/utop.bc
+  [1]
   $ dune utop lib
   utop dev tool

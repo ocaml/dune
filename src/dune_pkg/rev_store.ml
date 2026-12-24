@@ -1000,25 +1000,23 @@ module At_rev = struct
 
   let rec of_rev repo ~revision =
     let* files, submodules = files_and_submodules repo revision in
-    let commit_paths = path_commit_map submodules in
+    let* definitions = Submodule.parse repo revision in
+    (* Like git, a submodule needs both an entry in the tree and a definition
+       in [.gitmodules]. One without the other is skipped. *)
+    let submodules =
+      let defined =
+        List.map definitions ~f:(fun { Submodule.path; source = _ } -> path)
+        |> Path.Local.Set.of_list
+      in
+      Path.Local.Map.filteri (path_commit_map submodules) ~f:(fun path _ ->
+        Path.Local.Set.mem defined path)
+    in
     let+ files =
-      let* submodules = Submodule.parse repo revision in
       (* It's not safe to do a parallel map because adding a remote
          requires getting the lock (which we're now holding) *)
-      Fiber.sequential_map submodules ~f:(fun { Submodule.path; source } ->
-        match Path.Local.Map.find commit_paths path with
-        | None ->
-          User_error.raise
-            ~hints:
-              [ Pp.text
-                  "Make sure the submodule is initialized and committed in the source \
-                   repository"
-              ]
-            [ Pp.textf
-                "Submodule definition %s references non-existing path %s in repo"
-                source
-                (Path.Local.to_string path)
-            ]
+      Fiber.sequential_map definitions ~f:(fun { Submodule.path; source } ->
+        match Path.Local.Map.find submodules path with
+        | None -> Fiber.return File.Set.empty
         | Some revision ->
           let* () = fetch ~env repo ~url:source revision in
           let+ at_rev = of_rev repo ~revision in
@@ -1058,7 +1056,7 @@ module At_rev = struct
         loop (File.path file |> Path.Local.parent));
       recursive_directory_entries
     in
-    { repo; revision; files; recursive_directory_entries; submodules = commit_paths }
+    { repo; revision; files; recursive_directory_entries; submodules }
   ;;
 
   let content

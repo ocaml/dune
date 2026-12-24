@@ -57,9 +57,9 @@ It should act exactly like:
   hello
   world
 
-A submodule can be in a repository without an entry in .gitmodules. git clone
---recurse-submodules leaves such a submodule out, but we crash. The submodule
-is at a new commit, one that we did not fetch above:
+A submodule can be in a repository without an entry in .gitmodules. Like git
+clone --recurse-submodules, we leave such a submodule out. The submodule is at
+a new commit, one that we did not fetch above:
 
   $ git -C $SOMEOTHERREPO commit --allow-empty -m _ --quiet
   $ git -C $SOMEREPO submodule add --quiet $SOMEOTHERREPO undefined
@@ -75,16 +75,12 @@ is at a new commit, one that we did not fetch above:
   > (build (progn (run cat foo) (run cat mysubmodule/bar)))
   > EOF
 
-  $ build_pkg test 2>&1 | awk '/Internal error/,/git returned/'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("git returned non-zero exit code",
-  [1]
+  $ build_pkg test
+  hello
+  world
 
-The entry of a removed submodule can stay in .gitmodules. Git ignores such an
-entry, but we fail on it:
+The entry of a removed submodule can stay in .gitmodules. Like git, we ignore
+such an entry:
 
   $ git -C $SOMEREPO config -f .gitmodules submodule.removed.path removed
   $ git -C $SOMEREPO config -f .gitmodules submodule.removed.url $SOMEOTHERREPO
@@ -99,12 +95,6 @@ entry, but we fail on it:
   > (build (progn (run cat foo) (run cat mysubmodule/bar)))
   > EOF
 
-  $ build_pkg test 2>&1 | dune_cmd subst 'characters \d+-\d+:' 'characters start-eol:' | dune_cmd delete '\^+'
-  File "dune.lock/test.pkg", line 2, characters start-eol:
-  2 | (source (fetch (url "git+file://$TESTCASE_ROOT/somerepo")))
-  Error: Submodule definition
-  $TESTCASE_ROOT/someotherrepo
-  references non-existing path removed in repo
-  Hint: Make sure the submodule is initialized and committed in the source
-  repository
-  [1]
+  $ build_pkg test
+  hello
+  world

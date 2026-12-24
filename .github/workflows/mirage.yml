@@ -29,7 +29,6 @@ jobs:
       uses: ocaml/setup-ocaml@v3
       with:
         ocaml-compiler: 4.14.x
-        opam-depext: false
         opam-pin: false
         opam-repositories: |
           default: git+https://github.com/ocaml/opam-repository#da01f8fcf288d1fb5e87ecc68850f0c4b113f901

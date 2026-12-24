@@ -39,6 +39,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # for git describe
+          filter: tree:0 # but not the files of every commit
       - uses: cachix/install-nix-action@v32
       - run: echo "(version $(git describe --always --dirty --abbrev=7))" >> dune-project
       - run: nix build ${{ matrix.installable }}

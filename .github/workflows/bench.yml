@@ -2,14 +2,11 @@ name: Build time benchmarks
 
 # Do not run this workflow on pull request since this workflow has permission to modify contents.
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - doc/**
-      - "**.md"
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
 
-# Benchmark only the latest pushed commit during a burst of merges.
+# Runs push to gh-pages, so do not let them overlap.
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -75,13 +72,19 @@ jobs:
           cat bench.json
           cat synthetic-benchmark-result.json
 
+      # An alert fails the job in the last step, once all the benchmarks have
+      # run and their results are pushed.
       - name: Store synthetic watch benchmark result
+        id: watch
+        continue-on-error: true
         uses: benchmark-action/github-action-benchmark@v1
         with:
           name: Synthetic Watch Benchmark
           tool: "customSmallerIsBetter"
           output-file-path: bench/synthetic-watch/synthetic-benchmark-result.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          # The default is the tip of the branch, which may have moved.
+          ref: ${{ github.sha }}
           auto-push: false
           # Ratio indicating how worse the current benchmark result is.
           # 175% means if last build took 40s and current takes >70s, it will trigger an alert
@@ -124,12 +127,15 @@ jobs:
         run: jq -s add cold.json warm.json > synthetic-benchmark-result.json
 
       - name: Store synthetic benchmark results
+        id: synthetic
+        continue-on-error: true
         uses: benchmark-action/github-action-benchmark@v1
         with:
           name: Synthetic Benchmark
           tool: "customSmallerIsBetter"
           output-file-path: bench/synthetic/synthetic-benchmark-result.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.sha }}
           auto-push: false
           skip-fetch-gh-pages: true
           # Ratio indicating how worse the current benchmark result is.
@@ -143,7 +149,36 @@ jobs:
 
       # The steps above commit to a local gh-pages branch, the first one
       # after fetching it. Push all the results at once, including those
-      # recorded before a failing alert.
+      # recorded before a failing alert. Only main's results are recorded.
       - name: Push benchmark results
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         run: ci/push-benchmarks.sh
+
+      - name: Fail if results were not stored or raised an alert
+        if: steps.watch.outcome == 'failure' || steps.synthetic.outcome == 'failure'
+        run: exit 1
+
+  report:
+    name: Report the failure
+    needs: build
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ci
+      - id: previous
+        run: ci/scheduled-failure.sh check bench.yml
+      - if: steps.previous.outputs.run != ''
+        run: >-
+          ci/scheduled-failure.sh report
+          "The daily benchmarks are failing" "$PREVIOUS_RUN" "$GITHUB_RUN_ID"
+        env:
+          PREVIOUS_RUN: ${{ steps.previous.outputs.run }}

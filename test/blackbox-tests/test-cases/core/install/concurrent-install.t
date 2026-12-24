@@ -27,17 +27,25 @@ first is blocked reading its source.
   >     printf 'first\n' >"$source"
   >   ) &
   >   writer=$!
-  >   if output=$(
-  >     $timeout --signal=KILL 2 dune install --prefix prefix \
-  >       --display short 2>&1
-  >   ); then
-  >     printf '%s\n' "$output"
-  >     wait "$writer"
-  >     return 1
-  >   else
-  >     printf '%s\n' "$output"
+  >   log=$(mktemp)
+  >   dune install --prefix prefix --display short >"$log" 2>&1 &
+  >   install_pid=$!
+  >   wait_for_line_with_timeout "$log" 'Installing .*' 200 || true
+  >   sleep 0.2
+  >   if kill -0 "$install_pid" 2>/dev/null; then
+  >     kill -KILL "$install_pid" 2>/dev/null || true
+  >     wait "$install_pid" 2>/dev/null || true
+  >     cat "$log"
+  >     rm -f "$log"
   >     kill "$writer" 2>/dev/null || true
   >     wait "$writer" 2>/dev/null || true
+  >   else
+  >     wait "$install_pid" || true
+  >     cat "$log"
+  >     rm -f "$log"
+  >     kill "$writer" 2>/dev/null || true
+  >     wait "$writer" 2>/dev/null || true
+  >     return 1
   >   fi
   > }
 
@@ -177,20 +185,27 @@ fast entry to be installed, so a sequential install would time out.
   $ slow_writer=$!
   $ (printf 'fast\n' >fast) &
   $ fast_writer=$!
-  $ if output=$(
-  >   $timeout --signal=KILL 2 dune install --prefix prefix \
-  >     --display short 2>&1
-  > ); then
-  >   printf '%s\n' "$output"
-  >   wait "$slow_writer" "$fast_writer"
-  >   grep -qx slow prefix/lib/foo/slow
-  >   grep -qx fast prefix/lib/foo/fast
-  > else
-  >   printf '%s\n' "$output"
+  $ log=$(mktemp)
+  > dune install --prefix prefix --display short >"$log" 2>&1 &
+  > install_pid=$!
+  > wait_for_line_with_timeout "$log" 'Installing .*' 200 || true
+  > sleep 0.2
+  > if kill -0 "$install_pid" 2>/dev/null; then
+  >   kill -KILL "$install_pid" 2>/dev/null || true
+  >   wait "$install_pid" 2>/dev/null || true
+  >   cat "$log"
+  >   rm -f "$log"
   >   # Sequential installation blocks on slow and never starts fast.
   >   kill "$slow_writer" "$fast_writer" 2>/dev/null || true
   >   wait "$slow_writer" "$fast_writer" 2>/dev/null || true
   >   false
+  > else
+  >   wait "$install_pid"
+  >   cat "$log"
+  >   rm -f "$log"
+  >   wait "$slow_writer" "$fast_writer"
+  >   grep -qx slow prefix/lib/foo/slow
+  >   grep -qx fast prefix/lib/foo/fast
   > fi
   Installing prefix/lib/foo/slow
   [1]

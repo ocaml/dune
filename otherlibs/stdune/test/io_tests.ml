@@ -612,7 +612,6 @@ let%expect_test "copy file - dst is a directory" =
   let dst = Path.relative dir "final" in
   Io.write_file_exn src "foobarbaz";
   Unix.mkdir (Path.to_string dst) 0o755;
-  Unix.sleepf 0.5;
   match Io.copy_file_exn ~overwrite:true ~src ~dst () with
   | _ -> assert false
   | exception Sys_error s ->

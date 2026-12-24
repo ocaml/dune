@@ -283,7 +283,8 @@ Jobs:
 * ``build``: opam builds on Linux (``main`` only), macOS, Windows and 32-bit
   Linux; the core tests on macOS, ``@runtest-windows`` on Windows
   (``ci/opam-ci.sh``). On pull requests, macOS and Windows reuse the Dune
-  cache of their opam dependencies from ``main``.
+  cache of their opam dependencies from ``main``. The macOS core tests also have
+  their own Dune cache, like ``nix-test`` (``ci/core-cache.sh``).
 * ``nix-shard``: every shard, on Linux. All but OxCaml reuse the Dune that
   ``nix-test`` bootstrapped and its Dune cache (``ci/core-cache.sh``).
 * ``nix-check``: formatting, line endings and docs.

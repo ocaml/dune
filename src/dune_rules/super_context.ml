@@ -7,6 +7,7 @@ type t =
   ; artifacts : Artifacts.t Memo.t
   ; get_node : Path.Build.t -> Env_node.t Memo.t
   ; get_expander : Path.Build.t -> Expander.t Memo.t
+  ; get_action_env : Path.Build.t -> (Env.t * Path.t list) Memo.t
   }
 
 let hash t = Context.hash t.context
@@ -107,27 +108,31 @@ let create ~context ~host_env_tree ~default_env ~root_expander ~artifacts ~conte
          Expander.set_artifacts expander_for_artifacts ~artifacts_host)
     |> Memo.exec
   in
-  { context; host = host_env_tree; artifacts; get_node; get_expander }
+  let get_action_env =
+    Memo.create
+      "super-context-action-env"
+      ~input:(module Path.Build)
+      (fun dir ->
+         let* node = get_node dir in
+         let+ env = Env_node.base_env node
+         and+ local_bin_dirs = Env_node.local_bin_dirs node
+         and+ compiler_bin_paths =
+           Context.host context >>| Context.name >>= Pkg_rules.compiler_bin_paths
+         in
+         (* The lock directory compiler, which [Context] adds to [PATH], is
+            the one exception to the removal of build directory entries. *)
+         ( Global.remove_build_dir_from_env env
+           |> Env_path.cons_multi ~dirs:compiler_bin_paths
+         , local_bin_dirs ))
+    |> Memo.exec
+  in
+  { context; host = host_env_tree; artifacts; get_node; get_expander; get_action_env }
 ;;
 
 let extend_action_env t ~dir action =
   let open Action_builder.O in
   let+ (action : Action.Full.t) = action
-  and+ env, local_bin_dirs =
-    Action_builder.of_memo
-      (let open Memo.O in
-       let* node = t.get_node dir in
-       let+ env = Env_node.base_env node
-       and+ local_bin_dirs = Env_node.local_bin_dirs node
-       and+ compiler_bin_paths =
-         Context.host t.context >>| Context.name >>= Pkg_rules.compiler_bin_paths
-       in
-       (* The lock directory compiler, which [Context] adds to [PATH], is
-          the one exception to the removal of build directory entries. *)
-       ( Global.remove_build_dir_from_env env
-         |> Env_path.cons_multi ~dirs:compiler_bin_paths
-       , local_bin_dirs ))
-  in
+  and+ env, local_bin_dirs = Action_builder.of_memo (t.get_action_env dir) in
   (* Cons path-like vars from the action's environment (bin-layout PATH,
      package-layout OCAMLPATH/etc.) onto the directory env so that both layout
      and system entries remain visible. Other vars from the action's environment

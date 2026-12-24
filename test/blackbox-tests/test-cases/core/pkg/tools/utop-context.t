@@ -1,0 +1,80 @@
+`dune utop --context foo` locks the utop dev tool when the default context uses
+package management, whether foo uses it or not.
+
+  $ mkrepo
+
+A fake utop package, whose toplevel says it is the utop dev tool. It provides
+the [Clflags] the generated toplevel uses:
+
+  $ mkpkg utop <<'EOF'
+  > build: [
+  >   ["sh" "-c" "echo 'let include_dirs : string list ref = ref []' > clflags.ml"]
+  >   ["sh" "-c" "echo 'let main () = print_endline \"utop dev tool\"' > uTop_main.ml"]
+  >   ["ocamlc" "-a" "-o" "utop.cma" "clflags.ml" "uTop_main.ml"]
+  >   ["sh" "-c" "echo 'archive(byte) = \"utop.cma\"' > META"]
+  > ]
+  > install: [
+  >   ["mkdir" "-p" "%{lib}%/utop"]
+  >   ["cp" "META" "utop.cma" "clflags.cmi" "uTop_main.cmi" "%{lib}%/utop"]
+  > ]
+  > EOF
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (lock_dir
+  >  (repositories mock))
+  > (lock_dir
+  >  (path "_build/.dev-tools.locks/utop")
+  >  (repositories mock))
+  > (lock_dir
+  >  (path foo.lock)
+  >  (repositories mock))
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > (context default)
+  > (context (default (name foo) (lock_dir foo.lock)))
+  > EOF
+  $ cat > dune-project <<EOF
+  > (lang dune 3.26)
+  > EOF
+  $ mkdir lib
+  $ cat > lib/dune <<EOF
+  > (library (name lib))
+  > EOF
+  $ touch lib/lib.ml
+
+The default context uses package management, foo does not.
+BUG: utop is locked even though foo does not use package management.
+
+  $ dune pkg lock dune.lock > /dev/null 2>&1
+  $ dune utop --context foo lib
+  Solution for _build/.dev-tools.locks/utop:
+  - utop.0.0.1
+  utop dev tool
+
+foo uses package management, the default context does not.
+BUG: utop is not locked even though foo uses package management.
+
+  $ rm -r dune.lock _build
+  $ dune pkg lock foo.lock > /dev/null 2>&1
+  $ dune utop --context foo lib
+  File "_build/foo/lib", line 1, characters 0-0:
+  Error: Library "utop" not found.
+  -> required by _build/foo/lib/.utop/.utop.eobjs/byte/dune__exe__Utop.cmo
+  -> required by _build/foo/lib/.utop/utop.bc
+  [1]
+
+foo does not use package management, but the utop lock directory exists. The
+default context uses it, foo does not:
+
+  $ rm -r foo.lock
+  $ dune pkg lock dune.lock > /dev/null 2>&1
+  $ test -d _build/.dev-tools.locks && echo exists || echo absent
+  absent
+  $ dune utop --context foo lib
+  Solution for _build/.dev-tools.locks/utop:
+  - utop.0.0.1
+  utop dev tool
+  $ dune utop lib
+  utop dev tool

@@ -55,7 +55,6 @@ jobs:
           - current_examples
           - dream-cli
           - irmin-bench
-          - memtrace_viewer
           - solid_server
  
     steps:

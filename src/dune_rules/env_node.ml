@@ -5,6 +5,7 @@ type t =
   ; base_env : Env.t Memo.Lazy.t
   ; local_bin_dirs : Path.t list Memo.Lazy.t
   ; external_env : Env.t Memo.Lazy.t
+  ; context_env : Env.t Memo.Lazy.t
   ; artifacts : Artifacts.t Memo.Lazy.t
   }
 
@@ -12,6 +13,7 @@ let local_binaries t = Memo.Lazy.force t.local_binaries
 let base_env t = Memo.Lazy.force t.base_env
 let local_bin_dirs t = Memo.Lazy.force t.local_bin_dirs
 let external_env t = Memo.Lazy.force t.external_env
+let context_env t = Memo.Lazy.force t.context_env
 let artifacts t = Memo.Lazy.force t.artifacts
 
 let expand_str_lazy expander sw =
@@ -30,6 +32,7 @@ let make
       ~default_env
       ~default_artifacts
       ~visible_packages
+      ~lockdir_bin_paths
   =
   let open Memo.O in
   let config = Dune_env.find config_stanza ~profile in
@@ -58,6 +61,13 @@ let make
       and+ dirs = Memo.Lazy.force local_bin_dirs in
       Env_path.cons_multi env ~dirs)
   in
+  let context_env =
+    Memo.lazy_ ~name:"context-env" ~cutoff:Env.equal (fun () ->
+      let+ env = Memo.Lazy.force base_env
+      and+ dirs = Memo.Lazy.force local_bin_dirs
+      and+ lockdir_bin_paths = lockdir_bin_paths in
+      Env_path.cons_multi env ~dirs:lockdir_bin_paths |> Env_path.cons_multi ~dirs)
+  in
   let artifacts =
     inherited ~field:artifacts ~root:default_artifacts (fun binaries ->
       let* visible_packages = visible_packages in
@@ -71,5 +81,5 @@ let make
     Memo.lazy_ ~name:"local-binaries" (fun () ->
       Memo.Lazy.force artifacts >>= Artifacts.local_binaries)
   in
-  { base_env; local_bin_dirs; external_env; artifacts; local_binaries }
+  { base_env; local_bin_dirs; external_env; context_env; artifacts; local_binaries }
 ;;

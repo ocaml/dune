@@ -41,6 +41,7 @@ Package_universe.local_dependencies when looking up `a` in local_packages.
   commands, message logs, and file paths.
   Description:
     ("Map.find_exn: failed to find key", { key = "a"; keys = [ "b" ] })
+  -> required by ("context-env", ())
   -> required by
      ("execute-rule",
       { targets =

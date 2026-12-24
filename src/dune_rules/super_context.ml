@@ -68,6 +68,11 @@ let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_n
   in
   let profile = Context.profile context in
   let visible_packages = expander >>= Expander.visible_packages in
+  let lockdir_bin_paths =
+    let* packages = visible_packages in
+    let* context = Context.host context in
+    Pkg_rules.bin_paths_for_packages ~packages (Context.name context)
+  in
   Env_node.make
     ~dir
     ~config_stanza
@@ -77,6 +82,7 @@ let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_n
     ~default_env:context_env
     ~default_artifacts:artifacts
     ~visible_packages
+    ~lockdir_bin_paths
 ;;
 
 let create ~context ~host_env_tree ~default_env ~root_expander ~artifacts ~context_env =
@@ -211,6 +217,10 @@ let make_default_env_node
       let* () = Memo.return () in
       Code_error.raise "[expander_for_artifacts] in [default_env] is undefined" []
     in
+    let lockdir_bin_paths =
+      let* () = Memo.return () in
+      Code_error.raise "[lockdir_bin_paths] in [default_env] is undefined" []
+    in
     fire_hooks config_stanza ~profile;
     Env_node.make
       ~dir
@@ -221,6 +231,7 @@ let make_default_env_node
       ~default_env:root_env
       ~default_artifacts:artifacts
       ~visible_packages:(Memo.return Package.Name.Selection.All)
+      ~lockdir_bin_paths
   in
   make
     ~config_stanza:env_nodes.context
@@ -368,16 +379,4 @@ let () =
 
 let context t = t.context
 let env_node t ~dir = t.get_node dir
-
-let context_env_by_dir t ~dir =
-  let* node = env_node t ~dir in
-  let* env = Env_node.base_env node in
-  let* local_bin_dirs = Env_node.local_bin_dirs node in
-  let+ lockdir_bin_paths =
-    let* packages = expander t ~dir >>= Expander.visible_packages in
-    let* context = Context.host t.context in
-    Pkg_rules.bin_paths_for_packages ~packages (Context.name context)
-  in
-  Env_path.cons_multi env ~dirs:lockdir_bin_paths
-  |> Env_path.cons_multi ~dirs:local_bin_dirs
-;;
+let context_env_by_dir t ~dir = env_node t ~dir >>= Env_node.context_env

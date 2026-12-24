@@ -302,7 +302,7 @@ module Process = struct
     let env =
       let where =
         match Rpc_transport.Where.default () with
-        | `Unix path -> `Unix (Path.reach (Path.of_string path) ~from:cwd)
+        | `Unix path -> `Unix (Path.to_absolute_filename (Path.of_string path))
         | where -> where
       in
       Rpc.Where.add_to_env where env

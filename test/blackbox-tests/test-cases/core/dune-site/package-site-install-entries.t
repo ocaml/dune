@@ -54,3 +54,23 @@ package's sites without also installing that package's own files.
   root.txt: missing
   tool: missing
   owner.txt: missing
+
+A directory install should advertise locations under its destination even when
+the site is missing or is a regular file inside the installed directory.
+Lookup can still fall back to other locations.
+
+  $ cat > main.ml <<'EOF'
+  > let () =
+  >   Printf.printf "%d possible locations\n" (List.length Sites.Sites.tools);
+  >   ignore (Site_reader.print Sites.Sites.tools "tool")
+  > EOF
+  $ dune_cmd subst 'mkdir -p payload/tools' 'mkdir -p payload' < dune > rule
+  $ dune_cmd subst 'payload/tools/tool' 'payload/marker' < rule > dune
+  $ dune runtest
+  1 possible locations
+  tool: missing
+  $ dune_cmd subst 'payload/marker' 'payload/tools' < dune > rule
+  $ mv rule dune
+  $ dune runtest
+  1 possible locations
+  tool: missing

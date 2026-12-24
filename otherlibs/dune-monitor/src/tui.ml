@@ -5,6 +5,7 @@ type active_term =
   { term : Notty_lwt.Term.t
   ; input_fd : Lwt_unix.file_descr
   ; events : [ Notty.Unescape.event | `Resize of int * int ] Lwt_stream.t
+  ; mutable painted_rows : string array
   }
 
 type suspending =
@@ -25,14 +26,14 @@ let create_active_term () =
   try
     let term = Notty_lwt.Term.create ~dispose:false ~nosig:false ~input:input_fd () in
     let events = Notty_lwt.Term.events term in
-    { term; input_fd; events }
+    { term; input_fd; events; painted_rows = [||] }
   with
   | exn ->
     Unix.close raw_fd;
     raise exn
 ;;
 
-let release_active { term; input_fd; events } =
+let release_active { term; input_fd; events; painted_rows = _ } =
   Lwt.finalize
     (fun () ->
        let* () = Notty_lwt.Term.release term in
@@ -40,6 +41,38 @@ let release_active { term; input_fd; events } =
        let* () = Lwt_stream.closed events in
        Lwt.pause ())
     (fun () -> Lwt_unix.close input_fd)
+;;
+
+let max_frames_per_second = 60.
+
+(* [Notty_lwt.Term.image] erases and redraws every row of each frame, which
+   flickers. Only write the rows that changed, and ask the terminal to display
+   them all at once with synchronized output (DEC private mode 2026), which
+   terminals that lack it ignore. *)
+let paint active ~size:(width, height) image =
+  let row_buffer = Buffer.create 256 in
+  let rows =
+    Array.init height ~f:(fun row ->
+      Buffer.clear row_buffer;
+      Notty.Render.to_buffer row_buffer Notty.Cap.ansi (0, row) (width, 1) image;
+      Buffer.contents row_buffer)
+  in
+  let changes = Buffer.create 4096 in
+  Array.iteri rows ~f:(fun i row ->
+    if
+      i >= Array.length active.painted_rows
+      || not (String.equal row active.painted_rows.(i))
+    then Printf.bprintf changes "\x1b[%d;1H%s" (i + 1) row);
+  if Buffer.length changes = 0
+  then Lwt.return_unit
+  else (
+    active.painted_rows <- rows;
+    (* Notty buffers its terminal setup in a channel of its own. *)
+    let* () = Lwt_io.flush_all () in
+    let* () =
+      Lwt_io.write Lwt_io.stdout ("\x1b[?2026h" ^ Buffer.contents changes ^ "\x1b[?2026l")
+    in
+    Lwt_io.flush Lwt_io.stdout)
 ;;
 
 let run ~state ~quit ~on_quit =
@@ -106,12 +139,12 @@ let run ~state ~quit ~on_quit =
            dirty := false;
            match !term_state with
            | Suspending _ | Suspended | In_editor | Closed -> Lwt.return_unit
-           | Active { term; _ } ->
+           | Active active ->
              if not (Lwt.is_sleeping quit)
              then Lwt.return_unit
              else (
                let image = sync_renderer () in
-               Notty_lwt.Term.image term image))
+               paint active ~size:(Drawing.Size.to_pair (Lwd.peek term_size)) image))
        in
        let restore_active () =
          let active = create_active_term () in
@@ -194,7 +227,7 @@ let run ~state ~quit ~on_quit =
                 (match next with
                  | `Quit -> Lwt.return_unit
                  | `Resumed -> event_loop ())
-              | Active { events = stream; _ } ->
+              | Active ({ events = stream; _ } as active) ->
                 let* next =
                   Lwt.pick
                     [ quit_event; Lwt.map (fun ev -> `Event ev) (Lwt_stream.get stream) ]
@@ -211,6 +244,8 @@ let run ~state ~quit ~on_quit =
                     | Active _ | Suspending _ | Suspended | In_editor -> event_loop ()
                     | Closed -> Lwt.return_unit)
                  | `Event (Some (`Resize size)) ->
+                   (* Resizing may have rearranged what is on the screen. *)
+                   active.painted_rows <- [||];
                    Lwd.set term_size (Drawing.Size.of_pair size);
                    event_loop ()
                  | `Event (Some (#Notty.Unescape.event as event)) ->
@@ -231,6 +266,13 @@ let run ~state ~quit ~on_quit =
               | `Quit | `Tick None -> Lwt.return_unit
               | `Tick (Some ()) ->
                 let* () = render_once () in
+                (* Updates made in the meantime are drawn together. *)
+                let* () =
+                  Lwt.pick
+                    [ Lwt.map (fun `Quit -> ()) quit_event
+                    ; Lwt_unix.sleep (1. /. max_frames_per_second)
+                    ]
+                in
                 render_loop ()
             in
             let rec clock_loop () =

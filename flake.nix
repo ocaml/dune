@@ -95,6 +95,8 @@
         rec {
           inherit (dune-package)
             default
+            monitor
+            monitor-static
             musl-static
             windows-static
             ;

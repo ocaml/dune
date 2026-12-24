@@ -15,6 +15,10 @@ data=dev/bench/data.js
 if git rev-parse --verify --quiet refs/heads/gh-pages; then
   git fetch --depth=1 origin gh-pages
   old=$(git rev-parse FETCH_HEAD)
+  if ! git merge-base --is-ancestor "$old" gh-pages; then
+    echo "::error::gh-pages changed while the benchmarks ran"
+    exit 1
+  fi
   old_size=$(git cat-file -s "$old:$data")
   new_size=$(git cat-file -s "gh-pages:$data")
   if [ "$new_size" -lt "$old_size" ]; then

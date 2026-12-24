@@ -285,7 +285,7 @@ jobs:
             run: nix develop -i -k HOME -s CI true .#wasm -c make test-wasm
           - name: OxCaml Tests (Nix)
             shell: ox
-            run: nix develop -i .#ox -c make test-ox
+            run: nix develop -i -k HOME .#ox -c make test-ox
           - name: Melange Tests
             run: nix develop -i -k HOME -s CI true .#melange -c make test-melange
           - name: Js_of_ocaml Tests
@@ -324,7 +324,39 @@ jobs:
       - name: Unpack them
         if: steps.dune-core.outcome == 'success'
         run: ci/core-cache.sh unpack "$RUNNER_TEMP/dune-core.tar.zst"
+      # OxCaml has a cache of its own instead.
+      - name: Set up the OxCaml Dune cache
+        id: ox-cache
+        if: matrix.shell == 'ox'
+        env:
+          PREFIX: dune-ox-v1-${{ runner.os }}-${{ runner.arch }}-
+          REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: ci/core-cache.sh setup
+      - uses: actions/cache/restore@v6
+        id: ox-restore
+        if: matrix.shell == 'ox'
+        continue-on-error: true
+        with:
+          path: ${{ steps.ox-cache.outputs.db }}
+          key: ${{ steps.ox-cache.outputs.key }}
+          restore-keys: ${{ steps.ox-cache.outputs.prefix }}
       - run: ${{ matrix.run }}
+      - name: Trim the OxCaml Dune cache
+        id: ox-trim
+        if: >-
+          matrix.shell == 'ox'
+          && github.repository == 'ocaml/dune'
+          && github.event_name == 'push'
+          && github.ref == 'refs/heads/main'
+          && steps.ox-restore.outputs.cache-hit != 'true'
+        run: >-
+          nix develop -i -k HOME -k GITHUB_OUTPUT .#ox
+          -c ci/core-cache.sh trim
+      - uses: actions/cache/save@v6
+        if: steps.ox-trim.outputs.save == 'true'
+        with:
+          path: ${{ steps.ox-cache.outputs.db }}
+          key: ${{ steps.ox-cache.outputs.key }}
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
@@ -447,10 +479,10 @@ jobs:
   # nor accessed since the first attempt of this run started and was last
   # accessed more than GRACE_SECONDS ago. The grace period protects entries
   # that other workflows on main use (e.g. bench.yml); superseded Nix entries
-  # are removed earlier by the "Make room" steps of nix-cache. The core Dune
-  # cache and the caches of the opam dependencies instead keep only the newest
-  # entry per system, regardless of access time, and the Nix Git cache only its
-  # newest entry.
+  # are removed earlier by the "Make room" steps of nix-cache. The Dune
+  # caches of the tests and the caches of the opam dependencies instead keep
+  # only the newest entry per system, regardless of access time, and the Nix Git
+  # cache only its newest entry.
   # A job that fails before restoring (e.g. a flaky apt mirror) does not touch
   # its entry this run; the grace period still protects it if it was used in
   # the last GRACE_SECONDS. After a long idle period or repeated early failures

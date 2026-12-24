@@ -286,7 +286,8 @@ Jobs:
   cache of their opam dependencies from ``main``. The macOS core tests also have
   their own Dune cache, like ``nix-test`` (``ci/core-cache.sh``).
 * ``nix-shard``: every shard, on Linux. All but OxCaml reuse the Dune that
-  ``nix-test`` bootstrapped and its Dune cache (``ci/core-cache.sh``).
+  ``nix-test`` bootstrapped and its Dune cache (``ci/core-cache.sh``). OxCaml
+  bootstraps its own and has its own Dune cache from ``main``.
 * ``nix-check``: formatting, line endings and docs.
 * ``nix-build-check``: bootstraps on OCaml 4.02, 4.14 and trunk, and the
   microbenchmark build. These wait for the core tests on pull requests, but

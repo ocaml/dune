@@ -263,7 +263,7 @@ jobs:
             run: nix develop -i -k HOME -s CI true .#wasm -c make test-wasm
           - name: OxCaml Tests (Nix)
             shell: ox
-            run: nix develop -i .#ox -c make test-ox
+            run: nix develop -i -k HOME .#ox -c make test-ox
           - name: Melange Tests
             run: nix develop -i -k HOME -s CI true .#melange -c make test-melange
           - name: Js_of_ocaml Tests
@@ -302,6 +302,22 @@ jobs:
       - name: Unpack them
         if: steps.dune-core.outcome == 'success'
         run: ci/core-cache.sh unpack "$RUNNER_TEMP/dune-core.tar.zst"
+      # OxCaml has a cache of its own instead.
+      - name: Set up the OxCaml Dune cache
+        id: ox-cache
+        if: matrix.shell == 'ox'
+        env:
+          PREFIX: dune-ox-v1-${{ runner.os }}-${{ runner.arch }}-
+          REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: ci/core-cache.sh setup
+      - uses: actions/cache/restore@v6
+        id: ox-restore
+        if: matrix.shell == 'ox'
+        continue-on-error: true
+        with:
+          path: ${{ steps.ox-cache.outputs.db }}
+          key: ${{ steps.ox-cache.outputs.key }}
+          restore-keys: ${{ steps.ox-cache.outputs.prefix }}
       - run: ${{ matrix.run }}
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}

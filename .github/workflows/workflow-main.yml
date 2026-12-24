@@ -215,6 +215,7 @@ jobs:
   # dev shell whose cached store paths to import (see nix-cache).
   nix-shard:
     name: ${{ matrix.name }}
+    needs: nix-test
     strategy:
       fail-fast: false
       matrix:

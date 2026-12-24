@@ -15,7 +15,9 @@
 
 on:
 %%PR%%  pull_request:
-%%PR%%    types: [opened, synchronize, reopened, edited]
+%%PR%%    types: [opened, synchronize, reopened]
+%%PR%%  # Called by base-change.yml when the base branch changes.
+%%PR%%  workflow_call:
 %%MAIN%%  push:
 %%MAIN%%    branches:
 %%MAIN%%      - main
@@ -24,7 +26,8 @@ on:
 
 concurrency:
 %%PR%%  # Keep in sync with cancel-closed-pr.yml.
-  group: "${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
+%%PR%%  group: "CI @ ${{ github.event.pull_request.head.label || github.head_ref }}"
+%%MAIN%%  group: "${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
 %%PR%%  cancel-in-progress: true
 %%MAIN%%  cancel-in-progress: false
 

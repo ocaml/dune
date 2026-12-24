@@ -296,6 +296,9 @@ Jobs:
 The Cygwin bootstrap runs weekly on ``main`` (``cygwin.yml``). If it fails, it is
 retried the next day, and an issue is opened if it fails again.
 
+``binaries.yml`` builds the binaries with Nix daily, and opens an issue if it
+fails twice in a row.
+
 Setting Up Your Development Environment Using Nix
 =================================================
 

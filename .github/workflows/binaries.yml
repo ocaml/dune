@@ -48,14 +48,6 @@ jobs:
         with:
           path: result/bin/${{ matrix.binary || 'dune' }}
           name: dune-${{ matrix.name }}
-  combine:
-    if: ${{ inputs.upload }}
-    runs-on: ubuntu-latest
-    needs: binary
-    steps:
-      - uses: actions/upload-artifact/merge@v7
-        with:
-          separate-directories: true
 
   report:
     name: Report the failure

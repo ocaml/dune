@@ -301,8 +301,10 @@ The Cygwin bootstrap runs weekly on ``main`` (``cygwin.yml``). If it fails, it i
 retried the next day, and an issue is opened if it fails again.
 
 ``binaries.yml`` builds the binaries with Nix daily and checks that they run on
-systems without Nix (``ci/check-binary.sh``). ``bench.yml`` runs the synthetic
-build time benchmarks daily. Each opens an issue if it fails twice in a row.
+systems without Nix (``ci/check-binary.sh``). Each one that passes is uploaded
+as an artifact together with its attestation. ``bench.yml`` runs the synthetic
+build time benchmarks daily. Both workflows open an issue if they fail twice in
+a row.
 
 Setting Up Your Development Environment Using Nix
 =================================================

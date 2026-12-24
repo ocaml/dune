@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       upload:
-        description: Upload built binaries as artifacts
+        description: Attest and upload the binaries as artifacts
         type: boolean
         default: false
 
@@ -14,9 +14,16 @@ concurrency:
   group: "${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+env:
+  UPLOAD: ${{ github.event_name == 'schedule' || inputs.upload }}
+
 jobs:
   binary:
     name: ${{ matrix.package || 'dune' }}-${{ matrix.name }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -59,11 +66,23 @@ jobs:
       - run: echo "(version $(git describe --always --dirty --abbrev=7))" >> dune-project
       - run: nix build ${{ matrix.installable }}
       - run: ci/check-binary.sh result/bin/${{ matrix.binary || matrix.package || 'dune' }} ${{ matrix.name }}
-      - if: ${{ inputs.upload }}
+      - if: ${{ env.UPLOAD == 'true' }}
+        id: attest
+        uses: actions/attest@v4
+        with:
+          subject-path: result/bin/${{ matrix.binary || matrix.package || 'dune' }}
+      - if: ${{ env.UPLOAD == 'true' }}
+        run: >-
+          mkdir artifact && cp
+          result/bin/${{ matrix.binary || matrix.package || 'dune' }}
+          ${{ steps.attest.outputs.bundle-path }}
+          artifact
+      - if: ${{ env.UPLOAD == 'true' }}
         uses: actions/upload-artifact@v7
         with:
-          path: result/bin/${{ matrix.binary || matrix.package || 'dune' }}
+          path: artifact
           name: ${{ matrix.package || 'dune' }}-${{ matrix.name }}
+          retention-days: 7
 
   report:
     name: Report the failure

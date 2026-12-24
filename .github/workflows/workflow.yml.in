@@ -357,10 +357,8 @@ jobs:
       - name: Evaluate the dev shell
         id: shell
         run: |
-          drv=$(nix eval --raw ".#devShells.x86_64-linux.$SHELL_NAME.drvPath")
-          echo "$drv"
-          hash=${drv#/nix/store/}
-          echo "key=nix-$RUNNER_OS-$SHELL_NAME--bin1-${hash:0:32}" >> "$GITHUB_OUTPUT"
+          key=$(ci/nix-cache.sh key "$SHELL_NAME")
+          echo "key=$key" >> "$GITHUB_OUTPUT"
         env:
           SHELL_NAME: ${{ matrix.shell }}
       - uses: actions/cache/restore@v6
@@ -376,11 +374,9 @@ jobs:
       # stops serving part of the closure.
       - name: Build the shell and export the unsubstitutable store paths
         if: steps.lookup.outputs.cache-hit != 'true'
-        run: |
-          profile=$RUNNER_TEMP/nix-shell-profile
-          nix develop ".#$SHELL_NAME" --profile "$profile" -c true
-          ci/nix-export-binary-cache.sh \
-            "$profile" "$RUNNER_TEMP/nix-cache" "$LIMIT_MB"
+        run: >-
+          ci/nix-cache.sh export
+          "$SHELL_NAME" "$RUNNER_TEMP/nix-cache" "$LIMIT_MB"
         env:
           SHELL_NAME: ${{ matrix.shell }}
           LIMIT_MB: ${{ matrix.limit }}

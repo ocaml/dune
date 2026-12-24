@@ -92,5 +92,4 @@ binding should be used:
   > EOF
 
   $ build_pkg usetwice 2>&1 | grep 'Map.of_list_exn\|x:'
-    ("Map.of_list_exn", { key = "x" })
-  [1]
+  x: first

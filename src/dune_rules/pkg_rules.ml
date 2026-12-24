@@ -1000,7 +1000,9 @@ module Action_expander = struct
             let dep_info =
               let variables =
                 Package_variable_name.Map.superpose
-                  (Package_variable_name.Map.of_list_exn cookie.variables)
+                  (Package_variable_name.Map.of_list_reduce
+                     cookie.variables
+                     ~f:(fun first _ -> first))
                   (Pkg_info.variables pkg.info)
               in
               Package.Name.Map.add_exn dep_info pkg.info.name (variables, pkg.paths)

@@ -139,7 +139,6 @@ rec {
       };
       nativeBuildInputs = with ocamlPackages; [
         ocaml
-        findlib
       ];
       strictDeps = true;
       buildFlags = [ "release" ];
@@ -148,7 +147,7 @@ rec {
       configurePlatforms = [ ];
       installFlags = [
         "PREFIX=${placeholder "out"}"
-        "LIBDIR=$(OCAMLFIND_DESTDIR)"
+        "LIBDIR=${placeholder "out"}/lib/ocaml/${ocamlPackages.ocaml.version}/site-lib"
       ];
     };
 

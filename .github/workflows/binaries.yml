@@ -31,6 +31,11 @@ jobs:
             name: aarch64-apple-darwin
             installable: .#monitor
             package: dune-monitor
+          - os: macos-26-intel
+            name: x86_64-apple-darwin
+            installable: .#dune
+            # Newer versions of Nix do not support Intel Macs.
+            nix: https://releases.nixos.org/nix/nix-2.34.7/install
           - os: ubuntu-26.04
             name: x86_64-unknown-linux-musl
             installable: .#dune-static
@@ -49,6 +54,8 @@ jobs:
           fetch-depth: 0 # for git describe
           filter: tree:0 # but not the files of every commit
       - uses: cachix/install-nix-action@v32
+        with:
+          install_url: ${{ matrix.nix }}
       - run: echo "(version $(git describe --always --dirty --abbrev=7))" >> dune-project
       - run: nix build ${{ matrix.installable }}
       - run: ci/check-binary.sh result/bin/${{ matrix.binary || matrix.package || 'dune' }} ${{ matrix.name }}

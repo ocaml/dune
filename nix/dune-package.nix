@@ -127,8 +127,9 @@ let
     ];
 in
 rec {
+  # Built with plain nixpkgs, whose OCaml is in cache.nixos.org.
   default =
-    with pkgs;
+    with nixpkgs.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
     stdenv.mkDerivation {
       pname = "dune";
       version = "3.x-n/a";

@@ -13,21 +13,30 @@ let man =
   ]
 ;;
 
-let lock_ocamlformat () =
+let lock_ocamlformat dir =
   (* Note that generating the ocamlformat lockdir here means
      that it will be created when a user runs `dune fmt` but not
      when a user runs `dune build @fmt`. It's important that
      this logic remain outside of `dune build`, as `dune
      build` is intended to only build targets, and generating
      a lockdir is not building a target. *)
-  Lock_dev_tool.lock_dev_tool_if_enabled Ocamlformat |> Memo.run
+  let lock =
+    let open Memo.O in
+    let* uses_ocamlformat =
+      Dune_rules.Format_rules.uses_ocamlformat (Path.as_in_source_tree_exn dir)
+    in
+    if uses_ocamlformat
+    then Lock_dev_tool.lock_dev_tool_if_enabled Ocamlformat
+    else Memo.return ()
+  in
+  Memo.run lock
 ;;
 
 let run_fmt_command ~common ~config ~preview builder =
   let open Fiber.O in
   let dir = Path.of_string (Common.prefix_target common ".") in
   let once () =
-    let* () = lock_ocamlformat () in
+    let* () = lock_ocamlformat dir in
     let request (setup : Dune_rules.Main.build_system) =
       Alias.in_dir ~name:Dune_rules.Alias.fmt ~recursive:true ~contexts:setup.contexts dir
       |> Alias.request

@@ -59,7 +59,9 @@ let of_opam_url loc url =
        let archive_driver =
          Archive_driver.choose_for_filename_default_to_tar (OpamUrl.base_url url)
        in
-       let+ () = Archive_driver.extract archive_driver ~archive ~target in
+       let+ () =
+         Archive_driver.extract archive_driver ~archive ~target ~strip_top_level:true
+       in
        Path target)
 ;;
 

@@ -126,9 +126,10 @@ module Fact = struct
       let d = Digest.Manual.create () in
       Digest.Manual.option
         d
-        ~f:(fun d path -> Digest.Manual.repr d Path.Build.repr path)
+        ~f:(fun d path -> Digest.Manual.string d (Path.Build.to_string path))
         empty_dir;
-      Digest.Manual.list d files ~f:(fun d path -> Digest.Manual.repr d Path.repr path);
+      Digest.Manual.list d files ~f:(fun d path ->
+        Digest.Manual.string d (Path.to_string path));
       Digest.Manual.list d digests ~f:Digest.Manual.digest;
       Digest.Manual.get d
     ;;
@@ -242,9 +243,9 @@ module Fact = struct
       Digest.Manual.option d ~f:Digest.Manual.string value
     ;;
 
-    let[@inline always] file d path_digest file_digest =
+    let[@inline always] file d path file_digest =
       Digest.Manual.int d 1;
-      Digest.Manual.digest d path_digest;
+      Digest.Manual.string d (Path.to_string path);
       Digest.Manual.digest d file_digest
     ;;
 
@@ -259,9 +260,9 @@ module Fact = struct
       Digest.Manual.digest d digest
     ;;
 
-    let[@inline always] unstaged_file d path_digest file_digest =
+    let[@inline always] unstaged_file d path file_digest =
       Digest.Manual.int d 4;
-      Digest.Manual.digest d path_digest;
+      Digest.Manual.string d (Path.to_string path);
       Digest.Manual.digest d file_digest
     ;;
   end
@@ -330,9 +331,8 @@ module Set = struct
         Digest.Manual.int digest 0;
         Digest.Manual.string digest (Env.Var.to_string var)
       | File path ->
-        let path_digest = Digest.string (Path.to_string path) in
         Digest.Manual.int digest 1;
-        Digest.Manual.digest digest path_digest
+        Digest.Manual.string digest (Path.to_string path)
       | Alias alias ->
         Digest.Manual.int digest 2;
         Digest.Manual.string digest (Path.Build.to_string (Alias.dir alias));
@@ -343,9 +343,8 @@ module Set = struct
         Digest.Manual.digest digest selector_digest
       | Universe -> Digest.Manual.int digest 4
       | Unstaged_file path ->
-        let path_digest = Digest.string (Path.to_string path) in
         Digest.Manual.int digest 5;
-        Digest.Manual.digest digest path_digest)
+        Digest.Manual.string digest (Path.to_string path))
   ;;
 end
 
@@ -438,10 +437,8 @@ module Facts = struct
       | Env var, Nothing ->
         Fact.Stable_for_digest.env digest (Env.Var.to_string var) (Env.get env var)
       | Universe, Nothing -> ()
-      | Unstaged_file _, File (p, d) ->
-        Fact.Stable_for_digest.unstaged_file digest (Digest.string (Path.to_string p)) d
-      | File _, File (p, d) ->
-        Fact.Stable_for_digest.file digest (Digest.string (Path.to_string p)) d
+      | Unstaged_file _, File (p, d) -> Fact.Stable_for_digest.unstaged_file digest p d
+      | File _, File (p, d) -> Fact.Stable_for_digest.file digest p d
       | File_selector _, File_selector { file_selector_digest; facts } ->
         Fact.Stable_for_digest.file_selector digest file_selector_digest facts.digest
       | Alias _, Alias ps -> Fact.Stable_for_digest.alias digest ps.digest

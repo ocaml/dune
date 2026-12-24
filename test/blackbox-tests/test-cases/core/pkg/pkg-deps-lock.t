@@ -32,6 +32,53 @@ Install_cookie.load_exn runs eagerly during dep evaluation.
   cookie
   share/lockpkg/data.txt
 
+An action using a file of a package reruns when the package installs an
+unrelated file:
+
+  $ make_changing() {
+  >   make_lockpkg changing <<EOF
+  > (version 0.0.1)
+  > (install
+  >  (progn
+  >   (run mkdir -p %{pkg-self:share})
+  >   (system "echo $1 > %{pkg-self:share}/data.txt")
+  >   (system "echo $1 > %{pkg-self:share}/$2")))
+  > EOF
+  > }
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (target output)
+  >  (action
+  >   (with-stdout-to %{target} (run cat %{pkg:changing:share:data.txt}))))
+  > EOF
+
+  $ build_output() {
+  >   dune build ./output && cat _build/default/output
+  >   dune trace cat | jq -r '
+  >     select(.cat == "process" and .name == "start")
+  >     | select(.args.prog | endswith("/cat"))
+  >     | "ran"
+  >   '
+  > }
+
+  $ make_changing one other
+  $ build_output
+  one
+  ran
+
+  $ make_changing one unrelated
+  $ build_output
+  one
+  ran
+
+It also reruns when the file itself changes:
+
+  $ make_changing two unrelated
+  $ build_output
+  two
+  ran
+
 Requesting a file that doesn't exist in the lock-file package is rejected:
 
   $ cat >dune <<EOF

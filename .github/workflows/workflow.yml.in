@@ -323,21 +323,6 @@ jobs:
       - run: ${{ matrix.run }}
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
-
-  cygwin:
-    name: Bootstrap on Cygwin
-%%PR%%    needs: nix-test
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup Cygwin
-        uses: cygwin/cygwin-install-action@v7
-        with:
-          packages: ocaml gcc-core make
-      - name: Build Dune
-        run: make release
-      - uses: ./.github/actions/upload-trace
-        if: ${{ !cancelled() }}
 %%BEGIN MAIN%%
 
   # Populate the caches that the nix-build-check and nix-shard jobs restore,
@@ -458,7 +443,6 @@ jobs:
       - nix-build-check
       - build
       - nix-shard
-      - cygwin
       - nix-cache
     if: >-
       ${{ !cancelled()

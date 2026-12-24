@@ -302,6 +302,8 @@ retried the next day, and an issue is opened if it fails again.
 ``binaries.yml`` builds the binaries with Nix daily and checks that they run on
 systems without Nix (``ci/check-binary.sh``). ``bench.yml`` runs the synthetic
 build time benchmarks daily. Each opens an issue if it fails twice in a row.
+To find the commit that slowed a benchmark down, start ``bench-bisect.yml`` with
+a good and a bad commit (``ci/bench-bisect.sh``).
 
 Setting Up Your Development Environment Using Nix
 =================================================

@@ -1,0 +1,42 @@
+name: Bisect a build time benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      benchmark:
+        description: 'Benchmark that became slower'
+        required: true
+        type: choice
+        options: [watch, cold, warm]
+      good:
+        description: 'Commit before the slowdown'
+        required: true
+        type: string
+      bad:
+        description: 'Commit after the slowdown'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  bisect:
+    name: Bisect
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.5.x
+      - name: Install hyperfine
+        run: |
+          wget https://github.com/sharkdp/hyperfine/releases/download/v1.14.0/hyperfine_1.14.0_amd64.deb
+          sudo dpkg -i hyperfine_1.14.0_amd64.deb
+      - run: opam exec -- ci/bench-bisect.sh "$BENCHMARK" "$GOOD" "$BAD"
+        env:
+          BENCHMARK: ${{ inputs.benchmark }}
+          GOOD: ${{ inputs.good }}
+          BAD: ${{ inputs.bad }}

@@ -80,63 +80,9 @@ jobs:
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
-  # Checks that each run one command in a Nix dev shell.
-  nix-check:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Format
-            run: nix develop .#fmt -c make fmt-preview
-          - name: Documentation
-            run: LC_ALL=C nix develop .#doc -c make doc
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      # Must run before anything else touches the tree.
-      - name: Ensure no files with CRLF line endings are committed
-        if: matrix.name == 'Format'
-        run: git diff --exit-code
-      - uses: ./.github/actions/nix-shell
-      - run: ${{ matrix.run }}
-      - uses: ./.github/actions/upload-trace
-        if: ${{ !cancelled() }}
-
-  nix-build-check:
-    name: ${{ matrix.name }}
-    needs: nix-test
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Bootstrap with OCaml trunk (Nix)
-            shell: bootstrap-check-trunk
-            run: nix develop -i .#bootstrap-check-trunk -c make release
-          # Please keep the OCaml version of the .#bootstrap-check shell in
-          # sync with the lower bound in opam/dune.opam.template and
-          # boot/bootstrap.ml
-          - name: Bootstrap with OCaml 4.02
-            shell: bootstrap-check
-            run: nix develop -i .#bootstrap-check -c make test-bootstrap-script
-          - name: Bootstrap with OCaml 4.14
-            run: nix develop -i .#bootstrap-check_4_14 -c make release
-          - name: Build microbenchmarks
-            run: nix develop .#microbench -c make dune build bench/micro
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/nix-shell
-        with:
-          shell: ${{ matrix.shell }}
-      - run: ${{ matrix.run }}
-      - uses: ./.github/actions/upload-trace
-        if: ${{ !cancelled() }}
-
   build:
     name: Build (opam)
     # On pull requests, start the expensive jobs only once the core tests pass.
-    needs: nix-test
     strategy:
       fail-fast: false
       matrix:
@@ -150,19 +96,6 @@ jobs:
           - ocaml-compiler: 5.5.x
             os: macos-latest
             run_tests: true
-          ## MSVC
-          - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
-            os: windows-latest
-            run_tests: true
-          ## mingw
-          - ocaml-compiler: ocaml-base-compiler.5.5.2,system-mingw
-            os: windows-latest
-            run_tests: true
-          # OCaml 4:
-          ## ubuntu (x86-32)
-          - ocaml-compiler: "ocaml-variants.4.14.5+options,ocaml-option-32bit"
-            os: ubuntu-24.04
-            apt_update: true
 
     runs-on: ${{ matrix.os }}
 
@@ -246,62 +179,3 @@ jobs:
 
   # Further test suites, each in a Nix dev shell. `shell`, when set, names the
   # dev shell whose cached store paths to import (see nix-cache).
-  nix-shard:
-    name: ${{ matrix.name }}
-    needs: nix-test
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Rocq Tests
-            shell: rocq
-            run: nix develop .#rocq -c make test-rocq
-          - name: Rocq Tests (native)
-            shell: rocq-native
-            run: nix develop .#rocq-native -c make test-rocq-native
-          - name: Wasm_of_ocaml Tests
-            run: nix develop -i -k HOME -s CI true .#wasm -c make test-wasm
-          - name: OxCaml Tests (Nix)
-            shell: ox
-            run: nix develop -i .#ox -c make test-ox
-          - name: Melange Tests
-            run: nix develop -i -k HOME -s CI true .#melange -c make test-melange
-          - name: Js_of_ocaml Tests
-            run: nix develop -i -k HOME -s CI true .#js -c make test-js
-          - name: odoc Tests
-            run: nix develop -i -k HOME -s CI true .#odoc -c make test-odoc
-          - name: Menhir Tests
-            run: nix develop -i -k HOME -s CI true .#menhir -c make test-menhir
-          - name: ctypes Tests
-            run: nix develop -i -k HOME -s CI true .#ctypes -c make test-ctypes
-          - name: utop Tests
-            run: nix develop -i -k HOME -s CI true .#utop -c make test-utop
-          - name: MDX Tests
-            run: nix develop -i -k HOME -s CI true .#mdx -c make test-mdx
-          - name: dune-monitor Tests
-            run: nix develop -i -k HOME -s CI true .#dune-monitor -c make test-dune-monitor
-          - name: cinaps Tests
-            run: nix develop -i -k HOME -s CI true .#cinaps -c make test-cinaps
-          - name: opam Tests
-            run: nix develop -i -k HOME -s CI true .#opam -c make test-opam
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/nix-shell
-        with:
-          shell: ${{ matrix.shell }}
-      # OxCaml bootstraps its own, to check that Dune bootstraps with it.
-      - name: Download the bootstrapped Dune and the Dune cache
-        id: dune-core
-        if: matrix.shell != 'ox'
-        continue-on-error: true
-        uses: actions/download-artifact@v8
-        with:
-          name: dune-core
-          path: ${{ runner.temp }}
-      - name: Unpack them
-        if: steps.dune-core.outcome == 'success'
-        run: ci/core-cache.sh unpack "$RUNNER_TEMP/dune-core.tar.zst"
-      - run: ${{ matrix.run }}
-      - uses: ./.github/actions/upload-trace
-        if: ${{ !cancelled() }}

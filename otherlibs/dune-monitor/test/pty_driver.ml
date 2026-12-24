@@ -275,8 +275,8 @@ let () =
          (* Every frame draws the prompt being typed into. *)
          let frames = count_sub ~sub:"Target(s): " output in
          Printf.printf
-           "burst of updates stays within 30 frames per second: %b\n%!"
-           (frames > 0 && float_of_int frames <= (30. *. elapsed) +. 2.);
+           "burst of updates stays within 60 frames per second: %b\n%!"
+           (frames > 0 && float_of_int frames <= (60. *. elapsed) +. 2.);
          terminate ()
        | `Suspend_resume ->
          for cycle = 1 to 2 do

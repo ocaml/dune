@@ -127,8 +127,9 @@ let
     ];
 in
 rec {
+  # Built with plain nixpkgs, whose OCaml is in cache.nixos.org.
   default =
-    with pkgs;
+    with nixpkgs.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
     stdenv.mkDerivation {
       pname = "dune";
       version = "3.x-n/a";
@@ -138,7 +139,6 @@ rec {
       };
       nativeBuildInputs = with ocamlPackages; [
         ocaml
-        findlib
       ];
       strictDeps = true;
       buildFlags = [ "release" ];
@@ -147,7 +147,7 @@ rec {
       configurePlatforms = [ ];
       installFlags = [
         "PREFIX=${placeholder "out"}"
-        "LIBDIR=$(OCAMLFIND_DESTDIR)"
+        "LIBDIR=${placeholder "out"}/lib/ocaml/${ocamlPackages.ocaml.version}/site-lib"
       ];
     };
 

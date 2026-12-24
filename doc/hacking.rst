@@ -292,7 +292,9 @@ Jobs:
   start alongside them on ``main``.
 * ``nix-cache`` (``main`` only): binary caches of the Nix shells' store paths
   no public substituter serves (``ci/nix-export-binary-cache.sh``).
-* ``cygwin``: Cygwin bootstrap.
+
+The Cygwin bootstrap runs weekly on ``main`` (``cygwin.yml``). If it fails, it is
+retried the next day, and an issue is opened if it fails again.
 
 Setting Up Your Development Environment Using Nix
 =================================================

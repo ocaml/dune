@@ -18,4 +18,4 @@ reported as a user error instead of crashing Dune with an uncaught exception.
   $ DUNE_DIR_LOCATIONS="$bad" dune build @check > output 2>&1
   [1]
   $ grep '^Error:' output | head -n 1 | sed 's/;/:/g'
-  Error: exception Invalid_argument("Dune-site: Unknown section bogus")
+  Error: Invalid env var DUNE_DIR_LOCATIONS="foo:bogus:/tmp"

@@ -15,12 +15,9 @@ let decode_dune_dir_locations =
   let rec aux acc = function
     | [] -> Some (List.rev acc)
     | package :: section :: dir :: l ->
-      let section =
-        match Dune_section.of_string section with
-        | None -> invalid_arg ("Dune-site: Unknown section " ^ section)
-        | Some s -> s
-      in
-      aux ({ package; section; dir } :: acc) l
+      (match Dune_section.of_string section with
+       | None -> None
+       | Some section -> aux ({ package; section; dir } :: acc) l)
     | _ -> None
   in
   fun s ->

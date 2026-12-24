@@ -157,14 +157,22 @@ let trim ~goal =
     | _ ->
       (match files with
        | [] -> trimmed_so_far
-       | { Unused_file.path; size; _ } :: rest ->
+       | { Unused_file.path; size = _; ctime } :: rest ->
          let trimmed_so_far =
-           if try_unlink path
-           then
-             (* CR-someday amokhov: We should really be using block_size * #blocks
-                because that's how much we save actually. *)
-             Trimming_result.add trimmed_so_far ~bytes:size
-           else trimmed_so_far
+           match Path.stat path with
+           | Error _ -> trimmed_so_far
+           | Ok stats ->
+             if
+               file_exists_and_is_unused ~stats
+               && (match Float.compare stats.st_ctime ctime with
+                   | Lt | Eq -> true
+                   | Gt -> false)
+               && try_unlink path
+             then
+               (* CR-someday amokhov: We should really be using block_size * #blocks
+                  because that's how much we save actually. *)
+               Trimming_result.add trimmed_so_far ~bytes:stats.st_size
+             else trimmed_so_far
          in
          delete trimmed_so_far rest)
   in

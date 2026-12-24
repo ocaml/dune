@@ -48,7 +48,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: ./.github/actions/nix-shell
       - name: Set up the core Dune cache
         id: dune-cache
         env:

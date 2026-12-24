@@ -292,6 +292,8 @@ Jobs:
   start alongside them on ``main``.
 * ``nix-cache`` (``main`` only): binary caches of the Nix shells' store paths
   no public substituter serves (``ci/nix-export-binary-cache.sh``).
+* ``nix-git-cache`` (``main`` only): the unpacked flake inputs, which the Nix
+  jobs restore instead of fetching them from GitHub.
 
 The Cygwin bootstrap runs weekly on ``main`` (``cygwin.yml``). If it fails, it is
 retried the next day, and an issue is opened if it fails again.

@@ -59,12 +59,17 @@ libraries from the test.
   $ grep -E '^(plugin site configured:|plugin1$|Registration)' output
   plugin site configured: true
 
-A prebuilt install tree must not make the same plugin appear twice.
+A prebuilt install tree must not make the same plugin appear twice or leak
+into actions that do not depend on the plugin package.
 
   $ cat >> dune <<'EOF'
   > (rule
   >  (target plugin-list)
   >  (deps (package app) (package plugin1))
+  >  (action (with-stdout-to %{target} (run app))))
+  > (rule
+  >  (target plugin-list-without)
+  >  (deps (package app))
   >  (action (with-stdout-to %{target} (run app))))
   > EOF
   $ dune build @install
@@ -73,6 +78,9 @@ A prebuilt install tree must not make the same plugin appear twice.
   plugin site configured: true
   plugin1
   Registration of Plugin1
+  $ dune build plugin-list-without > output 2>&1
+  [1]
+  $ grep -q 'plugin1\.plugin1_impl' output
 
 Reordering includes that supply libraries should change which implementation
 the same plugin descriptor loads. Neither include contributes a site location.

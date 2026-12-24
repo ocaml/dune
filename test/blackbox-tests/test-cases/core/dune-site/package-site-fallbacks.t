@@ -42,16 +42,49 @@ is rejected before the action runs.
   $ grep '^Error:' output
   Error: Invalid env var DUNE_DIR_LOCATIONS=""
 
-Without package dependencies, an inherited copy of the staging location
-shows up as a duplicate path.
+Without package dependencies, an empty inherited binding should be normalized
+to unset rather than rejected or passed through as empty.
 
   $ cat > main.ml <<'EOF'
   > let () =
-  >   let paths = Sites.Sites.data in
-  >   Printf.printf "number of paths: %d\n" (List.length paths)
+  >   let env =
+  >     match Sys.getenv_opt "DUNE_DIR_LOCATIONS" with
+  >     | None -> "unset"
+  >     | Some "" -> "empty"
+  >     | Some _ -> "set"
+  >   in
+  >   Printf.printf "DUNE_DIR_LOCATIONS=%s, number of paths: %d\n"
+  >     env (List.length Sites.Sites.data)
   > EOF
-  $ echo '(rule (alias staging-paths) (action (run ./main.exe)))' >> dune
+  $ cat >> dune <<'EOF'
+  > (rule (alias staging-paths) (action (run ./main.exe)))
+  > (rule
+  >  (target staging-paths-empty)
+  >  (action (with-stdout-to %{target} (run ./main.exe))))
+  > (rule
+  >  (target staging-paths-inherited)
+  >  (action (with-stdout-to %{target} (run ./main.exe))))
+  > EOF
+  $ DUNE_DIR_LOCATIONS='' dune build staging-paths-empty > output 2>&1
+  [1]
+  $ grep '^Error:' output
+  Error: Invalid env var DUNE_DIR_LOCATIONS=""
+
+Build actions without package dependencies currently receive the staging
+location, while dune exec should expose staging and deduplicate against an
+inherited copy.
+
+  $ unset DUNE_DIR_LOCATIONS
+  $ dune build @staging-paths
+  DUNE_DIR_LOCATIONS=set, number of paths: 1
+  $ dune exec ./main.exe
+  DUNE_DIR_LOCATIONS=set, number of paths: 1
+  $ DUNE_DIR_LOCATIONS="$locations" dune exec ./main.exe
+  DUNE_DIR_LOCATIONS=set, number of paths: 2
   $ staging=$(dune_cmd native-path "$PWD/_build/install/default/share/foo")
-  $ locations=$(dune exec ./encoder/locations.exe "$staging")
-  $ DUNE_DIR_LOCATIONS="$locations" dune build @staging-paths
-  number of paths: 2
+  $ staging_locations=$(dune exec ./encoder/locations.exe "$staging")
+  $ DUNE_DIR_LOCATIONS="$staging_locations" dune build staging-paths-inherited
+  $ cat _build/default/staging-paths-inherited
+  DUNE_DIR_LOCATIONS=set, number of paths: 2
+  $ DUNE_DIR_LOCATIONS="$staging_locations" dune exec ./main.exe
+  DUNE_DIR_LOCATIONS=set, number of paths: 2

@@ -15,8 +15,14 @@ A package dependency should expose its site data to the action (#17031).
 An empty directory-level binding should not be appended as a fallback.
 
   $ cp dune rules
-  $ echo '(env (_ (env-vars (DUNE_DIR_LOCATIONS ""))))' >> dune
-  $ dune runtest > output 2>&1
+  $ cat >> dune <<'EOF'
+  > (env (_ (env-vars (DUNE_DIR_LOCATIONS ""))))
+  > (rule
+  >  (target empty-env)
+  >  (deps (package foo))
+  >  (action (with-stdout-to %{target} (run main foo.txt))))
+  > EOF
+  $ dune build empty-env > output 2>&1
   [1]
   $ grep -q 'Invalid value DUNE_DIR_LOCATIONS' output
   $ mv rules dune
@@ -60,4 +66,30 @@ staging location is still visible.
   1 paths, 1 unique
   $ dune rules --format=json _build/default/no-sites \
   >   | jq '[.[].deps[] | select(.Env == "DUNE_DIR_LOCATIONS")]'
+  []
+
+A rule depending on a package with a populated site should depend on
+DUNE_DIR_LOCATIONS, while an empty package adds no site env dep.
+
+  $ cat >> dune-project <<'EOF'
+  > (package (name empty) (allow_empty))
+  > EOF
+  $ cat >> dune <<'EOF'
+  > (rule
+  >  (target with-site)
+  >  (deps (package foo))
+  >  (action (with-stdout-to %{target} (run ./main.exe))))
+  > (rule
+  >  (target empty-pkg)
+  >  (deps (package empty))
+  >  (action (with-stdout-to %{target} (run ./main.exe))))
+  > EOF
+  $ dune build with-site empty-pkg
+  $ cat _build/default/empty-pkg
+  1 paths, 1 unique
+  $ dune rules --format=json _build/default/with-site \
+  >   | jq '[.[].deps[] | select(.Env == "DUNE_DIR_LOCATIONS") | .Env]'
+  []
+  $ dune rules --format=json _build/default/empty-pkg \
+  >   | jq '[.[].deps[] | select(.Env == "DUNE_DIR_LOCATIONS") | .Env]'
   []

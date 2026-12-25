@@ -824,9 +824,7 @@ let fsevents_standard_event_impl
       | None -> false
       | Some path ->
         (* Tool lock directories live in the build directory but are inputs. *)
-        (match Path.Build.explode path |> Filename.L.to_string with
-         | ".dev-tools.locks" :: _ -> false
-         | _ -> true)
+        not (Path.Build.is_descendant path ~of_:Dune_util.dev_tools_lock_dirs)
     in
     ignored_build_path || should_exclude (Path.to_string path)
   then None

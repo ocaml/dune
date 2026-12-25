@@ -340,21 +340,21 @@ let make stanzas ~dune_version ~dirs =
 ;;
 
 let make stanzas ~dir ~dune_version ~dirs =
+  let eval_enabled stanza enabled_if =
+    let* expander = Expander0.get ~dir in
+    Expander0.eval_blang expander enabled_if
+    >>| function
+    | false -> None
+    | true -> Some stanza
+  in
   let+ stanzas =
-    List.filter_map stanzas ~f:(fun stanza ->
+    Memo.List.filter_map stanzas ~f:(fun stanza ->
       match Stanza.repr stanza with
-      | Library.T lib -> Some (`Library lib, lib.enabled_if)
-      | Foreign_library.T lib -> Some (`Foreign_library lib, lib.enabled_if)
-      | Executables.T exe -> Some (`Executables exe, exe.enabled_if)
-      | Tests.T ({ exes = exe; _ } as tests) -> Some (`Tests tests, exe.enabled_if)
-      | _ -> None)
-    |> Memo.parallel_map ~f:(fun (stanza, enabled_if) ->
-      let* expander = Expander0.get ~dir in
-      Expander0.eval_blang expander enabled_if
-      >>| function
-      | false -> None
-      | true -> Some stanza)
-    >>| List.filter_opt
+      | Library.T lib -> eval_enabled (`Library lib) lib.enabled_if
+      | Foreign_library.T lib -> eval_enabled (`Foreign_library lib) lib.enabled_if
+      | Executables.T exe -> eval_enabled (`Executables exe) exe.enabled_if
+      | Tests.T ({ exes = exe; _ } as tests) -> eval_enabled (`Tests tests) exe.enabled_if
+      | _ -> Memo.return None)
   in
   make stanzas ~dune_version ~dirs
 ;;

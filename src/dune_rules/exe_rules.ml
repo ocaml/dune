@@ -207,7 +207,7 @@ let executables_rules
   let* cctx =
     let requires_compile = Lib.Compile.direct_requires compile_info ~for_ in
     let user_written_requires =
-      Some (lazy (Lib.Compile.user_written_requires_no_loc compile_info ~for_))
+      Some (Lib.Compile.user_written_requires_no_loc compile_info ~for_)
     in
     let requires_link = Lib.Compile.requires_link compile_info ~for_ in
     let instances =

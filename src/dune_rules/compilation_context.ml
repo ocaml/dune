@@ -85,7 +85,7 @@ type t =
   ; modules : modules
   ; flags : Ocaml_flags.t
   ; requires_compile : Lib.t list Resolve.Memo.t
-  ; user_written_requires : Lib.t list Resolve.Memo.t Lazy.t option
+  ; user_written_requires : Lib.t list Resolve.Memo.t option
   ; requires_hidden : Lib.t list Resolve.Memo.t
   ; requires_link : Lib.t list Resolve.t Memo.Lazy.t
   ; implements : Virtual_rules.t
@@ -115,7 +115,7 @@ let obj_dir t = t.obj_dir
 let modules t = t.modules.modules
 let flags t = t.flags
 let requires_compile t = t.requires_compile
-let user_written_requires t = Option.map t.user_written_requires ~f:Lazy.force
+let user_written_requires t = t.user_written_requires
 let requires_hidden t = t.requires_hidden
 let requires_link t = Memo.Lazy.force t.requires_link
 let parameters t = t.parameters

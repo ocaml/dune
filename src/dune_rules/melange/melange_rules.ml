@@ -593,7 +593,7 @@ let setup_emit_cmj_rules
     let* cctx =
       let direct_requires = Lib.Compile.direct_requires compile_info ~for_ in
       let user_written_requires =
-        Some (lazy (Lib.Compile.user_written_requires_no_loc compile_info ~for_))
+        Some (Lib.Compile.user_written_requires_no_loc compile_info ~for_)
       in
       Compilation_context.create
         for_

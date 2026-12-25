@@ -153,3 +153,59 @@ let%bench_fun ("Make_parallel_map 10pct suspend" [@indexed n = [ 10; 100; 1_000 
           v
         else Fiber.return v))
 ;;
+
+let%bench_fun ("fork_and_join both return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  fun () ->
+  run_fiber (fun _yield ->
+    let rec loop i =
+      if i = 0
+      then Fiber.return ()
+      else
+        let* _ =
+          Fiber.fork_and_join (fun () -> Fiber.return 1) (fun () -> Fiber.return 2)
+        in
+        loop (i - 1)
+    in
+    loop n)
+;;
+
+let%bench_fun ("fork_and_join left return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  fun () ->
+  run_fiber (fun yield ->
+    let rec loop i =
+      if i = 0
+      then Fiber.return ()
+      else
+        let* _ = Fiber.fork_and_join (fun () -> Fiber.return 1) yield in
+        loop (i - 1)
+    in
+    loop n)
+;;
+
+let%bench_fun ("fork_and_join_unit both return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  fun () ->
+  run_fiber (fun _yield ->
+    let rec loop i =
+      if i = 0
+      then Fiber.return ()
+      else
+        let* () =
+          Fiber.fork_and_join_unit (fun () -> Fiber.return ()) (fun () -> Fiber.return ())
+        in
+        loop (i - 1)
+    in
+    loop n)
+;;
+
+let%bench_fun ("fork_and_join_unit left return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  fun () ->
+  run_fiber (fun yield ->
+    let rec loop i =
+      if i = 0
+      then Fiber.return ()
+      else
+        let* () = Fiber.fork_and_join_unit (fun () -> Fiber.return ()) yield in
+        loop (i - 1)
+    in
+    loop n)
+;;

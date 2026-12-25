@@ -627,24 +627,48 @@ let run_map_reduce l f empty combine k =
 let map_reduce l ~f ~empty ~combine = primitive4 run_map_reduce l f empty combine
 
 let run_fork_and_join fa fb k =
-  let state = ref Nothing_yet in
-  let ka = Fork_join_left (state, k) in
-  let kb = Fork_join_right (state, k) in
-  match apply_t fa () ka with
-  | End_of_fiber () -> apply_t fb () kb
-  | eff -> Fork (eff, Apply_thunk_work (fb, kb))
+  match fa () with
+  | exception exn ->
+    let exn = Exn_with_backtrace.capture exn in
+    Fork (Reraise exn, Apply_thunk_work (fb, Function (fun _ -> End_of_fiber ())))
+  | Return_t a ->
+    (match fb () with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t b -> continue k (a, b)
+     | tb -> eval_t tb (Map ((fun b -> a, b), k)))
+  | ta ->
+    let state = ref Nothing_yet in
+    let ka = Fork_join_left (state, k) in
+    (match eval_t ta ka with
+     | End_of_fiber () ->
+       (match !state with
+        | Got_a a ->
+          (match fb () with
+           | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+           | Return_t b -> continue k (a, b)
+           | tb -> eval_t tb (Map ((fun b -> a, b), k)))
+        | Nothing_yet | Got_b _ -> apply_t fb () (Fork_join_right (state, k)))
+     | eff -> Fork (eff, Apply_thunk_work (fb, Fork_join_right (state, k))))
 ;;
 
 let fork_and_join fa fb = primitive2 run_fork_and_join fa fb
 
 let run_fork_and_join_unit fa fb k =
-  let state = ref Nothing_yet in
-  let pair = Map (snd, k) in
-  let ka = Fork_join_left (state, pair) in
-  let kb = Fork_join_right (state, pair) in
-  match apply_t fa () ka with
-  | End_of_fiber () -> apply_t fb () kb
-  | eff -> Fork (eff, Apply_thunk_work (fb, kb))
+  match fa () with
+  | exception exn ->
+    let exn = Exn_with_backtrace.capture exn in
+    Fork (Reraise exn, Apply_thunk_work (fb, Function (fun _ -> End_of_fiber ())))
+  | Return_t () -> apply_t fb () k
+  | ta ->
+    let state = ref Nothing_yet in
+    let pair = Map (snd, k) in
+    let ka = Fork_join_left (state, pair) in
+    (match eval_t ta ka with
+     | End_of_fiber () ->
+       (match !state with
+        | Got_a () -> apply_t fb () k
+        | Nothing_yet | Got_b _ -> apply_t fb () (Fork_join_right (state, pair)))
+     | eff -> Fork (eff, Apply_thunk_work (fb, Fork_join_right (state, pair))))
 ;;
 
 let fork_and_join_unit fa fb = primitive2 run_fork_and_join_unit fa fb

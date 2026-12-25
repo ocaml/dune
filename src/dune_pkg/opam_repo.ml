@@ -212,28 +212,10 @@ let all_packages_versions_in_dir loc ~dir opam_package_name =
     if Fpath.exists (Path.to_string opam_file_path) then Some pkg else None)
 ;;
 
-let all_packages_versions_at_rev_at_path ~path rev =
-  Rev_store.At_rev.directory_entries rev ~recursive:true path
-  |> Rev_store.File.Set.to_list_filter_map ~f:(fun file ->
-    let path = Rev_store.File.path file in
-    let open Option.O in
-    Path.Local.basename_opt path
-    >>= fun basename ->
-    match Filename.to_string basename with
-    | "opam" ->
-      let+ package =
-        Path.Local.parent path
-        >>| Path.Local.basename
-        >>| Filename.to_string
-        >>| OpamPackage.of_string
-      in
-      file, package
-    | _ -> None)
-;;
-
 let all_packages_versions_at_rev rev opam_package_name =
-  let path = Paths.package_root opam_package_name in
-  all_packages_versions_at_rev_at_path ~path rev
+  let pkg_name = OpamPackage.Name.to_string opam_package_name in
+  Rev_store.At_rev.opam_package_versions rev ~pkg_name
+  |> List.map ~f:(fun (ver_dir, file) -> file, OpamPackage.of_string ver_dir)
 ;;
 
 module Key = struct
@@ -314,10 +296,11 @@ let packages_in_repo repo =
   let path = Paths.packages in
   match repo.source with
   | Git rev ->
-    all_packages_versions_at_rev_at_path ~path rev
-    |> List.map ~f:(fun (_opam_file, pkg) -> OpamPackage.name pkg)
-    |> OpamPackage.Name.Set.of_list
-    |> OpamPackage.Name.Set.elements
+    Rev_store.At_rev.readdir rev path
+    |> List.filter_map ~f:(fun (name, kind) ->
+      match kind with
+      | `Dir -> Some (OpamPackage.Name.of_string (Filename.to_string name))
+      | `File -> None)
   | Path dir ->
     all_packages_in_dir_at_path ~path ~dir repo.loc
     |> List.map ~f:(fun name -> OpamPackage.Name.of_string (Filename.to_string name))

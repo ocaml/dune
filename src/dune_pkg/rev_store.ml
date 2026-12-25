@@ -5,306 +5,56 @@ open Dune_scheduler
 open Fiber.O
 
 module Object : sig
-  type t
+  type t = Dune_git2.Oid.t
 
   val to_dyn : t -> Dyn.t
   val equal : t -> t -> bool
   val compare : t -> t -> Ordering.t
   val hash : t -> int
   val to_hex : t -> string
-  val of_sha1_unsafe : string -> t
 
   type resolved = t
 
   val of_sha1 : string -> resolved option
 end = struct
-  type t = Sha1 of string
+  type t = Dune_git2.Oid.t
 
-  let compare (Sha1 x) (Sha1 y) = String.compare x y
-  let to_hex (Sha1 s) = s
-  let equal (Sha1 x) (Sha1 y) = String.equal x y
-  let to_dyn (Sha1 s) = Dyn.variant "Sha1" [ Dyn.opaque s ]
-  let hash (Sha1 s) = String.hash s
-  let of_sha1_unsafe s = Sha1 s
+  let compare x y = Ordering.of_int (Dune_git2.Oid.compare x y)
+  let to_hex = Dune_git2.Oid.to_hex
+  let equal = Dune_git2.Oid.equal
+  let to_dyn s = Dyn.variant "Sha1" [ Dyn.opaque s ]
+  let hash = Dune_git2.Oid.hash
 
   type resolved = t
 
-  let of_sha1 s =
-    if
-      String.length s = 40
-      && String.for_all s ~f:(function
-        | '0' .. '9' | 'a' .. 'f' | 'A' .. 'F' -> true
-        | _ -> false)
-    then Some (Sha1 (String.lowercase_ascii s))
-    else None
-  ;;
-end
-
-module Commit = struct
-  module T = struct
-    type t =
-      { path : Path.Local.t
-      ; rev : Object.t
-      }
-
-    let compare { path; rev } t =
-      let open Ordering.O in
-      let= () = Path.Local.compare path t.path in
-      Object.compare rev t.rev
-    ;;
-
-    let to_dyn { path; rev } =
-      Dyn.record [ "path", Path.Local.to_dyn path; "rev", Object.to_dyn rev ]
-    ;;
-  end
-
-  include T
-  module C = Comparable.Make (T)
-  module Set = C.Set
+  let of_sha1 = Dune_git2.Oid.of_hex
 end
 
 module File = struct
   module T = struct
     type t =
-      | Redirect of
-          { path : Path.Local.t
-          ; to_ : t
-          }
-      | Direct of
-          { path : Path.Local.t
-          ; size : int
-          ; hash : Object.t
-          }
+      { path : Path.Local.t
+      ; hash : Object.t
+      }
 
-    let rec compare x y =
+    let compare { path; hash } t =
       let open Ordering.O in
-      match x, y with
-      | Redirect { path; to_ }, Redirect t ->
-        let= () = Path.Local.compare path t.path in
-        compare to_ t.to_
-      | Redirect _, _ -> Lt
-      | _, Redirect _ -> Gt
-      | Direct { path; size; hash }, Direct t ->
-        let= () = Path.Local.compare path t.path in
-        let= () = Int.compare size t.size in
-        Object.compare hash t.hash
+      let= () = Path.Local.compare path t.path in
+      Object.compare hash t.hash
     ;;
 
-    let rec to_dyn = function
-      | Redirect { path; to_ } ->
-        Dyn.variant
-          "Redirect"
-          [ Dyn.record [ "path", Path.Local.to_dyn path; "to_", to_dyn to_ ] ]
-      | Direct { path; size; hash } ->
-        Dyn.variant
-          "Direct"
-          [ Dyn.record
-              [ "path", Path.Local.to_dyn path
-              ; "size", Dyn.int size
-              ; "hash", Object.to_dyn hash
-              ]
-          ]
+    let to_dyn { path; hash } =
+      Dyn.record [ "path", Path.Local.to_dyn path; "hash", Object.to_dyn hash ]
     ;;
   end
 
   include T
 
-  let path = function
-    | Redirect p -> p.path
-    | Direct p -> p.path
-  ;;
-
-  let rec size = function
-    | Direct t -> t.size
-    | Redirect t -> size t.to_
-  ;;
-
-  let rec hash = function
-    | Direct t -> t.hash
-    | Redirect t -> hash t.to_
-  ;;
+  let path t = t.path
+  let hash t = t.hash
 
   module C = Comparable.Make (T)
   module Set = C.Set
-end
-
-module Cache = struct
-  (* CR-someday Alizter: Various LMDB  operations are able to raise [Map_full]
-     when the database is full. We should handle this in a sensible way. For
-     now, we allow it to raise. It won't be visible to most users due to the
-     cache size we have chosen. *)
-
-  (* The cache is stored at [$DUNE_CACHE_ROOT/rev_store/<version>/]. Bump
-     [version] whenever the bytes we write to the cache change shape.
-     Concretely:
-
-       1. The [git ls-tree] invocation changes (different flags or a
-          different command) so that the cached output is a different
-          format than before.
-       2. A new LMDB map is added, or an existing one is removed.
-       3. The key or value [Lmdb.Conv] of an existing map changes (today
-          all values are plain strings, but if we ever swap to a typed
-          converter the on-disk bytes change).
-
-     Changes that are NOT triggers: parser-only changes to [Entry.parse]
-     (the cached bytes are still the same git output, the new parser just
-     interprets them), and renames of OCaml types or fields (nothing is
-     marshalled, so OCaml-side renames do not affect on-disk bytes).
-
-     Old version directories left behind by previous builds are dormant
-     and can be removed by the user if desired. *)
-  let version = "v1"
-
-  let rev_store_cache =
-    Config.make_toggle
-      ~name:"rev_store_cache"
-        (* Enabled by default on non-Windows platforms. Windows is opted out
-           until we can determine that LMDB is not detrimental to performance
-           there. CR-someday Alizter: Do this. *)
-      ~default:(if Sys.win32 then `Disabled else `Enabled)
-  ;;
-
-  let revision_store_dir =
-    lazy
-      (let base = Path.relative (Lazy.force Dune_util.cache_root_dir) "rev_store" in
-       let path = Path.relative base version in
-       let rev_store_cache = Config.get rev_store_cache in
-       Log.info "Revision store cache" [ "status", Toggle.to_dyn rev_store_cache ];
-       match rev_store_cache with
-       | `Disabled -> None
-       | `Enabled ->
-         Path.mkdir_p path;
-         Log.info
-           "Revision store cache location"
-           [ "path", Dyn.string (Path.to_string path) ];
-         Some path)
-  ;;
-
-  let db =
-    lazy
-      (Lazy.force revision_store_dir
-       |> Option.map ~f:(fun path ->
-         Lmdb.Env.create
-           ~map_size:(Int64.to_int 5_000_000_000L) (* 5 GB *)
-           ~max_maps:2
-           ~flags:Lmdb.Env.Flags.(no_meta_sync)
-           Rw
-           (Path.to_string path)))
-  ;;
-
-  let closed = ref false
-
-  let check_open () =
-    if !closed then Code_error.raise "Rev_store.Cache accessed after close" []
-  ;;
-
-  let () =
-    at_exit (fun () ->
-      if not !closed
-      then (
-        closed := true;
-        if Lazy.is_val db
-        then (
-          match Lazy.force db with
-          | Some db -> Lmdb.Env.close db
-          | None -> ())))
-  ;;
-
-  module Key = struct
-    module T = struct
-      type t = Object.t
-
-      let compare = Object.compare
-      let to_dyn = Object.to_dyn
-    end
-
-    include T
-    module C = Comparable.Make (T)
-    module Map = C.Map
-    module Set = C.Set
-
-    let conv =
-      Lmdb.Conv.make
-        ~serialise:(fun alloc obj ->
-          Object.to_hex obj |> Lmdb.Conv.(serialise string alloc))
-        ~deserialise:(fun bs ->
-          Lmdb.Conv.(deserialise string bs) |> Object.of_sha1_unsafe)
-        ()
-    ;;
-  end
-
-  let map =
-    lazy
-      (Lazy.force db
-       |> Option.map ~f:(fun env ->
-         Lmdb.Map.create Nodup ~key:Key.conv ~value:Lmdb.Conv.string ~name:"objects" env)
-      )
-  ;;
-
-  module Files_and_submodules = struct
-    module Key = Key
-
-    let map =
-      lazy
-        (Lazy.force db
-         |> Option.map ~f:(fun env ->
-           Lmdb.Map.create Nodup ~key:Key.conv ~value:Lmdb.Conv.string ~name:"ls-tree" env)
-        )
-    ;;
-
-    (* Cached value is the raw [git ls-tree -z --long -r] output, rejoined
-       with the NUL separator that git uses. Storing the literal subprocess
-       output avoids any OCaml-side serialisation and keeps the on-disk
-       format independent of the OCaml compiler used to build dune. Lines
-       produced by [-z] never contain NUL, so encode/decode are
-       unambiguous. *)
-    let encode_lines = String.concat ~sep:"\000"
-
-    let decode_lines = function
-      | "" -> []
-      | s -> String.split ~on:'\000' s
-    ;;
-
-    let get key =
-      check_open ();
-      let open Option.O in
-      let* m = Lazy.force map in
-      match Lmdb.Map.get m key with
-      | exception Not_found -> None
-      | v -> Some (decode_lines v)
-    ;;
-
-    let set key lines =
-      check_open ();
-      ignore
-      @@
-      let open Option.O in
-      let+ map = Lazy.force map in
-      Lmdb.Map.set map key (encode_lines lines)
-    ;;
-  end
-
-  let get keys =
-    check_open ();
-    match Lazy.force map with
-    | None -> Key.Map.empty
-    | Some m ->
-      Key.Set.fold keys ~init:Key.Map.empty ~f:(fun key acc ->
-        match Lmdb.Map.get m key with
-        | exception Not_found -> acc
-        | v -> Key.Map.add_exn acc key v)
-  ;;
-
-  let set keys =
-    check_open ();
-    ignore
-    @@
-    let open Option.O in
-    let* map = Lazy.force map in
-    let* env = Lazy.force db in
-    Lmdb.Txn.go Rw env (fun txn ->
-      Key.Map.iteri keys ~f:(fun key value -> Lmdb.Map.set ~txn map key value))
-  ;;
 end
 
 module Remote = struct
@@ -327,13 +77,14 @@ end
 
 type t =
   { dir : Path.t
+  ; git_repo : Dune_git2.Repo.t
   ; remotes : (string, Remote.t) Table.t
   ; (* The mutex that needs to be acquired before touching [present_objects] *)
     object_mutexes : (Object.t, Fiber.Mutex.t) Table.t
   ; present_objects : (Object.t, unit) Table.t
   }
 
-let to_dyn { dir; remotes; object_mutexes; present_objects } =
+let to_dyn { dir; git_repo = _; remotes; object_mutexes; present_objects } =
   Dyn.record
     [ (* This is an external path, so we relativize to sanitize. We don't use
          [Path.to_dyn] since it wouldn't be correct and therefore confusing. *)
@@ -356,7 +107,7 @@ let with_mutex t obj ~f =
   Fiber.Mutex.with_lock mutex ~f
 ;;
 
-let lock_path { dir; _ } =
+let lock_path dir =
   let parent = dir |> Path.parent_exn in
   Path.relative parent "rev-store.lock"
 ;;
@@ -429,7 +180,6 @@ let with_flock lock_path ~f =
 let failure_mode = Process.Failure_mode.Return
 let output_limit = Sys.max_string_length
 let make_stdout () = Process.Io.make_stdout ~output_on_success:Swallow ~output_limit
-let make_stderr () = Process.Io.make_stderr ~output_on_success:Swallow ~output_limit
 
 let env =
   (* to avoid Git translating its CLI *)
@@ -466,11 +216,6 @@ module Git_error = struct
       ; "output", Dyn.list Dyn.string output
       ]
   ;;
-
-  let result_get_or_code_error = function
-    | Ok x -> x
-    | Error t -> raise_code_error t
-  ;;
 end
 
 let run_with_env ~env { dir; _ } ~display args =
@@ -505,8 +250,6 @@ let run_with_env ~env { dir; _ } ~display args =
   | _ -> Error { Git_error.dir; args; exit_code; output = [ stderr ] }
 ;;
 
-let run t ~display args = run_with_env ~env t ~display args
-
 let run_capture_lines { dir; _ } ~display args =
   let git = git () in
   let+ output, exit_code =
@@ -515,38 +258,12 @@ let run_capture_lines { dir; _ } ~display args =
   if exit_code = 0 then Ok output else Error { Git_error.dir; args; exit_code; output }
 ;;
 
-let run_capture_zero_separated_lines { dir; _ } args =
-  let git = git () in
-  let+ output, exit_code =
-    Process.run_capture_zero_separated ~dir ~display:Quiet ~env failure_mode git args
-  in
-  if exit_code = 0 then Ok output else Error { Git_error.dir; args; exit_code; output }
-;;
-
-let cat_file { dir; _ } command =
-  let git = git () in
-  let failure_mode = Vcs.git_accept () in
-  let stderr_to = make_stderr () in
-  let stdout_to = make_stdout () in
-  "cat-file" :: command
-  |> Process.run ~dir ~display:Quiet ~stdout_to ~stderr_to ~env failure_mode git
-  >>| Result.is_ok
-;;
-
-let rev_parse { dir; _ } rev =
-  let git = git () in
-  let+ lines, code =
-    Process.run_capture_lines
-      ~dir
-      ~display:Quiet
-      ~env
-      Return
-      git
-      [ "rev-parse"; "--verify"; "--quiet"; sprintf "%s^{commit}" rev ]
-  in
-  match lines, code with
-  | [ line ], 0 -> Some (Option.value_exn (Object.of_sha1 line))
-  | _, _ -> None
+let rev_parse { git_repo; _ } rev =
+  match Dune_git2.Repo.revparse_commit git_repo rev with
+  | Some _ as res -> res
+  | None ->
+    Dune_git2.Repo.odb_refresh git_repo;
+    Dune_git2.Repo.revparse_commit git_repo rev
 ;;
 
 (* Regex matching characters invalid in git refs or Windows filenames.
@@ -558,133 +275,53 @@ let escape_url_for_ref url = Re.replace_string url_escape_re ~by:"_" url
    Refs are namespaced by URL: refs/dune-pkg/<escaped-url>/<object-hash>.
    This allows us to use --negotiation-tip during fetch to only send
    refs relevant to the remote being fetched from. *)
-let add_object_ref { dir; _ } ~negotiation_ref_prefix obj =
+let add_object_ref { git_repo; _ } ~negotiation_ref_prefix obj =
   let hex = Object.to_hex obj in
-  let git = git () in
-  let env = with_specified_git_dir ~dir env in
-  Process.run
-    ~dir
-    ~display:Quiet
-    ~env
-    Return
-    git
-    [ "update-ref"; sprintf "%s/%s" negotiation_ref_prefix hex; hex ]
-  >>| function
-  | (), 0 -> ()
-  | (), exit_code ->
+  let name = sprintf "%s/%s" negotiation_ref_prefix hex in
+  match Dune_git2.Repo.reference_create_force git_repo ~name ~target:obj with
+  | Ok () -> ()
+  | Error msg ->
     Log.info
       "Rev_store: failed to create negotiation ref"
-      [ "object", Dyn.string hex; "exit_code", Dyn.int exit_code ]
+      [ "object", Dyn.string hex; "error", Dyn.string msg ]
 ;;
 
-let object_exists_no_lock { dir; _ } obj =
-  let git = git () in
-  let+ (), code =
-    Process.run
-      ~dir
-      ~display:Quiet
-      ~env
-      Return
-      git
-      [ "cat-file"; "-e"; Object.to_hex obj ]
-  in
-  code = 0
-;;
+let object_exists_no_lock { git_repo; _ } obj = Dune_git2.Repo.odb_exists git_repo obj
 
 let object_exists ({ present_objects; _ } as t) obj =
-  let* () = Fiber.return () in
   match Table.find present_objects obj with
-  | Some () -> Fiber.return true
+  | Some () -> true
   | None ->
-    let+ res = object_exists_no_lock t obj in
+    let res = object_exists_no_lock t obj in
     if res then Table.set present_objects obj ();
     res
 ;;
 
 let resolve_object t hash =
-  with_mutex t hash ~f:(fun () -> object_exists t hash)
+  with_mutex t hash ~f:(fun () -> Fiber.return (object_exists t hash))
   >>| function
   | false -> None
   | true -> Some hash
 ;;
 
-let mem_path repo obj path =
-  cat_file repo [ "-e"; sprintf "%s:%s" (Object.to_hex obj) (Path.Local.to_string path) ]
-;;
-
-let show =
-  let show { dir; _ } revs_and_paths =
-    let git = git () in
-    let failure_mode = Vcs.git_accept () in
-    let command =
-      "show"
-      :: List.map revs_and_paths ~f:(function
-        | `Object o -> Object.to_hex o
-        | `Path (r, path) -> sprintf "%s:%s" (Object.to_hex r) (Path.Local.to_string path))
-    in
-    let stderr_to = make_stderr () in
-    Process.run_capture ~dir ~display:Quiet ~stderr_to failure_mode git command
-  in
-  fun t revs_and_paths ->
-    let cli_limit =
-      (if Sys.win32 then 8191 else 2097152)
-      - String.length "show"
-      - 1 (* space *)
-      - String.length (Path.to_string (git ()))
-      - 100 (* some extra safety *)
-    in
-    let rec loop acc batch cmd_len_remaining = function
-      | [] -> List.rev batch :: acc
-      | cmd :: cmds ->
-        let cmd_len =
-          1
-          (* space separator *)
-          +
-          match cmd with
-          | `Object o -> String.length (Object.to_hex o)
-          | `Path (r, path) ->
-            String.length (Object.to_hex r)
-            + String.length (Path.Local.to_string path)
-            + 1
-        in
-        let new_remaining = cmd_len_remaining - cmd_len in
-        if new_remaining >= 0
-        then loop acc (cmd :: batch) new_remaining cmds
-        else loop (List.rev batch :: acc) [ cmd ] cli_limit cmds
-    in
-    loop [] [] cli_limit revs_and_paths
-    |> List.rev
-    |> Fiber.parallel_map ~f:(show t)
-    >>| Result.List.all
-    >>| Result.map ~f:(String.concat ~sep:"")
-    >>| Result.to_option
+let check_not_cancelled () =
+  match Process.Build.get () with
+  | Some build when Fiber.Cancel.fired (Process.Build.cancellation build) ->
+    raise Scheduler.Run.Build_cancelled
+  | _ -> ()
 ;;
 
 let load_or_create ~dir =
-  let t =
-    { dir
-    ; remotes = Table.create (module String) 4
-    ; present_objects = Table.create (module Object) 16
-    ; object_mutexes = Table.create (module Object) 16
-    }
-  in
-  let lock = lock_path t in
+  let lock = lock_path dir in
   let* () = Fiber.return () in
-  let+ () =
+  let+ git_repo =
     with_flock lock ~f:(fun () ->
       match Fpath.mkdir_p (Path.to_string dir) with
       | `Already_exists ->
-        (* CR-Leonidas-from-XIV: this doesn't actually care about whethe the
-           result is [true] or [false] (and it doesn't matter too much), it's
-           mostly about whether rev-parse recognizes the repo as valid. *)
-        run t ~display:Quiet [ "rev-parse"; "--is-bare-repository" ]
-        >>| (function
-         | Ok () ->
-           (* This command will also succeed if it is a non-bare repo (it just
-              displays "false" in that case) that will work for the rev store
-              just as well. *)
-           ()
-         | Error _git_error ->
+        check_not_cancelled ();
+        (match Dune_git2.Repo.open_ (Path.to_string dir) with
+         | Ok repo -> Fiber.return repo
+         | Error _ ->
            let command = sprintf "rm -rf %s" (Path.to_string_maybe_quoted dir) in
            let hints =
              [ Pp.text "Try deleting the folder with"; User_message.command command ]
@@ -701,10 +338,15 @@ let load_or_create ~dir =
           ~finally:(fun () ->
             if not !initialized then Path.rm_rf ~allow_external:true dir)
           (fun () ->
-             run t ~display:Quiet [ "init"; "--bare" ]
-             >>| function
-             | Ok () -> initialized := true
-             | Error git_error -> Git_error.raise_code_error git_error)
+             check_not_cancelled ();
+             match Dune_git2.Repo.init_bare (Path.to_string dir) with
+             | Ok repo ->
+               initialized := true;
+               Fiber.return repo
+             | Error msg ->
+               Code_error.raise
+                 "libgit2 failed to initialize bare repository"
+                 [ "dir", Path.to_dyn dir; "error", Dyn.string msg ])
       | exception Unix.Unix_error (e, x, y) ->
         User_error.raise
           [ Pp.textf "%s isn't a directory" (Path.to_string_maybe_quoted dir)
@@ -712,83 +354,23 @@ let load_or_create ~dir =
           ]
           ~hints:[ Pp.text "delete this file or check its permissions" ])
   in
-  t
+  { dir
+  ; git_repo
+  ; remotes = Table.create (module String) 4
+  ; present_objects = Table.create (module Object) 16
+  ; object_mutexes = Table.create (module Object) 16
+  }
 ;;
-
-module Entry = struct
-  module T = struct
-    type t =
-      | File of File.t
-      | Commit of Commit.t
-
-    let compare a b =
-      match a, b with
-      | File a, File b -> File.compare a b
-      | Commit a, Commit b -> Commit.compare a b
-      | File _, Commit _ -> Ordering.Lt
-      | Commit _, File _ -> Ordering.Gt
-    ;;
-
-    let to_dyn = function
-      | File b -> Dyn.variant "File" [ File.to_dyn b ]
-      | Commit c -> Dyn.variant "Commit" [ Commit.to_dyn c ]
-    ;;
-  end
-
-  include T
-  module C = Comparable.Make (T)
-  module Set = C.Set
-
-  let parse =
-    let re =
-      let space = Re.(rep1 space) in
-      let perm = Re.(rep1 digit) in
-      let hash = Re.(rep1 alnum) in
-      let type_ = Re.(rep1 alpha) in
-      let size = Re.(alt [ rep1 digit; str "-" ]) in
-      let path = Re.(rep1 any) in
-      [ perm
-      ; space
-      ; Re.group type_
-      ; space
-      ; Re.group hash
-      ; space
-      ; Re.group size
-      ; space
-      ; Re.group path
-      ]
-      |> Re.seq
-      |> Re.compile
-    in
-    fun line ->
-      Re.exec_opt re line
-      |> Option.bind ~f:(fun m ->
-        match Re.Group.get m 1 with
-        | "blob" ->
-          Some
-            (File
-               (Direct
-                  { hash = Re.Group.get m 2 |> Object.of_sha1 |> Option.value_exn
-                  ; size = Re.Group.get m 3 |> Int.of_string_exn
-                  ; path = Re.Group.get m 4 |> Path.Local.of_string
-                  }))
-        | "commit" ->
-          Some
-            (Commit
-               { rev = Re.Group.get m 2 |> Object.of_sha1 |> Option.value_exn
-               ; path = Re.Group.get m 4 |> Path.Local.of_string
-               })
-        | _ -> None)
-  ;;
-end
 
 let fetch_allow_failure ~env repo ~url obj =
   with_mutex repo obj ~f:(fun () ->
-    object_exists repo obj
-    >>= function
+    match object_exists repo obj with
     | true -> Fiber.return `Fetched
     | false ->
       let negotiation_ref_prefix = escape_url_for_ref url |> sprintf "refs/dune-pkg/%s" in
+      let env =
+        Env.add env ~var:(Env.Var.of_string "GIT_CONFIG_PARAMETERS") ~value:"'gc.auto=0'"
+      in
       run_with_env
         ~env
         repo
@@ -799,14 +381,15 @@ let fetch_allow_failure ~env repo ~url obj =
         ; url
         ; Object.to_hex obj
         ]
-      >>= (function
+      >>| (function
        | Ok () ->
+         Dune_git2.Repo.odb_refresh repo.git_repo;
          Table.set repo.present_objects obj ();
          (* Create ref so git can negotiate with it on future fetches *)
-         let+ () = add_object_ref repo ~negotiation_ref_prefix obj in
+         add_object_ref repo ~negotiation_ref_prefix obj;
          `Fetched
        | Error { Git_error.exit_code; output; _ } when exit_code = 128 ->
-         Fiber.return (`Not_found output)
+         `Not_found output
        | Error git_error -> Git_error.raise_code_error git_error))
 ;;
 
@@ -824,33 +407,14 @@ let fetch ~env repo ~url obj =
        @ List.map ~f:Pp.verbatim output)
 ;;
 
-module Debug = struct
-  let files_and_submodules_cache = ref false
-  let content_of_files_cache = ref false
-
-  type t =
-    { name : string
-    ; payload : (string * Dyn.t) list
-    }
-
-  let to_dyn { name; payload } =
-    Dyn.Tuple [ Dyn.string name; Dyn.list (Dyn.pair Dyn.string Fun.id) payload ]
-  ;;
-
-  let print : string -> (string * Dyn.t) list -> unit =
-    fun name payload -> Console.print [ to_dyn { name; payload } |> Dyn.pp ]
-  ;;
-end
-
 module At_rev = struct
   type repo = t
 
   type t =
     { repo : repo
     ; revision : Object.t
-    ; files : File.Set.t
-    ; recursive_directory_entries : File.Set.t Path.Local.Table.t
-    ; submodules : Object.t Path.Local.Map.t
+    ; root_tree : Object.t
+    ; submodules : t Path.Local.Map.t
     }
 
   let equal x y = Object.equal x.revision y.revision
@@ -867,17 +431,6 @@ module At_rev = struct
 
     type t = section list
 
-    module KV = struct
-      module T = struct
-        type t = string * string option
-
-        let compare = Tuple.T2.compare String.compare (Option.compare String.compare)
-        let to_dyn = Tuple.T2.to_dyn Dyn.string (Dyn.option Dyn.string)
-      end
-
-      include Comparable.Make (T)
-    end
-
     let parse line =
       let open Option.O in
       let* key, value = String.lsplit2 ~on:'=' line in
@@ -890,25 +443,31 @@ module At_rev = struct
       section, arg, binding, value
     ;;
 
-    let config repo rev path : t Fiber.t =
-      [ "config"
-      ; "--list"
-      ; "--blob"
-      ; sprintf "%s:%s" (Object.to_hex rev) (Path.Local.to_string path)
-      ]
-      |> run_capture_lines repo ~display:Quiet
-      >>| Git_error.result_get_or_code_error
-      >>| List.fold_left ~init:KV.Map.empty ~f:(fun acc line ->
-        match parse line with
+    let parse_blob contents : t =
+      let entries =
+        match Dune_git2.parse_config_blob contents with
+        | Ok entries -> entries
+        | Error msg ->
+          Code_error.raise "Couldn't parse git config blob" [ "error", Dyn.string msg ]
+      in
+      let sections = Table.create (module String) 8 in
+      let order = ref [] in
+      List.iter entries ~f:(fun (full_section, key, value) ->
+        let key = String.lowercase_ascii key in
+        match Table.find sections full_section with
+        | Some bindings -> Table.set sections full_section ((key, value) :: bindings)
         | None ->
-          Code_error.raise "Couldn't parse git config line" [ "line", Dyn.string line ]
-        | Some (section, arg, binding, value) ->
-          KV.Map.update acc (section, arg) ~f:(function
-            | None -> Some [ binding, value ]
-            | Some xs -> Some ((binding, value) :: xs)))
-      >>| KV.Map.foldi ~init:[] ~f:(fun (name, arg) bindings acc ->
-        let section = { name; arg; bindings } in
-        section :: acc)
+          order := full_section :: !order;
+          Table.set sections full_section [ key, value ]);
+      List.rev !order
+      |> List.map ~f:(fun full_section ->
+        let name, arg =
+          match String.lsplit2 full_section ~on:'.' with
+          | None -> String.lowercase_ascii full_section, None
+          | Some (sec, arg) -> String.lowercase_ascii sec, Some arg
+        in
+        (* Bindings are stored newest-first so [List.find_map] is last-wins. *)
+        { name; arg; bindings = Table.find_exn sections full_section })
     ;;
   end
 
@@ -921,13 +480,16 @@ module At_rev = struct
       ; source : string
       }
 
-    let parse repo revision =
-      let submodule_path = Path.Local.of_string ".gitmodules" in
-      let* has_submodules = mem_path repo revision submodule_path in
-      match has_submodules with
-      | false -> Fiber.return []
-      | true ->
-        let+ cfg = Config.config repo revision submodule_path in
+    let parse repo ~root_tree =
+      match
+        Dune_git2.Repo.tree_read_blob_bypath
+          repo.git_repo
+          ~tree:root_tree
+          ~path:".gitmodules"
+      with
+      | None -> []
+      | Some blob ->
+        let cfg = Config.parse_blob blob in
         List.filter_map cfg ~f:(function
           | { Config.name = "submodule"; arg = _; bindings } ->
             let find_key key (k, v) =
@@ -952,189 +514,227 @@ module At_rev = struct
     ;;
   end
 
-  let parse_ls_tree_lines lines =
-    List.fold_left
-      lines
-      ~init:(File.Set.empty, Commit.Set.empty)
-      ~f:(fun (files, commits) line ->
-        match Entry.parse line with
-        | None -> files, commits
-        | Some (File file) -> File.Set.add files file, commits
-        | Some (Commit commit) -> files, Commit.Set.add commits commit)
-  ;;
-
-  let files_and_submodules repo key =
-    let cached = Cache.Files_and_submodules.get key in
-    if !Debug.files_and_submodules_cache
-    then Debug.print "files_and_submodules" [ "cached", Dyn.option Dyn.opaque cached ];
-    match cached with
-    | Some lines -> Fiber.return (parse_ls_tree_lines lines)
-    | None ->
-      let+ lines =
-        run_capture_zero_separated_lines
-          repo
-          [ "ls-tree"; "-z"; "--long"; "-r"; Object.to_hex key ]
-        >>| Git_error.result_get_or_code_error
-      in
-      Cache.Files_and_submodules.set key lines;
-      parse_ls_tree_lines lines
-  ;;
-
-  let path_commit_map submodules =
-    Commit.Set.fold
-      submodules
-      ~init:Path.Local.Map.empty
-      ~f:(fun { Commit.path; rev } m ->
-        match Path.Local.Map.add m path rev with
-        | Ok m -> m
-        | Error existing_rev ->
-          User_error.raise
-            [ Pp.textf
-                "Path %s specified multiple times as submodule pointing to different \
-                 commits: %s and %s"
-                (Path.Local.to_string path)
-                (Object.to_hex rev)
-                (Object.to_hex existing_rev)
-            ])
-  ;;
-
   let rec of_rev repo ~revision =
-    let* files, submodules = files_and_submodules repo revision in
-    let commit_paths = path_commit_map submodules in
-    let+ files =
-      let* submodules = Submodule.parse repo revision in
-      (* It's not safe to do a parallel map because adding a remote
-         requires getting the lock (which we're now holding) *)
-      Fiber.sequential_map submodules ~f:(fun { Submodule.path; source } ->
-        match Path.Local.Map.find commit_paths path with
-        | None ->
-          User_error.raise
-            ~hints:
-              [ Pp.text
-                  "Make sure the submodule is initialized and committed in the source \
-                   repository"
-              ]
-            [ Pp.textf
-                "Submodule definition %s references non-existing path %s in repo"
-                source
-                (Path.Local.to_string path)
-            ]
-        | Some revision ->
-          let* () = fetch ~env repo ~url:source revision in
-          let+ at_rev = of_rev repo ~revision in
-          File.Set.map at_rev.files ~f:(fun file ->
-            let path = Path.Local.append path (File.path file) in
-            File.Redirect { path; to_ = file }))
-      >>| List.cons files
-      >>| File.Set.union_all
+    let root_tree =
+      match Dune_git2.Repo.commit_tree_id repo.git_repo revision with
+      | Ok tree -> tree
+      | Error msg ->
+        Code_error.raise
+          "libgit2 failed to lookup commit tree"
+          [ "revision", Object.to_dyn revision; "error", Dyn.string msg ]
     in
-    let recursive_directory_entries =
-      let recursive_directory_entries =
-        Path.Local.Table.create (File.Set.cardinal files)
-      in
-      (* Build a table mapping each directory path to the set of files under it
-         in the directory hierarchy. *)
-      File.Set.iter files ~f:(fun file ->
-        (* Add [file] to the set of files under each directory which is an
-           ancestor of [file]. *)
-        let rec loop = function
-          | None -> ()
-          | Some parent ->
-            let recursive_directory_entries_of_parent =
-              Path.Local.Table.find_or_add
-                recursive_directory_entries
-                parent
-                ~f:(Fun.const File.Set.empty)
-            in
-            let recursive_directory_entries_of_parent =
-              File.Set.add recursive_directory_entries_of_parent file
-            in
-            Path.Local.Table.set
-              recursive_directory_entries
-              parent
-              recursive_directory_entries_of_parent;
-            loop (Path.Local.parent parent)
+    let submodule_defs = Submodule.parse repo ~root_tree in
+    let+ submodules =
+      match submodule_defs with
+      | [] -> Fiber.return Path.Local.Map.empty
+      | _ :: _ ->
+        let by_path =
+          List.fold_left
+            submodule_defs
+            ~init:Path.Local.Map.empty
+            ~f:(fun acc ({ Submodule.path; _ } as s) -> Path.Local.Map.set acc path s)
+          |> Path.Local.Map.values
         in
-        loop (File.path file |> Path.Local.parent));
-      recursive_directory_entries
+        (* It's not safe to do a parallel map because fetching may update shared state *)
+        Fiber.sequential_map by_path ~f:(fun { Submodule.path; source } ->
+          match
+            Dune_git2.Repo.tree_entry_kind
+              repo.git_repo
+              ~tree:root_tree
+              ~path:(Path.Local.to_string path)
+          with
+          | Some (Commit sub_rev) ->
+            let* () = fetch ~env repo ~url:source sub_rev in
+            let+ sub_at_rev = of_rev repo ~revision:sub_rev in
+            path, sub_at_rev
+          | _ ->
+            User_error.raise
+              ~hints:
+                [ Pp.text
+                    "Make sure the submodule is initialized and committed in the source \
+                     repository"
+                ]
+              [ Pp.textf
+                  "Submodule definition %s references non-existing path %s in repo"
+                  source
+                  (Path.Local.to_string path)
+              ])
+        >>| Path.Local.Map.of_list_exn
     in
-    { repo; revision; files; recursive_directory_entries; submodules = commit_paths }
+    { repo; revision; root_tree; submodules }
   ;;
 
-  let content
-        { repo; revision; files = _; recursive_directory_entries = _; submodules = _ }
-        path
-    =
-    show repo [ `Path (revision, path) ]
+  let rec resolve_submodule t ~prefix path =
+    if Path.Local.Map.is_empty t.submodules
+    then t, prefix, path
+    else (
+      let rec find_prefix p =
+        match Path.Local.Map.find t.submodules p with
+        | Some sub -> Some (p, sub)
+        | None ->
+          (match Path.Local.parent p with
+           | None -> None
+           | Some parent -> find_prefix parent)
+      in
+      match find_prefix path with
+      | None -> t, prefix, path
+      | Some (sub_path, sub) ->
+        let rel = Path.Local.descendant path ~of_:sub_path |> Option.value_exn in
+        resolve_submodule sub ~prefix:(Path.Local.append prefix sub_path) rel)
   ;;
 
-  let directory_entries_recursive t path =
-    Path.Local.Table.find t.recursive_directory_entries path
-    |> Option.value ~default:File.Set.empty
+  let content t path =
+    let target, _prefix, rel_path = resolve_submodule t ~prefix:Path.Local.root path in
+    if Path.Local.is_root rel_path
+    then Fiber.return None
+    else
+      Dune_git2.Repo.tree_read_blob_bypath
+        target.repo.git_repo
+        ~tree:target.root_tree
+        ~path:(Path.Local.to_string rel_path)
+      |> Fiber.return
   ;;
 
-  let directory_entries_immediate t path =
-    (* TODO: there are much better ways of implementing this:
-       1. using libgit or ocamlgit
-       2. possibly using [$ git archive] *)
-    File.Set.filter t.files ~f:(fun (file : File.t) ->
-      match Path.Local.parent (File.path file) with
-      | None -> false
-      | Some p -> Path.Local.equal p path)
+  let stat t path =
+    let target, _prefix, rel_path = resolve_submodule t ~prefix:Path.Local.root path in
+    if Path.Local.is_root rel_path
+    then Some `Dir
+    else (
+      match
+        Dune_git2.Repo.tree_entry_kind
+          target.repo.git_repo
+          ~tree:target.root_tree
+          ~path:(Path.Local.to_string rel_path)
+      with
+      | Some (Blob _) -> Some `File
+      | Some (Tree _) -> Some `Dir
+      | Some (Commit _) | None -> None)
+  ;;
+
+  let readdir t path =
+    let target, _prefix, rel_path = resolve_submodule t ~prefix:Path.Local.root path in
+    Dune_git2.Repo.tree_list_immediate
+      target.repo.git_repo
+      ~tree:target.root_tree
+      ~path:(Path.Local.to_string rel_path)
+    |> List.filter_map ~f:(fun (name, kind) ->
+      let open Option.O in
+      let* fname = Filename.of_string name in
+      match kind with
+      | Dune_git2.Blob _ -> Some (fname, `File)
+      | Tree _ -> Some (fname, `Dir)
+      | Commit _ ->
+        let entry_path = Path.Local.relative rel_path name in
+        if Path.Local.Map.mem target.submodules entry_path
+        then Some (fname, `Dir)
+        else None)
+  ;;
+
+  let rec collect_recursive t ~prefix path acc =
+    let blobs, commits =
+      Dune_git2.Repo.tree_list_blobs_recursive
+        t.repo.git_repo
+        ~tree:t.root_tree
+        ~path:(Path.Local.to_string path)
+    in
+    let acc =
+      List.fold_left blobs ~init:acc ~f:(fun acc (rel_str, hash) ->
+        let rel = Path.Local.of_string rel_str in
+        let full = Path.Local.append prefix rel in
+        File.Set.add acc { File.path = full; hash })
+    in
+    if Path.Local.Map.is_empty t.submodules
+    then acc
+    else
+      List.fold_left commits ~init:acc ~f:(fun acc (commit_str, _oid) ->
+        let commit_path = Path.Local.of_string commit_str in
+        match Path.Local.Map.find t.submodules commit_path with
+        | None -> acc
+        | Some sub ->
+          collect_recursive
+            sub
+            ~prefix:(Path.Local.append prefix commit_path)
+            Path.Local.root
+            acc)
   ;;
 
   let directory_entries t ~recursive path =
-    (if recursive then directory_entries_recursive else directory_entries_immediate)
-      t
-      path
+    let target, prefix, rel_path = resolve_submodule t ~prefix:Path.Local.root path in
+    if recursive
+    then collect_recursive target ~prefix rel_path File.Set.empty
+    else
+      Dune_git2.Repo.tree_list_immediate
+        target.repo.git_repo
+        ~tree:target.root_tree
+        ~path:(Path.Local.to_string rel_path)
+      |> List.fold_left ~init:File.Set.empty ~f:(fun acc (name, kind) ->
+        match kind with
+        | Dune_git2.Blob hash ->
+          File.Set.add acc { File.path = Path.Local.relative path name; hash }
+        | Tree _ | Commit _ -> acc)
   ;;
 
-  let check_out
-        { repo = { dir; _ }
-        ; revision
-        ; files = _
-        ; recursive_directory_entries = _
-        ; submodules
-        }
-        ~target
-    =
-    let git = git () in
+  let opam_package_versions t ~pkg_name =
+    if Path.Local.Map.is_empty t.submodules
+    then
+      Dune_git2.Repo.opam_package_versions t.repo.git_repo ~tree:t.root_tree ~pkg_name
+      |> List.map ~f:(fun (ver_dir, hash) ->
+        let path =
+          Path.Local.L.relative Path.Local.root [ "packages"; pkg_name; ver_dir; "opam" ]
+        in
+        ver_dir, { File.path; hash })
+    else (
+      let pkg_root = Path.Local.L.relative Path.Local.root [ "packages"; pkg_name ] in
+      directory_entries t ~recursive:true pkg_root
+      |> File.Set.to_list
+      |> List.filter_map ~f:(fun file ->
+        let path = File.path file in
+        let open Option.O in
+        Path.Local.basename_opt path
+        >>= fun basename ->
+        match Filename.to_string basename with
+        | "opam" ->
+          let+ parent = Path.Local.parent path in
+          Path.Local.basename parent |> Filename.to_string, file
+        | _ -> None))
+  ;;
+
+  let rec collect_checkouts t ~prefix acc =
+    let acc = (prefix, t.root_tree) :: acc in
+    Path.Local.Map.foldi t.submodules ~init:acc ~f:(fun sub_path sub acc ->
+      collect_checkouts sub ~prefix:(Path.Local.append prefix sub_path) acc)
+  ;;
+
+  let check_out t ~target =
     let temp_dir =
-      Temp_dir.dir_for_target ~target ~prefix:"rev-store" ~suffix:(Object.to_hex revision)
+      Temp_dir.dir_for_target
+        ~target
+        ~prefix:"rev-store"
+        ~suffix:(Object.to_hex t.revision)
     in
     Fiber.finalize_now ~finally:(fun () -> Temp.destroy Dir temp_dir)
     @@ fun () ->
-    let stderr_to = make_stderr () in
-    let* archives =
-      let all = Path.Local.Map.add_exn submodules Path.Local.root revision in
-      Path.Local.Map.to_list all
-      |> List.mapi ~f:(fun i entry -> i, entry)
-      |> Fiber.parallel_map ~f:(fun (i, (path, rev)) ->
-        let archive =
-          Path.relative temp_dir (sprintf "%d-%s.tar" i (Object.to_hex rev))
-        in
-        let stdout_to = Process.Io.file archive Process.Io.Out in
-        let args = [ "archive"; "--format=tar"; Object.to_hex rev ] in
-        let+ (), exit_code =
-          Process.run ~dir ~display:Quiet ~stdout_to ~stderr_to ~env failure_mode git args
-        in
-        if exit_code <> 0
-        then Git_error.raise_code_error { dir; args; exit_code; output = [] };
-        path, archive)
-    in
-    (* We untar things into a temp dir to make sure we don't create garbage
-       in the build dir until we know can produce the files *)
     let target_in_temp_dir = Path.relative temp_dir "dir" in
+    let repo_path = Path.to_string t.repo.dir in
+    let items =
+      collect_checkouts t ~prefix:Path.Local.root []
+      |> List.rev
+      |> List.map ~f:(fun (sub_path, tree) ->
+        Path.append_local target_in_temp_dir sub_path |> Path.to_string, tree)
+      |> Array.of_list
+    in
     let+ () =
-      (* We don't necessarily need to unpack things sequentially, but it's the
-         easiest thing to do *)
-      Fiber.sequential_iter archives ~f:(fun (path, archive) ->
-        let target_in_temp_dir = Path.append_local target_in_temp_dir path in
-        Archive_driver.extract
-          Archive_driver.tar
-          ~archive
-          ~target:target_in_temp_dir
-          ~strip_top_level:false)
+      Scheduler.async_exn (fun () ->
+        match Dune_git2.checkout_trees ~repo_path items with
+        | Ok () -> ()
+        | Error msg ->
+          Code_error.raise
+            "libgit2 checkout_trees failed"
+            [ "repo", Path.to_dyn t.repo.dir
+            ; "revision", Object.to_dyn t.revision
+            ; "target", Path.to_dyn target
+            ; "error", Dyn.string msg
+            ])
     in
     Unix.rename (Path.to_string target_in_temp_dir) (Path.to_string target)
   ;;
@@ -1230,8 +830,7 @@ let resolve_revision t (remote : Remote.t) ~revision =
     let+ () = fetch ~env t ~url:remote.url obj in
     s
   | None ->
-    rev_parse t revision
-    >>= (function
+    (match rev_parse t revision with
      | None -> Fiber.return None
      | Some obj -> resolve_object t obj)
 ;;
@@ -1247,71 +846,13 @@ let content_of_files t files =
   match files with
   | [] -> Fiber.return []
   | _ :: _ ->
-    let+ out =
-      List.map files ~f:(fun file -> `Object (File.hash file))
-      |> show t
-      >>| function
-      | Some s -> s
-      | None ->
-        Code_error.raise
-          "content_of_files failed"
-          [ "files", Dyn.(list File.to_dyn) files ]
-    in
-    let expected_len =
-      List.fold_left files ~init:0 ~f:(fun acc file ->
-        let size = File.size file in
-        if size < 0
-        then
-          Code_error.raise
-            "Rev_store.content_of_files: negative file size"
-            [ "file", File.to_dyn file; "size", Dyn.int size ];
-        acc + size)
-    in
-    if expected_len <> String.length out
-    then
-      Code_error.raise
-        "Rev_store.content_of_files: output length mismatch"
-        [ "expected", Dyn.int expected_len
-        ; "actual", Dyn.int (String.length out)
-        ; "files", Dyn.(list File.to_dyn) files
-        ];
-    let rec loop acc pos = function
-      | [] -> acc
-      | (file : File.t) :: files ->
-        let size = File.size file in
-        let acc = String.sub out ~pos ~len:size :: acc in
-        loop acc (pos + size) files
-    in
-    List.rev (loop [] 0 files)
-;;
-
-let content_of_files t files =
-  let keys = List.map files ~f:(fun file -> File.hash file, file) in
-  let cached = Cache.get (Cache.Key.Set.of_list_map keys ~f:fst) in
-  let uncached =
-    List.filter_map keys ~f:(fun (key, file) ->
-      if Cache.Key.Map.mem cached key then None else Some (key, file))
-  in
-  if !Debug.content_of_files_cache
-  then
-    Debug.print
-      "contents_of_files"
-      [ "files", Dyn.list File.to_dyn files
-      ; "cached", Cache.Key.Map.to_dyn Dyn.string cached
-      ];
-  content_of_files t (List.map ~f:snd uncached)
-  >>| function
-  | [] -> List.map keys ~f:(fun (key, _) -> Cache.Key.Map.find_exn cached key)
-  | to_write ->
-    let to_write =
-      List.combine (List.map ~f:fst uncached) to_write
-      |> Cache.Key.Map.of_list_reduce ~f:(fun x _y -> x)
-    in
-    Cache.set to_write;
-    List.map keys ~f:(fun (key, _) ->
-      match Cache.Key.Map.find cached key with
-      | Some s -> s
-      | None -> Cache.Key.Map.find_exn to_write key)
+    let oids = List.map files ~f:File.hash |> Array.of_list in
+    (match Dune_git2.Repo.read_blobs t.git_repo oids with
+     | Ok contents -> Fiber.return (Array.to_list contents)
+     | Error idx ->
+       Code_error.raise
+         "content_of_files failed"
+         [ "index", Dyn.int idx; "files", Dyn.(list File.to_dyn) files ])
 ;;
 
 let git_repo_dir =

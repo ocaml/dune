@@ -103,19 +103,24 @@ directory (using the [freedesktop.org](https://www.freedesktop.org/wiki/)
 specifications, the directory specified by `XDG_CACHE_HOME`), with all dune
 instances sharing one single revision store.
 
-The revision store uses two directories within the cache:
+The revision store stores all fetched objects in a single bare Git repository
+under the cache directory:
 
   * `git-repo/`: The bare Git repository containing all fetched objects
-  * `rev_store/`: An optional LMDB database for caching file contents and
-    directory listings (see Caching below)
 
 ### Git Repository
 
-The revision store itself is a `bare` Git repository (created with `git init
---bare`) without a worktree. Since objects from many different source
-repositories are stored together, there is no single "main" revision to check
-out. A worktree would waste disk space since Git tooling can construct any
-revision's files on demand from the bare repository.
+The revision store itself is a `bare` Git repository (initialized in-process
+via vendored `libgit2`) without a worktree. Local repository operations
+(opening/initializing the bare repo, object existence checks, rev-parsing,
+negotiation ref updates, tree traversal, blob reads, `.gitmodules` parsing,
+and tree checkouts) run in-process through `Dune_git2`. Only network
+operations (`git ls-remote` and `git fetch`) shell out to the `git` binary.
+
+Since objects from many different source repositories are stored together,
+there is no single "main" revision to check out. A worktree would waste disk
+space since `libgit2` can read any revision's trees and blobs on demand from
+the bare repository.
 
 Unlike a traditional Git workflow, the revision store does not create named
 remotes for each source repository. Instead, it fetches objects directly by
@@ -182,8 +187,8 @@ process is as follows:
        `refs/tags/<revision>` (tag)
      - If both a branch and tag with that name exist but point to different
        commits, raise an ambiguity error with hints to use the full ref path
-  3. If not found in remote refs, fall back to `git rev-parse` to check if
-     it's a commit hash already present locally.
+  3. If not found in remote refs, fall back to in-process `Dune_git2`
+     rev-parsing to check if it's a commit hash already present locally.
   4. Once resolved, fetch the commit object from the remote URL if not already
      present locally. If the object already exists, no network I/O is performed.
 
@@ -207,12 +212,12 @@ same object when multiple fibers request it simultaneously.
 The revision store fully supports Git submodules. When accessing a repository
 that contains submodules:
 
-  1. The `.gitmodules` file is parsed using `git config --list --blob` to
-     extract submodule definitions. Each submodule must specify both `path`
-     and `url`.
+  1. The `.gitmodules` blob is parsed in-memory using `libgit2`'s config
+     parser (`Dune_git2.parse_config_blob`) to extract submodule definitions.
+     Each submodule must specify both `path` and `url`.
   2. Each submodule's commit object is fetched from its configured source URL
-  3. Files from submodules are represented as redirects pointing to the actual
-     content in the submodule's tree
+  3. Submodule trees are recorded by mount path on `At_rev.t` so reads,
+     lookups, and checkouts transparently resolve into the submodule's tree
 
 Errors are raised if:
   * A submodule definition is missing `path` or `url`
@@ -225,126 +230,32 @@ the repository including all submodule contents.
 
 ### Repository Views (At_rev)
 
-Once a revision is fetched, Dune creates an `Rev_store.At_rev.t` value
+Once a revision is fetched, Dune creates a `Rev_store.At_rev.t` value
 representing an immutable view of the repository at that commit. This provides
 a virtual filesystem interface that the package management system uses to read
 opam files, list package contents, and access source files without extracting
 the entire repository to disk.
 
-The view pre-computes the full file listing using `git ls-tree -z --long -r`,
-which provides file sizes along with paths and hashes. These sizes are used
-when reading multiple files to split the concatenated `git show` output. The
-view also builds an index mapping directories to their contents for efficient
-lookups.
+The view is **lazy**: creating an `At_rev.t` only peels the revision to its
+root Git tree OID (plus any submodule root trees), without eagerly enumerating
+the repository. Subtrees and blobs are read directly from the bare Git
+packfiles on demand via `Dune_git2` (with a 4 MiB tree object cache limit and
+a small pinned cache for `packages/` root trees so opam-repository package
+lookups avoid repeatedly re-inflating the top-level `packages/` tree).
 
 The `At_rev` interface provides:
   * `content`: Read a single file's content
-  * `directory_entries`: List files in a directory (immediate or recursive).
-    Symbolic links are returned as regular files.
-  * `check_out`: Materialize the entire tree to disk for building. This creates
-    tar archives via `git archive` (in parallel for submodules), extracts them
-    to a temporary directory, then atomically renames to the target path.
+  * `stat`: Check whether a path is a file or directory
+  * `readdir`: List immediate entries of a directory
+  * `opam_package_versions`: List `<pkg>.<ver>/opam` entries for a single
+    package directly from `packages/<pkg>/`
+  * `check_out`: Materialize the tree (and any submodules) directly from Git
+    trees to a temporary directory via `Dune_git2.Repo.checkout_trees`
+    (releasing the OCaml runtime lock), then atomically rename to the target
+    path.
 
 This abstraction is used throughout the package system via the `Mount` module,
 which provides a unified interface over both local paths and Git repositories.
-
-When reading multiple file contents via `git show`, commands are batched to
-respect platform-specific command line length limits (8KB on Windows, ~2MB on
-Unix).
-
-### Caching
-
-The revision store includes an optional LMDB-based cache to speed up the
-package solver, which repeatedly lists and inspects opam repositories in the
-revision store. Without the cache, each solver run must call git to list
-packages and read opam files. The cache persists these results across Dune
-invocations:
-
-  * `ls-tree` results: The file listing for each commit
-  * File contents: The actual content of blob objects, keyed by their hash
-
-When reading multiple files, the `content_of_files` function first checks the
-cache for each file's hash, then fetches any uncached files in a single
-batched `git show` call, and stores the results back in the cache.
-
-### Storage format
-
-The cache stores raw bytes only. The `ls-tree` map's value is the literal
-`git ls-tree -z --long -r` output (lines rejoined on the NUL separator
-that git uses), and the `objects` map's value is the raw blob content. No
-OCaml-side serialisation is involved. On a cache hit, `Entry.parse` runs
-over the cached bytes to reconstruct `File.t` and `Commit.t` values, the
-same parse that runs on a cache miss after the subprocess returns.
-
-This is a deliberate choice. Earlier iterations of the cache stored the
-parsed `File.Set.t * Commit.Set.t` via `Marshal.to_string ~sharing:true`.
-That had two failure modes:
-
-  * **OCaml compiler coupling.** `Marshal`'s binary format depends on the
-    OCaml runtime's in-memory representation, especially with sharing.
-    Two builds of the same dune source against different OCaml versions
-    could produce mutually unreadable caches.
-  * **Silent schema drift.** Any change to a type reachable from the
-    marshalled value (`File.t`, `Commit.t`, the set comparator, even the
-    representation of `Path.Local.t`) silently changed the on-disk format.
-    Structurally compatible changes did not raise; they decoded wrong
-    values.
-
-Storing the raw subprocess output sidesteps both. The trade-off is that
-parsing runs on every cache hit, but the parse is a single regex pass per
-line and the cost is dwarfed by the millisecond-scale subprocess cost the
-cache exists to avoid.
-
-### Versioning
-
-The cache directory is keyed by a manual version string:
-
-  `$DUNE_CACHE_ROOT/rev_store/<version>/`
-
-The current `version` is `v1`. Bump the constant in
-`src/dune_pkg/rev_store.ml` whenever the bytes we write to the cache
-change shape. That happens when the `git ls-tree` invocation changes
-(different flags or a different command), when a map is added or
-removed from the cache, or when the key or value `Lmdb.Conv` of an
-existing map changes. Parser-only changes to `Entry.parse` are not
-triggers, because the cached bytes are still the same git output; the
-new parser just interprets them differently. OCaml-side type or field
-renames are also not triggers, because nothing is marshalled.
-
-Older version directories left behind by previous builds are dormant;
-the running dune only ever reads and writes the current version, and
-the user can remove stale directories manually.
-
-### Future extensibility
-
-The single-cache raw-bytes design is intentionally minimal but does not
-constrain future use. There are vague plans to use LMDB for other
-parsing caches (e.g. parsed dune or opam files). Those will need a real
-encoder and decoder, since the cached value is no longer a natural
-subprocess output. When that work happens, two paths are open:
-
-  * **Add a new, independent cache.** A parsed-dune-files cache can live
-    at a different path (e.g. `$DUNE_CACHE_ROOT/dune_files/<version>/`)
-    with its own `version` constant and its own LMDB env. The rev-store
-    cache is untouched.
-  * **Migrate the rev-store cache itself.** Bump `version` from `v1` to
-    `v2`, swap the `Lmdb.Conv.string` for a typed converter, and rewrite
-    `Entry.parse` callers accordingly. Old data at `v1/` is abandoned
-    without migration code; the path-keyed versioning makes that
-    costless.
-
-Either way, the encoder/decoder choice (something like a `Repr`-driven
-binary format, canonical S-expressions, or hand-rolled per type) is a
-local decision for whatever cache introduces it, not a project-wide
-contract. The only thing that needs to stay constant for all caches is
-that **`Marshal` is not used**, so the on-disk format remains independent
-of the OCaml compiler.
-
-The cache is enabled by default on 64-bit non-Windows platforms. It
-defaults to disabled on 32-bit (the 5GB LMDB map size does not fit in
-virtual address space) and on Windows (until we can determine that LMDB
-is not detrimental to performance there). Users can override the default
-either way via `DUNE_CONFIG__REV_STORE_CACHE=enabled` or
-`DUNE_CONFIG__REV_STORE_CACHE=disabled`. When enabled, the cache uses up
-to 5GB of disk space.
+Reading multiple files (`content_of_files`) batches raw 20-byte OID lookups in
+a single `Dune_git2.Repo.read_blobs` call.
 

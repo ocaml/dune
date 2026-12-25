@@ -219,8 +219,8 @@ let prepare_stanzas sexps ~file ~eval =
   let* stanzas, warnings = decode_stanzas ~file ~eval sexps in
   let result =
     if contains_enabled_if stanzas
-    then Right (prepare_enabled_if ~file ~eval stanzas)
-    else Left (check_and_classify_stanzas ~eval stanzas)
+    then Either.Right (prepare_enabled_if ~file ~eval stanzas)
+    else Either.Left (check_and_classify_stanzas ~eval stanzas)
   in
   let+ () = Warning_emit.Bag.emit_all warnings in
   result
@@ -246,8 +246,8 @@ let expand_enabled_if ~(eval : eval) ~context stanzas =
 let parse_stanzas sexps ~file ~eval ~context =
   prepare_stanzas sexps ~file ~eval
   >>= function
-  | Left result -> Memo.return result
-  | Right stanzas -> expand_enabled_if ~eval ~context stanzas
+  | Either.Left result -> Memo.return result
+  | Either.Right stanzas -> expand_enabled_if ~eval ~context stanzas
 ;;
 
 module Make_fold (M : Monad.S) = struct
@@ -498,11 +498,11 @@ module Eval = struct
     | Plain ->
       prepare_stanzas static ~file ~eval
       >>| (function
-       | Left result -> Left (make_entry ~eval result)
-       | Right stanzas -> Right (Conditional (eval, stanzas)))
+       | Either.Left result -> Either.Left (make_entry ~eval result)
+       | Either.Right stanzas -> Either.Right (Conditional (eval, stanzas)))
     | Ocaml_script ->
       Memo.return
-        (Right
+        (Either.Right
            (Script
               { eval
               ; file =

@@ -9,3 +9,10 @@
    (= %{ocaml-config:ccomp_type} msvc)
    (= %{architecture} amd64)))
  (alias runtest-windows))
+
+(cram
+ (applies_to byte-object-stubs)
+ (enabled_if
+  (and
+   (<> %{ocaml-config:system} macosx)
+   (<> %{ocaml-config:system} win))))

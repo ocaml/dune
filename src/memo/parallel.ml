@@ -30,6 +30,19 @@ let fork_and_join_unit x y =
       Fiber.fork_and_join_unit (fun () -> run ~f:x ()) (fun () -> run ~f:y ()))
 ;;
 
+let splice_map =
+  let rec loop acc slots_rev pending_rev =
+    match slots_rev with
+    | [] -> acc
+    | Some y :: slots_rev -> loop (y :: acc) slots_rev pending_rev
+    | None :: slots_rev ->
+      (match pending_rev with
+       | [] -> Code_error.raise "Memo.Parallel.splice_map: length mismatch" []
+       | y :: pending_rev -> loop (y :: acc) slots_rev pending_rev)
+  in
+  fun slots_rev pending -> loop [] slots_rev (List.rev pending)
+;;
+
 let parallel_map l ~f =
   match l with
   | [] -> Fiber.return []
@@ -52,25 +65,32 @@ let parallel_map l ~f =
           (match Fiber.peek_return t with
            | Some y -> scan_one before_rev first (y :: after_rev) rest
            | None ->
-             let rec collect acc non_return_count = function
+             let rec collect slots_rev pending_rev pending_count = function
                | [] ->
-                 let fibers = List.rev acc in
-                 Deps_collector.run_parallel ~num_threads:non_return_count (function
-                   | None -> Fiber.all_concurrently fibers
-                   | Some { Deps_collector.run } ->
-                     Fiber.parallel_map fibers ~f:(fun fiber -> run ~f:Fun.id fiber))
+                 let pending = List.rev pending_rev in
+                 Fiber.map
+                   (Deps_collector.run_parallel ~num_threads:pending_count (function
+                      | None -> Fiber.all_concurrently pending
+                      | Some { Deps_collector.run } ->
+                        Fiber.parallel_map pending ~f:(fun fiber -> run ~f:Fun.id fiber)))
+                   ~f:(splice_map slots_rev)
                | x :: rest ->
                  let t = call_or_reraise f x in
-                 let non_return_count =
-                   if Fiber.is_return t then non_return_count else non_return_count + 1
-                 in
-                 collect (t :: acc) non_return_count rest
+                 (match Fiber.peek_return t with
+                  | Some _ as y -> collect (y :: slots_rev) pending_rev pending_count rest
+                  | None ->
+                    collect
+                      (None :: slots_rev)
+                      (t :: pending_rev)
+                      (pending_count + 1)
+                      rest)
              in
-             let acc =
-               List.map after_rev ~f:Fiber.return
-               @ (first :: List.map before_rev ~f:Fiber.return)
+             let slots_rev =
+               None
+               :: (List.map after_rev ~f:Option.some
+                   @ (None :: List.map before_rev ~f:Option.some))
              in
-             collect (t :: acc) 2 rest)
+             collect slots_rev [ t; first ] 2 rest)
       in
       scan_zero [] l)
 ;;

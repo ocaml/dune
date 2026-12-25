@@ -1144,8 +1144,8 @@ let modules_of_stanzas =
         | false -> Memo.return None
         | true -> f () >>| Option.some
       in
-      let+ per_dir =
-        Memo.parallel_map
+      let+ stanzas =
+        Memo.List.concat_map
           dirs_list
           ~f:(fun { Source_file_dir.dir; stanzas; path_to_root; _ } ->
             let expand_parser_gen for_parser_gen =
@@ -1170,7 +1170,7 @@ let modules_of_stanzas =
                 ~mode:for_
                 ~root_dir
             in
-            Memo.parallel_map stanzas ~f:(fun stanza ->
+            Memo.List.filter_map stanzas ~f:(fun stanza ->
               match Stanza.repr stanza with
               | Parser_generators.Stanzas.Ocamllex.T ocamllex ->
                 eval_enabled ocamllex.enabled_if (fun () ->
@@ -1198,11 +1198,7 @@ let modules_of_stanzas =
                   Memo.return (Either.Right (dir, `Melange_emit mel)))
               | _ -> Memo.return None))
       in
-      List.concat per_dir
-      |> List.filter_partition_map ~f:(function
-        | None -> Skip
-        | Some (Either.Left x) -> Left x
-        | Some (Either.Right x) -> Right x)
+      List.partition_map stanzas ~f:Fun.id
     in
     let ocamllexes, ocamlyaccs, menhirs =
       List.fold_right

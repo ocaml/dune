@@ -803,9 +803,9 @@ module Crawl = struct
     let* exes, exe_libs =
       (* the list of workspace items that describe executables, and the list of
          their direct library dependencies *)
-      Memo.parallel_map dune_files ~f:(fun (dune_file : Dune_file.t) ->
+      Memo.List.concat_map dune_files ~f:(fun (dune_file : Dune_file.t) ->
         Dune_file.stanzas dune_file
-        >>= Memo.parallel_map ~f:(fun stanza ->
+        >>= Memo.List.filter_map ~f:(fun stanza ->
           match Stanza.repr stanza with
           | Executables.T exes ->
             let dir =
@@ -815,9 +815,7 @@ module Crawl = struct
             in
             let project = Dune_file.project dune_file in
             executables sctx ~options ~project ~dir exes
-          | _ -> Memo.return None)
-        >>| List.filter_opt)
-      >>| List.concat
+          | _ -> Memo.return None))
       >>| List.split
     in
     let exe_libs =
@@ -839,8 +837,7 @@ module Crawl = struct
       Lib.Set.union exe_libs project_libs
       |> Lib.Set.to_list (* TODO(anmonteiro): support Melange *)
       |> Lib.descriptive_closure ~with_pps:options.with_pps ~for_
-      |> Memo.parallel_map ~f:(library ~options sctx)
-      >>| List.filter_opt
+      |> Memo.List.filter_map ~f:(library ~options sctx)
     in
     let root = root () in
     let build_ctxt = build_ctxt context in

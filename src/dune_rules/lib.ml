@@ -1694,7 +1694,7 @@ end = struct
     | [ r ] -> handle_resolve_result ~super db r
     | candidates ->
       let open Memo.O in
-      Memo.parallel_map candidates ~f:(function
+      Memo.List.filter_map candidates ~f:(function
         | Found info ->
           Lib_info.enabled info
           >>= (function
@@ -1709,7 +1709,6 @@ end = struct
           | Invalid _
           | Not_found
           | Hidden _ ) as r -> handle_resolve_result ~super db r >>| Option.some)
-      >>| List.filter_opt
       >>| (function
        | [] -> Status.Not_found
        | [ status ] -> status

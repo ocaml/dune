@@ -127,41 +127,40 @@ let collect_entries sctx =
       let dir =
         Path.Build.append_source (Context.build_dir ctx) (Dune_file.dir dune_file)
       in
-      (let* expander = Super_context.expander sctx ~dir
-       and* dir_contents = Dir_contents.get sctx ~dir in
-       let* foreign_sources = Dir_contents.foreign_sources dir_contents in
-       let sources =
-         match stanza with
-         | `Library lib ->
-           Foreign_sources.for_lib_opt foreign_sources ~name:(Library.best_name lib)
-         | `Executables exes ->
-           Foreign_sources.for_exes_opt
-             foreign_sources
-             ~first_exe:(snd (Nonempty_list.hd exes.names))
-         | `Foreign_library lib ->
-           Foreign_sources.for_archive_opt foreign_sources ~archive_name:lib.archive_name
-       in
-       match sources with
-       | None -> Memo.return None
-       | Some sources ->
-         let+ requires =
-           match stanza with
-           | `Library lib ->
-             let* scope = Scope.DB.find_by_dir dir in
-             get_lib_requires ~dir ~scope lib
-           | `Executables _ | `Foreign_library _ -> Memo.return (Resolve.return [])
-         in
-         Some
-           (collect_from_foreign_sources
-              ~sctx
-              ~dir
-              ~expander
-              ~dir_contents
-              ~requires
-              sources))
-      :: acc)
-  |> Memo.all_concurrently
-  >>| List.filter_map ~f:Fun.id
+      (dir, stanza) :: acc)
+  |> Memo.List.filter_map ~f:(fun (dir, stanza) ->
+    let* expander = Super_context.expander sctx ~dir
+    and* dir_contents = Dir_contents.get sctx ~dir in
+    let* foreign_sources = Dir_contents.foreign_sources dir_contents in
+    let sources =
+      match stanza with
+      | `Library lib ->
+        Foreign_sources.for_lib_opt foreign_sources ~name:(Library.best_name lib)
+      | `Executables (exes : Executables.t) ->
+        Foreign_sources.for_exes_opt
+          foreign_sources
+          ~first_exe:(snd (Nonempty_list.hd exes.names))
+      | `Foreign_library (lib : Foreign_library.t) ->
+        Foreign_sources.for_archive_opt foreign_sources ~archive_name:lib.archive_name
+    in
+    match sources with
+    | None -> Memo.return None
+    | Some sources ->
+      let+ requires =
+        match stanza with
+        | `Library lib ->
+          let* scope = Scope.DB.find_by_dir dir in
+          get_lib_requires ~dir ~scope lib
+        | `Executables _ | `Foreign_library _ -> Memo.return (Resolve.return [])
+      in
+      Some
+        (collect_from_foreign_sources
+           ~sctx
+           ~dir
+           ~expander
+           ~dir_contents
+           ~requires
+           sources))
 ;;
 
 let gen_rules sctx =

@@ -164,9 +164,9 @@ let exe_names (exes : Dune_rules.Executables.t) =
 let libs db (context : Context.t) =
   let open Memo.O in
   let* dune_files = Context.name context |> Dune_rules.Dune_load.dune_files in
-  Memo.parallel_map dune_files ~f:(fun (dune_file : Dune_rules.Dune_file.t) ->
+  Memo.List.concat_map dune_files ~f:(fun (dune_file : Dune_rules.Dune_file.t) ->
     Dune_file.stanzas dune_file
-    >>= Memo.parallel_map ~f:(fun stanza ->
+    >>= Memo.List.filter_map ~f:(fun stanza ->
       let dir = Dune_file.dir dune_file in
       match Stanza.repr stanza with
       | Dune_rules.Executables.T exes ->
@@ -182,7 +182,7 @@ let libs db (context : Context.t) =
           exes.package
           Item.Kind.Executables
           (exes_extensions ocaml.lib_config exes.modes)
-        >>| List.singleton
+        >>| Option.some
       | Dune_rules.Library.T lib ->
         let names = [ Lib_name.of_local lib.name |> Lib_name.to_string ] in
         let public_names =
@@ -199,7 +199,7 @@ let libs db (context : Context.t) =
           (Dune_rules.Library.package lib)
           Item.Kind.Library
           []
-        >>| List.singleton
+        >>| Option.some
       | Dune_rules.Tests.T tests ->
         let* ocaml = Context.ocaml context in
         let names, public_names = exe_names tests.exes in
@@ -213,10 +213,8 @@ let libs db (context : Context.t) =
           (if Option.is_none tests.package then tests.exes.package else tests.package)
           Item.Kind.Tests
           (exes_extensions ocaml.lib_config tests.exes.modes)
-        >>| List.singleton
-      | _ -> Memo.return [])
-    >>| List.concat)
-  >>| List.concat
+        >>| Option.some
+      | _ -> Memo.return None))
 ;;
 
 let filter_empty ~include_empty items =

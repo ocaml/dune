@@ -6,6 +6,12 @@ type t
 type build_request =
   | Build of Dune_lang.Dep_conf.t list
   | Runtest of string list
+  | Resolve_program of
+      { context : Dune_engine.Context_name.t
+      ; dir : Path.Source.t
+      ; prog : string
+      ; result : Decl.Resolve_program.response option ref
+      }
 
 type build =
   | Disabled

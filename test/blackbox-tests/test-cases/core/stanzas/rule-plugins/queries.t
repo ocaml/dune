@@ -94,6 +94,74 @@ build profile, combining queries into a single RPC request.
   >       ]
   >     in
   >     Lwt.return (write_rule "paths" (String.concat "\n" lines))
+  >   | "source" ->
+  >     let dir = Request.dir req in
+  >     let* dir_opt = Request.query req (Query.read_dir dir) in
+  >     let files, sub_dirs =
+  >       match dir_opt with
+  >       | None -> [], []
+  >       | Some { Query.Dir_contents.files; sub_dirs } -> files, sub_dirs
+  >     in
+  >     let data_files =
+  >       List.filter (fun f -> Path.Filename.check_suffix f ".txt") files
+  >     in
+  >     let child s = Path.relative_filename dir (Path.Filename.of_string_exn s) in
+  >     let parent = Option.get (Path.parent dir) in
+  >     let q =
+  >       let open Query.O in
+  >       let+ contents =
+  >         Query.all
+  >           (List.map
+  >              (fun f ->
+  >                let+ c = Query.file_contents (Path.relative_filename dir f) in
+  >                f, Option.value c ~default:"<missing>")
+  >              data_files)
+  >       and+ has_a = Query.file_exists (child "a.txt")
+  >       and+ has_missing = Query.file_exists (child "missing.txt")
+  >       and+ file_as_dir = Query.dir_exists (child "a.txt")
+  >       and+ dir_as_file = Query.file_exists (child "sub")
+  >       and+ has_sub = Query.dir_exists (child "sub")
+  >       and+ has_ignored = Query.dir_exists (child "ignored")
+  >       and+ ignored_dir = Query.read_dir (child "ignored")
+  >       and+ missing_contents = Query.file_contents (child "missing.txt")
+  >       and+ dir_contents = Query.file_contents (child "sub")
+  >       and+ parent_dir = Query.read_dir parent in
+  >       let parent_sub_dirs =
+  >         match parent_dir with
+  >         | None -> []
+  >         | Some { Query.Dir_contents.sub_dirs; _ } -> sub_dirs
+  >       in
+  >       let build_fn = Path.Filename.of_string_exn "_build" in
+  >       let lines =
+  >         [ "files=" ^ String.concat "," (List.map Path.Filename.to_string files)
+  >         ; "sub_dirs=" ^ String.concat "," (List.map Path.Filename.to_string sub_dirs)
+  >         ; Printf.sprintf
+  >             "exists a=%b missing=%b file_as_dir=%b dir_as_file=%b sub=%b ignored=%b"
+  >             has_a
+  >             has_missing
+  >             file_as_dir
+  >             dir_as_file
+  >             has_sub
+  >             has_ignored
+  >         ; "ignored_dir=" ^ if Option.is_some ignored_dir then "some" else "none"
+  >         ; "missing_contents=" ^ if Option.is_some missing_contents then "some" else "none"
+  >         ; "dir_contents=" ^ if Option.is_some dir_contents then "some" else "none"
+  >         ; "parent_has_build="
+  >           ^ string_of_bool (List.exists (Path.Filename.equal build_fn) parent_sub_dirs)
+  >         ]
+  >         @ List.map
+  >             (fun (f, c) ->
+  >               Printf.sprintf "%s=%s" (Path.Filename.to_string f) (String.trim c))
+  >             contents
+  >       in
+  >       String.concat "\n" lines
+  >     in
+  >     let+ report = Request.query req q in
+  >     write_rule "report" report
+  >   | "build-path" ->
+  >     let build_dir = Path.relative_exn Path.root "_build" in
+  >     let* _ = Request.query req (Query.dir_exists build_dir) in
+  >     Lwt.return []
   >   | other -> error ~loc:(Request.loc req) ("unknown mode: " ^ other)
   > ;;
   > 
@@ -210,3 +278,56 @@ and basenames without issuing an RPC query.
   bad_fn_dotdot=true
   $ query_count
   0
+
+Source file and directory queries inspect tracked source files, respect
+`(dirs ...)` exclusions, hide `_build`, and batch into a single RPC request.
+
+  $ mkdir -p src_dir/sub src_dir/ignored
+  $ printf 'hello\n' > src_dir/a.txt
+  $ printf 'world\n' > src_dir/b.txt
+  $ printf 'secret\n' > src_dir/ignored/c.txt
+  $ cat > src_dir/dune <<'EOF'
+  > (dirs :standard \ ignored)
+  > (plugin.inspect source)
+  > EOF
+  $ DUNE_TRACE=rpc dune build src_dir/report
+  $ cat _build/default/src_dir/report
+  files=a.txt,b.txt,dune
+  sub_dirs=sub
+  exists a=true missing=false file_as_dir=false dir_as_file=false sub=true ignored=false
+  ignored_dir=none
+  missing_contents=none
+  dir_contents=none
+  parent_has_build=false
+  a.txt=hello
+  b.txt=world
+  $ query_count
+  2
+
+Modifying or adding queried source files triggers rule regeneration.
+
+  $ printf 'updated\n' > src_dir/a.txt
+  $ printf 'extra\n' > src_dir/c.txt
+  $ dune build src_dir/report
+  $ cat _build/default/src_dir/report
+  files=a.txt,b.txt,c.txt,dune
+  sub_dirs=sub
+  exists a=true missing=false file_as_dir=false dir_as_file=false sub=true ignored=false
+  ignored_dir=none
+  missing_contents=none
+  dir_contents=none
+  parent_has_build=false
+  a.txt=updated
+  b.txt=world
+  c.txt=extra
+
+Paths inside `_build` are rejected cleanly by Dune.
+
+  $ echo '(plugin.inspect build-path)' > dir_a/dune
+  $ dune build dir_a/info
+  File "dir_a/dune", line 1, characters 0-27:
+  1 | (plugin.inspect build-path)
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Rule plugin "inspect" failed:
+  Invalid_argument("Dune_rules_plugin.Request.query: source path \"_build\" is in the build directory")
+  [1]

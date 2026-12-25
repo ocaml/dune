@@ -559,11 +559,57 @@ module Registry = struct
         ]
   ;;
 
+  let check_source_path path =
+    if Path.Source.is_in_build_dir path
+    then
+      Error
+        (Printf.sprintf
+           "source path %S is in the build directory"
+           (Path.Source.to_string path))
+    else Ok path
+  ;;
+
   let eval_query ~dir ~context = function
-    | Protocol.Query.Directory -> Memo.return (Protocol.Query.Response.Directory dir)
+    | Protocol.Query.Directory -> Memo.return (Ok (Protocol.Query.Response.Directory dir))
     | Profile ->
       let+ profile = Per_context.profile context in
-      Protocol.Query.Response.Profile (Profile.to_string profile)
+      Ok (Protocol.Query.Response.Profile (Profile.to_string profile))
+    | File_exists path ->
+      (match check_source_path path with
+       | Error _ as err -> Memo.return err
+       | Ok path ->
+         let+ exists = Fs_memo.file_exists (In_source_dir path) in
+         Ok (Protocol.Query.Response.File_exists exists))
+    | Dir_exists path ->
+      (match check_source_path path with
+       | Error _ as err -> Memo.return err
+       | Ok path ->
+         let+ found = Source_tree.find_dir path in
+         Ok (Protocol.Query.Response.Dir_exists (Option.is_some found)))
+    | File_contents path ->
+      (match check_source_path path with
+       | Error _ as err -> Memo.return err
+       | Ok path ->
+         let path = Path.Outside_build_dir.In_source_dir path in
+         let* exists = Fs_memo.file_exists path in
+         if not exists
+         then Memo.return (Ok (Protocol.Query.Response.File_contents None))
+         else
+           let+ contents = Fs_memo.file_contents path in
+           Ok (Protocol.Query.Response.File_contents (Some contents)))
+    | Read_dir path ->
+      (match check_source_path path with
+       | Error _ as err -> Memo.return err
+       | Ok path ->
+         let+ found = Source_tree.find_dir path in
+         let contents =
+           Option.map found ~f:(fun dir ->
+             { Protocol.Query.Dir_contents.files =
+                 Filename.Array.Set.to_list (Source_tree.Dir.filenames dir)
+             ; sub_dirs = Filename.Array.Set.to_list (Source_tree.Dir.sub_dir_names dir)
+             })
+         in
+         Ok (Protocol.Query.Response.Read_dir contents))
   ;;
 
   let expand t ~context ~dir ~project invocation =
@@ -624,8 +670,14 @@ module Registry = struct
            let* result = Fiber.Ivar.read response_ivar in
            Process.finish_load_rules process ~loc result)
       | Query { queries; reply } ->
-        let* answers = Memo.parallel_map queries ~f:(eval_query ~dir ~context) in
-        let* () = Memo.of_reproducible_fiber (Fiber.Ivar.fill reply (Ok answers)) in
+        let* results = Memo.parallel_map queries ~f:(eval_query ~dir ~context) in
+        let response =
+          match Result.List.all results with
+          | Ok answers -> Ok answers
+          | Error message ->
+            Error (Rpc.Response.Error.create ~kind:Invalid_request ~message ())
+        in
+        let* () = Memo.of_reproducible_fiber (Fiber.Ivar.fill reply response) in
         loop ()
     in
     let+ response = loop () in

@@ -99,6 +99,32 @@ module Query : sig
 
   (** The build profile active for the invocation's context. *)
   val profile : string t
+
+  module Dir_contents : sig
+    type t =
+      { files : Path.Filename.t list
+      ; sub_dirs : Path.Filename.t list
+      }
+  end
+
+  (** Whether a regular source file exists at [path]. Fails if [path] is inside
+      the build directory. *)
+  val file_exists : Path.t -> bool t
+
+  (** Whether a source directory exists at [path], respecting Dune's [dirs]
+      exclusions. Fails if [path] is inside the build directory. *)
+  val dir_exists : Path.t -> bool t
+
+  (** Read the contents of a regular source file at [path], or [None] if no
+      regular file exists there. Fails if [path] is inside the build
+      directory. *)
+  val file_contents : Path.t -> string option t
+
+  (** List the files and subdirectories of a source directory at [path],
+      respecting Dune's [dirs] exclusions, or [None] if the directory does not
+      exist. Both lists are sorted. Fails if [path] is inside the build
+      directory. *)
+  val read_dir : Path.t -> Dir_contents.t option t
 end
 
 (** Raise a located user error that Dune renders directly at [loc] without

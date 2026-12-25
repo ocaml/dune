@@ -241,35 +241,95 @@ module Request = struct
 end
 
 module Query = struct
+  module Dir_contents = struct
+    type t =
+      { files : Path.Filename.t list
+      ; sub_dirs : Path.Filename.t list
+      }
+
+    let sexp =
+      let open Conv in
+      record
+        (Record.make (fun files sub_dirs -> { files; sub_dirs })
+         |> Record.field
+              "files"
+              (required (list Path.Filename.sexp))
+              ~get:(fun { files; _ } -> files)
+         |> Record.field
+              "sub_dirs"
+              (required (list Path.Filename.sexp))
+              ~get:(fun { sub_dirs; _ } -> sub_dirs)
+         |> Record.finish)
+    ;;
+  end
+
   type t =
     | Directory
     | Profile
+    | File_exists of Path.t
+    | Dir_exists of Path.t
+    | File_contents of Path.t
+    | Read_dir of Path.t
 
   let sexp =
     let open Conv in
     let directory = constr "directory" unit (fun () -> Directory) in
     let profile = constr "profile" unit (fun () -> Profile) in
+    let file_exists = constr "file-exists" Path.sexp (fun p -> File_exists p) in
+    let dir_exists = constr "dir-exists" Path.sexp (fun p -> Dir_exists p) in
+    let file_contents = constr "file-contents" Path.sexp (fun p -> File_contents p) in
+    let read_dir = constr "read-dir" Path.sexp (fun p -> Read_dir p) in
     sum
-      [ econstr directory; econstr profile ]
+      [ econstr directory
+      ; econstr profile
+      ; econstr file_exists
+      ; econstr dir_exists
+      ; econstr file_contents
+      ; econstr read_dir
+      ]
       (function
         | Directory -> case () directory
-        | Profile -> case () profile)
+        | Profile -> case () profile
+        | File_exists p -> case p file_exists
+        | Dir_exists p -> case p dir_exists
+        | File_contents p -> case p file_contents
+        | Read_dir p -> case p read_dir)
   ;;
 
   module Response = struct
     type t =
       | Directory of Path.t
       | Profile of string
+      | File_exists of bool
+      | Dir_exists of bool
+      | File_contents of string option
+      | Read_dir of Dir_contents.t option
 
     let sexp =
       let open Conv in
       let directory = constr "directory" Path.sexp (fun s -> Directory s) in
       let profile = constr "profile" string (fun s -> Profile s) in
+      let file_exists = constr "file-exists" bool (fun b -> File_exists b) in
+      let dir_exists = constr "dir-exists" bool (fun b -> Dir_exists b) in
+      let file_contents =
+        constr "file-contents" (option string) (fun s -> File_contents s)
+      in
+      let read_dir = constr "read-dir" (option Dir_contents.sexp) (fun d -> Read_dir d) in
       sum
-        [ econstr directory; econstr profile ]
+        [ econstr directory
+        ; econstr profile
+        ; econstr file_exists
+        ; econstr dir_exists
+        ; econstr file_contents
+        ; econstr read_dir
+        ]
         (function
           | Directory s -> case s directory
-          | Profile s -> case s profile)
+          | Profile s -> case s profile
+          | File_exists b -> case b file_exists
+          | Dir_exists b -> case b dir_exists
+          | File_contents s -> case s file_contents
+          | Read_dir d -> case d read_dir)
     ;;
   end
 
@@ -334,7 +394,7 @@ let query =
     Types.Decl.Request.make_current_gen
       ~req:Query.Request.sexp
       ~resp:(Conv.list Query.Response.sexp)
-      ~version:1
+      ~version:2
   in
   Types.Decl.Request.make
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/query")

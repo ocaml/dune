@@ -81,6 +81,43 @@ module Query = struct
         | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for profile" )
   ;;
 
+  module Dir_contents = Protocol.Query.Dir_contents
+
+  let file_exists path =
+    Leaf
+      ( Protocol.Query.File_exists path
+      , function
+        | Protocol.Query.Response.File_exists exists -> exists
+        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for file_exists"
+      )
+  ;;
+
+  let dir_exists path =
+    Leaf
+      ( Protocol.Query.Dir_exists path
+      , function
+        | Protocol.Query.Response.Dir_exists exists -> exists
+        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for dir_exists"
+      )
+  ;;
+
+  let file_contents path =
+    Leaf
+      ( Protocol.Query.File_contents path
+      , function
+        | Protocol.Query.Response.File_contents contents -> contents
+        | _ ->
+          invalid_arg "Dune_rules_plugin.Query: unexpected response for file_contents" )
+  ;;
+
+  let read_dir path =
+    Leaf
+      ( Protocol.Query.Read_dir path
+      , function
+        | Protocol.Query.Response.Read_dir contents -> contents
+        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for read_dir" )
+  ;;
+
   let collect (type a) (t : a t) : Protocol.Query.t list =
     let seen = Hashtbl.create 8 in
     let rec loop : type a. Protocol.Query.t list -> a t -> Protocol.Query.t list =

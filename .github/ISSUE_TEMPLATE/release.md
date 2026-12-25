@@ -41,6 +41,7 @@ Regressions requiring fixes in  `main` and backports to the latest version:
 <!-- - [ ] Alpha release PRs into opam repo for triage:  -->
 <!--   - [link to OPAM PR] -->
 <!-- - [ ] Review revdeps diff, and diagnose any new failures -->
+- [ ] The [binaries](https://github.com/ocaml/dune/blob/main/doc/dev/releases/process.md#binaries) are all attached to the GitHub release
 - [ ] opam repo publication PR [link to opam PR]
 
 ## Post-release

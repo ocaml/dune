@@ -77,6 +77,7 @@ opam-ci to check for integration with the wider ocaml ecosystem.
           up additional improvements from main.)
         - Pushing to the `X.Y.Z-rc` branch runs the pre-release CI jobs
           automatically: [mirage](https://github.com/ocaml/dune/actions/workflows/mirage.yml),
+          [binaries](https://github.com/ocaml/dune/actions/workflows/binaries.yml),
           [packaging](https://github.com/ocaml/dune/actions/workflows/isolated-package-build-pre-release.yml),
           [revdep packages](https://github.com/ocaml/dune/actions/workflows/revdeps-release-coverage.yml)
           and [revdep devtools](https://github.com/ocaml/dune/actions/workflows/revdeps-release-devtools.yml).
@@ -90,6 +91,7 @@ opam-ci to check for integration with the wider ocaml ecosystem.
       Passing `DRY_RUN=true` will run checks and non-mutating updates, but will
       not write, commit, or push any changes.
 
+    - [Check the binaries](#binaries) of the alpha
     - Wait for the `opam-ci` results
     - Review the results:
         - Any build or test failures in dune's own packages require fixes
@@ -111,6 +113,7 @@ opam-ci to check for integration with the wider ocaml ecosystem.
   $ RELEASE_KIND=release ./doc/dev/releases/release-cut.sh
   ```
 
+- [Check the binaries](#binaries) of the release
 - Add a comment on the opam repo PR linking back to the release tracker issues
  and explaining that all triage is completed, and ask the opam repo maintainers
  to bypass the opam-ci.
@@ -160,6 +163,7 @@ stateDiagram-v2
   $ RELEASE_KIND=release ./doc/dev/releases/release-cut.sh
   ```
 
+- [Check the binaries](#binaries) of the release
 - Wait for the `opam-ci` results
 - Review the results:
     - Any build or test failures in dune's own packages require fixes
@@ -180,10 +184,59 @@ stateDiagram-v2
   `dune` lower bounds in `opam/*.opam` agree with it,
 - the tag the release would create does not already exist, locally or on the
   remote, and
+- the [binaries](#binaries) workflow succeeded on the head of the `X.Y.Z-rc`
+  branch and, for a full release, on its last alpha.
 
 It then prints the changelog it is about to commit and asks for confirmation.
 Reviewing that diff is the review of the changelog: nothing has been committed,
 pushed, or published at that point.
+
+### Binaries
+
+The [binaries](https://github.com/ocaml/dune/actions/workflows/binaries.yml)
+workflow builds the Dune binary of every platform. It runs
+
+- on every push to an `X.Y.Z-rc` branch, to find failures before a release is
+  cut, and
+- on every published GitHub release, alphas included, to which it attaches an
+  archive for each platform and `SHA256SUMS`.
+
+After publishing an alpha or a release, wait for its run (`_` replaces `~` in
+the tag):
+
+```
+$ gh run list -R ocaml/dune --workflow binaries.yml --event release --branch <tag>
+```
+
+Each binary is checked before it is attached. If a check fails, only that
+platform is missing from the release. A missing binary blocks the full release:
+
+- For a transient failure, rerun what failed. This adds the missing platform and
+  updates `SHA256SUMS`. It is also what to do if GitHub cancelled a macOS job
+  because it got no runner within 15 minutes:
+
+  ```
+  $ gh run rerun -R ocaml/dune <run-id> --failed
+  ```
+
+  The binaries that were built are only kept for 7 days. After that, leave out
+  `--failed` to build all of them again, or `SHA256SUMS` will only list the ones
+  of the rerun.
+
+- Otherwise, fix it in `main` and backport the fix. After an alpha, cut another
+  one, as the full release needs an alpha with all its binaries. After a full
+  release, the fix goes into the next point release.
+- If the release cannot wait, for example because no macOS runner is available,
+  set `ALLOW_MISSING_BINARIES=true` when running `release-cut.sh`.
+
+The [Test binaries](https://github.com/ocaml/dune/actions/workflows/test-binaries.yml)
+workflow then uses the binaries on other machines. It is only an indicator, and
+never keeps a binary from being attached. Look at it for each alpha, and judge
+whether a failure should block the release.
+
+The workflow is the one of the released commit. A release from a branch older
+than it has no binaries, unless the workflow and the scripts it uses in `ci` are
+backported first.
 
 ### Resuming an interrupted release
 

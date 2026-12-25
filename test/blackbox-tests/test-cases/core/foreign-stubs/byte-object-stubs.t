@@ -44,24 +44,5 @@ See #7800.
   > EOF
 
   $ dune build ./static.exe && ./_build/default/static.exe
-  File "dune", lines 1-4, characters 0-112:
-  1 | (executable
-  2 |  (name main)
-  3 |  (modes (byte object) (byte shared_object))
-  4 |  (foreign_stubs (language c) (names stub)))
-  Error: Pure bytecode executables cannot contain foreign stubs.
-  Hint: If you only need to build a native executable use "(modes exe)".
-  Hint: To build a bytecode executable with foreign stubs, put the stubs in a
-  library and depend on that library.
-  [1]
+  hello from C
   $ dune build ./main.bc.so
-  File "dune", lines 1-4, characters 0-112:
-  1 | (executable
-  2 |  (name main)
-  3 |  (modes (byte object) (byte shared_object))
-  4 |  (foreign_stubs (language c) (names stub)))
-  Error: Pure bytecode executables cannot contain foreign stubs.
-  Hint: If you only need to build a native executable use "(modes exe)".
-  Hint: To build a bytecode executable with foreign stubs, put the stubs in a
-  library and depend on that library.
-  [1]

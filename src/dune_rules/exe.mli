@@ -38,7 +38,9 @@ module Linkage : sig
 
   val is_native : t -> bool
   val is_jsoo : mode:Js_of_ocaml.Mode.t -> t -> bool
-  val is_byte : t -> bool
+
+  (** Whether this bytecode linkage leaves foreign stubs unlinked. *)
+  val is_byte_without_stubs : t -> bool
 
   val of_user_config
     :  Ocaml_toolchain.t

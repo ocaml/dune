@@ -23,9 +23,9 @@ val lock_dir_active : Context_name.t -> bool Memo.t
 val ocaml_toolchain : Context_name.t -> Ocaml_toolchain.t Action_builder.t option Memo.t
 
 (** [which ~packages context program] looks [program] up among the binaries
-    installed by [packages] in the lock directory. Only those packages are
-    considered, not their dependencies. [All] means the whole lock
-    directory. *)
+    installed by [packages] in the lock directory, and then among those of the
+    locked compiler. The other dependencies of [packages] are not considered.
+    [All] means the whole lock directory. *)
 val which
   :  packages:Package.Name.Selection.t
   -> Context_name.t

@@ -72,8 +72,9 @@ val name : t -> Context_name.t
 val which : t -> Filename.t -> Path.t option Memo.t
 
 (** Like [which], but in a context with a lock directory only the binaries
-    installed by [packages] are considered, not their dependencies. The
-    ambient [PATH] is not searched, see [which_in_path]. *)
+    installed by [packages] and the locked compiler are considered, not the
+    other dependencies of [packages]. The ambient [PATH] is not searched, see
+    [which_in_path]. *)
 val which_narrowed_to_packages
   :  t
   -> packages:Package.Name.Selection.t

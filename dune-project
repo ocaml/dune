@@ -172,6 +172,7 @@ Among other things, dune-configurator allows one to:
  (synopsis "Interactive terminal monitor for Dune builds")
  (depends
   (ocaml (>= 4.14))
+  dune-build-info
   (dune-rpc (= :version))
   (dune-rpc-lwt (= :version))
   (stdune (= :version))

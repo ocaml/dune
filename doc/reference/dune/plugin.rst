@@ -53,17 +53,20 @@ the event loop and can run the returned promise with ``Lwt_main.run``. The
 and RPC client implementations and has no Lwt dependency. Both libraries require
 OCaml 5.4 or later.
 
-Callbacks receive a ``Request.t`` carrying the invocation's source location and
-located ``Sexp.Ast.t`` arguments, and return stanzas using
-``Stdune.Dune_sexp.t`` (re-exported as ``Dune_rules_plugin.Sexp``). Use
-``Request.decode`` to decode arguments with ``Sexp.Decoder`` while preserving
-source locations, ``Request.query`` with ``Dune_rules_plugin.Query`` (for
-example ``Query.directory`` and ``Query.profile``, combinable into a single RPC
-request with ``Query.both``, ``Query.all``, or ``Query.O``) to query build
-metadata from Dune, and ``Dune_rules_plugin.error`` to raise located user
-errors. Use ``Sexp.atom``, ``Sexp.quoted``, ``Sexp.list``, ``Sexp.var``,
-``Sexp.macro``, ``Sexp.parse_single``, and ``Sexp.parse_many`` to build
-stanzas.
+Callbacks receive a ``Request.t`` carrying the invocation's source location,
+directory (``Request.dir`` as an abstract ``Path.t``), and located
+``Sexp.Ast.t`` arguments, and return stanzas using ``Stdune.Dune_sexp.t``
+(re-exported as ``Dune_rules_plugin.Sexp``). Use ``Path`` and ``Path.Filename``
+to construct and format workspace-relative source paths (``Path.to_string`` for
+paths relative to the workspace root, ``Path.reach ~from`` for paths relative
+to a directory), ``Request.decode`` to decode arguments with ``Sexp.Decoder``
+while preserving source locations, ``Request.query`` with
+``Dune_rules_plugin.Query`` (for example ``Query.directory`` and
+``Query.profile``, combinable into a single RPC request with ``Query.both``,
+``Query.all``, or ``Query.O``) to query build metadata from Dune, and
+``Dune_rules_plugin.error`` to raise located user errors. Use ``Sexp.atom``,
+``Sexp.quoted``, ``Sexp.list``, ``Sexp.var``, ``Sexp.macro``,
+``Sexp.parse_single``, and ``Sexp.parse_many`` to build stanzas.
 
 It is not safe to store or cache values returned by ``Request.query`` across
 requests. Dune only records dependencies for queries performed during the

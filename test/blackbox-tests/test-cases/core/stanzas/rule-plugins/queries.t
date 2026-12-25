@@ -39,7 +39,12 @@ build profile, combining queries into a single RPC request.
   >       let+ dir = Query.directory
   >       and+ prof = Query.profile
   >       and+ dir2 = Query.directory in
-  >       Printf.sprintf "dir=%s dir2=%s profile=%s" dir dir2 prof
+  >       Printf.sprintf
+  >         "dir=%s dir2=%s req_dir=%s profile=%s"
+  >         (Path.to_string dir)
+  >         (Path.to_string dir2)
+  >         (Path.to_string (Request.dir req))
+  >         prof
   >     in
   >     let+ info = Request.query req q in
   >     write_rule "info" info
@@ -49,15 +54,46 @@ build profile, combining queries into a single RPC request.
   >   | "sequential" ->
   >     let* dir = Request.query req Query.directory in
   >     let+ prof = Request.query req Query.profile in
-  >     write_rule "seq" (Printf.sprintf "%s:%s" dir prof)
+  >     write_rule "seq" (Printf.sprintf "%s:%s" (Path.to_string dir) prof)
   >   | "all" ->
-  >     let+ items = Request.query req (Query.all [ Query.directory; Query.profile ]) in
+  >     let+ items =
+  >       Request.query
+  >         req
+  >         (Query.all [ Query.map Query.directory ~f:Path.to_string; Query.profile ])
+  >     in
   >     write_rule "all" (String.concat "," items)
   >   | "parallel" ->
   >     let+ dir, prof =
   >       Lwt.both (Request.query req Query.directory) (Request.query req Query.profile)
   >     in
-  >     write_rule "par" (Printf.sprintf "%s:%s" dir prof)
+  >     write_rule "par" (Printf.sprintf "%s:%s" (Path.to_string dir) prof)
+  >   | "paths" ->
+  >     let dir = Request.dir req in
+  >     let parent = Option.get (Path.parent dir) in
+  >     let a_fn = Path.Filename.of_string_exn "a.txt" in
+  >     let a_path = Path.relative_filename dir a_fn in
+  >     let sub_dir = Path.relative_filename dir (Path.Filename.of_string_exn "sub") in
+  >     let other_dir = Path.relative_exn dir "../dir_b/nested" in
+  >     let lines =
+  >       [ "dir=" ^ Path.to_string dir
+  >       ; "parent_is_root=" ^ string_of_bool (Path.is_root parent)
+  >       ; "root=" ^ Path.to_string Path.root
+  >       ; "basename="
+  >         ^ Option.fold ~none:"<root>" ~some:Path.Filename.to_string (Path.basename dir)
+  >       ; "a_to_string=" ^ Path.to_string a_path
+  >       ; "reach_same=" ^ Path.reach a_path ~from:dir
+  >       ; "reach_from_sub=" ^ Path.reach a_path ~from:sub_dir
+  >       ; "reach_from_other=" ^ Path.reach a_path ~from:other_dir
+  >       ; "reach_from_root=" ^ Path.reach a_path ~from:Path.root
+  >       ; "stem=" ^ Path.Filename.to_string (Path.Filename.remove_extension a_fn)
+  >       ; "is_txt=" ^ string_of_bool (Path.Filename.check_suffix a_fn ".txt")
+  >       ; "escape_none=" ^ string_of_bool (Option.is_none (Path.relative dir "../../outside"))
+  >       ; "abs_none=" ^ string_of_bool (Option.is_none (Path.relative dir "/etc/hosts"))
+  >       ; "bad_fn_slash=" ^ string_of_bool (Option.is_none (Path.Filename.of_string "a/b"))
+  >       ; "bad_fn_dotdot=" ^ string_of_bool (Option.is_none (Path.Filename.of_string ".."))
+  >       ]
+  >     in
+  >     Lwt.return (write_rule "paths" (String.concat "\n" lines))
   >   | other -> error ~loc:(Request.loc req) ("unknown mode: " ^ other)
   > ;;
   > 
@@ -77,7 +113,7 @@ Combined queries (including duplicates) batch into a single RPC request.
   $ echo '(plugin.inspect combined)' > dir_a/dune
   $ DUNE_TRACE=rpc dune build dir_a/info
   $ cat _build/default/dir_a/info
-  dir=dir_a dir2=dir_a profile=dev
+  dir=dir_a dir2=dir_a req_dir=dir_a profile=dev
   $ query_count
   1
 
@@ -122,15 +158,15 @@ directories.
   $ echo '(plugin.inspect combined)' > dir_b/nested/dune
   $ dune build --profile release dir_a/info dir_b/nested/info
   $ cat _build/default/dir_a/info
-  dir=dir_a dir2=dir_a profile=release
+  dir=dir_a dir2=dir_a req_dir=dir_a profile=release
   $ cat _build/default/dir_b/nested/info
-  dir=dir_b/nested dir2=dir_b/nested profile=release
+  dir=dir_b/nested dir2=dir_b/nested req_dir=dir_b/nested profile=release
 
 Custom profile names are returned verbatim.
 
   $ dune build --profile custom dir_a/info
   $ cat _build/default/dir_a/info
-  dir=dir_a dir2=dir_a profile=custom
+  dir=dir_a dir2=dir_a req_dir=dir_a profile=custom
 
 Cross-context builds report the target context's profile rather than the host
 context's profile.
@@ -148,4 +184,29 @@ context's profile.
   > EOF
   $ dune build _build/cross/dir_a/info
   $ cat _build/cross/dir_a/info
-  dir=dir_a dir2=dir_a profile=release
+  dir=dir_a dir2=dir_a req_dir=dir_a profile=release
+
+`Request.dir`, `Path`, and `Path.Filename` manipulate normalized source paths
+and basenames without issuing an RPC query.
+
+  $ rm -f dune-workspace
+  $ echo '(plugin.inspect paths)' > dir_a/dune
+  $ DUNE_TRACE=rpc dune build dir_a/paths
+  $ cat _build/default/dir_a/paths
+  dir=dir_a
+  parent_is_root=true
+  root=.
+  basename=dir_a
+  a_to_string=dir_a/a.txt
+  reach_same=a.txt
+  reach_from_sub=../a.txt
+  reach_from_other=../../dir_a/a.txt
+  reach_from_root=dir_a/a.txt
+  stem=a
+  is_txt=true
+  escape_none=true
+  abs_none=true
+  bad_fn_slash=true
+  bad_fn_dotdot=true
+  $ query_count
+  0

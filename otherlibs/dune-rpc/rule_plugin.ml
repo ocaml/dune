@@ -2,6 +2,82 @@ open Import
 module Loc = Stdune.Loc
 module Sexp = Stdune.Dune_sexp
 
+module Path = struct
+  module Filename = struct
+    type t = Stdune.Filename.t
+
+    let of_string = Stdune.Filename.of_string
+
+    let of_string_exn s =
+      match of_string s with
+      | Some t -> t
+      | None -> invalid_arg (Printf.sprintf "invalid filename %S" s)
+    ;;
+
+    let to_string = Stdune.Filename.to_string
+    let equal = Stdune.Filename.equal
+    let compare a b = Ordering.to_int (Stdune.Filename.compare a b)
+    let remove_extension = Stdune.Filename.remove_extension
+    let check_suffix t suffix = Stdune.Filename.check_suffix (to_string t) suffix
+
+    let sexp =
+      Conv.iso_result
+        Conv.string
+        (fun s ->
+           match of_string s with
+           | Some t -> Ok t
+           | None -> Error (Invalid_argument (Printf.sprintf "invalid filename %S" s)))
+        to_string
+    ;;
+  end
+
+  type t = Stdune.Path.Source.t
+
+  let root = Stdune.Path.Source.root
+  let is_root = Stdune.Path.Source.is_root
+  let parent = Stdune.Path.Source.parent
+  let basename = Stdune.Path.Source.basename_opt
+  let relative_filename = Stdune.Path.Source.relative_fname
+  let to_string = Stdune.Path.Source.to_string
+  let equal = Stdune.Path.Source.equal
+  let compare a b = Ordering.to_int (Stdune.Path.Source.compare a b)
+
+  let reach t ~from =
+    Stdune.Path.Local.reach
+      (Stdune.Path.Source.to_local t)
+      ~from:(Stdune.Path.Source.to_local from)
+  ;;
+
+  let relative t rel =
+    if not (Stdlib.Filename.is_relative rel)
+    then None
+    else if String.equal rel "" || String.equal rel "."
+    then Some t
+    else (
+      let raw = if is_root t then rel else to_string t ^ "/" ^ rel in
+      match Stdune.Path.Local.parse_string_result raw with
+      | Ok local -> Some (Stdune.Path.Source.of_local local)
+      | Error `Outside_the_workspace -> None)
+  ;;
+
+  let relative_exn t rel =
+    match relative t rel with
+    | Some p -> p
+    | None ->
+      invalid_arg (Printf.sprintf "invalid relative path %S from %S" rel (to_string t))
+  ;;
+
+  let sexp =
+    Conv.iso_result
+      Conv.string
+      (fun s ->
+         match relative root s with
+         | Some p -> Ok p
+         | None -> Error (Invalid_argument (Printf.sprintf "invalid source path %S" s)))
+      to_string
+  ;;
+end
+
 let loc = Conv.iso Exported_types.Loc.sexp Loc.of_lexbuf_loc Loc.to_lexbuf_loc
 
 let atom =
@@ -137,6 +213,7 @@ end
 module Request = struct
   type t =
     { id : Invocation_id.t
+    ; dir : Path.t
     ; loc : Loc.t
     ; arguments : Sexp.Ast.t list
     }
@@ -151,8 +228,9 @@ module Request = struct
   let sexp =
     let open Conv in
     record
-      (Record.make (fun id loc arguments -> { id; loc; arguments })
+      (Record.make (fun id dir loc arguments -> { id; dir; loc; arguments })
        |> Record.field "id" (required Invocation_id.sexp) ~get:(fun { id; _ } -> id)
+       |> Record.field "dir" (required Path.sexp) ~get:(fun { dir; _ } -> dir)
        |> Record.field "loc" (required loc) ~get:(fun { loc; _ } -> loc)
        |> Record.field
             "arguments"
@@ -180,12 +258,12 @@ module Query = struct
 
   module Response = struct
     type t =
-      | Directory of string
+      | Directory of Path.t
       | Profile of string
 
     let sexp =
       let open Conv in
-      let directory = constr "directory" string (fun s -> Directory s) in
+      let directory = constr "directory" Path.sexp (fun s -> Directory s) in
       let profile = constr "profile" string (fun s -> Profile s) in
       sum
         [ econstr directory; econstr profile ]
@@ -244,7 +322,7 @@ let user_message_to_string = Stdune.User_message.to_string
 
 let load_rules =
   let generation =
-    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:4
+    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:5
   in
   Types.Decl.Request.make
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/load-rules")

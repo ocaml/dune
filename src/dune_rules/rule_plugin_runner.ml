@@ -560,8 +560,7 @@ module Registry = struct
   ;;
 
   let eval_query ~dir ~context = function
-    | Protocol.Query.Directory ->
-      Memo.return (Protocol.Query.Response.Directory (Path.Source.to_string dir))
+    | Protocol.Query.Directory -> Memo.return (Protocol.Query.Response.Directory dir)
     | Profile ->
       let+ profile = Per_context.profile context in
       Protocol.Query.Response.Profile (Profile.to_string profile)
@@ -604,7 +603,7 @@ module Registry = struct
     let inv = Rpc_plugin.Invocation.create () in
     let response_ivar = Fiber.Ivar.create () in
     let request =
-      { Protocol.Request.id = Rpc_plugin.Invocation.id inv; loc; arguments }
+      { Protocol.Request.id = Rpc_plugin.Invocation.id inv; dir; loc; arguments }
     in
     let* () =
       Fiber.Pool.task pool ~f:(fun () ->

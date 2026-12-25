@@ -3,6 +3,36 @@
 module Loc = Stdune.Loc
 module Sexp = Stdune.Dune_sexp
 
+module Path : sig
+  module Filename : sig
+    type t = Stdune.Filename.t
+
+    val of_string : string -> t option
+    val of_string_exn : string -> t
+    val to_string : t -> string
+    val equal : t -> t -> bool
+    val compare : t -> t -> int
+    val remove_extension : t -> t
+    val check_suffix : t -> string -> bool
+    val sexp : t Stdune.Conv.value
+  end
+
+  type t = Stdune.Path.Source.t
+
+  val root : t
+  val is_root : t -> bool
+  val parent : t -> t option
+  val basename : t -> Filename.t option
+  val relative : t -> string -> t option
+  val relative_exn : t -> string -> t
+  val relative_filename : t -> Filename.t -> t
+  val to_string : t -> string
+  val reach : t -> from:t -> string
+  val equal : t -> t -> bool
+  val compare : t -> t -> int
+  val sexp : t Stdune.Conv.value
+end
+
 (** Locations are omitted on the wire and decoded as [Stdune.Loc.none]. *)
 val sexp : Sexp.t Stdune.Conv.value
 
@@ -24,6 +54,7 @@ end
 module Request : sig
   type t =
     { id : Invocation_id.t
+    ; dir : Path.t
     ; loc : Loc.t
     ; arguments : Sexp.Ast.t list
     }
@@ -41,7 +72,7 @@ module Query : sig
 
   module Response : sig
     type t =
-      | Directory of string
+      | Directory of Path.t
       | Profile of string
 
     val sexp : t Stdune.Conv.value

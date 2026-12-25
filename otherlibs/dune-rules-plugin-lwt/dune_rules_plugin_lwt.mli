@@ -2,6 +2,7 @@
 [@@@alert "-unstable"]
 
 module Loc = Dune_rules_plugin.Loc
+module Path = Dune_rules_plugin.Path
 module Sexp = Dune_rules_plugin.Sexp
 module Query = Dune_rules_plugin.Query
 
@@ -9,6 +10,7 @@ module Request : sig
   type t
 
   val loc : t -> Loc.t
+  val dir : t -> Path.t
   val arguments : t -> Sexp.Ast.t list
   val decode : 'a Sexp.Decoder.t -> t -> 'a
 

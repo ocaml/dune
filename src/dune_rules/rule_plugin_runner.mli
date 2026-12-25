@@ -22,3 +22,4 @@ end
 
 val run : unit -> unit Fiber.t
 val stop : unit -> unit Fiber.t
+val complete_build : Process.Build.t -> unit Fiber.t

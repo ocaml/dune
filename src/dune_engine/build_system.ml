@@ -1357,7 +1357,10 @@ let handle_final_exns exns =
 
 let complete_build build =
   Fiber.finalize
-    ~finally:(fun () -> Process.Build.complete_rule_plugins build)
+    ~finally:(fun () ->
+      match Build_config.get_opt () with
+      | None -> Fiber.return ()
+      | Some config -> config.complete_build build)
     (fun () ->
        match Process.Build.action_runner build with
        | None -> Fiber.return ()

@@ -54,13 +54,13 @@ module Errors = struct
   ;;
 
   let new_name_already_used ?loc name =
-    make
+    make_resolve
       ?loc
       [ Pp.textf "The instance name %s is already used." (Module_name.to_string name) ]
   ;;
 
   let module_name_already_used ?loc name =
-    make
+    make_resolve
       ?loc
       [ Pp.textf "Module name %s has already been used." (Module_name.to_string name) ]
   ;;
@@ -149,29 +149,26 @@ let check_instance known_names instance =
   else if Module_name.Set.mem known_names instance.lib_name
   then Errors.module_name_already_used ~loc:instance.loc instance.new_name
   else
-    let open Resolve.Memo.O in
+    let open Resolve.O in
     let+ () =
-      Resolve.Memo.List.iter instance.args ~f:(fun (loc, _param_name, arg_name) ->
+      Resolve.List.iter instance.args ~f:(fun (loc, _param_name, arg_name) ->
         if Module_name.Set.mem known_names arg_name
         then Errors.module_name_already_used ~loc instance.new_name
-        else Resolve.Memo.return ())
+        else Resolve.return ())
     in
     Module_name.Set.add known_names instance.new_name
 ;;
 
 let check_instances instances =
-  let open Resolve.Memo.O in
-  Resolve.Memo.List.fold_left
-    instances
-    ~init:Module_name.Set.empty
-    ~f:(fun acc -> function
+  let open Resolve.O in
+  Resolve.List.fold_left instances ~init:Module_name.Set.empty ~f:(fun acc -> function
     | Simple instance -> check_instance acc instance
     | Wrapped (loc, wrapped_name, instances) ->
       if Module_name.Set.mem acc wrapped_name
       then Errors.new_name_already_used ~loc wrapped_name
       else
         let+ _sub_definitions : Module_name.Set.t =
-          Resolve.Memo.List.fold_left instances ~init:acc ~f:check_instance
+          Resolve.List.fold_left instances ~init:acc ~f:check_instance
         in
         Module_name.Set.add acc wrapped_name)
 ;;
@@ -179,7 +176,7 @@ let check_instances instances =
 let instances ~sctx ~db deps =
   let open Resolve.Memo.O in
   let* instances = instances ~sctx ~db deps in
-  let+ (_ : Module_name.Set.t) = check_instances instances in
+  let+ (_ : Module_name.Set.t) = Resolve.Memo.lift (check_instances instances) in
   instances
 ;;
 

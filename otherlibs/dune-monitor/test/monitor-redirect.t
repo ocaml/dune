@@ -18,16 +18,12 @@ prefixes) to it:
   $ dune monitor -- --help | head -n 1
   Usage: dune-monitor [OPTIONS]
 
-`dune monitor --help=plain` and `dune monitor --version` are handled by `dune`
-itself:
+`dune monitor --help=plain` is handled by `dune` itself:
 
   $ dune monitor --help=plain | head -n 3
   NAME
          dune-monitor - Connect to a Dune RPC server and monitor it via
          dune-monitor.
-
-  $ dune monitor --version
-  n/a
 
 `dune-monitor` has a `--version` option of its own:
 
@@ -56,8 +52,7 @@ empty PATH:
   $ PATH="" isolated-bin/dune monitor --plain --root /tmp/x
   sibling-monitor:--plain --root /tmp/x
 
-`dune monitor --version` reports the version of `dune` rather than that of
-`dune-monitor`:
+`dune monitor --version` reports the version of `dune-monitor`:
 
   $ PATH="" isolated-bin/dune monitor --version
-  n/a
+  sibling-monitor:--version

@@ -4,7 +4,7 @@ into the sandbox:
 CAML_LD_LIBRARY_PATH) point outside the sandbox even though the layout files
 are staged into it.
 2. (env (_ (binaries ...))) local_bin_dirs in PATH point outside the sandbox.
-3. dune-site DUNE_DIR_LOCATIONS points to the unsandboxed _build/install dir.
+3. dune-site DUNE_DIR_LOCATIONS points to the unsandboxed install-layout dir.
 
   $ cat > dune-project <<'EOF'
   > (lang dune 3.26)
@@ -66,6 +66,6 @@ are staged into it.
   pkgbin=$PWD/_build/_private/default/.packages/$DIGEST/bin/pkgbin
   OCAMLPATH_HEAD=$PWD/_build/_private/default/.packages/$DIGEST/lib
   CAML_LD_LIBRARY_PATH_HEAD=$PWD/_build/_private/default/.packages/$DIGEST/lib/stublibs
-  DUNE_DIR_LOCATIONS=mypkg:share:$PWD/_build/install/default/share/mypkg
+  DUNE_DIR_LOCATIONS=mypkg:share:$PWD/_build/_private/default/.packages/$DIGEST/share/mypkg
   staged-mytool=yes
   staged-pkgbin=yes

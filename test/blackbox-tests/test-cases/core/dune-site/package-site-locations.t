@@ -8,9 +8,8 @@ A package dependency should expose its site data to the action (#17031).
   >  (action (run main foo.txt)))
   > EOF
   $ dune runtest > output 2>&1
-  [1]
   $ grep '^foo\.txt:' output
-  foo.txt: missing
+  foo.txt: foo
 
 An empty directory-level binding should not be appended as a fallback.
 
@@ -22,9 +21,9 @@ An empty directory-level binding should not be appended as a fallback.
   >  (deps (package foo))
   >  (action (with-stdout-to %{target} (run main foo.txt))))
   > EOF
-  $ dune build empty-env > output 2>&1
-  [1]
-  $ grep -q 'Invalid value DUNE_DIR_LOCATIONS' output
+  $ dune build empty-env
+  $ cat _build/default/empty-env
+  foo.txt: foo
   $ mv rules dune
 
 Repeating a package through an include should not repeat its site path.
@@ -46,8 +45,7 @@ Repeating a package through an include should not repeat its site path.
   1 paths, 1 unique
 
 A regular file at the exact site path does not populate the site as a directory.
-It adds neither a scoped location nor an environment dependency. The legacy
-staging location is still visible.
+It adds neither a scoped location nor an environment dependency.
 
   $ echo '(package (name bar))' >> dune-project
   $ echo bar > bar.txt
@@ -63,7 +61,7 @@ staging location is still visible.
   > EOF
   $ dune build no-sites
   $ cat _build/default/no-sites
-  1 paths, 1 unique
+  0 paths, 0 unique
   $ dune rules --format=json _build/default/no-sites \
   >   | jq '[.[].deps[] | select(.Env == "DUNE_DIR_LOCATIONS")]'
   []
@@ -86,10 +84,12 @@ DUNE_DIR_LOCATIONS, while an empty package adds no site env dep.
   > EOF
   $ dune build with-site empty-pkg
   $ cat _build/default/empty-pkg
-  1 paths, 1 unique
+  0 paths, 0 unique
   $ dune rules --format=json _build/default/with-site \
   >   | jq '[.[].deps[] | select(.Env == "DUNE_DIR_LOCATIONS") | .Env]'
-  []
+  [
+    "DUNE_DIR_LOCATIONS"
+  ]
   $ dune rules --format=json _build/default/empty-pkg \
   >   | jq '[.[].deps[] | select(.Env == "DUNE_DIR_LOCATIONS") | .Env]'
   []

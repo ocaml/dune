@@ -81,10 +81,13 @@ This is a deliberate design choice:
 
 The layout sets PATH, OCAMLPATH, CAML_LD_LIBRARY_PATH,
 OCAMLFIND_IGNORE_DUPS_IN, OCAMLTOP_INCLUDE_PATH, and MANPATH from the layout's
-directory structure. These are defined by `Install.Roots.path_vars` and consed
-onto the directory environment in `extend_action` (super_context.ml), so
-external/system paths remain visible. The env vars are propagated to rule
-actions, cram tests, cinaps, mdx, and inline tests.
+directory structure (defined by `Install.Roots.path_vars`), plus
+`DUNE_DIR_LOCATIONS` for any sites populated by the layout's install entries
+(via `Site_env.install_env`). These are merged onto the directory environment
+in `extend_action_env` (`super_context.ml`) via `Site_env.merge_install_envs`,
+so external/system paths and inherited site locations remain visible as
+fallbacks. The env vars are propagated to rule actions, cram tests, cinaps,
+mdx, and inline tests.
 
 ### Staging area
 
@@ -99,43 +102,48 @@ entirely.
 ### Environment hermeticity
 
 The `env` lazy in `Super_context.create` (`src/dune_rules/super_context.ml`) is
-just `Context.installed_env` plus `Site_env.add_packages_env`, with no staging
-paths attached. Actions only see declared dependencies via layout env vars
-consed in `extend_action`. This is what makes the strict-deps property hold for
+just `Context.base_env` plus `Site_env.add_runtime_env` (which sets
+`DUNE_OCAML_STDLIB`, `DUNE_OCAML_HARDCODED`, and `DUNE_SOURCEROOT` and
+validates any inherited `DUNE_DIR_LOCATIONS`), with no staging paths attached.
+Actions only see declared dependencies via layout env vars merged in
+`extend_action_env`. This is what makes the strict-deps property hold for
 workspace build outputs: no workspace-built artifact is reachable via
 dune-managed env vars unless declared. The user's inherited shell env (PATH,
-OCAMLPATH, findlib config) is still visible via `Context.installed_env`, as
-documented in "Environment variables" above.
+OCAMLPATH, DUNE_DIR_LOCATIONS, findlib config) is still visible as a fallback.
 
 ### `dune exec` and the staging area
 
 `dune exec` runs binaries outside the rule machinery, so it cannot inherit
 per-action env from `combined_package_deps_builder`. To preserve the documented
-`dune exec` contract that workspace libraries are reachable via OCAMLPATH (see
-the man page: "you will have access to the libraries defined in the workspace
-using your usual directives"), `bin/exec.ml` conses
-`_build/install/<context>/{lib,bin,...}` onto the path-like env vars of the
-executed process.
+`dune exec` contract that workspace libraries and sites are reachable (see the
+man page: "you will have access to the libraries defined in the workspace using
+your usual directives"), `bin/exec.ml` conses
+`_build/install/<context>/{lib,bin,...}` onto the path-like env vars and
+prepends `_build/install/<context>/...` site locations via
+`Site_env.add_staging_locations` (in direct mode; `dune utop` also calls
+`Site_env.add_staging_locations`).
 
 This cons is unconditional and does not trigger any build. If `dune build
 @install` (or any rule that drags install entries in) was run beforehand, the
-staging dir is populated and workspace libraries are visible to anything the
-binary delegates to (findlib, ocamlfind, dune-site plugin lookup, etc.). If
-not, the entries on the path simply don't resolve. Per-action rule envs are
-unaffected; only `dune exec`'s own env extension is consed.
+staging dir is populated and workspace libraries and sites are visible to
+anything the binary delegates to (findlib, ocamlfind, dune-site lookup, etc.).
+If not, the entries simply don't resolve. Per-action rule envs are unaffected.
 
 ### Sites and plugins
 
 The dune-site mechanism uses `DUNE_DIR_LOCATIONS` to tell binaries where their
-sites live. `Site_env.add_packages_env` walks workspace stanzas to discover
-site/plugin packages and sets the env var to point at the staging area, one
-entry per (package, section) pair. The path for a given section follows opam's
-layout: `_build/install/<context>/<section>/<pkg>/` (e.g. `lib/<pkg>/` for the
-`lib` section, `share/<pkg>/` for `share`). Combined with the `dune exec`
-staging cons above, this means:
+sites live. For build actions, `Site_env.install_env` checks which workspace
+(or referenced external) sites are populated by the package-set layout's
+install entries and emits entries under the layout root
+(`_build/_private/<context>/.packages/<digest>/<section>/<pkg>/`). Legacy
+`_build/install/<context>/...` site locations are only added for `dune exec`
+and `dune utop` via `Site_env.add_staging_locations`. This means:
 
+- Build actions with `(deps (package ...))` see site data and plugins from
+  their declared package layouts without needing `@install`, and prebuilt
+  `@install` trees do not leak undeclared sites or plugins into actions.
 - A binary built locally and run via `dune exec foo.exe` sees plugins iff
-  the staging dir is populated. The dune-site / sites cram tests
+  the staging dir is populated. The `dune exec` sites cram tests
   consequently run `dune build @install` before `dune exec`.
 - Cram tests that exercise dune-site libraries (`(libraries dune-site
   dune-site.plugins)`) must declare both `(package dune-site)` and
@@ -148,9 +156,6 @@ staging cons above, this means:
   fs-io)`. This is the explicit-deps tradeoff in its most visible form:
   the immediate-deps-only design surfaces a library's transitive
   dependencies at the call site rather than implicitly pulling them in.
-
-The current staging cons is sufficient for the existing test surface and
-matches pre-install-layouts behaviour.
 
 ### Package set structure and `_root` section collisions
 

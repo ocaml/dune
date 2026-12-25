@@ -20,9 +20,9 @@ let decode_dune_dir_locations =
        | Some section -> aux ({ package; section; dir } :: acc) l)
     | _ -> None
   in
-  fun s ->
-    let l = String.split_on_char path_sep s in
-    aux [] l
+  function
+  | "" -> Some []
+  | locations -> aux [] (String.split_on_char path_sep locations)
 ;;
 
 let encode_dune_dir_locations =

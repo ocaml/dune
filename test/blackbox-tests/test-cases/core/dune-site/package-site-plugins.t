@@ -31,8 +31,10 @@ A package dependency should make a plugin available without building @install.
 
   $ dune build @with-plugin
   plugin site configured: true
+  plugin1
+  Registration of Plugin1
   $ dune build @without-plugin
-  plugin site configured: true
+  plugin site configured: false
 
 An unrelated package included by an inline test should not hide the plugin's
 libraries from the test.
@@ -58,6 +60,8 @@ libraries from the test.
   $ dune runtest > output 2>&1
   $ grep -E '^(plugin site configured:|plugin1$|Registration)' output
   plugin site configured: true
+  plugin1
+  Registration of Plugin1
 
 A prebuilt install tree must not make the same plugin appear twice or leak
 into actions that do not depend on the plugin package.
@@ -73,17 +77,16 @@ into actions that do not depend on the plugin package.
   >  (action (with-stdout-to %{target} (run app))))
   > EOF
   $ dune build @install
-  $ dune build plugin-list
+  $ dune build plugin-list plugin-list-without
   $ cat _build/default/plugin-list
   plugin site configured: true
   plugin1
   Registration of Plugin1
-  $ dune build plugin-list-without > output 2>&1
-  [1]
-  $ grep -q 'plugin1\.plugin1_impl' output
+  $ cat _build/default/plugin-list-without
+  plugin site configured: false
 
-Reordering includes that supply libraries should change which implementation
-the same plugin descriptor loads. Neither include contributes a site location.
+Reordering includes that supply libraries changes which implementation the
+same plugin descriptor loads. Neither include contributes a site location.
 
   $ cat > app.ml <<'EOF'
   > let () =
@@ -121,10 +124,10 @@ the same plugin descriptor loads. Neither include contributes a site location.
   > EOF
   $ dune build chosen-plugin
   $ cat _build/default/chosen-plugin
-  plugin missing
+  first
   $ dune_cmd subst 'first.sexp\) \(include second.sexp' \
   >   'second.sexp) (include first.sexp' < dune > reordered
   $ mv reordered dune
   $ dune build chosen-plugin
   $ cat _build/default/chosen-plugin
-  plugin missing
+  second

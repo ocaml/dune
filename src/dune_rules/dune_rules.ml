@@ -73,6 +73,10 @@ module Install_rules = struct
   let stanzas_to_entries = Install_rules.stanzas_to_entries
 end
 
+module Site_env = struct
+  let add_staging_locations = Site_env.add_staging_locations
+end
+
 module Pkg_rules = struct
   let all_filtered_depexts = Pkg_rules.all_filtered_depexts
   let bin_paths_for_packages = Pkg_rules.bin_paths_for_packages

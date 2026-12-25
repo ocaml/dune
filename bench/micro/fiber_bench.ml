@@ -209,3 +209,41 @@ let%bench_fun ("fork_and_join_unit left return" [@indexed n = [ 10; 100; 1_000 ]
     in
     loop n)
 ;;
+
+let%bench_fun ("sequential_iter all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_fiber (fun _yield -> Fiber.sequential_iter xs ~f:(fun _ -> Fiber.return ()))
+;;
+
+let%bench_fun ("sequential_iter 10pct suspend" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_fiber (fun yield ->
+      Fiber.sequential_iter xs ~f:(fun i ->
+        if i mod 10 = 0 then yield () else Fiber.return ()))
+;;
+
+let%bench_fun ("sequential_iter_seq all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_fiber (fun _yield ->
+      Fiber.sequential_iter_seq (List.to_seq xs) ~f:(fun _ -> Fiber.return ()))
+;;
+
+let%bench_fun ("sequential_map all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () -> run_fiber (fun _yield -> Fiber.sequential_map xs ~f:Fiber.return)
+;;
+
+let%bench_fun ("sequential_map 10pct suspend" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_fiber (fun yield ->
+      Fiber.sequential_map xs ~f:(fun i ->
+        if i mod 10 = 0
+        then
+          let+ () = yield () in
+          i
+        else Fiber.return i))
+;;

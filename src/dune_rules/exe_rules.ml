@@ -115,7 +115,7 @@ let o_files
         ]
       else [ native_only_hint ]
     in
-    if List.exists linkages ~f:Exe.Linkage.is_byte
+    if List.exists linkages ~f:Exe.Linkage.is_byte_without_stubs
     then
       User_error.raise
         ~loc:exes.buildable.loc

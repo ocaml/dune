@@ -48,9 +48,11 @@ module Linkage = struct
     | _ -> false
   ;;
 
-  let is_byte x =
+  let is_byte_without_stubs x =
     match x.mode with
-    | Ocaml Byte -> true
+    | Ocaml Byte ->
+      (* [-output-complete-obj] links the foreign stubs in. *)
+      not (List.mem x.flags "-output-complete-obj" ~equal:String.equal)
     | _ -> false
   ;;
 

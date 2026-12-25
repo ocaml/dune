@@ -92,10 +92,12 @@ To begin once all initial blockers are resolved.
   Alpha release PRs into opam repo:
   - [link to OPAM PR 1]
   - [link to OPAM PR 2]
+- [ ] The [binaries](https://github.com/ocaml/dune/blob/main/doc/dev/releases/process.md#binaries) of the last alpha are all attached to its GitHub release
 
 ## Release
 
 - [ ] Work thru the [release phase](https://github.com/ocaml/dune/blob/main/doc/dev/releases/process.md#release-phase).
+- [ ] The [binaries](https://github.com/ocaml/dune/blob/main/doc/dev/releases/process.md#binaries) are all attached to the GitHub release
 - [ ] opam repo publication PR [link to opam PR]
 
 ${POST_RELEASE_STEPS}
@@ -161,6 +163,7 @@ For each PR needing a backport
 ## Release
 
 - [ ] Work thru the [point release process][point-release].
+- [ ] The [binaries](https://github.com/ocaml/dune/blob/main/doc/dev/releases/process.md#binaries) are all attached to the GitHub release
 - [ ] opam repo publication PR [link to opam PR]
 
 [point-release]: https://github.com/ocaml/dune/blob/main/doc/dev/releases/process.md#point-releases--patch-releases-xyz-z--0

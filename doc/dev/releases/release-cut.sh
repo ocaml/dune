@@ -21,6 +21,8 @@
 # - The optional DUNE_REPO is the repository whose CI results gate the release,
 #   in owner/repo form. It defaults to 'ocaml/dune'. Set it to your fork when
 #   staging a release, since it is resolved independently of DUNE_REMOTE.
+# - The optional ALLOW_MISSING_BINARIES, when set to 'true', only warns if the
+#   binaries of some platforms are missing, instead of refusing to release.
 # - NB. To stage a release against forks, dune-release reads the following from
 #   the environment; they pass through 'make opam-release' unchanged:
 #   - DUNE_RELEASE_DEV_REPO    the dune fork the release/tag/tarball goes to
@@ -260,6 +262,33 @@ rather than rerunning this script"
     fi
 }
 
+# Fail unless the last run of the binaries workflow selected by the remaining
+# arguments succeeded.
+function check_binaries_run () {
+    local what="$1" run
+    shift
+    run=$(gh run list --repo "${DUNE_REPO}" --workflow binaries.yml "$@" \
+        --limit 1 --json status,conclusion,url --jq '.[]
+        | (if .status == "completed" then .conclusion else .status end) + " " + .url')
+    if [[ "${run}" != "success "* ]]; then
+        run="the binaries of ${what} are not ready: ${run:-"no run found on ${DUNE_REPO}"}"
+        [[ "${ALLOW_MISSING_BINARIES:-}" == "true" ]] ||
+            err "${run}; set ALLOW_MISSING_BINARIES=true to release anyway"
+        echo >&2 "warning: ${run}"
+    fi
+}
+
+# The binaries are built for the release only after it is published, so check
+# those of the commit it is cut from. Attaching them was last tried for the
+# previous alpha.
+function check_binaries () {
+    local commit
+    commit=$(git rev-parse HEAD)
+    check_binaries_run "${commit}" --commit "${commit}"
+    if [[ "${RELEASE_KIND}" == "release" && "${last_version}" == *_alpha* ]]; then
+        check_binaries_run "${last_version}" --event release --branch "${last_version}"
+    fi
+}
 
 # Render the changelog exactly as the release would and print the resulting
 # diff, then restore the working tree. Fragments are always kept: a preview
@@ -317,6 +346,7 @@ function release () {
     run_check check_clean_worktree
     run_cmd git pull --ff-only "${DUNE_REMOTE}" "${branch}"
     run_check check_version_consistency
+    run_check check_binaries
     run_check check_tag_unused "${release_version}"
     preview_changelog "${release_version}"
     if [[ "${DRY_RUN:-false}" != "true" ]]; then

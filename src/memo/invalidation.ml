@@ -4,12 +4,57 @@ open! Import
 (* This is currently used only for informing the user about the reason for
    restarting a build. *)
 module Reason = struct
-  type t =
-    | Unknown
-    | Path_changed of Path.t
-    | Event_queue_overflow
-    | Test
-    | Variable_changed of string
+  module T = struct
+    type t =
+      | Unknown
+      | Path_changed of Path.t
+      | Event_queue_overflow
+      | Test
+      | Variable_changed of string
+
+    let repr =
+      Repr.variant
+        "memo-invalidation-reason"
+        [ Repr.case0 "Unknown" ~test:(function
+            | Unknown -> true
+            | _ -> false)
+        ; Repr.case "Path_changed" Path.repr ~proj:(function
+            | Path_changed p -> Some p
+            | _ -> None)
+        ; Repr.case0 "Event_queue_overflow" ~test:(function
+            | Event_queue_overflow -> true
+            | _ -> false)
+        ; Repr.case0 "Test" ~test:(function
+            | Test -> true
+            | _ -> false)
+        ; Repr.case "Variable_changed" Repr.string ~proj:(function
+            | Variable_changed v -> Some v
+            | _ -> None)
+        ]
+    ;;
+
+    let to_dyn = Repr.to_dyn repr
+
+    let compare a b =
+      match a, b with
+      | Unknown, Unknown -> Eq
+      | Unknown, _ -> Lt
+      | _, Unknown -> Gt
+      | Path_changed a, Path_changed b -> Path.compare a b
+      | Path_changed _, _ -> Lt
+      | _, Path_changed _ -> Gt
+      | Event_queue_overflow, Event_queue_overflow -> Eq
+      | Event_queue_overflow, _ -> Lt
+      | _, Event_queue_overflow -> Gt
+      | Test, Test -> Eq
+      | Test, _ -> Lt
+      | _, Test -> Gt
+      | Variable_changed a, Variable_changed b -> String.compare a b
+    ;;
+  end
+
+  include T
+  include Comparable.Make (T)
 
   let to_string_hum = function
     | Unknown -> None
@@ -17,15 +62,6 @@ module Reason = struct
     | Event_queue_overflow -> Some "Event queue overflow; full rebuild required"
     | Test -> Some "Rebuild initiated by an internal testsuite"
     | Variable_changed v -> Some (sprintf "Variable %s changed" v)
-  ;;
-
-  let equal a b =
-    match a, b with
-    | Unknown, Unknown | Event_queue_overflow, Event_queue_overflow | Test, Test -> true
-    | Path_changed a, Path_changed b -> Path.equal a b
-    | Variable_changed a, Variable_changed b -> String.equal a b
-    | (Unknown | Path_changed _ | Event_queue_overflow | Test | Variable_changed _), _ ->
-      false
   ;;
 end
 
@@ -160,7 +196,13 @@ let invalidate_node ~reason (dep_node : _ Node.Dep_node.t) =
 let custom ~reason ~f = Leaf { kind = Custom f; reason }
 
 let to_reason_list t =
-  List.fold_left (to_list t) ~init:[] ~f:(fun acc ({ Leaf.reason; _ } : Leaf.t) ->
-    if List.mem acc reason ~equal:Reason.equal then acc else reason :: acc)
+  List.fold_left
+    (to_list t)
+    ~init:(Reason.Set.empty, [])
+    ~f:(fun (seen, acc) ({ Leaf.reason; _ } : Leaf.t) ->
+      if Reason.Set.mem seen reason
+      then seen, acc
+      else Reason.Set.add seen reason, reason :: acc)
+  |> snd
   |> List.rev
 ;;

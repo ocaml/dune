@@ -14,7 +14,12 @@
  (enabled_if false))
 
 (cram
+ (applies_to fsevents-flush.t)
+ (enabled_if
+  (= "macosx" %{ocaml-config:system})))
+
+(cram
  ;; see https://github.com/ocaml/dune/pull/4728
  (enabled_if
   (<> "macosx" %{ocaml-config:system}))
- (applies_to *))
+ (applies_to * \ fsevents-flush.t))

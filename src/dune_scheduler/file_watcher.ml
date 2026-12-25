@@ -886,20 +886,35 @@ let%expect_test "fsevents standard event handling" =
     |}]
 ;;
 
-let create_fsevents
-      ~sync_table
-      ~event_channel
-      ?(latency = Time.Span.of_secs 0.2)
-      ~should_exclude
-      ()
-  =
+let default_fsevents_debounce = Time.Span.of_secs 0.2
+
+let fsevents_debounce_config =
+  Config.make
+    ~name:"fsevents_debounce"
+    ~default:default_fsevents_debounce
+    ~of_string:(fun value ->
+      match Float.of_string value with
+      | Some secs when secs >= 0. -> Ok (Time.Span.of_secs secs)
+      | Some _ | None -> Error "expected a non-negative number of seconds")
+;;
+
+let create_fsevents ~sync_table ~event_channel ?latency ~should_exclude () =
+  let sync_latency = Option.value latency ~default:default_fsevents_debounce in
+  let latency =
+    match latency with
+    | Some latency -> latency
+    | None ->
+      if Config.is_initialized ()
+      then Config.get fsevents_debounce_config
+      else default_fsevents_debounce
+  in
   prepare_sync ();
   let sync =
     (* Keep the original event path for consuming the sync file; use the
        localized path only to check whether the event is in the build directory. *)
     fsevents
       ~sync_table
-      ~latency
+      ~latency:sync_latency
       ~paths:[ Path.build (Lazy.force Sync.special_dir_path) ]
       event_channel
       (fun event localized_path ->

@@ -114,4 +114,8 @@ val of_sexp : ('a, values) t -> Sexp.t -> ('a, error) result
     recursive data structure. *)
 val fixpoint : (('a, 'k) t -> ('a, 'k) t) -> ('a, 'k) t
 
+(** Canonical wire-format shape of a codec for digesting and comparison. Erases
+    [iso] wrappers (while preserving fallible [iso_result] refinements) and
+    normalizes record builder, field, enum, and sum constructor ordering so
+    wire-identical codecs produce equal sexps. *)
 val sexp_for_digest : ('a, 'k) t -> Sexp.t

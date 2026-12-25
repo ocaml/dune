@@ -39,7 +39,7 @@ let%expect_test "sexp_for_digest" =
      |> Conv.Record.finish);
   [%expect
     {|
-    (Record_fields
+    (Fields
      (Field a (Required String))
      (Field b (Optional Int))
      (Field c (Required Float))
@@ -47,7 +47,7 @@ let%expect_test "sexp_for_digest" =
      (Field e (Optional Char)))
     |}];
   print_sexp_for_digest (Conv.iso Conv.sexp (fun x -> x) (fun x -> x));
-  [%expect {| (Iso Sexp) |}];
+  [%expect {| Sexp |}];
   let list_conv inner =
     Conv.fixpoint (fun conv ->
       let nil = Conv.constr "nil" Conv.unit (fun () -> []) in
@@ -59,7 +59,7 @@ let%expect_test "sexp_for_digest" =
           | x :: xs -> Conv.case (x, xs) cons))
   in
   print_sexp_for_digest (list_conv Conv.int);
-  [%expect {| (Fixpoint (Sum (nil Unit) (cons (Pair Int (Recurse 0))))) |}];
+  [%expect {| (Fixpoint (Sum (cons (Pair Int (Recurse 0))) (nil Unit))) |}];
   print_sexp_for_digest (list_conv (list_conv Conv.int));
   (* Recursion uses De Bruijn indices because we want equal structures to
      produce the same digest. *)
@@ -67,11 +67,12 @@ let%expect_test "sexp_for_digest" =
     {|
     (Fixpoint
      (Sum
-      (nil Unit)
       (cons
        (Pair
-        (Fixpoint (Sum (nil Unit) (cons (Pair Int (Recurse 0)))))
-        (Recurse 0))))) |}]
+        (Fixpoint (Sum (cons (Pair Int (Recurse 0))) (nil Unit)))
+        (Recurse 0)))
+      (nil Unit)))
+    |}]
 ;;
 
 let%expect_test "print digests for all declared RPCs" =
@@ -92,10 +93,10 @@ let%expect_test "print digests for all declared RPCs" =
     diagnostics
       Version 1:
         Request: Unit
-        Response: 310b6c3a69cc19c0eca499630848ac3e
+        Response: 3fb80fab71f55198d234da18b8d77735
       Version 2:
         Request: Unit
-        Response: 389288a99e13b445dea30465c28c748b
+        Response: 0d31d4e1b12320445349c6b4af9627ef
     shutdown
       Version 1:
         Payload: Unit
@@ -108,14 +109,14 @@ let%expect_test "print digests for all declared RPCs" =
         Response: Unit
       Version 3:
         Request: String
-        Response: 0156e49fd56e99a848637ed11f5ed44b
+        Response: efdfcb4b1dcadcc375a297a1006c33e0
     flush-file-watcher
       Version 1:
         Request: Unit
-        Response: 14894520de5f9b49826c37876bedfaad
+        Response: 98826a6b5a3a42b3347981d3f54e2857
     format-dune-file
       Version 1:
-        Request: 07e42be6c22c1562e5c71693ecca2cee
+        Request: f96c7a8a42deb7ee8d6527957da5eae6
         Response: String
     promote
       Version 1:
@@ -123,18 +124,18 @@ let%expect_test "print digests for all declared RPCs" =
         Response: Unit
     promote_many
       Version 1:
-        Request: (Iso (List String))
-        Response: 0156e49fd56e99a848637ed11f5ed44b
+        Request: (List String)
+        Response: efdfcb4b1dcadcc375a297a1006c33e0
       Version 2:
-        Request: d45d16a280aee5f61d5045595dfae97d
-        Response: 0156e49fd56e99a848637ed11f5ed44b
+        Request: be7794f8df60cc7825225eab0b84673c
+        Response: efdfcb4b1dcadcc375a297a1006c33e0
       Version 3:
-        Request: f4a914559211335470846a71846951cc
-        Response: 0156e49fd56e99a848637ed11f5ed44b
+        Request: 3dc828d031fa736d4b0d9ad42fe372b0
+        Response: efdfcb4b1dcadcc375a297a1006c33e0
     pending_promotions
       Version 1:
         Request: Unit
-        Response: 2a92ea01d35565ce5a32cc98f19b3f7f
+        Response: 6b05703f211a47a27dbca8663c90be95
     build_dir
       Version 1:
         Request: Unit
@@ -142,11 +143,11 @@ let%expect_test "print digests for all declared RPCs" =
     runtest
       Version 1:
         Request: (List String)
-        Response: 0156e49fd56e99a848637ed11f5ed44b
+        Response: efdfcb4b1dcadcc375a297a1006c33e0
     server_info
       Version 1:
         Request: Unit
-        Response: 36a19b5286b4f9aba754019e0148886d
+        Response: 8ef1f5d2296ee275bbcd609a84ad8282
     get-concurrency
       Version 1:
         Request: Unit
@@ -158,52 +159,52 @@ let%expect_test "print digests for all declared RPCs" =
     build
       Version 1:
         Request: (List String)
-        Response: 05a2a32fbb77ffc0f4b755ac82beedc4
+        Response: 8474642399e8a1da1944ba61cb7925bb
       Version 2:
         Request: (List String)
-        Response: 0156e49fd56e99a848637ed11f5ed44b
+        Response: efdfcb4b1dcadcc375a297a1006c33e0
     cancel-request
       Version 1:
         Payload: Sexp
     job_output
       Version 1:
-        Request: 7245acd134b0e52f8d4b5f121f570335
-        Response: 584d1e6a6c9e5a86841172913da9f8cd
+        Request: e32ac4f50e589b172495bd05ae68d492
+        Response: d9bd22664b532c1d1dcfc35001c391a2
     dap/initialize
       Version 1:
         Request: String
-        Response: 59e9b8fc460bc46600782f11ff800103
+        Response: 61b132ee6e87668402771ab8a355006c
     dap/build-deps
       Version 1:
-        Request: 042dc00d68ff9ee66979e82fefde258a
+        Request: 50bedaa1c9927b982dd53f721d7ebc67
         Response: (Sum (None Unit) (Some String))
     notify/abort
       Version 1:
-        Payload: 3c23fff9a001cfddf6d82eecd81d845f
+        Payload: 4498a63355ffa4a48aa5ec220d553568
     notify/log
       Version 1:
-        Payload: 3c23fff9a001cfddf6d82eecd81d845f
+        Payload: 4498a63355ffa4a48aa5ec220d553568
     poll/running-jobs
       Version 1:
         Request: Sexp
-        Response: 1faa7cea90ac2e24ad1dac47ab7360c4
+        Response: 817a0771d4ce795ed4cc4af29a001ddc
     poll/diagnostic
       Version 1:
         Request: Sexp
-        Response: 8cb1e41f5131e4c1f0833a9335c303f8
+        Response: 34fc108c16cae7ade9b150b9c5473b72
       Version 2:
         Request: Sexp
-        Response: 1d96678d29ab01ca8adf929be6d5a077
+        Response: 6351dd2dbdf651bd40e644e2cda25337
     poll/progress
       Version 1:
         Request: Sexp
-        Response: ee1a7c8097cd57b6d96309d33d283ec9
+        Response: 340f7714c7bedaacd3e88429fdd3062f
       Version 2:
         Request: Sexp
-        Response: 0d969a7777bfa8ba14c1ef96e365990d
+        Response: f9a8a2ee4cbfcc53a12144599ab7f8bd
       Version 3:
         Request: Sexp
-        Response: 6e7ea99d7ded2428bb4caefa01150338
+        Response: 4b50e2e12ed7b1a1555eb76cba66d16d
     cancel-poll/running-jobs
       Version 1:
         Payload: Sexp

@@ -37,7 +37,9 @@ Change the value and list the targets rebuilt by the next build:
 
   $ setenv FOO two
   $ rebuilt
-  []
+  [
+    "_build/default/out"
+  ]
 
 The same for variables that affect compilation. OCAMLPATH:
 
@@ -45,7 +47,9 @@ The same for variables that affect compilation. OCAMLPATH:
   $ dune build @all
   $ setenv OCAMLPATH /two
   $ rebuilt
-  []
+  [
+    "_build/default/out"
+  ]
 
 PATH, with a directory added at the end:
 
@@ -53,7 +57,9 @@ PATH, with a directory added at the end:
   $ dune build @all
   $ setenv PATH "$PATH:/two"
   $ rebuilt
-  []
+  [
+    "_build/default/out"
+  ]
 
 OCAMLPARAM:
 
@@ -61,4 +67,6 @@ OCAMLPARAM:
   $ dune build @all
   $ setenv OCAMLPARAM _,g=1
   $ rebuilt
-  []
+  [
+    "_build/default/out"
+  ]

@@ -220,6 +220,98 @@ let get_workspace_lock_dir ctx =
   Workspace.find_lock_dir workspace path
 ;;
 
+module Package_map_traversals = Memo.Map (Package.Name.Map)
+
+let eval_project_packages packages =
+  Package_map_traversals.parallel_map packages ~f:(fun _name package ->
+    let+ status =
+      match Package.enabled_if package with
+      | None -> Memo.return `Enabled
+      | Some expr ->
+        Blang_expand.eval expr ~dir:Path.root ~f:(fun ~source:_ pform ->
+          match pform with
+          | Var (Os v) -> Sys_vars.(os_values poll v)
+          | Var Architecture ->
+            let+ arch = Memo.Lazy.force Sys_vars.poll.arch in
+            [ Value.String (Option.value ~default:"" arch) ]
+          | _ ->
+            Code_error.raise
+              "unexpected pform in package enabled_if"
+              [ "pform", Pform.to_dyn pform ])
+        >>| (function
+         | true -> `Enabled
+         | false -> `Disabled)
+    in
+    package, status)
+;;
+
+module Workspace_packages_map_reduce =
+  Source_tree.Dir.Make_map_reduce
+    (Memo)
+    (Monoid.Appendable_list (struct
+         type t = [ `Regular | `Vendored ] * Package.Name.t * Package.t
+       end))
+
+let workspace_packages_with_vendored =
+  let memo =
+    Memo.lazy_ ~name:"lock-dir-workspace-packages" (fun () ->
+      let* root = Source_tree.root () in
+      let+ list =
+        Workspace_packages_map_reduce.map_reduce
+          root
+          ~traverse:
+            { Source_dir_status.Map.normal = true; vendored = true; data_only = false }
+          ~trace_event_name:"Workspace packages"
+          ~f:(fun dir ->
+            let project = Source_tree.Dir.project dir in
+            if Path.Source.equal (Source_tree.Dir.path dir) (Dune_project.root project)
+            then (
+              let status =
+                match Source_tree.Dir.status dir with
+                | Vendored -> `Vendored
+                | Normal | Data_only -> `Regular
+              in
+              Dune_project.including_hidden_packages project
+              |> Package.Name.Map.to_list_map ~f:(fun name pkg -> status, name, pkg)
+              |> Appendable_list.of_list
+              |> Memo.return)
+            else Memo.return Appendable_list.empty)
+      in
+      let all, vendored =
+        Appendable_list.to_list list
+        |> List.fold_left
+             ~init:(Package.Name.Map.empty, Package.Name.Set.empty)
+             ~f:(fun (all, vendored) (status, name, pkg) ->
+               let all =
+                 Package.Name.Map.update all name ~f:(function
+                   | None -> Some pkg
+                   | Some existing -> Some existing)
+               in
+               let vendored =
+                 match status with
+                 | `Vendored -> Package.Name.Set.add vendored name
+                 | `Regular -> vendored
+               in
+               all, vendored)
+      in
+      all, vendored)
+  in
+  fun () -> Memo.Lazy.force memo
+;;
+
+let workspace_packages () = workspace_packages_with_vendored () >>| fst
+
+let visible_workspace_packages =
+  let memo =
+    Memo.lazy_ ~name:"lock-dir-visible-workspace-packages" (fun () ->
+      let* all, vendored = workspace_packages_with_vendored () in
+      let+ evaluated = eval_project_packages all in
+      let mask = Only_packages.mask evaluated ~vendored in
+      Only_packages.filter_packages mask all)
+  in
+  fun () -> Memo.Lazy.force memo
+;;
+
 let get_with_path =
   let read_lockdir =
     Memo.exec
@@ -235,7 +327,16 @@ let get_with_path =
               | In_build_dir _ -> Build_system.build_dir path
               | In_source_tree _ | External _ -> Memo.return ()
             in
-            Load.load path))
+            let* lock_dir = Load.load path in
+            if Dune_pkg.Lock_dir.self_contained lock_dir
+            then Memo.return (Ok lock_dir)
+            else
+              let+ local_packages = workspace_packages () >>| Package.Name.Set.of_keys in
+              Dune_pkg.Lock_dir.check_dependencies
+                lock_dir
+                ~lock_dir_path:path
+                ~local_packages
+              |> Result.map ~f:(fun () -> lock_dir)))
   in
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
     Memo.lazy_ ~name:"lock-dir-get" (fun () ->
@@ -345,8 +446,14 @@ let tool_group_up_to_date group (lock_dir : t) =
 ;;
 
 let of_tool name =
-  let* lock_dir = Load.load_exn (tool_external_lock_dir name |> Path.external_)
+  let path = tool_external_lock_dir name |> Path.external_ in
+  let* lock_dir = Load.load path
   and* workspace = Workspace.workspace () in
+  Dune_pkg.Lock_dir.check_dependencies
+    lock_dir
+    ~lock_dir_path:path
+    ~local_packages:Package_name.Set.empty
+  |> User_error.ok_exn;
   match
     List.find workspace.tool_groups ~f:(fun group ->
       Tool_name.equal (Workspace.Tool_group.name group) name)

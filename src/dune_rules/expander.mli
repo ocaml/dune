@@ -18,6 +18,11 @@ val project : t -> Dune_project.t
     owning package, and means that every package is visible. *)
 val visible_packages : t -> Package.Name.Selection.t Memo.t
 
+(** The [visible_packages] whose binaries may be looked up in the lock
+    directory. This leaves out the locked packages that are built from the
+    package owning the directory. *)
+val visible_lock_dir_packages : t -> Package.Name.Selection.t Memo.t
+
 val make_root
   :  project:Dune_project.t
   -> scope:Scope.t Memo.t

@@ -39,6 +39,7 @@ module Lock_dirs_arg : sig
 
   val read_lock_dirs
     :  t
+    -> local_packages:Package_name.Set.t
     -> (Path.Source.t * (Dune_pkg.Lock_dir.t, User_message.t) result) list Memo.t
 end
 

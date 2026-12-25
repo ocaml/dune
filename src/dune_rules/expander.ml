@@ -832,6 +832,12 @@ let package_universe =
        Dune_pkg.Package_universe.create_unvalidated ~platform local_packages lock_dir)
 ;;
 
+let exclusive_package t =
+  Path.Build.drop_build_context_exn t.dir
+  |> (fun dir -> Dune_project.exclusive_package t.project ~dir)
+  |> Option.map ~f:Package.Id.name
+;;
+
 let visible_packages t =
   let open Memo.O in
   let context = Context.name t.context in
@@ -839,16 +845,46 @@ let visible_packages t =
   if not lock_dir_active
   then Memo.return Package.Name.Selection.All
   else (
-    let src_dir = Path.Build.drop_build_context_exn t.dir in
-    match Dune_project.exclusive_package t.project ~dir:src_dir with
+    match exclusive_package t with
     | None -> Memo.return Package.Name.Selection.All
-    | Some pkg_id ->
-      let name = Package.Id.name pkg_id in
+    | Some name ->
       let+ selected =
         let+ universe = Memo.exec package_universe context in
         Dune_pkg.Package_universe.selected_dependencies_of_local_package universe name
       in
       Package.Name.Selection.Only (Package.Name.Set.of_list (name :: selected)))
+;;
+
+(* Whether [package], if locked, needs [owner] to be built. Workspace packages
+   may use each other's libraries without declaring a dependency. *)
+let is_built_from context package ~owner =
+  let open Memo.O in
+  let* workspace_deps = Pkg_rules.workspace_deps context package in
+  if Package.Name.Set.is_empty workspace_deps
+  then Memo.return false
+  else if Package.Name.Set.mem workspace_deps owner
+  then Memo.return true
+  else
+    let* available = Dune_load.packages () >>| Package.Name.Set.of_keys in
+    let+ packages =
+      Package.Name.Set.inter workspace_deps available
+      |> Package_db.expand_package_set ~with_pps:true context
+    in
+    Package.Name.Set.mem packages owner
+;;
+
+let visible_lock_dir_packages t =
+  let open Memo.O in
+  let* visible = visible_packages t in
+  match visible, exclusive_package t with
+  | All, _ | Only _, None -> Memo.return visible
+  | Only packages, Some owner ->
+    let+ packages =
+      Package.Name.Set.to_list packages
+      |> Memo.List.filter ~f:(fun package ->
+        is_built_from (Context.name t.context) package ~owner >>| not)
+    in
+    Package.Name.Selection.Only (Package.Name.Set.of_list packages)
 ;;
 
 let expand_pform_macro t ~source (macro_invocation : Pform.Macro_invocation.t) : value =

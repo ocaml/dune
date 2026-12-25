@@ -256,45 +256,6 @@ let package ~explicit loc pkg_name (context : Build_context.t) ~dune_version =
   >>= package_of_found ~explicit loc pkg_name ~dune_version
 ;;
 
-(* Expands a package set by taking all the libraries in those packages and
-   collecting the libraries in their transitive closures and then adding the
-   packages that own those libraries. *)
-let expand_package_set context package_names =
-  let open Memo.O in
-  Memo.map_reduce_seq
-    (Package.Name.Set.to_seq package_names)
-    ~empty:package_names
-    ~combine:Package.Name.Set.union
-    ~f:(fun package_name ->
-      (* Find all the libraries present in a given package. *)
-      let+ libs =
-        Package_db.find_package context package_name
-        >>= function
-        | None -> Memo.return []
-        | Some (Installed { entries; _ }) ->
-          let* lib_db = Scope.DB.public_libs context in
-          Lib_name.Map.keys entries |> Memo.List.filter_map ~f:(Lib.DB.find lib_db)
-        | Some (Local pkg) ->
-          let* { Scope.DB.Lib_entry.Set.libraries; deprecated_library_names } =
-            Scope.DB.lib_entries_of_package context (Package.name pkg)
-          in
-          let+ redirected =
-            let* lib_db = Scope.DB.public_libs context in
-            Memo.List.filter_map deprecated_library_names ~f:(fun redirect ->
-              Lib.DB.find lib_db (Deprecated_library_name.old_public_name redirect))
-          in
-          List.map libraries ~f:Lib.Local.to_lib @ redirected
-        | Some (Build _) ->
-          (* We cannot know the libraries of a given dune pkg package so
-             easily, however the dependency on that package already expands
-             correctly to include the closure we are after. *)
-          Memo.return []
-      in
-      Lib.descriptive_closure libs ~with_pps:false ~for_:Compilation_mode.Ocaml
-      |> List.filter_map ~f:(fun lib -> Lib_info.package (Lib.info lib))
-      |> Package.Name.Set.of_list)
-;;
-
 let rec dep expander : Dep_conf.t -> _ = function
   | Include s ->
     (* TODO this is wrong. we shouldn't allow bindings here if we are in an
@@ -403,7 +364,7 @@ and combined_package_deps_builder expander pkgs =
     @@
     let open Memo.O in
     Package.Name.Set.of_list_map requested ~f:snd
-    |> expand_package_set context.name
+    |> Package_db.expand_package_set ~with_pps:false context.name
     >>| Package.Name.Set.to_list
     >>= Memo.List.map ~f:(fun package ->
       let loc =

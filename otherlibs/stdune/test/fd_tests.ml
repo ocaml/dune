@@ -47,3 +47,23 @@ let%expect_test "channel conversion rejects closed descriptors" =
     ("Fd.to_out_channel: already closed", {})
     |}]
 ;;
+
+let%expect_test "Fd.close marks descriptor closed even when Unix.close fails" =
+  let read, write = Spawn.safe_pipe () in
+  Fd.close write;
+  Unix.close (Fd.unsafe_to_unix_file_descr read);
+  let close_raised () =
+    match Fd.close read with
+    | () -> false
+    | exception Unix.Unix_error _ -> true
+  in
+  Printf.printf "first close raised: %b\n" (close_raised ());
+  Printf.printf "is_closed: %b\n" (Fd.is_closed read);
+  Printf.printf "second close raised: %b\n" (close_raised ());
+  [%expect
+    {|
+    first close raised: true
+    is_closed: true
+    second close raised: false
+    |}]
+;;

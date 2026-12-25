@@ -530,16 +530,17 @@ let in_source_tree path =
      | "default" :: ".lock" :: components ->
        Path.source (Path.Source.L.relative Path.Source.root components)
      | source_components ->
-       (match Path.Build.explode b |> Filename.L.to_string with
-        | ".dev-tools.locks" :: _ :: _ -> path
-        | build_components ->
-          Code_error.raise
-            "Unexpected location of lock directory in build directory"
-            [ "path", Path.Build.to_dyn b
-            ; "in_source", Path.Source.to_dyn in_source
-            ; "source_components", Dyn.(list string) source_components
-            ; "build_components", Dyn.(list string) build_components
-            ]))
+       if
+         Path.Build.is_descendant b ~of_:Dune_util.dev_tools_lock_dirs
+         && not (Path.Build.equal b Dune_util.dev_tools_lock_dirs)
+       then path
+       else
+         Code_error.raise
+           "Unexpected location of lock directory in build directory"
+           [ "path", Path.Build.to_dyn b
+           ; "in_source", Path.Source.to_dyn in_source
+           ; "source_components", Dyn.(list string) source_components
+           ])
 ;;
 
 let package_basename package_name maybe_package_version =

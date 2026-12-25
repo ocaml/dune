@@ -158,10 +158,9 @@ let path_prefix =
 let default_source_path = Path.Source.(relative root default_dir)
 
 let tool_external_lock_dirs_root () =
-  let external_root =
-    Path.Build.root |> Path.build |> Path.to_absolute_filename |> Path.External.of_string
-  in
-  Path.External.relative external_root ".dev-tools.locks"
+  Path.build Dune_util.dev_tools_lock_dirs
+  |> Path.to_absolute_filename
+  |> Path.External.of_string
 ;;
 
 let tool_external_lock_dir name =

@@ -16,4 +16,8 @@ val override_xdg : Xdg.t -> unit
     [$XDG_CACHE_HOME/dune] otherwise. *)
 val cache_root_dir : Path.t Lazy.t
 
+(** The directory inside the build directory containing the dev tools lock
+    directories. *)
+val dev_tools_lock_dirs : Path.Build.t
+
 val frames_per_second : unit -> int

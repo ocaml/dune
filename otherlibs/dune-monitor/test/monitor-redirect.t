@@ -29,6 +29,12 @@ itself:
   $ dune monitor --version
   n/a
 
+`dune-monitor` has no `--version` option:
+
+  $ dune monitor -- --version 2>&1 | grep -o "unknown option.*"
+  unknown option '--version'.
+  [2]
+
 When `dune-monitor` is missing from both `dune`'s directory and PATH, `dune
 monitor` reports an actionable installation hint:
 
@@ -50,3 +56,9 @@ empty PATH:
   $ chmod +x isolated-bin/dune-monitor
   $ PATH="" isolated-bin/dune monitor --plain --root /tmp/x
   sibling-monitor:--plain --root /tmp/x
+
+`dune monitor --version` reports the version of `dune` rather than that of
+`dune-monitor`:
+
+  $ PATH="" isolated-bin/dune monitor --version
+  n/a

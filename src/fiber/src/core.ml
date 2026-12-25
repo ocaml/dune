@@ -146,6 +146,12 @@ and work =
   | Nfork_seq_work : int ref * 'a * 'a Seq.t * ('a -> eff) -> work
   | Nfork_array_work : 'a array * int * ('a -> eff) -> work
   | Apply_thunk_work : (unit -> 'a t) * 'a continuation -> work
+  | Parallel_iter_rest_work :
+      int ref * unit continuation * 'a list * ('a -> unit t) * unit continuation
+      -> work
+  | Parallel_iter_seq_rest_work :
+      int ref * unit continuation * 'a * 'a Seq.t * ('a -> unit t) * unit continuation
+      -> work
 
 and 'a ivar = { mutable state : ('a, [ `Full | `Empty ]) ivar_state }
 
@@ -438,6 +444,106 @@ let rec nfork_array a i f =
     | eff -> Fork (eff, Nfork_array_work (a, i + 1, f)))
 ;;
 
+let discard_unit_k : unit continuation = Function (fun () -> End_of_fiber ())
+
+let rec run_parallel_iter_discard l f =
+  match l with
+  | [] -> End_of_fiber ()
+  | x :: rest ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match rest with
+        | [] -> Reraise exn
+        | _ :: _ ->
+          Fork (Reraise exn, Function_work (fun () -> run_parallel_iter_discard rest f)))
+     | Return_t () -> run_parallel_iter_discard rest f
+     | t ->
+       (match rest with
+        | [] -> eval_t t discard_unit_k
+        | _ :: _ ->
+          (match eval_t t discard_unit_k with
+           | End_of_fiber () -> run_parallel_iter_discard rest f
+           | eff -> Fork (eff, Function_work (fun () -> run_parallel_iter_discard rest f)))))
+;;
+
+let rec run_parallel_iter_rest left_over complete l f k =
+  match l with
+  | [] ->
+    decr left_over;
+    if !left_over = 0 then continue k () else End_of_fiber ()
+  | x :: rest ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match rest with
+        | [] -> Reraise exn
+        | _ :: _ ->
+          Fork (Reraise exn, Function_work (fun () -> run_parallel_iter_discard rest f)))
+     | Return_t () -> run_parallel_iter_rest left_over complete rest f k
+     | t ->
+       (match rest with
+        | [] -> eval_t t complete
+        | _ :: _ ->
+          incr left_over;
+          (match eval_t t complete with
+           | End_of_fiber () -> run_parallel_iter_rest left_over complete rest f k
+           | eff -> Fork (eff, Parallel_iter_rest_work (left_over, complete, rest, f, k)))))
+;;
+
+let rec run_parallel_iter_seq_discard_elem x (seq : _ Seq.t) f =
+  match seq () with
+  | Nil ->
+    (match f x with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t () -> End_of_fiber ()
+     | t -> eval_t t discard_unit_k)
+  | Cons (y, seq) ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       Fork
+         ( Reraise exn
+         , Function_work (fun () -> run_parallel_iter_seq_discard_elem y seq f) )
+     | Return_t () -> run_parallel_iter_seq_discard_elem y seq f
+     | t ->
+       (match eval_t t discard_unit_k with
+        | End_of_fiber () -> run_parallel_iter_seq_discard_elem y seq f
+        | eff ->
+          Fork (eff, Function_work (fun () -> run_parallel_iter_seq_discard_elem y seq f))))
+;;
+
+let run_parallel_iter_seq_discard (seq : _ Seq.t) f =
+  match seq () with
+  | Nil -> End_of_fiber ()
+  | Cons (x, seq) -> run_parallel_iter_seq_discard_elem x seq f
+;;
+
+let rec run_parallel_iter_seq_rest left_over complete x (seq : _ Seq.t) f k =
+  match seq () with
+  | Nil ->
+    (match f x with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t () ->
+       decr left_over;
+       if !left_over = 0 then continue k () else End_of_fiber ()
+     | t -> eval_t t complete)
+  | Cons (y, seq) ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       Fork
+         ( Reraise exn
+         , Function_work (fun () -> run_parallel_iter_seq_discard_elem y seq f) )
+     | Return_t () -> run_parallel_iter_seq_rest left_over complete y seq f k
+     | t ->
+       incr left_over;
+       (match eval_t t complete with
+        | End_of_fiber () -> run_parallel_iter_seq_rest left_over complete y seq f k
+        | eff ->
+          Fork (eff, Parallel_iter_seq_rest_work (left_over, complete, y, seq, f, k))))
+;;
+
 let run_work = function
   | Function_work f -> f ()
   | Nfork_work (x, l, f) -> nfork x l f
@@ -445,6 +551,10 @@ let run_work = function
   | Nfork_seq_work (left_over, x, seq, f) -> nfork_seq left_over x seq f
   | Nfork_array_work (a, i, f) -> nfork_array a i f
   | Apply_thunk_work (f, k) -> apply_t f () k
+  | Parallel_iter_rest_work (left_over, complete, l, f, k) ->
+    run_parallel_iter_rest left_over complete l f k
+  | Parallel_iter_seq_rest_work (left_over, complete, x, seq, f, k) ->
+    run_parallel_iter_seq_rest left_over complete x seq f k
 ;;
 
 let rec run_parallel_iter_seq (seq : _ Seq.t) f k =
@@ -454,24 +564,21 @@ let rec run_parallel_iter_seq (seq : _ Seq.t) f k =
     (match f x with
      | exception exn ->
        let exn = Exn_with_backtrace.capture exn in
-       (match seq () with
-        | Nil -> Reraise exn
-        | Cons (y, seq) ->
-          let left_over = ref 2 in
-          let complete = Parallel_unit_complete (left_over, k) in
-          let f' x = apply_t f x complete in
-          Fork (Reraise exn, Nfork_seq_work (left_over, y, seq, f')))
+       Fork (Reraise exn, Function_work (fun () -> run_parallel_iter_seq_discard seq f))
      | Return_t () -> run_parallel_iter_seq seq f k
      | t ->
        (match seq () with
+        | exception exn ->
+          let exn = Exn_with_backtrace.capture exn in
+          Fork (Reraise exn, Function_work (fun () -> eval_t t discard_unit_k))
         | Nil -> eval_t t k
         | Cons (y, seq) ->
           let left_over = ref 2 in
           let complete = Parallel_unit_complete (left_over, k) in
-          let f' x = apply_t f x complete in
           (match eval_t t complete with
-           | End_of_fiber () -> nfork_seq left_over y seq f'
-           | eff -> Fork (eff, Nfork_seq_work (left_over, y, seq, f')))))
+           | End_of_fiber () -> run_parallel_iter_seq (fun () -> Seq.Cons (y, seq)) f k
+           | eff ->
+             Fork (eff, Parallel_iter_seq_rest_work (left_over, complete, y, seq, f, k)))))
 ;;
 
 let parallel_iter_seq seq ~f = primitive2 run_parallel_iter_seq seq f
@@ -685,22 +792,18 @@ let rec run_parallel_iter l f k =
        let exn = Exn_with_backtrace.capture exn in
        (match rest with
         | [] -> Reraise exn
-        | y :: rest ->
-          let left_over = ref (List.length rest + 2) in
-          let complete = Parallel_unit_complete (left_over, k) in
-          let f' x = apply_t f x complete in
-          Fork (Reraise exn, Nfork_work (y, rest, f')))
+        | _ :: _ ->
+          Fork (Reraise exn, Function_work (fun () -> run_parallel_iter_discard rest f)))
      | Return_t () -> run_parallel_iter rest f k
      | t ->
        (match rest with
         | [] -> eval_t t k
-        | y :: rest ->
-          let left_over = ref (List.length rest + 2) in
+        | _ :: _ ->
+          let left_over = ref 2 in
           let complete = Parallel_unit_complete (left_over, k) in
-          let f' x = apply_t f x complete in
           (match eval_t t complete with
-           | End_of_fiber () -> nfork y rest f'
-           | eff -> Fork (eff, Nfork_work (y, rest, f')))))
+           | End_of_fiber () -> run_parallel_iter rest f k
+           | eff -> Fork (eff, Parallel_iter_rest_work (left_over, complete, rest, f, k)))))
 ;;
 
 let parallel_iter l ~f = primitive2 run_parallel_iter l f

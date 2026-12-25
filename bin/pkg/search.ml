@@ -14,20 +14,28 @@ let packages_in_repo ~query repo =
   filtered_packages
   |> Fiber.parallel_map ~f:(fun name ->
     let open Fiber.O in
-    let* versions = Opam_repo.load_all_versions [ repo ] name in
     let versions =
-      OpamPackage.Version.Map.filter
-        (fun _version resolved_pkg ->
+      Opam_repo.all_packages_versions_map [ repo ] name
+      |> OpamPackage.Version.Map.bindings
+      |> List.rev
+    in
+    let rec find_newest = function
+      | [] -> Fiber.return None
+      | (version, key) :: rest ->
+        Opam_repo.load_version key
+        >>= (function
+         | None -> find_newest rest
+         | Some resolved_pkg ->
            let opam_file = Resolved_package.opam_file resolved_pkg in
            let avoid =
              List.exists opam_file.flags ~f:(function
                | OpamTypes.Pkgflag_AvoidVersion -> true
                | _ -> false)
            in
-           not avoid)
-        versions
+           if avoid then find_newest rest else Fiber.return (Some (version, resolved_pkg)))
     in
-    Fiber.return (name, OpamPackage.Version.Map.max_binding_opt versions))
+    let+ newest = find_newest versions in
+    name, newest)
 ;;
 
 let search_packages ~query () =

@@ -1129,3 +1129,90 @@ let%expect_test
     seq lookahead-2 (called_2=false): Error [ { exn = "Failure(\"seq-boom-2\")"; backtrace = "" } ]
     |}]
 ;;
+
+let%expect_test "fork_and_join and fork_and_join_unit Return_t fast paths and errors" =
+  let a, b =
+    Scheduler.run
+      (Fiber.fork_and_join (fun () -> Fiber.return 1) (fun () -> Fiber.return 2))
+  in
+  printfn "both-ret = (%d, %d)" a b;
+  let a, b =
+    Scheduler.run
+      (Fiber.fork_and_join
+         (fun () -> Fiber.return 1)
+         (fun () ->
+            let+ () = Scheduler.yield () in
+            2))
+  in
+  printfn "left-ret = (%d, %d)" a b;
+  let a, b =
+    Scheduler.run
+      (Fiber.fork_and_join
+         (fun () ->
+            let+ () = Scheduler.yield () in
+            1)
+         (fun () -> Fiber.return 2))
+  in
+  printfn "right-ret = (%d, %d)" a b;
+  let u1 =
+    Scheduler.run
+      (Fiber.fork_and_join_unit (fun () -> Fiber.return ()) (fun () -> Fiber.return 42))
+  in
+  let u2 =
+    Scheduler.run
+      (Fiber.fork_and_join_unit
+         (fun () -> Fiber.return ())
+         (fun () ->
+            let+ () = Scheduler.yield () in
+            43))
+  in
+  printfn "unit = %d, %d" u1 u2;
+  let err_left_sync_right_async =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.fork_and_join
+           (fun () -> failwith "left-sync")
+           (fun () ->
+              let* () = Scheduler.yield () in
+              failwith "right-async")))
+  in
+  printfn
+    "left-sync/right-async = %s"
+    (Dyn.to_string
+       (backtrace_result (pair int int) (sorted_failures err_left_sync_right_async)));
+  let err_left_ret_right_sync =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.fork_and_join (fun () -> Fiber.return 1) (fun () -> failwith "right-sync")))
+  in
+  printfn
+    "left-ret/right-sync = %s"
+    (Dyn.to_string (backtrace_result (pair int int) err_left_ret_right_sync));
+  let err_unit_both =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.fork_and_join_unit
+           (fun () -> failwith "u-left")
+           (fun () ->
+              let* () = Scheduler.yield () in
+              failwith "u-right")))
+  in
+  printfn
+    "unit both errors = %s"
+    (Dyn.to_string (backtrace_result int (sorted_failures err_unit_both)));
+  [%expect
+    {|
+    both-ret = (1, 2)
+    left-ret = (1, 2)
+    right-ret = (1, 2)
+    unit = 42, 43
+    left-sync/right-async = Error
+      [ { exn = "Failure(\"left-sync\")"; backtrace = "" }
+      ; { exn = "Failure(\"right-async\")"; backtrace = "" }
+      ]
+    left-ret/right-sync = Error [ { exn = "Failure(\"right-sync\")"; backtrace = "" } ]
+    unit both errors = Error
+      [ { exn = "Failure(\"u-left\")"; backtrace = "" }
+      ; { exn = "Failure(\"u-right\")"; backtrace = "" }
+      ] |}]
+;;

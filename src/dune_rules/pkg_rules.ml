@@ -1895,13 +1895,11 @@ let files (path : Path.t) =
       Path.build (Path.Build.append_source Lock_dir.context.build_dir src_dir)
     in
     let+ _, files = Source_deps.files prefix in
-    (prefix, files), Dep.Set.of_files_set files
+    prefix, files
   | External ext_dir ->
     let+ files = scan_external ext_dir in
-    (Path.external_ ext_dir, files), Dep.Set.of_files_set files
-  | In_build_dir build_dir ->
-    let files = scan_contents build_dir in
-    Memo.return ((Path.build build_dir, files), Dep.Set.of_files_set files)
+    Path.external_ ext_dir, files
+  | In_build_dir build_dir -> Memo.return (Path.build build_dir, scan_contents build_dir)
 ;;
 
 module Prepare_source = struct
@@ -1968,23 +1966,24 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
         let+ copy_action =
           let+ () = Memo.return () in
           let open Action_builder.O in
-          [ Action_builder.with_no_targets
-            @@ (Action_builder.of_memo (Memo.of_thunk (fun () -> files pkg.files_dir))
-                |> Action_builder.dyn_deps
-                >>= fun (prefix, source_deps) ->
-                Path.Set.to_list_map source_deps ~f:(fun src ->
-                  let dst =
-                    let local_path = Path.drop_prefix_exn src ~prefix in
-                    Path.Build.append_local pkg.write_paths.source_dir local_path
-                  in
-                  Action.progn
-                    [ Action.mkdir (Path.Build.parent_exn dst)
-                    ; Action.remove_tree dst
-                    ; Action.copy src dst
-                    ])
-                |> Action.concurrent
-                |> Action.Full.make
-                |> Action_builder.return)
+          [ (Action_builder.with_no_targets
+             @@
+             let* prefix, source_deps =
+               Action_builder.of_memo (Memo.of_thunk (fun () -> files pkg.files_dir))
+             in
+             let+ () = Action_builder.path_set source_deps in
+             Path.Set.to_list_map source_deps ~f:(fun src ->
+               let dst =
+                 let local_path = Path.drop_prefix_exn src ~prefix in
+                 Path.Build.append_local pkg.write_paths.source_dir local_path
+               in
+               Action.progn
+                 [ Action.mkdir (Path.Build.parent_exn dst)
+                 ; Action.remove_tree dst
+                 ; Action.copy src dst
+                 ])
+             |> Action.concurrent
+             |> Action.Full.make)
           ]
         in
         copy_action

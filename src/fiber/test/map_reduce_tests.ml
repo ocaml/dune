@@ -213,3 +213,125 @@ let%expect_test "map_reduce collects worker and combiner exceptions" =
     list worker errors: worker 1,worker 3 (ran=3)
     list combine errors: combine (ran=3) |}]
 ;;
+
+let%expect_test "map_reduce empty, singleton, mixed Return_t, and sync errors" =
+  let test =
+    Fiber.sequential_iter (map_reduce_variants ()) ~f:(fun (name, map_reduce) ->
+      let* r_empty = map_reduce [] ~f:Fiber.return ~empty:10 ~combine:( + ) in
+      let* r_single_ret = map_reduce [ 7 ] ~f:Fiber.return ~empty:0 ~combine:( + ) in
+      let* r_single_yield =
+        map_reduce
+          [ 7 ]
+          ~f:(fun x ->
+            let+ () = Scheduler.yield () in
+            x * 2)
+          ~empty:0
+          ~combine:( + )
+      in
+      let* r_last_yield =
+        map_reduce
+          [ 1; 2; 3 ]
+          ~f:(fun x ->
+            if x = 3
+            then
+              let+ () = Scheduler.yield () in
+              x
+            else Fiber.return x)
+          ~empty:0
+          ~combine:( + )
+      in
+      let* r_mid_yield =
+        map_reduce
+          [ 1; 2; 3; 4 ]
+          ~f:(fun x ->
+            if x = 2
+            then
+              let+ () = Scheduler.yield () in
+              x
+            else Fiber.return x)
+          ~empty:0
+          ~combine:( + )
+      in
+      printfn
+        "%s: empty=%d single_ret=%d single_yield=%d last_yield=%d mid_yield=%d"
+        name
+        r_empty
+        r_single_ret
+        r_single_yield
+        r_last_yield
+        r_mid_yield;
+      let ran = ref 0 in
+      let* sync_worker_err =
+        Fiber.collect_errors (fun () ->
+          map_reduce
+            [ 1; 2; 3; 4 ]
+            ~f:(fun x ->
+              incr ran;
+              match x with
+              | 1 -> Fiber.return x
+              | 2 -> failwith "sync-2"
+              | 3 ->
+                let* () = Scheduler.yield () in
+                failwith "async-3"
+              | _ -> Fiber.return x)
+            ~empty:0
+            ~combine:( + ))
+      in
+      (match sync_worker_err with
+       | Error errors ->
+         printfn "%s sync worker errors: %s (ran=%d)" name (failure_messages errors) !ran
+       | Ok _ -> printfn "%s unexpected ok" name);
+      ran := 0;
+      let+ sync_combine_err =
+        Fiber.collect_errors (fun () ->
+          map_reduce
+            [ 1; 2; 3 ]
+            ~f:(fun x ->
+              incr ran;
+              Fiber.return x)
+            ~empty:0
+            ~combine:(fun acc x ->
+              if x >= 2 then failwith (Printf.sprintf "sync-combine-%d" x) else acc + x))
+      in
+      match sync_combine_err with
+      | Error errors ->
+        printfn "%s sync combine errors: %s (ran=%d)" name (failure_messages errors) !ran
+      | Ok _ -> printfn "%s unexpected ok" name)
+  in
+  Scheduler.run test;
+  let seq_boom =
+    let rec make i () =
+      if i = 2 then failwith "seq-lookahead" else Seq.Cons (i, make (i + 1))
+    in
+    make 1
+  in
+  let finalized = ref false in
+  let seq_boom_res =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.map_reduce_seq seq_boom ~empty:0 ~combine:( + ) ~f:(fun x ->
+           Fiber.finalize
+             (fun () ->
+                let* () = Scheduler.yield () in
+                Fiber.return x)
+             ~finally:(fun () ->
+               finalized := true;
+               Fiber.return ()))))
+  in
+  (match seq_boom_res with
+   | Error errors ->
+     printfn "seq lookahead (finalized=%b): %s" !finalized (failure_messages errors)
+   | Ok _ -> printfn "seq lookahead: unexpected ok");
+  [%expect
+    {|
+    seq: empty=10 single_ret=7 single_yield=14 last_yield=6 mid_yield=10
+    seq sync worker errors: async-3,sync-2 (ran=4)
+    seq sync combine errors: sync-combine-2,sync-combine-3 (ran=3)
+    array: empty=10 single_ret=7 single_yield=14 last_yield=6 mid_yield=10
+    array sync worker errors: async-3,sync-2 (ran=4)
+    array sync combine errors: sync-combine-2,sync-combine-3 (ran=3)
+    list: empty=10 single_ret=7 single_yield=14 last_yield=6 mid_yield=10
+    list sync worker errors: async-3,sync-2 (ran=4)
+    list sync combine errors: sync-combine-2,sync-combine-3 (ran=3)
+    seq lookahead (finalized=true): seq-lookahead |}]
+;;

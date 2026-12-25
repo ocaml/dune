@@ -69,4 +69,12 @@ val obj_files
   -> (Path.Build.t * string) list
 
 val to_dyn : t -> Dyn.t
-val eval : dir:Path.Build.t -> standard:t list -> Ordered_set_lang.t -> t list
+
+(** With [~check_excluded:true], excluding a module that is not in [standard]
+    is an error. *)
+val eval
+  :  dir:Path.Build.t
+  -> standard:t list
+  -> check_excluded:bool
+  -> Ordered_set_lang.t
+  -> t list

@@ -43,7 +43,7 @@ let expander_for_artifacts ~context ~root_expander ~get_node ~dir =
   let external_env = get_node dir >>= Env_node.external_env in
   let scope = Scope.DB.find_by_dir dir in
   let scope_host = scope_host ~scope context in
-  let+ project = Dune_load.find_project ~dir in
+  let+ project = Dune_file.find_project ~dir in
   Expander.extend_env root_expander ~env:external_env
   |> Expander.set_scope ~dir ~project ~scope ~scope_host
 ;;
@@ -55,7 +55,7 @@ let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_n
     Memo.lazy_ ~name:"inherited-environment-node" (fun () ->
       Env_stanza_db.parent_or_project_root ~dir
       >>= function
-      | `Project_root _ -> Memo.Lazy.force default_env
+      | `Project_root -> Memo.Lazy.force default_env
       | `Parent parent -> get_node parent)
   in
   let+ config_stanza =
@@ -155,6 +155,12 @@ let extend_action t ~dir action =
 
 let make_rule t ?mode ?loc ~dir { Action_builder.With_targets.build; targets } =
   let build = extend_action t build ~dir in
+  let mode =
+    (* Nothing in a locked package is promoted. *)
+    match mode, Pkg_rules.package_of_artifact_path dir with
+    | Some (Rule.Mode.Promote _), Some _ -> Some Rule.Mode.Ignore_source_files
+    | mode, _ -> mode
+  in
   Rule.make ?mode ~info:(Rule.Info.of_loc_opt loc) ~targets build
 ;;
 
@@ -245,33 +251,21 @@ let create ~(context : Context.t) ~(host : t option) ~packages =
            | None -> Env.remove base ~var:Env_path.var
            | Some value -> Env.add base ~var:Env_path.var ~value)
       in
-      let* stanzas = Dune_load.dune_files context_name in
+      let* stanzas = Dune_file.dune_files ~root:(Context_name.build_dir context_name) in
       Site_env.add_packages_env context_name ~base stanzas packages)
     |> Memo.Lazy.force
   in
   let artifacts = Artifacts_db.get context in
   let+ root_expander =
-    let public_libs = Scope.DB.public_libs context_name in
-    let artifacts_host, public_libs_host, host_build_dir =
+    let artifacts_host, host_build_dir =
       match Context.for_host context with
-      | None -> artifacts, public_libs, Memo.return build_dir
-      | Some host ->
-        let artifacts = host >>= Artifacts_db.get in
-        let public_libs = host >>| Context.name >>= Scope.DB.public_libs in
-        artifacts, public_libs, host >>| Context.build_dir
+      | None -> artifacts, Memo.return build_dir
+      | Some host -> host >>= Artifacts_db.get, host >>| Context.build_dir
     in
     let scope = Scope.DB.find_by_dir build_dir in
     let scope_host = host_build_dir >>= Scope.DB.find_by_dir in
-    let+ project = Dune_load.find_project ~dir:build_dir in
-    Expander.make_root
-      ~project
-      ~scope
-      ~scope_host
-      ~context
-      ~env
-      ~public_libs
-      ~artifacts_host
-      ~public_libs_host
+    let+ project = Dune_file.find_project ~dir:build_dir in
+    Expander.make_root ~project ~scope ~scope_host ~context ~env ~artifacts_host
   in
   (* Env node that represents the environment configured for the workspace. It
      is used as default at the root of every project in the workspace. *)
@@ -369,7 +363,7 @@ let () =
 let context t = t.context
 let env_node t ~dir = t.get_node dir
 
-let context_env_by_dir t ~dir =
+let program_env_by_dir t ~dir ~package_bin_dirs =
   let* node = env_node t ~dir in
   let* env = Env_node.base_env node in
   let* local_bin_dirs = Env_node.local_bin_dirs node in
@@ -379,5 +373,8 @@ let context_env_by_dir t ~dir =
     Pkg_rules.bin_paths_for_packages ~packages (Context.name context)
   in
   Env_path.cons_multi env ~dirs:lockdir_bin_paths
+  |> Env_path.cons_multi ~dirs:package_bin_dirs
   |> Env_path.cons_multi ~dirs:local_bin_dirs
 ;;
+
+let context_env_by_dir t ~dir = program_env_by_dir t ~dir ~package_bin_dirs:[]

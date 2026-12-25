@@ -72,7 +72,7 @@ Changing the host should regenerate the automatic lock.
 Build as though we were on openbsd.
   $ export DUNE_CONFIG__OS=openbsd DUNE_CONFIG__ARCH=x86_64
   $ dune build
-  $ cat $pkg_root/foo/target/share/kernel
+  $ cat $pkg_root/foo/_install/share/kernel
   OpenBSD
   $ unset DUNE_CONFIG__OS DUNE_CONFIG__ARCH
 

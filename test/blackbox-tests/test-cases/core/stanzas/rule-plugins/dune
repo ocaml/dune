@@ -3,3 +3,8 @@
  (plugin.dune_rules
   cram-packages
   (packages dune-rules-plugin-lwt)))
+
+(cram
+ (applies_to mounted-source-preparation.t)
+ (deps %{bin:ocamlfind})
+ (setup_scripts ../../pkg/helpers.sh))

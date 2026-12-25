@@ -95,7 +95,7 @@ module Workspace = struct
     | None -> Error ()
     | Some p ->
       let name = Package.name p in
-      let dir = Package.dir p in
+      let dir = Package.dir p |> Path.Source.of_local in
       Ok
         (Path.Source.relative_fname
            dir
@@ -203,7 +203,8 @@ module File_ops = struct
       let* packages =
         match Package.Name.Map.find workspace.packages package with
         | None -> Fiber.return None
-        | Some package -> Memo.run (Source_tree.nearest_vcs (Package.dir package))
+        | Some package ->
+          Memo.run (Source_tree.nearest_vcs (Package.dir package |> Path.Source.of_local))
       in
       match packages with
       | None -> Fiber.return None
@@ -420,7 +421,7 @@ module Sections = struct
 end
 
 let package_is_vendored (pkg : Package.t) =
-  let dir = Package.dir pkg in
+  let dir = Package.dir pkg |> Path.Source.of_local in
   Memo.run (Source_tree.is_vendored dir)
 ;;
 

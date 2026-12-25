@@ -1,0 +1,4 @@
+(cram
+ (applies_to artifacts.t)
+ (setup_scripts ../pkg/helpers.sh)
+ (deps %{bin:cmp}))

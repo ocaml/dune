@@ -111,6 +111,18 @@ let selected_dependencies_of_local_package t name =
   local_dependencies t name ~with_test:true ~include_depopts:true
 ;;
 
+let install_dependencies_of_local_package t name =
+  let local_package = Package_name.Map.find_exn t.local_packages name in
+  let named =
+    Lock_pkg.local_package_install_dependency_names
+      local_package
+      ~solver_env:(lock_dir_solver_env t)
+    |> Package_name.Set.of_list
+  in
+  selected_dependencies_of_local_package t name
+  |> List.filter ~f:(Package_name.Set.mem named)
+;;
+
 let immediate_dependencies t name =
   match Package_name.Map.find t.lock_packages name with
   | Some pkg ->
@@ -171,15 +183,22 @@ let check_for_unnecessary_packages_in_lock_dir t =
       ])
 ;;
 
-let dependency_digest local_packages =
-  Package_name.Map.values local_packages
-  |> Local_package.non_local_dependencies
-  |> Local_package.Dependency_hash.of_dependency_formula
-;;
-
-let up_to_date local_packages ~dependency_hash:saved_dependency_hash =
-  let dependency_hash = dependency_digest local_packages in
-  match saved_dependency_hash, dependency_hash with
+let up_to_date local_packages (lock_dir : Lock_dir.t) =
+  Lock_dir.Packages.to_pkg_list lock_dir.packages
+  |> List.iter ~f:(fun { Lock_dir.Pkg.info = { name; _ }; _ } ->
+    Option.iter
+      (Package_name.Map.find local_packages name)
+      ~f:(fun (package : Local_package.t) ->
+        User_error.raise
+          ~loc:package.loc
+          ~hints:lockdir_regenerate_hints
+          [ Pp.textf
+              "A package named %S is defined locally but is also present in the lockdir"
+              (Package_name.to_string name)
+          ]));
+  let local_packages = Package_name.Map.values local_packages in
+  let dependency_hash = Lock_dir.dependency_hash lock_dir.packages ~local_packages in
+  match Option.map lock_dir.dependency_hash ~f:snd, dependency_hash with
   | None, None -> `Valid
   | Some lock_dir_dependency_hash, Some non_local_dependencies_hash
     when Local_package.Dependency_hash.equal
@@ -191,10 +210,8 @@ let up_to_date local_packages ~dependency_hash:saved_dependency_hash =
   | Some _, None -> `Invalid
 ;;
 
-let validate_dependency_hash local_packages ~saved_dependency_hash =
-  let non_local_dependencies =
-    Package_name.Map.values local_packages |> Local_package.non_local_dependencies
-  in
+let validate_dependency_hash local_packages (lock_dir : Lock_dir.t) =
+  let local_packages = Package_name.Map.values local_packages in
   let regenerate_lock_dir_hints =
     [ Pp.concat
         ~sep:Pp.space
@@ -203,10 +220,8 @@ let validate_dependency_hash local_packages ~saved_dependency_hash =
         ]
     ]
   in
-  let dependency_hash =
-    Local_package.Dependency_hash.of_dependency_formula non_local_dependencies
-  in
-  match saved_dependency_hash, dependency_hash with
+  let dependency_hash = Lock_dir.dependency_hash lock_dir.packages ~local_packages in
+  match lock_dir.dependency_hash, dependency_hash with
   | None, None -> ()
   | Some (loc, lock_dir_dependency_hash), None ->
     User_error.raise
@@ -219,6 +234,7 @@ let validate_dependency_hash local_packages ~saved_dependency_hash =
       ]
   | None, Some _ ->
     let any_non_local_dependency_name =
+      let non_local_dependencies = Local_package.non_local_dependencies local_packages in
       match Dependency_formula.any_package_name non_local_dependencies with
       | Some x -> x
       | None ->
@@ -246,19 +262,16 @@ let validate_dependency_hash local_packages ~saved_dependency_hash =
         ~loc
         ~hints:regenerate_lock_dir_hints
         [ Pp.text
-            "Dependency hash in lockdir does not match the hash of non-local \
-             dependencies of this project. The lockdir expects the non-local \
-             dependencies to hash to:"
+            "Dependency hash in lockdir does not match the current package metadata. The \
+             lockdir expects the solver inputs to hash to:"
         ; Pp.text (Local_package.Dependency_hash.to_string lock_dir_dependency_hash)
-        ; Pp.text "...but the non-local dependencies of this project hash to:"
+        ; Pp.text "...but the current package metadata hashes to:"
         ; Pp.text (Local_package.Dependency_hash.to_string non_local_dependency_hash)
         ]
 ;;
 
 let validate t =
-  validate_dependency_hash
-    t.local_packages
-    ~saved_dependency_hash:t.lock_dir.dependency_hash;
+  validate_dependency_hash t.local_packages t.lock_dir;
   check_for_unnecessary_packages_in_lock_dir t
 ;;
 

@@ -48,7 +48,7 @@ Test that executables from dependencies are located correctly:
   > EOF
 
   $ dune describe location bar
-  _build/_private/default/.pkg/bar/target/bin/bar
+  _build/default/.pkg/bar/_install/bin/bar
 
 Test that executables from PATH are located correctly:
   $ mkdir bin

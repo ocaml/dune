@@ -73,21 +73,22 @@ let promotion source_file =
   }
 ;;
 
-let run_change loc ~patch_back ~sandbox (mode : Diff.Mode.t) = function
+let run_change loc ~patch_back ~sandbox ~promote (mode : Diff.Mode.t) = function
   | Message messages -> User_error.raise ~loc messages
   | File_diff { source_file; file1; file2 } ->
+    let promotion = Option.some_if promote (promotion source_file) in
     (match mode with
      | Text ->
        Print_diff.print
          ~sandbox
          ~patch_back
-         (promotion source_file)
+         promotion
          file1
          file2
          ~skip_trailing_cr:Sys.win32
      | Binary ->
        User_error.raise
-         ~promotion:(promotion source_file)
+         ?promotion
          ~loc
          [ Pp.textf
              "Files %s and %s differ."
@@ -280,6 +281,7 @@ let exec_plan
       loc
       ~patch_back
       ~sandbox
+      ~promote
       { Diff.optional; mode; file1; file2; _ }
       ({ changes; promotions } : plan)
   =
@@ -294,18 +296,20 @@ let exec_plan
     in
     Fiber.finalize_now
       (fun () ->
-         Fiber.parallel_iter changes ~f:(run_change loc ~patch_back ~sandbox mode))
+         Fiber.parallel_iter
+           changes
+           ~f:(run_change loc ~patch_back ~sandbox ~promote mode))
       ~finally:(fun () ->
         match optional with
         | false ->
-          if in_source_or_target && not target_is_copied_from_source_tree
+          if promote && in_source_or_target && not target_is_copied_from_source_tree
           then register_promotions `Copy promotions
         | true ->
-          if in_source_or_target
+          if promote && in_source_or_target
           then register_promotions `Move promotions
           else remove_intermediate_target file2)
 ;;
 
-let exec ~sandbox loc ~patch_back diff =
-  exec_plan loc ~patch_back ~sandbox diff (plan_diff loc diff)
+let exec ~sandbox ~promote loc ~patch_back diff =
+  exec_plan loc ~patch_back ~sandbox ~promote diff (plan_diff loc diff)
 ;;

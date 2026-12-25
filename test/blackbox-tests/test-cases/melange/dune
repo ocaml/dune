@@ -68,3 +68,7 @@
  (deps
   (package odoc))
  (applies_to odoc.t))
+
+(subdir
+ pkg
+ (include ../../core/pkg/pkg-tests.inc))

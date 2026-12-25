@@ -46,6 +46,6 @@ The archives of the standard library, of the compiler's library, and of the
 library described by the other package:
 
   $ find _build/default/.js -name '*.cma.js' | sort
-  _build/default/.js/default/stdlib/stdlib.cma.js
-  _build/default/.js/default/str/str.cma.js
-  _build/default/.js/default/strx/str.cma.js
+  _build/default/.js/default/.pkg/metaonly/strx/str.cma.js
+  _build/default/.js/default/.pkg/ocaml-compiler/stdlib/stdlib.cma.js
+  _build/default/.js/default/.pkg/ocaml-compiler/str/str.cma.js

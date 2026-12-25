@@ -15,18 +15,18 @@ let local_package_of_pin (t : Pin_stanza.Package.t) ~url ~origin =
 module DB = struct
   type context =
     | Workspace
-    | Project of { dir : Path.Source.t }
+    | Project of { dir : Path.Local.t }
 
   let equal_context a b =
     match a, b with
     | Workspace, Workspace -> true
-    | Project { dir = a }, Project { dir = b } -> Path.Source.equal a b
+    | Project { dir = a }, Project { dir = b } -> Path.Local.equal a b
     | (Workspace | Project _), _ -> false
   ;;
 
   let hash_context = function
     | Workspace -> 0
-    | Project { dir } -> Tuple.T2.hash Int.hash Path.Source.hash (1, dir)
+    | Project { dir } -> Tuple.T2.hash Int.hash Path.Local.hash (1, dir)
   ;;
 
   let equal_origin (a : Local_package.Origin.t) (b : Local_package.Origin.t) =
@@ -140,14 +140,14 @@ module DB = struct
     | Workspace, _ -> Ok x
     | _, Workspace -> Ok x'
     | Project { dir }, Project { dir = dir' } ->
-      if Path.Source.equal dir dir'
+      if Path.Local.equal dir dir'
       then
         Code_error.raise
           "two projects in the same directory in the workspace"
-          [ "dir", Path.Source.to_dyn dir ]
-      else if Path.Source.is_descendant dir ~of_:dir'
+          [ "dir", Path.Local.to_dyn dir ]
+      else if Path.Local.is_descendant dir ~of_:dir'
       then Ok x'
-      else if Path.Source.is_descendant dir' ~of_:dir
+      else if Path.Local.is_descendant dir' ~of_:dir
       then Ok x
       else Error ()
   ;;
@@ -232,7 +232,7 @@ module Scan_project = struct
     Dune_project.gen_load
       ~read
       ~files
-      ~dir:Path.Source.root
+      ~dir:Path.root
       ~infer_from_opam_files:false
       ~load_opam_file_with_contents:Opam_file.load_opam_file_with_contents
     >>| Option.map ~f:(fun project ->
@@ -255,7 +255,6 @@ module Scan_project = struct
         >>| Filename.Array.Set.of_sorted_list
       in
       let read path =
-        let path = Path.Source.to_local path in
         Mount.read mount path
         >>| function
         | Some s -> s

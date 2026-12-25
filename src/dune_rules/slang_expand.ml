@@ -4,7 +4,7 @@ open Memo.O
 type expander =
   String_with_vars.t
   -> ( Value.Deferred_concat.t list
-       , [ `Undefined_pkg_var of Dune_lang.Package_variable_name.t ] )
+       , [ `Undefined_pkg_var of Dune_lang.Package_variable_name.t | `Unavailable ] )
        result
        Memo.t
 
@@ -13,6 +13,7 @@ type error =
       { literal : String_with_vars.t
       ; variable_name : Package_variable_name.t
       }
+  | Unavailable
 
 let rec eval_rec (t : Slang.t) ~dir ~(f : expander)
   : (Value.Deferred_concat.t list, error) result Memo.t
@@ -24,8 +25,10 @@ let rec eval_rec (t : Slang.t) ~dir ~(f : expander)
     Code_error.raise "Unexpected Undefined in slang expansion" []
   | Literal sw ->
     f sw
-    >>| Result.map_error ~f:(function `Undefined_pkg_var variable_name ->
-        Undefined_pkg_var { literal = sw; variable_name })
+    >>| Result.map_error ~f:(function
+      | `Undefined_pkg_var variable_name ->
+        Undefined_pkg_var { literal = sw; variable_name }
+      | `Unavailable -> Unavailable)
   | Form (_loc, form) ->
     (match form with
      | Concat xs ->
@@ -47,11 +50,16 @@ let rec eval_rec (t : Slang.t) ~dir ~(f : expander)
         | Ok false -> eval_rec else_ ~dir ~f)
      | Has_undefined_var t ->
        let+ result = eval_rec t ~dir ~f in
-       Ok [ Result.is_error result |> Value.of_bool |> Value.Deferred_concat.singleton ]
+       (match result with
+        | Error Unavailable -> Error Unavailable
+        | Ok _ | Error (Undefined_pkg_var _) ->
+          Ok
+            [ Result.is_error result |> Value.of_bool |> Value.Deferred_concat.singleton ])
      | Catch_undefined_var { value; fallback } ->
        let* value = eval_rec value ~dir ~f in
        (match value with
         | Ok value -> Memo.return @@ Ok value
+        | Error Unavailable as e -> Memo.return e
         | Error (Undefined_pkg_var _) -> eval_rec fallback ~dir ~f)
      | (And_absorb_undefined_var blangs | Or_absorb_undefined_var blangs) as form ->
        let identity, absorbing =
@@ -66,9 +74,15 @@ let rec eval_rec (t : Slang.t) ~dir ~(f : expander)
          | x :: xs ->
            let* x = eval_blang_rec x ~dir ~f in
            (match x with
-            | Error _ as e ->
-              (* Propagate the first error rather than the last *)
-              loop (if Result.is_ok acc then e else acc) xs
+            | Error e ->
+              (* Propagate the first error rather than the last, unless a value
+                 is unavailable: it could still be the absorbing one. *)
+              let acc =
+                match acc, e with
+                | Ok _, _ | Error (Undefined_pkg_var _), Unavailable -> Error e
+                | Error _, _ -> acc
+              in
+              loop acc xs
             | Ok result ->
               if result = absorbing then Memo.return (value result) else loop acc xs)
        in
@@ -177,6 +191,8 @@ let raise_undefined_pkg_var = function
           "Undefined package variable %S"
           (Package_variable_name.to_string variable_name)
       ]
+  | Error Unavailable ->
+    Code_error.raise "Unavailable value in a fully known expansion" []
 ;;
 
 let eval t ~dir ~f : Value.Deferred_concat.t list Memo.t =
@@ -189,3 +205,10 @@ let eval_multi_located ts ~dir ~f =
 ;;
 
 let eval_blang blang ~dir ~f = eval_blang_rec blang ~dir ~f >>| raise_undefined_pkg_var
+
+let eval_blang_if_available blang ~dir ~f =
+  eval_blang_rec blang ~dir ~f
+  >>| function
+  | Error Unavailable -> None
+  | result -> Some (raise_undefined_pkg_var result)
+;;

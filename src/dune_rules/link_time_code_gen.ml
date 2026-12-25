@@ -92,8 +92,11 @@ let build_info_code cctx ~libs ~api_version =
   let open Memo.O in
   (match api_version with
    | Lib_info.Special_builtin_support.Build_info.V1 -> ());
-  let placeholder placeholders p =
-    Source_tree.nearest_vcs p
+  let placeholder placeholders dir =
+    (* The sources of a mounted package are not under version control. *)
+    (match Dune_load.package_of_dir_in_context dir with
+     | Some _ -> Memo.return None
+     | None -> Source_tree.nearest_vcs (Path.Source.of_local dir))
     >>| function
     | None -> "None", placeholders
     | Some vcs ->
@@ -132,8 +135,8 @@ let build_info_code cctx ~libs ~api_version =
     match Compilation_context.package cctx with
     | Some p -> version_of_package placeholders p
     | None ->
-      let p = Path.Build.drop_build_context_exn (Compilation_context.dir cctx) in
-      placeholder placeholders p
+      Dune_project.dir_in_context (Compilation_context.dir cctx)
+      |> placeholder placeholders
   in
   let+ libs, placeholders =
     Memo.List.fold_left ~init:([], placeholders) libs ~f:(fun (libs, placeholders) lib ->
@@ -149,7 +152,8 @@ let build_info_code cctx ~libs ~api_version =
              Lib.info lib
              |> Lib_info.obj_dir
              |> Obj_dir.dir
-             |> Path.drop_build_context_exn
+             |> Path.as_in_build_dir_exn
+             |> Dune_project.dir_in_context
              |> placeholder placeholders)
       in
       (Lib.name lib, v) :: libs, placeholders)

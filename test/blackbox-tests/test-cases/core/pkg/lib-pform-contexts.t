@@ -1,22 +1,12 @@
 %{lib:...} and %{libexec:...} name a file under the install prefix of the
 library they resolve: %{lib} in the rule's context, %{libexec} in its host
 context. This holds for a workspace library and for a library of a locked
-package built by a nested dune in its default context. Before (lang dune 3.14),
-a program run by name is the binary under the install prefix of the host context.
+package mounted in the build. Before (lang dune 3.14), a program run by
+name is the binary under the install prefix of the host context.
 
-  $ make_lockdir
-  $ make_named_package_project main 3.26 foo
-  $ make_lockpkg foo <<EOF
-  > (version 0.0.1)
-  > (source (copy "$PWD/_foo"))
-  > (dune)
-  > EOF
+  $ make_mounted_foo _foo
   $ echo '(package (name wlib) (allow_empty))' >> dune-project
-  $ cat > dune-workspace <<'EOF'
-  > (lang dune 3.25)
-  > (context (default (name host)))
-  > (context (default (name target) (host host)))
-  > EOF
+  $ make_host_target_workspace
   $ echo '(pkg enabled)' >> dune-workspace
 
 Both libraries install a file recording the context it was built in, and both
@@ -37,6 +27,32 @@ packages install a binary.
   > (install (section bin) (files footool))
   > EOF
   $ (cd _foo && make_dune_project_with_package 3.25 foo)
+
+A locked package reading a workspace dependency must see the file from
+its own context, even when both contexts use the same lockdir.
+
+  $ make_lockpkg consumer <<'EOF'
+  > (version 0.0.1)
+  > (depends wlib)
+  > (install (run cp %{pkg:wlib:lib}/ctx.txt %{prefix}/result))
+  > EOF
+  $ dune build _build/{host,target}/.pkg/consumer/_install
+  $ cat _build/host/.pkg/consumer/_install/result
+  host
+  $ cat _build/target/.pkg/consumer/_install/result
+  target
+
+The same holds for a natively mounted package.
+
+  $ echo '(depends wlib)' >> dune.lock/foo.pkg
+  $ cat >> _foo/dune <<'EOF'
+  > (rule (target result) (action (copy %{lib:wlib:ctx.txt} %{target})))
+  > EOF
+  $ dune build _build/host/.pkg/foo/result _build/target/.pkg/foo/result
+  $ cat _build/host/.pkg/foo/result
+  host
+  $ cat _build/target/.pkg/foo/result
+  target
 
 Look up both libraries from the workspace.
 
@@ -73,22 +89,22 @@ Look up both libraries from the workspace.
   target
   libexec wlib: ../install/host/lib/wlib/ctx.txt
   host
-  lib foo: ../_private/target/.pkg/foo/target/lib/foo/ctx.txt
-  default
-  libexec foo: ../_private/host/.pkg/foo/target/lib/foo/ctx.txt
-  default
+  lib foo: ../_private/target/.packages/$DIGEST/lib/foo/ctx.txt
+  target
+  libexec foo: ../_private/host/.packages/$DIGEST/lib/foo/ctx.txt
+  host
   $ dune build @_build/host/show 2>&1 | censor
   lib wlib: ../install/host/lib/wlib/ctx.txt
   host
   libexec wlib: ../install/host/lib/wlib/ctx.txt
   host
-  lib foo: ../_private/host/.pkg/foo/target/lib/foo/ctx.txt
-  default
-  libexec foo: ../_private/host/.pkg/foo/target/lib/foo/ctx.txt
-  default
+  lib foo: ../_private/host/.packages/$DIGEST/lib/foo/ctx.txt
+  host
+  libexec foo: ../_private/host/.packages/$DIGEST/lib/foo/ctx.txt
+  host
   $ dune build @_build/target/old/run-by-name 2>&1 | censor
   ../../install/host/bin/wtool
-  ../../_private/host/.pkg/foo/target/bin/footool
+  ../../_private/host/.packages/$DIGEST/bin/footool
   $ dune build @_build/host/old/run-by-name 2>&1 | censor
   ../../install/host/bin/wtool
-  ../../_private/host/.pkg/foo/target/bin/footool
+  ../../_private/host/.packages/$DIGEST/bin/footool

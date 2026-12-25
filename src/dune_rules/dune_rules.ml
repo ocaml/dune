@@ -77,8 +77,10 @@ module Pkg_rules = struct
   let all_filtered_depexts = Pkg_rules.all_filtered_depexts
   let bin_paths_for_packages = Pkg_rules.bin_paths_for_packages
   let tool_binaries = Pkg_rules.tool_binaries
-
-  module For_tests = Pkg_rules.For_tests
+  let native_program_bin_dirs = Pkg_rules.native_program_bin_dirs
+  let package_of_artifact_path = Pkg_rules.package_of_artifact_path
+  let source_location = Source_file_dir.source_location
+  let source_tree_dir = Source_file_dir.source_tree_dir
 end
 
 module For_tests = struct

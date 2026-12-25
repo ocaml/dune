@@ -11,7 +11,8 @@ module Context_type : sig
           (** Top-level build-only subdirectories reserved by rule generation
               (e.g. [.dune], [.ppx], [.js]). Kept during stale artifact cleanup
               at the context root, forbidden as rule targets at the root, and
-              allowed without loading the context root first. *)
+              loaded without calling the context root's rule generator, which
+              may need targets from these directories. *)
         }
 end
 
@@ -73,10 +74,13 @@ module type Source_tree = sig
     type t
 
     val sub_dir_names : t -> Filename.Array.Set.t
-    val filenames : t -> Filename.Array.Set.t
+
+    (** Source filenames rooted at their backing directory, not the mount point. *)
+    val files : t -> Filename_set.t
   end
 
-  val find_dir : Path.Source.t -> Dir.t option Memo.t
+  (** The source directory that populates the given build directory, if any. *)
+  val find_dir : Path.Build.t -> Dir.t option Memo.t
 end
 
 type t =

@@ -102,5 +102,5 @@ let expand t ~dir ~f =
       let+ loc, p = f dst in
       Some (loc, p)
   in
-  File_binding.Unexpanded.expand t ~dir:(Path.Build.drop_build_context_exn dir) ~src ~dst
+  File_binding.Unexpanded.expand t ~dir:(Dune_project.dir_in_context dir) ~src ~dst
 ;;

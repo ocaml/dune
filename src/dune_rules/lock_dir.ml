@@ -248,31 +248,27 @@ let get_with_path =
             "No lock dir path for context available"
             [ "context", Context_name.to_dyn ctx ]
       in
-      read_lockdir path
-      >>= function
-      | Error e -> Memo.return (Error e)
-      | Ok lock_dir ->
-        let+ workspace_lock_dir = get_workspace_lock_dir ctx
-        and+ dune_version = Source_tree.root_dune_version () in
-        Solver_stats.Expanded_variable_bindings.validate_against_solver_env
-          lock_dir.expanded_solver_variable_bindings
-          (Workspace.Lock_dir.combined_solver_env
-             workspace_lock_dir
-             ~dune_version
-             ~current_system:None);
-        Ok (path, lock_dir))
+      let* lock_dir = read_lockdir path in
+      let+ workspace_lock_dir = get_workspace_lock_dir ctx
+      and+ dune_version = Source_tree.root_dune_version () in
+      Solver_stats.Expanded_variable_bindings.validate_against_solver_env
+        lock_dir.expanded_solver_variable_bindings
+        (Workspace.Lock_dir.combined_solver_env
+           workspace_lock_dir
+           ~dune_version
+           ~current_system:None);
+      path, lock_dir)
     |> Memo.Lazy.force)
   |> Staged.unstage
 ;;
 
-let get ctx = get_with_path ctx >>| Result.map ~f:snd
-let get_exn ctx = get ctx >>| User_error.ok_exn
+let get ctx = get_with_path ctx >>| snd
 
 (* A tool group inheriting [context] is built with the exact compiler of
    [context], and with its [shared_packages]: it depends on the versions locked
    by [context] of these packages and of everything they depend on. *)
 let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_packages =
-  let+ lock_dir = get_exn context
+  let+ lock_dir = get context
   and+ platform = Sys_vars.solver_env in
   let roots =
     let shared = List.map shared_packages ~f:snd in
@@ -336,17 +332,18 @@ let tool_group_package (group : Workspace.Tool_group.t) =
 let tool_group_up_to_date group (lock_dir : t) =
   let+ package = tool_group_package group in
   match
-    Package_universe.up_to_date
-      (Package_name.Map.singleton package.name package)
-      ~dependency_hash:(Option.map ~f:snd lock_dir.dependency_hash)
+    Package_universe.up_to_date (Package_name.Map.singleton package.name package) lock_dir
   with
   | `Valid -> true
   | `Invalid -> false
 ;;
 
 let of_tool name =
-  let* lock_dir = Load.load_exn (tool_external_lock_dir name |> Path.external_)
+  let path = tool_external_lock_dir name |> Path.external_ in
+  let* lock_dir = Load.load path
   and* workspace = Workspace.workspace () in
+  check_dependencies lock_dir ~lock_dir_path:path ~local_packages:Package_name.Set.empty
+  |> User_error.ok_exn;
   match
     List.find workspace.tool_groups ~f:(fun group ->
       Tool_name.equal (Workspace.Tool_group.name group) name)

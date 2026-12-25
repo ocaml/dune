@@ -55,7 +55,6 @@ module Dependency_hash : sig
   val to_string : t -> string
   val encode : t Encoder.t
   val decode : t Decoder.t
-  val of_dependency_formula : Dependency_formula.t -> t option
 end
 
 (** [to_opam_file t] returns an [OpamFile.OPAM.t] whose fields are based on the
@@ -64,4 +63,16 @@ end
 val to_opam_file : t -> OpamFile.OPAM.t
 
 val non_local_dependencies : t list -> Dependency_formula.t
+val build_dependencies : t -> platform:Solver_env.Variables.t -> Package_name.t list
+
+(** The opam file the solver sees, without build and install commands. *)
+val solver_metadata : t -> string
+
+(** Hash of the non-local dependencies of the packages, in the given order,
+    and of the solver metadata of those in [referenced_packages]. *)
+val dependency_hash
+  :  t list
+  -> referenced_packages:Package_name.Set.t
+  -> Dependency_hash.t option
+
 val of_package : Dune_lang.Package.t -> t

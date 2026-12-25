@@ -332,6 +332,7 @@ let ppx_driver_and_flags_internal
       ~loc
       ~expander
       ~lib_name
+      ~scope
       ~flags
       libs
   =
@@ -351,7 +352,9 @@ let ppx_driver_and_flags_internal
         (get_cookies ~loc ~lib_name ~expander ~compilation_mode ~dune_version closed_libs)
     in
     cookies, closed_libs
-  and+ ppx_driver_exe = Action_builder.of_memo @@ Ppx_exe.ppx_driver_exe context libs in
+  and+ ppx_driver_exe =
+    Action_builder.of_memo @@ Ppx_exe.ppx_driver_exe context ~scope libs
+  in
   ppx_driver_exe, flags @ cookies, closed_libs
 ;;
 
@@ -378,6 +381,7 @@ let ppx_driver_and_flags
       ~expander
       ~dune_version
       ~lib_name
+      ~scope
       ~flags
       libs
   in
@@ -400,6 +404,7 @@ let get_ppx_driver ctx ~for_ ~loc ~expander ~scope ~lib_name ~flags pps =
       ~expander
       ~dune_version
       ~lib_name
+      ~scope
       ~flags
       libs
   in

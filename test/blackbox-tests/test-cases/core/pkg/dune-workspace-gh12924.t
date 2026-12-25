@@ -4,7 +4,11 @@ Outer DUNE_WORKSPACE leaks into package builds running nested dune, and a
 dune-workspace file inside a dependency package's source tree is loaded by
 nested dune invocations.
 
+Use the compiler slot to keep foo on the nested build path instead of
+mounting its Dune project.
+
   $ make_lockdir
+  $ echo '(ocaml foo)' >> dune.lock/lock.dune
 
   $ cat > dune-workspace.custom <<'EOF'
   > (lang dune 3.26)
@@ -17,6 +21,8 @@ nested dune invocations.
 Create a package source tree that builds with dune and records whether outer
 or package-local workspace settings leaked into its build.
 
+  $ make_dune_project 3.26
+  $ echo '(dirs :standard \ foo-src)' > dune
   $ mkdir foo-src
   $ cat > foo-src/dune-project <<'EOF'
   > (lang dune 3.26)
@@ -54,7 +60,7 @@ A relative DUNE_WORKSPACE leaks into the sandbox where the file does not exist:
                   ^^^^
   Error: Logs for package foo
   Error: Workspace file
-  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/foo/source/dune-workspace.custom
+  $PWD/_build/.sandbox/$DIGEST/default/.pkg/foo/dune-workspace.custom
   does not exist
   
   [1]
@@ -63,7 +69,7 @@ An absolute DUNE_WORKSPACE leaks the outer workspace configuration into the
 nested dune build:
 
   $ DUNE_WORKSPACE="$PWD/dune-workspace.custom" build_pkg foo
-  $ cat _build/_private/default/.pkg/foo/target/share/foo/info
+  $ cat "$pkg_root/foo/_install/share/foo/info"
   DUNE_WORKSPACE=$TESTCASE_ROOT/dune-workspace.custom
   FROM_OUTER_WORKSPACE=yes
   FROM_PKG_WORKSPACE=unset
@@ -77,15 +83,14 @@ Same with (dune) build command:
   > EOF
 
   $ DUNE_WORKSPACE=dune-workspace.custom build_pkg foo 2>&1 | censor
-  Context: _private
   Error: Workspace file
-  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/foo/source/dune-workspace.custom
+  $PWD/_build/.sandbox/$DIGEST/default/.pkg/foo/dune-workspace.custom
   does not exist
-  -> required by _build/_private/default/.pkg/foo/target
+  -> required by _build/default/.pkg/foo/_install
   [1]
 
   $ DUNE_WORKSPACE="$PWD/dune-workspace.custom" build_pkg foo
-  $ cat _build/_private/default/.pkg/foo/target/share/foo/info
+  $ cat "$pkg_root/foo/_install/share/foo/info"
   DUNE_WORKSPACE=$TESTCASE_ROOT/dune-workspace.custom
   FROM_OUTER_WORKSPACE=yes
   FROM_PKG_WORKSPACE=unset
@@ -108,7 +113,7 @@ nested dune builds:
   > EOF
 
   $ build_pkg foo
-  $ cat _build/_private/default/.pkg/foo/target/share/foo/info
+  $ cat "$pkg_root/foo/_install/share/foo/info"
   DUNE_WORKSPACE=unset
   FROM_OUTER_WORKSPACE=unset
   FROM_PKG_WORKSPACE=yes
@@ -120,7 +125,7 @@ nested dune builds:
   > EOF
 
   $ build_pkg foo
-  $ cat _build/_private/default/.pkg/foo/target/share/foo/info
+  $ cat "$pkg_root/foo/_install/share/foo/info"
   DUNE_WORKSPACE=unset
   FROM_OUTER_WORKSPACE=unset
   FROM_PKG_WORKSPACE=yes

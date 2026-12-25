@@ -1,0 +1,125 @@
+Test overlapping libraries when the lock directory is NOT self-contained
+(it contains a locked package that depends on a workspace package), so the
+workspace fallback in Scope.DB is active.
+
+  $ mkdir -p external_bundle/helper external_bundle/bundle
+  $ cat >external_bundle/helper/helper.ml <<EOF
+  > let origin = "installed"
+  > EOF
+  $ cat >external_bundle/helper/META <<EOF
+  > archive(byte) = "helper.cma"
+  > EOF
+  $ cat >external_bundle/bundle/bundle.ml <<EOF
+  > let msg () = Helper.origin
+  > EOF
+  $ cat >external_bundle/bundle/META <<EOF
+  > requires = "helper"
+  > archive(byte) = "bundle.cma"
+  > EOF
+  $ cat >external_bundle/bundle.install <<EOF
+  > lib_root: [
+  >   "helper/META" {"helper/META"}
+  >   "helper/helper.cma" {"helper/helper.cma"}
+  >   "helper/helper.cmi" {"helper/helper.cmi"}
+  >   "bundle/META" {"bundle/META"}
+  >   "bundle/bundle.cma" {"bundle/bundle.cma"}
+  >   "bundle/bundle.cmi" {"bundle/bundle.cmi"}
+  > ]
+  > EOF
+
+  $ make_lockdir
+  $ make_lockpkg uses_ws <<EOF
+  > (version 0.0.1)
+  > (depends ws_base)
+  > EOF
+  $ make_lockpkg bundle <<EOF
+  > (version 0.0.1)
+  > (source (copy $PWD/external_bundle))
+  > (build
+  >  (progn
+  >   (run ocamlc -a -o helper/helper.cma helper/helper.ml)
+  >   (run ocamlc -I helper -a -o bundle/bundle.cma bundle/bundle.ml)))
+  > EOF
+
+  $ make_dune_project 3.26
+  $ cat >dune <<EOF
+  > (dirs (:standard \ external_bundle))
+  > EOF
+
+  $ mkdir ws_base ws_helper app
+  $ cat >ws_base/dune-project <<EOF
+  > (lang dune 3.26)
+  > (package (name ws_base))
+  > EOF
+
+  $ cat >ws_helper/dune-project <<EOF
+  > (lang dune 3.26)
+  > (package (name helper))
+  > EOF
+  $ cat >ws_helper/dune <<EOF
+  > (library
+  >  (public_name helper)
+  >  (name helper))
+  > EOF
+  $ cat >ws_helper/helper.ml <<EOF
+  > let origin = "workspace"
+  > EOF
+
+  $ cat >app/dune-project <<EOF
+  > (lang dune 3.26)
+  > (package (name app))
+  > EOF
+  $ cat >app/dune <<EOF
+  > (executable
+  >  (name app)
+  >  (modes byte)
+  >  (libraries bundle))
+  > EOF
+  $ cat >app/app.ml <<EOF
+  > let () = print_endline (Bundle.msg ())
+  > EOF
+
+1. By default, Dune reports a conflict between the workspace `helper` and the
+installed `helper` required by `bundle`:
+
+  $ dune build ./app/app.bc
+  Error: Conflict between the following libraries:
+  - "helper" in _build/default/ws_helper
+  - "helper" in _build/default/.pkg/bundle/_install/lib/helper
+    -> required by library "bundle" in
+       _build/default/.pkg/bundle/_install/lib/bundle
+  -> required by executable app in app/dune:2
+  -> required by _build/default/app/.app.eobjs/byte/dune__exe__App.cmo
+  -> required by _build/default/app/app.bc
+  [1]
+
+2. With `(allow_overlapping_dependencies)`, Dune builds and links the
+installed `helper`:
+
+  $ cat >app/dune <<EOF
+  > (executable
+  >  (name app)
+  >  (modes byte)
+  >  (allow_overlapping_dependencies)
+  >  (libraries bundle))
+  > EOF
+  $ dune exec ./app/app.bc
+  installed
+
+3. When the workspace `helper` is disabled with `(enabled_if false)`, Dune
+resolves `bundle`'s dependency to the installed `helper`:
+
+  $ cat >ws_helper/dune <<EOF
+  > (library
+  >  (public_name helper)
+  >  (name helper)
+  >  (enabled_if false))
+  > EOF
+  $ cat >app/dune <<EOF
+  > (executable
+  >  (name app)
+  >  (modes byte)
+  >  (libraries bundle))
+  > EOF
+  $ dune exec ./app/app.bc
+  installed

@@ -108,24 +108,21 @@ let of_source_path_impl path =
           | _ -> List.Left fn))
     in
     let+ symlink_files, dirs =
-      match dirs_to_scan with
-      | [] -> Memo.return ([], [])
-      | dirs_to_scan ->
-        Memo.parallel_map dirs_to_scan ~f:(function
-          | `Directory (fn, path) ->
-            let+ file =
-              File.of_source_path path
-              >>| function
-              | Ok file -> file
-              | Error _ -> File.dummy
-            in
-            List.Right (fn, file)
-          | `Symlink (fn, path) ->
-            Fs_memo.path_stat (In_source_dir path)
-            >>| (function
-             | Ok ({ st_kind = S_DIR; _ } as st) -> List.Right (fn, File.of_stats st)
-             | Ok _ | Error _ -> List.Left fn))
-        >>| List.filter_partition_map ~f:Fun.id
+      Memo.parallel_map dirs_to_scan ~f:(function
+        | `Directory (fn, path) ->
+          let+ file =
+            File.of_source_path path
+            >>| function
+            | Ok file -> file
+            | Error _ -> File.dummy
+          in
+          List.Right (fn, file)
+        | `Symlink (fn, path) ->
+          Fs_memo.path_stat (In_source_dir path)
+          >>| (function
+           | Ok ({ st_kind = S_DIR; _ } as st) -> List.Right (fn, File.of_stats st)
+           | Ok _ | Error _ -> List.Left fn))
+      >>| List.filter_partition_map ~f:Fun.id
     in
     let files = Filename.Array.Set.of_sorted_list files in
     let files =

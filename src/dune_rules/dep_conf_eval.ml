@@ -193,7 +193,7 @@ let rec dir_contents ~loc d =
   | Error e -> Unix_error.Detailed.raise e
   | Ok contents ->
     Fs_memo.Dir_contents.to_list contents
-    |> Memo.parallel_map ~f:(fun (entry, kind) ->
+    |> Memo.List.concat_map ~f:(fun (entry, kind) ->
       let path = Path.Outside_build_dir.relative_fname d entry in
       match kind with
       | Unix.S_REG -> Memo.return [ path ]
@@ -202,7 +202,6 @@ let rec dir_contents ~loc d =
         User_error.raise
           ~loc
           [ Pp.text "Encountered a special file while expanding dependency." ])
-    >>| List.concat
 ;;
 
 let package_of_found ~explicit loc pkg_name ~dune_version = function
@@ -227,18 +226,16 @@ let package_of_found ~explicit loc pkg_name ~dune_version = function
         }
     else
       (let open Memo.O in
-       Memo.parallel_map pkg.files ~f:(fun (s, l) ->
+       Memo.List.concat_map pkg.files ~f:(fun (s, l) ->
          let dir = Section.Map.find_exn pkg.sections s in
-         Memo.parallel_map l ~f:(fun { kind; dst } ->
+         Memo.List.concat_map l ~f:(fun { kind; dst } ->
            let path = Path.append_local dir (Install.Entry.Dst.local dst) in
            match kind with
            | File -> Memo.return [ path ]
            | Directory ->
              Path.as_outside_build_dir_exn path
              |> dir_contents ~loc
-             >>| List.rev_map ~f:Path.outside_build_dir)
-         >>| List.concat)
-       >>| List.concat)
+             >>| List.rev_map ~f:Path.outside_build_dir)))
       |> Action_builder.of_memo
       >>= Action_builder.paths
   | None ->

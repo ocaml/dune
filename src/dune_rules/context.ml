@@ -735,12 +735,11 @@ module DB = struct
   let all =
     let impl () =
       let* workspace = Workspace.workspace () in
-      let+ contexts =
-        Memo.parallel_map workspace.contexts ~f:(fun c ->
+      let+ all =
+        Memo.List.concat_map workspace.contexts ~f:(fun c ->
           let+ { Group.native; targets } = Group.instantiate (Workspace.Context.name c) in
           native :: targets)
       in
-      let all = List.concat contexts in
       List.iter all ~f:(fun t -> Log.info "Dune context" [ "context", to_dyn t ]);
       all
     in

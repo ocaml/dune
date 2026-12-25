@@ -7,13 +7,12 @@ module Variable = struct
     | Package of Package_variable.t
 end
 
-let is_opam_format src fname =
-  let fname = OpamFilename.to_string fname in
+let is_opam_format src filename =
   try
-    let _ = OpamParser.FullPos.string src fname in
+    let _ = Opam_file_parser.parse ~filename src in
     true
   with
-  | _ -> false
+  | Opam_file_parser.Parse_error _ -> false
 ;;
 
 let default _ = ""
@@ -63,8 +62,7 @@ let package_variable self full_variable =
 let subst env self ~src ~dst =
   let contents =
     let contents = Io.read_file_exn src in
-    let fname = OpamFilename.of_string (Path.to_string src) in
-    if is_opam_format contents fname
+    if is_opam_format contents (Path.to_string src)
     then `Opam contents
     else `Lines (String.split_lines contents)
   in

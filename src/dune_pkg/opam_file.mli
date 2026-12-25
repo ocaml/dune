@@ -25,10 +25,10 @@ type t = OpamParserTypes.FullPos.opamfile
 val get_field : t -> string -> value option
 
 (** Parse the contents of an opam file *)
-val parse : Lexing.lexbuf -> t
+val parse : filename:string -> string -> t
 
 (** Parse just a value *)
-val parse_value : Lexing.lexbuf -> value
+val parse_value : filename:string -> string -> value
 
 (** Replace all [pos] value by a triplet [(fname, line, absolute_offset)] *)
 val absolutify_positions : file_contents:string -> t -> t

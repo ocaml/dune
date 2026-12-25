@@ -14,6 +14,8 @@
  (action
   (write-file ppx-extra-flags "")))
 
+(ocamllex opam_file_lexer)
+
 (library
  (name dune_pkg)
  (synopsis "[Internal] Dune's packaging support")

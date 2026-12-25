@@ -4,6 +4,7 @@ module Checksum = Checksum
 module Source = Source
 module Lock_dir = Lock_dir
 module Opam_file = Opam_file
+module Opam_file_parser = Opam_file_parser
 module Opam_repo = Opam_repo
 module Opam_solver = Opam_solver
 module OpamUrl = OpamUrl0

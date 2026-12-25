@@ -25,12 +25,8 @@ let loc_of_opam_pos
 ;;
 
 let opam_file_of_string_exn ~contents path =
-  let filename = Path.to_absolute_filename path |> OpamFilename.raw in
-  let pos = OpamTypesBase.pos_file filename in
-  try
-    let syntax = OpamFile.Syntax.of_string (OpamFile.make filename) contents in
-    OpamPp.parse OpamFile.OPAM.pp_raw_fields ~pos syntax.file_contents
-  with
+  let filename = Path.to_absolute_filename path in
+  try Opam_file_parser.parse_opam_file ~contents ~filename with
   | OpamPp.Bad_version (_, message) ->
     User_error.raise
       ~loc:(Loc.in_file path)
@@ -62,19 +58,14 @@ let opam_file_with ~package ~url opam_file =
   | Some url -> OpamFile.OPAM.with_url (OpamFile.URL.create url) opam_file
 ;;
 
-let parse_gen entry (lb : Lexing.lexbuf) =
-  try entry OpamLexer.token lb with
-  | OpamLexer.Error msg -> User_error.raise ~loc:(Loc.of_lexbuf lb) [ Pp.text msg ]
-  | Parsing.Parse_error ->
-    User_error.raise ~loc:(Loc.of_lexbuf lb) [ Pp.text "Parse error" ]
+let parse_gen entry ~filename contents =
+  try entry ~filename contents with
+  | Opam_file_parser.Parse_error (pos, msg) ->
+    User_error.raise ~loc:(loc_of_opam_pos pos) [ Pp.text msg ]
 ;;
 
-let parse =
-  parse_gen (fun lexer (lexbuf : Lexing.lexbuf) ->
-    OpamBaseParser.main lexer lexbuf lexbuf.lex_curr_p.pos_fname)
-;;
-
-let parse_value = parse_gen OpamBaseParser.value
+let parse = parse_gen Opam_file_parser.parse
+let parse_value = parse_gen Opam_file_parser.parse_value
 
 let get_field_with_pos t name =
   List.find_map t.file_contents ~f:(fun value ->
@@ -226,10 +217,7 @@ let load_opam_file_with_contents ~contents:opam_file_string file name =
   let loc = Loc.in_file (Path.source file) in
   let opam =
     let opam =
-      let lexbuf =
-        Lexbuf.from_string opam_file_string ~fname:(Path.Source.to_string file)
-      in
-      try Ok (parse lexbuf) with
+      try Ok (parse ~filename:(Path.Source.to_string file) opam_file_string) with
       | User_error.E _ as exn -> Error exn
     in
     match opam with

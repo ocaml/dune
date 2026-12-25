@@ -37,10 +37,8 @@ Trace just the Dune process: it owns the descriptor shared by the sequence.
   $ grep -c 'openat(.*"_build/default/leaked.txt"' io.trace
   1
 
-CR: Dune does not close the descriptor after the action fails.
-
-  $ grep -c 'close(.*</.*_build/default/leaked.txt>' io.trace || true
-  0
+  $ grep -c 'close(.*</.*_build/default/leaked.txt>' io.trace
+  1
 
 A stdin redirection should be closed when the command fails.
 
@@ -59,10 +57,8 @@ A stdin redirection should be closed when the command fails.
   $ grep -c 'openat(.*"_build/default/stdin-input.txt"' stdin.trace
   1
 
-CR: Dune does not close the stdin descriptor after the action fails.
-
-  $ grep -c 'close(.*</.*_build/default/stdin-input.txt>' stdin.trace || true
-  0
+  $ grep -c 'close(.*</.*_build/default/stdin-input.txt>' stdin.trace
+  1
 
 A buffered output channel redirection should be closed when a later step fails.
 
@@ -78,10 +74,8 @@ A buffered output channel redirection should be closed when a later step fails.
   $ grep -c 'openat(.*"_build/default/channel-leaked.txt"' channel.trace
   1
 
-CR: Dune does not close the buffered channel descriptor after the action fails.
-
-  $ grep -c 'close(.*</.*_build/default/channel-leaked.txt>' channel.trace || true
-  0
+  $ grep -c 'close(.*</.*_build/default/channel-leaked.txt>' channel.trace
+  1
 
 An unopened output redirection must not be opened or created when the action
 fails before using it.

@@ -181,7 +181,7 @@ let remove_target_file path =
   | Success | Does_not_exist -> Ok ()
   | Is_a_directory ->
     (* The target may have changed from a directory to a file. *)
-    Rule_cache.Workspace_local.delete_subtree path;
+    Rule_cache.delete_subtree path;
     Ok ()
   | Error exn -> Error exn
 ;;
@@ -213,7 +213,7 @@ module Source_file_copy = struct
   let copy_and_digest ~src ~dst ~src_stats =
     let src_path = Path.source src in
     let dst_path = Path.build dst in
-    Rule_cache.Workspace_local.remove_target dst;
+    Rule_cache.remove_target dst;
     Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
     (match remove_target_file dst with
      | Ok () -> ()
@@ -890,19 +890,14 @@ and execute_rule_action
     in
     let* (produced_targets : Digest.t Targets.Produced.t) =
       (* Step I. Check if the workspace-local cache is up to date. *)
-      Rule_cache.Workspace_local.lookup
-        ~always_rerun
-        ~rule_digest
-        ~targets
-        ~env:props.env
-        ~build_deps
+      Rule_cache.lookup ~always_rerun ~rule_digest ~targets ~env:props.env ~build_deps
       >>= function
       | Some produced_targets -> Fiber.return produced_targets
       | None ->
         Path.mkdir_p (Path.build targets.root);
         (* Step II. Remove stale targets both from the digest table and from
            the build directory. *)
-        Rule_cache.Workspace_local.remove targets;
+        Rule_cache.remove targets;
         let () =
           let remove_file path =
             match remove_target_file path with
@@ -914,10 +909,7 @@ and execute_rule_action
                 ; "error", Dyn.string (Printexc.to_string exn)
                 ]
           in
-          Targets.Validated.iter
-            targets
-            ~file:remove_file
-            ~dir:Rule_cache.Workspace_local.delete_subtree
+          Targets.Validated.iter targets ~file:remove_file ~dir:Rule_cache.delete_subtree
         in
         let* produced_targets, dynamic_deps_stages =
           (* Step III. Try to restore artifacts from the shared cache. *)
@@ -964,7 +956,7 @@ and execute_rule_action
         in
         (* For file-only rules the target names are already in [rule_digest].
            Paths inside directory targets are only known after execution. *)
-        Rule_cache.Workspace_local.store
+        Rule_cache.store
           ~targets:produced_targets
           ~head_target:(Targets.Validated.head targets)
           ~rule_digest

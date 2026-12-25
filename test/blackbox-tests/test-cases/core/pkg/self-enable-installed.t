@@ -28,4 +28,4 @@ Dune currently diverges in both build commands and substs files:
 
   $ build_pkg foo
   cmd: enable=enable _:enable=enable installed=true _:installed=true
-  subst: enable= _:enable=enable installed= _:installed=true
+  subst: enable=enable _:enable=enable installed=true _:installed=true

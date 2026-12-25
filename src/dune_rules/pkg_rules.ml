@@ -793,28 +793,30 @@ module Action_expander = struct
                 to do this *)
              { Dune_sexp.Template.Pform.loc; name = ""; payload = None }
            in
-           match
+           let pform =
              match var with
-             | Package var -> Some (Package_variable.to_pform var)
+             | Package var -> Package_variable.to_pform var
              | Global n ->
-               Package_variable_name.to_string n
-               |> Pform.Var.of_opam_global_variable_name
-               |> Option.map ~f:(fun v -> Pform.Var v)
-           with
-           | None -> Memo.return @@ Variable.S ""
-           | Some pform ->
-             Expander.expand_pform expander ~source pform
-             >>| (function
-              | Error (`Undefined_pkg_var _) ->
-                (* these are opam's semantics as far as I understand. *)
-                Variable.S ""
-              | Ok v ->
-                let dir = Path.parent_exn src |> Path.drop_optional_sandbox_root in
-                (match
-                   List.map v ~f:(Expander.value_to_string ~paths:expander.paths ~dir)
-                 with
-                 | [ x ] -> Variable.S x
-                 | xs -> Variable.L xs)))
+               (match
+                  Package_variable_name.to_string n
+                  |> Pform.Var.of_opam_global_variable_name
+                with
+                | Some v -> Pform.Var v
+                | None ->
+                  Package_variable.to_pform { Package_variable.name = n; scope = Self })
+           in
+           Expander.expand_pform expander ~source pform
+           >>| function
+           | Error (`Undefined_pkg_var _) ->
+             (* these are opam's semantics as far as I understand. *)
+             Variable.S ""
+           | Ok v ->
+             let dir = Path.parent_exn src |> Path.drop_optional_sandbox_root in
+             (match
+                List.map v ~f:(Expander.value_to_string ~paths:expander.paths ~dir)
+              with
+              | [ x ] -> Variable.S x
+              | xs -> Variable.L xs))
           >>| Option.some
         in
         Substs.subst env expander.paths.name ~src ~dst |> Memo.run

@@ -64,13 +64,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # for git describe
-          filter: tree:0 # but not the files of every commit
       - uses: cachix/install-nix-action@v32
         with:
           install_url: ${{ matrix.nix }}
-      - run: echo "(version $(git describe --always --dirty --abbrev=7))" >> dune-project
+      # The VS Code extension reads the date in this version.
+      - run: >-
+          TZ=UTC git show --no-patch --date=format-local:%Y-%m-%dT%H:%M:%SZ
+          --format='(version "Nightly build %cd, git revision %H")'
+          >> dune-project
       - run: nix build ${{ matrix.installable }}
       - run: ci/check-binary.sh result/bin/${{ matrix.binary || matrix.package || 'dune' }} ${{ matrix.name }}
       - if: ${{ env.UPLOAD == 'true' }}

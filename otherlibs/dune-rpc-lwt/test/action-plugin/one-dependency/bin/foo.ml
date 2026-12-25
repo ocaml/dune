@@ -52,7 +52,8 @@ let sandbox_action dap =
   in
   let* () =
     let+ tree = read_directory_with_glob dap ~path:".." ~glob:(Glob.of_string "tree") in
-    if tree <> [ "tree" ] then failwith "missing directory target"
+    if tree <> [] then failwith "directory target in glob listing";
+    if not (Sys.is_directory "../tree") then failwith "missing directory target"
   in
   let* () = build_deps dap [ Dep.File "../tree" ] in
   let* first = read_file dap ~path:"../tree/sub/first" in

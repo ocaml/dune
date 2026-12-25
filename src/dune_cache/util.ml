@@ -81,8 +81,10 @@ let write_atomically ~mode ~content dst : Write_result.t =
     ~f:(function
       | Error e -> Write_result.Error e
       | Ok (temp_file, fd) ->
-        (match Io.write_fd fd content with
-         | Error e -> Error e
-         | Ok () -> add_atomically ~mode ~src:temp_file ~dst))
+        let write_res = Io.write_fd fd content in
+        let close_res = Result.try_with (fun () -> Fd.close fd) in
+        (match write_res, close_res with
+         | Error e, _ | Ok (), Error e -> Error e
+         | Ok (), Ok () -> add_atomically ~mode ~src:temp_file ~dst))
     ()
 ;;

@@ -785,26 +785,55 @@ let both a b =
     return (x, y)
 ;;
 
+let rec run_sequential_map_loop acc l f k =
+  match l with
+  | [] -> continue k (List.rev acc)
+  | x :: rest ->
+    (match f x with
+     | Return_t y -> run_sequential_map_loop (y :: acc) rest f k
+     | t ->
+       (match rest with
+        | [] -> Run (t, Map ((fun y -> List.rev (y :: acc)), k))
+        | _ :: _ ->
+          Run
+            ( t
+            , Bind ((fun y -> Primitive4_t (run_sequential_map_cont, y, acc, rest, f)), k)
+            )))
+
+and run_sequential_map_cont y acc rest f k = run_sequential_map_loop (y :: acc) rest f k
+
+let run_sequential_map l f k =
+  match l with
+  | [] -> continue k []
+  | [ x ] ->
+    (match f x with
+     | Return_t y -> continue k [ y ]
+     | t -> Run (t, Map ((fun y -> [ y ]), k)))
+  | _ :: _ -> run_sequential_map_loop [] l f k
+;;
+
 let sequential_map l ~f =
-  let rec loop l acc =
-    match l with
-    | [] -> return (List.rev acc)
-    | x :: l ->
-      let* x = f x in
-      loop l (x :: acc)
-  in
-  loop l []
+  match l with
+  | [] -> Return_t []
+  | _ :: _ -> primitive2 run_sequential_map l f
+;;
+
+let rec run_sequential_iter l f k =
+  match l with
+  | [] -> continue k ()
+  | x :: rest ->
+    (match f x with
+     | Return_t () -> run_sequential_iter rest f k
+     | t ->
+       (match rest with
+        | [] -> Run (t, k)
+        | _ :: _ -> Run (t, Bind ((fun () -> primitive2 run_sequential_iter rest f), k))))
 ;;
 
 let sequential_iter l ~f =
-  let rec loop l =
-    match l with
-    | [] -> return ()
-    | x :: l ->
-      let* () = f x in
-      loop l
-  in
-  loop l
+  match l with
+  | [] -> Return_t ()
+  | _ :: _ -> primitive2 run_sequential_iter l f
 ;;
 
 let rec run_parallel_iter l f k =
@@ -936,13 +965,16 @@ let all = sequential_map ~f:Fun.id
 let all_concurrently = parallel_map ~f:Fun.id
 let all_concurrently_unit l = parallel_iter l ~f:Fun.id
 
-let rec sequential_iter_seq (seq : _ Seq.t) ~f =
+let rec run_sequential_iter_seq (seq : _ Seq.t) f k =
   match seq () with
-  | Nil -> return ()
+  | Nil -> continue k ()
   | Cons (x, seq) ->
-    let* () = f x in
-    sequential_iter_seq seq ~f
+    (match f x with
+     | Return_t () -> run_sequential_iter_seq seq f k
+     | t -> Run (t, Bind ((fun () -> primitive2 run_sequential_iter_seq seq f), k)))
 ;;
+
+let sequential_iter_seq seq ~f = primitive2 run_sequential_iter_seq seq f
 
 module Make_parallel_map (S : sig
     type 'a t

@@ -1216,3 +1216,77 @@ let%expect_test "fork_and_join and fork_and_join_unit Return_t fast paths and er
       ; { exn = "Failure(\"u-right\")"; backtrace = "" }
       ] |}]
 ;;
+
+let%expect_test
+    "sequential_map, sequential_iter, sequential_iter_seq fast paths and errors"
+  =
+  let show_list l = List.map l ~f:Int.to_string |> String.concat ~sep:"," in
+  printfn
+    "is_return empty iter = %b"
+    (Fiber.is_return (Fiber.sequential_iter [] ~f:Fiber.return));
+  printfn
+    "is_return empty map = %b"
+    (Fiber.is_return (Fiber.sequential_map [] ~f:Fiber.return));
+  printfn
+    "map single-ret = %s"
+    (show_list (Scheduler.run (Fiber.sequential_map [ 7 ] ~f:Fiber.return)));
+  printfn
+    "map mixed = %s"
+    (show_list
+       (Scheduler.run
+          (Fiber.sequential_map [ 1; 2; 3; 4 ] ~f:(fun x ->
+             if x mod 2 = 0
+             then
+               let+ () = Scheduler.yield () in
+               x * 10
+             else Fiber.return (x * 10)))));
+  let ran = ref [] in
+  let map_err =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.sequential_map [ 1; 2; 3 ] ~f:(fun x ->
+           ran := x :: !ran;
+           if x = 2 then failwith "stop" else Fiber.return x)))
+  in
+  printfn
+    "map error (ran=%s): %s"
+    (show_list (List.rev !ran))
+    (Dyn.to_string (backtrace_result (list int) map_err));
+  let seq_ran = ref [] in
+  let failing_seq =
+    let rec make i () =
+      if i = 3 then failwith "seq-boom";
+      Seq.Cons (i, make (i + 1))
+    in
+    make 1
+  in
+  let seq_err =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.sequential_iter_seq failing_seq ~f:(fun x ->
+           seq_ran := x :: !seq_ran;
+           if x = 2 then Scheduler.yield () else Fiber.return ())))
+  in
+  printfn
+    "seq error (ran=%s): %s"
+    (show_list (List.rev !seq_ran))
+    (Dyn.to_string (backtrace_result unit seq_err));
+  let rec deep_iter n =
+    if n = 0
+    then Fiber.return ()
+    else
+      Fiber.of_thunk (fun () ->
+        Fiber.sequential_iter [ () ] ~f:(fun () -> deep_iter (n - 1)))
+  in
+  Scheduler.run (deep_iter 100_000);
+  print_endline "deep_iter ok";
+  [%expect
+    {|
+    is_return empty iter = true
+    is_return empty map = true
+    map single-ret = 7
+    map mixed = 10,20,30,40
+    map error (ran=1,2): Error [ { exn = "Failure(\"stop\")"; backtrace = "" } ]
+    seq error (ran=1,2): Error [ { exn = "Failure(\"seq-boom\")"; backtrace = "" } ]
+    deep_iter ok |}]
+;;

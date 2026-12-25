@@ -383,6 +383,7 @@ module List = struct
   include Monad.List (Fiber)
 
   let map = parallel_map
+  let iter = parallel_iter
   let concat_map l ~f = map l ~f >>| List.concat
 end
 

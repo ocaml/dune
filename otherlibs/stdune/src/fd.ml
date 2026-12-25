@@ -50,8 +50,8 @@ let to_out_channel t =
 let close t =
   if not t.closed
   then (
-    Unix.close t.fd;
-    t.closed <- true)
+    t.closed <- true;
+    Unix.close t.fd)
 ;;
 
 let repr =

@@ -63,7 +63,7 @@ let%expect_test "Fd.close marks descriptor closed even when Unix.close fails" =
   [%expect
     {|
     first close raised: true
-    is_closed: false
-    second close raised: true
+    is_closed: true
+    second close raised: false
     |}]
 ;;

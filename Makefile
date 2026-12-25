@@ -247,9 +247,40 @@ dune-release-publish:
 .PHONY: dune-release-opam-pkg
 dune-release-opam-pkg:
 	dune-release opam pkg $(DUNE_RELEASE_YES_FLAG)
+	$(MAKE) dune-release-opam-pkg-monitor
+
+# dune-monitor is released from the same tag and archive as Dune, but has its
+# own version. It uses unstable parts of Dune's libraries, so restrict it to the
+# series being released. dune-release escapes '~' as '_' in tags, but not in
+# file names.
+DUNE_MONITOR_OPAM := opam/dune-monitor.opam
+
+.PHONY: dune-release-opam-pkg-monitor
+dune-release-opam-pkg-monitor:
+	set -e; \
+	tag=$$(git describe --exact-match); \
+	tag=$$(echo "$$tag" | tr _ '~'); \
+	version=$$(sed -n 's/^version: "\(.*\)"$$/\1/p' $(DUNE_MONITOR_OPAM)); \
+	rm -rf "_build/dune-monitor.$$tag"; \
+	dune-release opam pkg -p dune-monitor \
+	  --pkg-version "$$version" --tag "$$tag" $(DUNE_RELEASE_YES_FLAG); \
+	major=$${tag%%.*}; minor=$${tag#*.}; minor=$${minor%%.*}; \
+	bound="$$major.$$((minor + 1))~"; \
+	opam=_build/dune-monitor.$$version/opam; \
+	sed "s/\"dune-rpc-lwt\" {\(.*\)}/\"dune-rpc-lwt\" {\1 \& < \"$$bound\"}/" \
+	  "$$opam" > "$$opam.tmp"; \
+	mv "$$opam.tmp" "$$opam"; \
+	grep -q "\"dune-rpc-lwt\" {.* < \"$$bound\"}" "$$opam"
 
 .PHONY: dune-release-opam-submit
 dune-release-opam-submit:
+# dune-release submits every package in opam/ with the version of Dune. Listing
+# the others with -p instead would make the pull request title too long, so hide
+# dune-monitor.
+	set -e; \
+	trap 'exit 1' INT TERM; \
+	trap 'mv _build/dune-monitor.opam $(DUNE_MONITOR_OPAM)' EXIT; \
+	mv $(DUNE_MONITOR_OPAM) _build/dune-monitor.opam; \
 	dune-release opam submit $(DUNE_RELEASE_DRAFT_FLAG) $(DUNE_RELEASE_YES_FLAG)
 
 .PHONY: docker-build-image

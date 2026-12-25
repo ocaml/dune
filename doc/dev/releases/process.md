@@ -185,6 +185,17 @@ It then prints the changelog it is about to commit and asks for confirmation.
 Reviewing that diff is the review of the changelog: nothing has been committed,
 pushed, or published at that point.
 
+### Releasing dune-monitor
+
+`dune-monitor` is released from the same tag and archive as Dune, but has its
+own version, set in its package stanza in `dune-project`. That version must be
+increased before releasing `dune-monitor` again.
+
+`make opam-release` writes its opam package to `_build/dune-monitor.<version>`,
+restricted to the Dune series being released, but does not submit it. Copy that
+directory to `packages/dune-monitor/` on the branch of the opam repo pull
+request, commit it, and push.
+
 ### Resuming an interrupted release
 
 Publication is a sequence of steps that is not transactional, so a failure part

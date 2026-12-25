@@ -62,7 +62,9 @@ GITHUB_OWNER=$(printf '%s\n' "${REMOTE_URL}" | sed -nE 's#.*github\.com[:/]([^/]
 # For testing, you can set this to your fork
 DUNE_GIT_URL="https://github.com/${DUNE_REPO}.git"
 
-POST_RELEASE_STEPS="## Post-release
+POST_RELEASE_STEPS="- [ ] [Release dune-monitor](https://github.com/ocaml/dune/blob/main/doc/dev/releases/process.md#releasing-dune-monitor)
+
+## Post-release
 
 - [ ] Merge \`main\` into the \`-rc\` branch, as follows:
   - checkout the \`-rc\` branch

@@ -408,18 +408,24 @@ let%expect_test "diagnostic record wire compatibility" =
     let open Conv in
     iso
       (record
-         (eight
-            (field "targets" (required (list Target.sexp)))
-            (field "message" (required (Pp.sexp User_message.Style.sexp)))
-            (field "loc" (optional Loc.sexp))
-            (field
-               "severity"
-               (optional (enum [ "error", Diagnostic.Error; "warning", Warning ])))
-            (field "promotion" (required (list Diagnostic.Promotion.sexp)))
-            (field "directory" (optional string))
-            (field "id" (required Diagnostic.Id.sexp))
-            (field "related" (required (list Diagnostic.Related.sexp)))))
-      (fun (targets, message, loc, severity, promotion, directory, id, related) ->
+         (both
+            (both
+               (both
+                  (field "targets" (required (list Target.sexp)))
+                  (field "message" (required (Pp.sexp User_message.Style.sexp))))
+               (both
+                  (field "loc" (optional Loc.sexp))
+                  (field
+                     "severity"
+                     (optional (enum [ "error", Diagnostic.Error; "warning", Warning ])))))
+            (both
+               (both
+                  (field "promotion" (required (list Diagnostic.Promotion.sexp)))
+                  (field "directory" (optional string)))
+               (both
+                  (field "id" (required Diagnostic.Id.sexp))
+                  (field "related" (required (list Diagnostic.Related.sexp)))))))
+      (fun (((targets, message), (loc, severity)), ((promotion, directory), (id, related))) ->
          { Diagnostic.targets; message; loc; severity; promotion; directory; id; related })
       (fun { Diagnostic.targets
            ; message
@@ -429,7 +435,8 @@ let%expect_test "diagnostic record wire compatibility" =
            ; directory
            ; id
            ; related
-           } -> targets, message, loc, severity, promotion, directory, id, related)
+           } ->
+         ((targets, message), (loc, severity)), ((promotion, directory), (id, related)))
   in
   let start =
     { Lexing.pos_fname = "source.ml"; pos_lnum = 2; pos_bol = 10; pos_cnum = 12 }

@@ -161,7 +161,7 @@ end = struct
          by the user. *)
       let+ generated_files =
         let* expander = Super_context.expander sctx ~dir in
-        Memo.parallel_map stanzas ~f:(fun stanza ->
+        Memo.List.concat_map stanzas ~f:(fun stanza ->
           match Stanza.repr stanza with
           | Rocq_stanza.Rocqpp.T { modules; _ } ->
             Rocq_sources.mlg_files ~sctx ~dir ~modules
@@ -198,7 +198,6 @@ end = struct
             Memo.return
               (List.map (select_deps_files @ ctypes_files) ~f:Filename.of_string_exn)
           | _ -> Memo.return [])
-        >>| List.concat
         >>| Filename.Array.Set.of_list
       in
       Filename.Array.Set.union generated_files from_source

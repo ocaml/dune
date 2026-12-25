@@ -55,7 +55,7 @@ let compute_entries context_name root packages =
   let open Memo.O in
   let get_entries = Fdecl.get entry_resolver_fdecl in
   Package.Name.Set.to_list packages
-  |> Memo.parallel_map ~f:(fun pkg ->
+  |> Memo.List.concat_map ~f:(fun pkg ->
     let install_paths =
       let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
       Install.Paths.make ~relative:Path.relative ~package:pkg ~roots
@@ -77,7 +77,6 @@ let compute_entries context_name root packages =
             (Path.build entry.src)
         in
         Some (dst, (pkg, expanded))))
-  >>| List.concat
   >>| Path.Build.Map.of_list
   >>| function
   | Ok m -> Path.Build.Map.map m ~f:snd

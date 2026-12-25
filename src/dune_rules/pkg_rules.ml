@@ -2491,10 +2491,9 @@ let resolve_installed_file ~loc ~context_name ~pkg_name ~section ~file =
 
 let all_filtered_depexts context =
   let* all_project_deps = all_project_deps context in
-  Memo.List.map all_project_deps ~f:(fun (pkg : Pkg.t) ->
+  Memo.List.concat_map all_project_deps ~f:(fun (pkg : Pkg.t) ->
     let expander = Action_expander.expander context pkg in
     Action_expander.Expander.filtered_depexts expander)
-  >>| List.concat
   >>| List.sort_uniq ~compare:String.compare
 ;;
 

@@ -59,7 +59,7 @@ module Pool : sig
 
   val acquire : int -> t
   val get : t -> int -> collector
-  val release : t -> unit
+  val release : t -> used:int -> unit
 end = struct
   type nonrec collector = t
 
@@ -131,12 +131,12 @@ end = struct
     Array.Immutable.get arr i
   ;;
 
-  let release { arr; size } =
+  let release { arr; size = _ } ~used =
     let array_size = Array.Immutable.length arr in
     if array_size <= max_young_wosize
     then (* Let the minor GC reclaim it. *) ()
     else (
-      for i = 0 to size - 1 do
+      for i = 0 to used - 1 do
         Array.Immutable.get arr i := Deps.Dynamic.empty
       done;
       Queue.push (Array.Immutable.get table (floor_log2 array_size)) arr)
@@ -177,18 +177,25 @@ let run_parallel ~num_threads k =
       let run_thread =
         { run =
             (fun ~f x ->
-              (* The scheduler is cooperative and single-threaded, so reading and bumping
-                   [thread_index] is atomic and each thread gets a distinct sub-collector. *)
-              let i = !thread_index in
-              incr thread_index;
-              Fiber.Var.set_apply var (Pool.get threads i) f x)
+              let t = f x in
+              if Fiber.is_return t
+              then t
+              else (
+                (* The scheduler is cooperative and single-threaded, so reading and bumping
+                     [thread_index] is atomic and each thread gets a distinct sub-collector. *)
+                let i = !thread_index in
+                incr thread_index;
+                Fiber.Var.set_apply var (Pool.get threads i) Fun.id t))
         }
       in
       let* result = Fiber.collect_errors (fun () -> k (Some run_thread)) in
-      t
-      := Deps.Dynamic.append_par_init !t ~num_threads ~f:(fun i ->
-           Deps.Dynamic.to_static !(Pool.get threads i));
-      Pool.release threads;
+      let used = !thread_index in
+      if used > 0
+      then
+        t
+        := Deps.Dynamic.append_par_init !t ~num_threads:used ~f:(fun i ->
+             Deps.Dynamic.to_static !(Pool.get threads i));
+      Pool.release threads ~used;
       return_or_reraise result)
 ;;
 
@@ -204,15 +211,22 @@ let run_parallel_dynamic k =
     let run_thread =
       { run =
           (fun ~f x ->
-            let thread = ref Deps.Dynamic.empty in
-            threads := thread :: !threads;
-            Fiber.Var.set_apply var thread f x)
+            let t = f x in
+            if Fiber.is_return t
+            then t
+            else (
+              let thread = ref Deps.Dynamic.empty in
+              threads := thread :: !threads;
+              Fiber.Var.set_apply var thread Fun.id t))
       }
     in
     let* result = Fiber.collect_errors (fun () -> k (Some run_thread)) in
-    let threads = Array.of_rev_list !threads in
-    t
-    := Deps.Dynamic.append_par_init !t ~num_threads:(Array.length threads) ~f:(fun i ->
-         Deps.Dynamic.to_static !(Array.get threads i));
+    (match !threads with
+     | [] -> ()
+     | threads ->
+       let threads = Array.of_rev_list threads in
+       t
+       := Deps.Dynamic.append_par_init !t ~num_threads:(Array.length threads) ~f:(fun i ->
+            Deps.Dynamic.to_static !(Array.get threads i)));
     return_or_reraise result)
 ;;

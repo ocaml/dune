@@ -11,6 +11,7 @@ val all_concurrently : 'a Fiber.t list -> 'a list Fiber.t
 val all_concurrently_unit : unit Fiber.t list -> unit Fiber.t
 val parallel_map : 'a list -> f:('a -> 'b Fiber.t) -> 'b list Fiber.t
 val parallel_iter : 'a list -> f:('a -> unit Fiber.t) -> unit Fiber.t
+val parallel_iter_seq : 'a Seq.t -> f:('a -> unit Fiber.t) -> unit Fiber.t
 
 val parallel_iter_set
   :  (module Set.S with type elt = 'a and type t = 's)

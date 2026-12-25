@@ -139,6 +139,7 @@ val all : 'a t list -> 'a list t
 
 val all_concurrently : 'a t list -> 'a list t
 val all_concurrently_unit : unit t list -> unit t
+val ignore : _ t -> unit t
 val when_ : bool -> (unit -> unit t) -> unit t
 val sequential_map : 'a list -> f:('a -> 'b t) -> 'b list t
 val sequential_iter : 'a list -> f:('a -> unit t) -> unit t

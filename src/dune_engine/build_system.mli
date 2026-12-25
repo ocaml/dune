@@ -65,6 +65,11 @@ module Request : sig
       completed. *)
   val cancel_completion : t -> unit
 
+  (** Try to add [goal] to [t] while [t] is still accepting goals. Returns
+      [Some task] when accepted — the caller must run [task] to schedule the
+      goal — or [None] if [t] has already finished accepting goals. *)
+  val try_add_goal : t -> Goal.t -> unit Fiber.t option
+
   val number_of_goals : t -> int
 end
 

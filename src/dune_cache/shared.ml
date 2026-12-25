@@ -564,7 +564,7 @@ let compute_target_digests_or_raise_error ~loc ~produced_targets
       let { Targets.Produced.root; _ } = produced_targets in
       let process_target (target, error) =
         if Digest_result.Error.no_such_file error
-        then Left target
+        then Either.Left target
         else (
           let error =
             match error with
@@ -575,7 +575,7 @@ let compute_target_digests_or_raise_error ~loc ~produced_targets
                 (Path.Build.basename target |> Filename.to_string)
             | _ -> Digest_result.Error.pp error (Path.build target)
           in
-          Right (target, error))
+          Either.Right (target, error))
       in
       Nonempty_list.to_list errors |> List.partition_map ~f:process_target
     in

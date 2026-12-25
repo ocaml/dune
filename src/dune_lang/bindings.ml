@@ -43,8 +43,8 @@ let decode elem =
   in
   let rec loop vars acc = function
     | [] -> List.rev acc
-    | Right x :: l -> loop vars (Unnamed x :: acc) l
-    | Left (loc, name, values) :: l ->
+    | Either.Right x :: l -> loop vars (Unnamed x :: acc) l
+    | Either.Left (loc, name, values) :: l ->
       let vars =
         if not (String.Set.mem vars name)
         then String.Set.add vars name

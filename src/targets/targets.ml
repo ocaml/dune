@@ -409,12 +409,12 @@ module Produced = struct
           [ "name", Path.Build.to_dyn name ]
       | [ final ] ->
         (match Filename.Array.Map.find files final with
-         | Some payload -> Some (Left payload)
+         | Some payload -> Some (Either.Left payload)
          | None ->
            (* The order shouldn't matter, it's not possible to have both a file
               and a directory with the exact same path and name. *)
            let+ contents = Filename.Array.Map.find subdirs final in
-           Right contents)
+           Either.Right contents)
       | parent :: rest ->
         let path = Path.Local.relative_fname path parent in
         let* subdir = Filename.Array.Map.find subdirs parent in
@@ -429,16 +429,16 @@ module Produced = struct
 
   let find t name =
     match find_any t name with
-    | Some (Left found) -> Some found
-    | Some (Right _) | None -> None
+    | Some (Either.Left found) -> Some found
+    | Some (Either.Right _) | None -> None
   ;;
 
   let mem t name = Option.is_some (find t name)
 
   let find_dir t name =
     match find_any t name with
-    | Some (Right found) -> Some found.files
-    | Some (Left _) | None -> None
+    | Some (Either.Right found) -> Some found.files
+    | Some (Either.Left _) | None -> None
   ;;
 
   let mem_dir t name = Option.is_some (find_dir t name)

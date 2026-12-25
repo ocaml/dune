@@ -31,8 +31,8 @@ module Select = struct
                (let+ s = string
                 and+ loc = loc in
                 match String.drop_prefix s ~prefix:"!" with
-                | Some s -> Right (Lib_name.parse_string_exn (loc, s))
-                | None -> Left (Lib_name.parse_string_exn (loc, s)))
+                | Some s -> Either.Right (Lib_name.parse_string_exn (loc, s))
+                | None -> Either.Left (Lib_name.parse_string_exn (loc, s)))
              ~after:(located relative_file)
          in
          match file with
@@ -73,8 +73,8 @@ module Select = struct
                        (Lib_name.to_string name)
                    ]);
                { required; forbidden; file }
-             | Left s :: l -> loop (Lib_name.Set.add required s) forbidden l
-             | Right s :: l -> loop required (Lib_name.Set.add forbidden s) l
+             | Either.Left s :: l -> loop (Lib_name.Set.add required s) forbidden l
+             | Either.Right s :: l -> loop required (Lib_name.Set.add forbidden s) l
            in
            loop Lib_name.Set.empty Lib_name.Set.empty preds)
     ;;

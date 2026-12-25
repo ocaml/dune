@@ -549,7 +549,9 @@ let run
           in
           Path.append_source (Path.build (Context.build_dir ctx)) fn
         in
-        if Fpath.exists (Path.to_string fn) then Left (ctx, (pkg, fn)) else Right fn))
+        if Fpath.exists (Path.to_string fn)
+        then Either.Left (ctx, (pkg, fn))
+        else Either.Right fn))
     |> List.partition_map ~f:Fun.id
   in
   if missing_install_files <> []

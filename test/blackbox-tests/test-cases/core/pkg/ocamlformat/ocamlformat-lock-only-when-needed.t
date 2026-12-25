@@ -36,6 +36,31 @@ A project formatting only dune files:
   >  printf '(lang dune 3.13)\n(formatting (enabled_for dune))\n' > dune-project
   >  dune fmt --preview)
 
+A project with only a dialect formatted by its own action:
+
+  $ (setup dialect
+  >  rm foo.ml
+  >  cat > dune-project <<EOF
+  > (lang dune 3.13)
+  > (dialect
+  >  (name mine)
+  >  (implementation
+  >   (extension mine)
+  >   (preprocess (run cat %{input-file}))
+  >   (format (run cat %{input-file}))))
+  > EOF
+  >  echo 'let () = ()' > foo.mine
+  >  echo '(executable (name foo))' > dune
+  >  dune fmt --preview)
+  File "dune", line 1, characters 0-0:
+  --- dune
+  +++ dune.corrected
+  @@ -1 +1,2 @@
+  -(executable (name foo))
+  +(executable
+  + (name foo))
+  [1]
+
 A project with an OCaml file to format:
 
   $ (setup ocaml

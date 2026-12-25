@@ -25,10 +25,10 @@ prefixes) to it:
          dune-monitor - Connect to a Dune RPC server and monitor it via
          dune-monitor.
 
-`dune-monitor` has a `--version` option of its own:
+`dune-monitor` has a version of its own:
 
   $ dune monitor -- --version
-  n/a
+  0.1.0
 
 When `dune-monitor` is missing from both `dune`'s directory and PATH, `dune
 monitor` reports an actionable installation hint:

@@ -168,15 +168,16 @@ Among other things, dune-configurator allows one to:
 
 (package
  (name dune-monitor)
+ (version 0.1.0)
  (dir otherlibs/dune-monitor)
  (synopsis "Interactive terminal monitor for Dune builds")
  (depends
   (ocaml (>= 4.14))
   dune-build-info
-  (dune-rpc (= :version))
-  (dune-rpc-lwt (= :version))
-  (stdune (= :version))
-  (xdg (= :version))
+  dune-rpc
+  (dune-rpc-lwt (>= 3.26))
+  stdune
+  xdg
   (csexp (>= 1.5.0))
   (pp (>= 2.0.0))
   (lwt (>= 5.6.0))

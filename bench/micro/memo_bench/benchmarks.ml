@@ -295,3 +295,27 @@ let%bench_fun ("map_reduce 10pct nodes" [@indexed n = [ 10; 100; 1_000 ]]) =
         ~empty:0
         ~combine:( + ))
 ;;
+
+let%bench_fun ("List.iter all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () -> run_with_collector (fun () -> Memo.List.iter xs ~f:(fun _ -> Memo.return ()))
+;;
+
+let%bench_fun ("List.iter one node" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let mid = n / 2 in
+  let node = make_cached_node () in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.List.iter xs ~f:(fun i ->
+        if i = mid then Memo.Lazy.force node else Memo.return ()))
+;;
+
+let%bench_fun ("List.iter 10pct nodes" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let node = make_cached_node () in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.List.iter xs ~f:(fun i ->
+        if i mod 10 = 0 then Memo.Lazy.force node else Memo.return ()))
+;;

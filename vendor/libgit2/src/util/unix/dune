@@ -1,0 +1,22 @@
+(foreign_library
+ (enabled_if
+  (<> %{os_type} "Win32"))
+ (archive_name git2_unix)
+ (language c)
+ (include_dirs ../../../include)
+ (extra_deps
+  (glob_files *.h)
+  (glob_files ../*.h))
+ (flags
+  :standard
+  -I
+  ..
+  (:include ../../../flags/c_flags.sexp))
+ (names map realpath))
+
+(foreign_library
+ (enabled_if
+  (= %{os_type} "Win32"))
+ (archive_name git2_unix)
+ (language c)
+ (names empty))

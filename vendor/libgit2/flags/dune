@@ -1,0 +1,65 @@
+(rule
+ (enabled_if
+  (and
+   (<> %{ocaml-config:ccomp_type} "msvc")
+   (<> %{os_type} "Win32")))
+ (action
+  (write-file c_flags.sexp "(-w -D_GNU_SOURCE -DZ_PREFIX)")))
+
+(rule
+ (enabled_if
+  (and
+   (<> %{ocaml-config:ccomp_type} "msvc")
+   (= %{os_type} "Win32")))
+ (action
+  (write-file
+   c_flags.sexp
+   "(-w -D_GNU_SOURCE -DZ_PREFIX -DWIN32 -D_WIN32_WINNT=0x0600 -D__USE_MINGW_ANSI_STDIO=1)")))
+
+(rule
+ (enabled_if
+  (= %{ocaml-config:ccomp_type} "msvc"))
+ (action
+  (write-file
+   c_flags.sexp
+   "(\"/w\" -DZ_PREFIX -DWIN32 -D_WIN32_WINNT=0x0600 -D_CRT_SECURE_NO_DEPRECATE -D_CRT_NONSTDC_NO_DEPRECATE -D_SCL_SECURE_NO_WARNINGS)")))
+
+(rule
+ (enabled_if
+  (and
+   (<> %{ocaml-config:ccomp_type} "msvc")
+   (<> %{os_type} "Win32")))
+ (action
+  (write-file
+   zlib_flags.sexp
+   "(-w -DZ_PREFIX -DNO_VIZ -DSTDC -DNO_GZIP -DHAVE_SYS_TYPES_H -DHAVE_STDINT_H -DHAVE_STDDEF_H)")))
+
+(rule
+ (enabled_if
+  (and
+   (<> %{ocaml-config:ccomp_type} "msvc")
+   (= %{os_type} "Win32")))
+ (action
+  (write-file
+   zlib_flags.sexp
+   "(-w -DZ_PREFIX -DNO_VIZ -DSTDC -DNO_GZIP -DHAVE_SYS_TYPES_H -DHAVE_STDINT_H -DHAVE_STDDEF_H -DZ_HAVE_UNISTD_H)")))
+
+(rule
+ (enabled_if
+  (= %{ocaml-config:ccomp_type} "msvc"))
+ (action
+  (write-file
+   zlib_flags.sexp
+   "(\"/w\" -DZ_PREFIX -DNO_VIZ -DSTDC -DNO_GZIP -DHAVE_SYS_TYPES_H -DHAVE_STDINT_H -DHAVE_STDDEF_H)")))
+
+(rule
+ (enabled_if
+  (= %{os_type} "Win32"))
+ (action
+  (write-file link_flags.sexp "(-ladvapi32 -lws2_32)")))
+
+(rule
+ (enabled_if
+  (<> %{os_type} "Win32"))
+ (action
+  (write-file link_flags.sexp "()")))

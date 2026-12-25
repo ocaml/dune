@@ -1,0 +1,42 @@
+(foreign_library
+ (archive_name git2_util)
+ (language c)
+ (include_dirs ../../include)
+ (extra_deps
+  (glob_files *.h)
+  (glob_files allocators/*.h)
+  (glob_files hash/*.h)
+  (glob_files hash/sha1dc/*.h)
+  (glob_files hash/rfc6234/*.h)
+  (glob_files unix/*.h)
+  (glob_files win32/*.h)
+  (glob_files ../../deps/zlib/*.h))
+ (flags
+  :standard
+  -I
+  .
+  -I
+  ../../deps/zlib
+  (:include ../../flags/c_flags.sexp))
+ (names
+  alloc
+  errors
+  filebuf
+  fs_path
+  futils
+  hash
+  pool
+  posix
+  rand
+  runtime
+  sortedcache
+  str
+  strlist
+  thread
+  tsort
+  utf8
+  util
+  varint
+  vector
+  wildmatch
+  zstream))

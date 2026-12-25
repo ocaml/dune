@@ -1,0 +1,603 @@
+diff --git a/include/git2.h b/include/git2.h
+--- a/include/git2.h
++++ b/include/git2.h
+@@ -8,67 +8,25 @@
+ #ifndef INCLUDE_git_git_h__
+ #define INCLUDE_git_git_h__
+ 
+-#include "git2/annotated_commit.h"
+-#include "git2/apply.h"
+-#include "git2/attr.h"
+-#include "git2/blob.h"
+-#include "git2/blame.h"
+-#include "git2/branch.h"
+ #include "git2/buffer.h"
+-#include "git2/cert.h"
+-#include "git2/checkout.h"
+-#include "git2/cherrypick.h"
+-#include "git2/clone.h"
+ #include "git2/commit.h"
+ #include "git2/common.h"
+ #include "git2/config.h"
+-#include "git2/credential.h"
+-#include "git2/deprecated.h"
+-#include "git2/describe.h"
+-#include "git2/diff.h"
+-#include "git2/email.h"
+ #include "git2/errors.h"
+-#include "git2/experimental.h"
+-#include "git2/filter.h"
+ #include "git2/global.h"
+-#include "git2/graph.h"
+-#include "git2/ignore.h"
+-#include "git2/index.h"
+-#include "git2/indexer.h"
+-#include "git2/mailmap.h"
+-#include "git2/merge.h"
+-#include "git2/message.h"
+-#include "git2/net.h"
+-#include "git2/notes.h"
+ #include "git2/object.h"
+ #include "git2/odb.h"
+ #include "git2/odb_backend.h"
+ #include "git2/oid.h"
+-#include "git2/pack.h"
+-#include "git2/patch.h"
+-#include "git2/pathspec.h"
+-#include "git2/proxy.h"
+-#include "git2/rebase.h"
+ #include "git2/refdb.h"
+-#include "git2/reflog.h"
+ #include "git2/refs.h"
+-#include "git2/refspec.h"
+-#include "git2/remote.h"
+ #include "git2/repository.h"
+-#include "git2/reset.h"
+-#include "git2/revert.h"
+ #include "git2/revparse.h"
+-#include "git2/revwalk.h"
+ #include "git2/signature.h"
+-#include "git2/stash.h"
+-#include "git2/status.h"
+-#include "git2/submodule.h"
++#include "git2/strarray.h"
+ #include "git2/tag.h"
+-#include "git2/transport.h"
+-#include "git2/transaction.h"
+ #include "git2/tree.h"
+ #include "git2/types.h"
+ #include "git2/version.h"
+-#include "git2/worktree.h"
+ 
+ #endif
+diff --git a/src/libgit2/common.h b/src/libgit2/common.h
+--- a/src/libgit2/common.h
++++ b/src/libgit2/common.h
+@@ -14,7 +14,17 @@
+ * Include the declarations for deprecated functions; this ensures
+ * that they're decorated with the proper extern/visibility attributes.
+ */
++#ifdef GIT_DEPRECATE_HARD
++#include "git2/branch.h"
++#include "git2/diff.h"
++#include "git2/filter.h"
++#include "git2/index.h"
++#include "git2/reflog.h"
++#include "fs_path.h"
++#include "pool.h"
++#else
+ #include "git2/deprecated.h"
++#endif
+ 
+ #include "posix.h"
+ 
+diff --git a/src/libgit2/libgit2.c b/src/libgit2/libgit2.c
+--- a/src/libgit2/libgit2.c
++++ b/src/libgit2/libgit2.c
+@@ -5,13 +5,10 @@
+  * a Linking Exception. For full terms see the included COPYING file.
+  */
+ 
+-#include <git2.h>
+ #include "alloc.h"
+ #include "buf.h"
+ #include "common.h"
+-#include "filter.h"
+ #include "hash.h"
+-#include "merge_driver.h"
+ #include "pool.h"
+ #include "mwindow.h"
+ #include "oid.h"
+@@ -20,23 +17,13 @@
+ #include "settings.h"
+ #include "sysdir.h"
+ #include "thread.h"
++#include "git2/common.h"
+ #include "git2/global.h"
+-#include "streams/registry.h"
+-#include "streams/mbedtls.h"
+-#include "streams/openssl.h"
+-#include "streams/socket.h"
+-#include "transports/ssh_libssh2.h"
+-
+-#ifdef GIT_WIN32
+-# include "win32/w32_leakcheck.h"
+-#endif
++#include "git2/version.h"
+ 
+ int git_libgit2_init(void)
+ {
+ 	static git_runtime_init_fn init_fns[] = {
+-#ifdef GIT_WIN32
+-		git_win32_leakcheck_global_init,
+-#endif
+ 		git_allocator_global_init,
+ 		git_error_global_init,
+ 		git_threads_global_init,
+@@ -44,13 +31,6 @@ int git_libgit2_init(void)
+ 		git_rand_global_init,
+ 		git_hash_global_init,
+ 		git_sysdir_global_init,
+-		git_filter_global_init,
+-		git_merge_driver_global_init,
+-		git_transport_ssh_libssh2_global_init,
+-		git_stream_registry_global_init,
+-		git_socket_stream_global_init,
+-		git_openssl_stream_global_init,
+-		git_mbedtls_stream_global_init,
+ 		git_mwindow_global_init,
+ 		git_pool_global_init,
+ 		git_settings_global_init
+diff --git a/src/libgit2/pack.c b/src/libgit2/pack.c
+--- a/src/libgit2/pack.c
++++ b/src/libgit2/pack.c
+@@ -897,8 +897,9 @@ static int packfile_unpack_compressed(
+ 	int error;
+ 
+ 	GIT_ERROR_CHECK_ALLOC_ADD(&buffer_len, size, 1);
+-	data = git__calloc(1, buffer_len);
++	data = git__malloc(buffer_len);
+ 	GIT_ERROR_CHECK_ALLOC(data);
++	data[size] = '\0';
+ 
+ 	if ((error = git_zstream_init(&zstream, GIT_ZSTREAM_INFLATE)) < 0) {
+ 		git_error_set(GIT_ERROR_ZLIB, "failed to init zlib stream on unpack");
+diff --git a/src/libgit2/pack.h b/src/libgit2/pack.h
+--- a/src/libgit2/pack.h
++++ b/src/libgit2/pack.h
+@@ -79,7 +79,7 @@ struct pack_chain_elem {
+ 
+ typedef git_array_t(struct pack_chain_elem) git_dependency_chain;
+ 
+-#define GIT_PACK_CACHE_MEMORY_LIMIT 16 * 1024 * 1024
++#define GIT_PACK_CACHE_MEMORY_LIMIT 64 * 1024 * 1024
+ #define GIT_PACK_CACHE_SIZE_LIMIT 1024 * 1024 /* don't bother caching anything over 1MB */
+ 
+ struct git_pack_entry {
+diff --git a/src/libgit2/repository.c b/src/libgit2/repository.c
+--- a/src/libgit2/repository.c
++++ b/src/libgit2/repository.c
+@@ -27,14 +27,22 @@
+ #include "filter.h"
+ #include "odb.h"
+ #include "refdb.h"
+-#include "remote.h"
+ #include "merge.h"
+-#include "diff_driver.h"
+ #include "annotated_commit.h"
+-#include "submodule.h"
+ #include "worktree.h"
+ #include "path.h"
+ 
++#define GIT_REMOTE_ORIGIN "origin"
++extern int git_attr_cache_flush(git_repository *repo);
++extern void git_diff_driver_registry_free(git_diff_driver_registry *reg);
++extern int git_remote_create(git_remote **out, git_repository *repo, const char *name, const char *url);
++extern void git_remote_free(git_remote *remote);
++typedef int (*git_submodule_cb)(git_submodule *sm, const char *name, void *payload);
++extern int git_submodule_cache_init(git_submodule_cache **out, git_repository *repo);
++extern int git_submodule_cache_free(git_submodule_cache *cache);
++extern int git_submodule_foreach(git_repository *repo, git_submodule_cb callback, void *payload);
++extern int git_submodule_open(git_repository **repo, git_submodule *submodule);
++
+ #ifdef GIT_WIN32
+ # include "win32/w32_util.h"
+ #endif
+diff --git a/src/libgit2/repository.h b/src/libgit2/repository.h
+--- a/src/libgit2/repository.h
++++ b/src/libgit2/repository.h
+@@ -21,11 +21,12 @@
+ #include "refs.h"
+ #include "str.h"
+ #include "object.h"
+-#include "attrcache.h"
+-#include "submodule.h"
+-#include "diff_driver.h"
+ #include "grafts.h"
+ 
++typedef struct git_attr_cache git_attr_cache;
++typedef struct git_submodule_cache git_submodule_cache;
++typedef struct git_diff_driver_registry git_diff_driver_registry;
++
+ #define DOT_GIT ".git"
+ #define GIT_DIR DOT_GIT "/"
+ #define GIT_DIR_MODE 0755
+diff --git a/src/libgit2/revparse.c b/src/libgit2/revparse.c
+--- a/src/libgit2/revparse.c
++++ b/src/libgit2/revparse.c
+@@ -15,6 +15,15 @@
+ 
+ #include "git2.h"
+ 
++#define GIT_SORT_TIME (1 << 1)
++extern int git_revwalk_new(git_revwalk **out, git_repository *repo);
++extern int git_revwalk_sorting(git_revwalk *walk, unsigned int sort_mode);
++extern int git_revwalk_push(git_revwalk *walk, const git_oid *id);
++extern int git_revwalk_push_glob(git_revwalk *walk, const char *glob);
++extern int git_revwalk_next(git_oid *out, git_revwalk *walk);
++extern git_repository *git_revwalk_repository(git_revwalk *walk);
++extern void git_revwalk_free(git_revwalk *walk);
++
+ static int maybe_sha_or_abbrev(
+ 	git_object **out,
+ 	git_repository *repo,
+@@ -67,6 +76,13 @@ static int build_regex(git_regexp *regex, const char *pattern)
+ 	return error;
+ }
+ 
++#ifdef GIT_REGEX_NONE
++static int maybe_describe(git_object **out, git_repository *repo, const char *spec)
++{
++	GIT_UNUSED(out); GIT_UNUSED(repo); GIT_UNUSED(spec);
++	return GIT_ENOTFOUND;
++}
++#else
+ static int maybe_describe(git_object**out, git_repository *repo, const char *spec)
+ {
+ 	const char *substr;
+@@ -90,6 +106,8 @@ static int maybe_describe(git_object**out, git_repository *repo, const char *spe
+ 	return maybe_abbrev(out, repo, substr+2);
+ }
+ 
++#endif
++
+ static int revparse_lookup_object(
+ 	git_object **object_out,
+ 	git_reference **reference_out,
+diff --git a/src/libgit2/settings.c b/src/libgit2/settings.c
+--- a/src/libgit2/settings.c
++++ b/src/libgit2/settings.c
+@@ -7,37 +7,26 @@
+ 
+ #include "settings.h"
+ 
+-#include <git2.h>
+ #include "alloc.h"
+ #include "buf.h"
+ #include "cache.h"
+ #include "common.h"
+-#include "filter.h"
+-#include "grafts.h"
+ #include "hash.h"
+-#include "index.h"
+-#include "merge_driver.h"
+ #include "pool.h"
+ #include "mwindow.h"
+ #include "object.h"
+ #include "odb.h"
+ #include "rand.h"
+ #include "refs.h"
++#include "repository.h"
+ #include "runtime.h"
+ #include "sysdir.h"
+ #include "thread.h"
++#include "git2/common.h"
++#include "git2/config.h"
+ #include "git2/global.h"
+-#include "streams/registry.h"
+-#include "streams/mbedtls.h"
+-#include "streams/openssl.h"
+-#include "streams/socket.h"
+-#include "transports/smart.h"
+-#include "transports/http.h"
+-#include "transports/ssh_libssh2.h"
+-
+-#ifdef GIT_WIN32
+-# include "win32/w32_leakcheck.h"
+-#endif
++#include "git2/strarray.h"
++#include "git2/version.h"
+ 
+ /* Declarations for tuneable settings */
+ extern size_t git_mwindow__window_size;
+@@ -49,6 +38,9 @@ extern int git_odb__packed_priority;
+ extern int git_odb__loose_priority;
+ extern int git_socket_stream__connect_timeout;
+ extern int git_socket_stream__timeout;
++extern bool git_http__expect_continue;
++extern bool git_index__enforce_unsaved_safety;
++extern bool git_smart__ofs_delta_enabled;
+ 
+ char *git__user_agent;
+ char *git__user_agent_product;
+diff --git a/src/util/alloc.c b/src/util/alloc.c
+--- a/src/util/alloc.c
++++ b/src/util/alloc.c
+@@ -11,7 +11,6 @@
+ #include "allocators/stdalloc.h"
+ #include "allocators/debugalloc.h"
+ #include "allocators/failalloc.h"
+-#include "allocators/win32_leakcheck.h"
+ 
+ /* Fail any allocation until git_libgit2_init is called. */
+ git_allocator git__allocator = {
+@@ -87,9 +86,7 @@ char *git__substrdup(const char *str, size_t n)
+ 
+ static int setup_default_allocator(void)
+ {
+-#if defined(GIT_WIN32_LEAKCHECK)
+-	return git_win32_leakcheck_init_allocator(&git__allocator);
+-#elif defined(GIT_DEBUG_STRICT_ALLOC)
++#if defined(GIT_DEBUG_STRICT_ALLOC)
+ 	return git_debugalloc_init_allocator(&git__allocator);
+ #else
+ 	return git_stdalloc_init_allocator(&git__allocator);
+diff --git a/src/util/filebuf.c b/src/util/filebuf.c
+--- a/src/util/filebuf.c
++++ b/src/util/filebuf.c
+@@ -114,10 +114,8 @@ void git_filebuf_cleanup(git_filebuf *file)
+ 	if (file->buffer)
+ 		git__free(file->buffer);
+ 
+-	/* use the presence of z_buf to decide if we need to deflateEnd */
+ 	if (file->z_buf) {
+ 		git__free(file->z_buf);
+-		deflateEnd(&file->zs);
+ 	}
+ 
+ 	if (file->path_original)
+@@ -156,43 +154,6 @@ static int write_normal(git_filebuf *file, void *source, size_t len)
+ 	return 0;
+ }
+ 
+-static int write_deflate(git_filebuf *file, void *source, size_t len)
+-{
+-	z_stream *zs = &file->zs;
+-
+-	if (len > 0 || file->flush_mode == Z_FINISH) {
+-		zs->next_in = source;
+-		zs->avail_in = (uInt)len;
+-
+-		do {
+-			size_t have;
+-
+-			zs->next_out = file->z_buf;
+-			zs->avail_out = (uInt)file->buf_size;
+-
+-			if (deflate(zs, file->flush_mode) == Z_STREAM_ERROR) {
+-				file->last_error = BUFERR_ZLIB;
+-				return -1;
+-			}
+-
+-			have = file->buf_size - (size_t)zs->avail_out;
+-
+-			if (p_write(file->fd, file->z_buf, have) < 0) {
+-				file->last_error = BUFERR_WRITE;
+-				return -1;
+-			}
+-
+-		} while (zs->avail_out == 0);
+-
+-		GIT_ASSERT(zs->avail_in == 0);
+-
+-		if (file->compute_digest)
+-			git_hash_update(&file->digest, source, len);
+-	}
+-
+-	return 0;
+-}
+-
+ #define MAX_SYMLINK_DEPTH 5
+ 
+ static int resolve_symlink(git_str *out, const char *path)
+@@ -316,21 +277,9 @@ int git_filebuf_open_withsize(git_filebuf *file, const char *path, int flags, mo
+ 
+ 	compression = flags >> GIT_FILEBUF_DEFLATE_SHIFT;
+ 
+-	/* If we are deflating on-write, */
+ 	if (compression != 0) {
+-		/* Initialize the ZLib stream */
+-		if (deflateInit(&file->zs, compression) != Z_OK) {
+-			git_error_set(GIT_ERROR_ZLIB, "failed to initialize zlib");
+-			goto cleanup;
+-		}
+-
+-		/* Allocate the Zlib cache buffer */
+-		file->z_buf = git__malloc(file->buf_size);
+-		GIT_ERROR_CHECK_ALLOC(file->z_buf);
+-
+-		/* Never flush */
+-		file->flush_mode = Z_NO_FLUSH;
+-		file->write = &write_deflate;
++		git_error_set(GIT_ERROR_ZLIB, "deflate is disabled in minimal libgit2");
++		goto cleanup;
+ 	} else {
+ 		file->write = &write_normal;
+ 	}
+diff --git a/src/util/hash.c b/src/util/hash.c
+--- a/src/util/hash.c
++++ b/src/util/hash.c
+@@ -9,8 +9,7 @@
+ 
+ int git_hash_global_init(void)
+ {
+-	if (git_hash_sha1_global_init() < 0 ||
+-	    git_hash_sha256_global_init() < 0)
++	if (git_hash_sha1_global_init() < 0)
+ 		return -1;
+ 
+ 	return 0;
+@@ -22,13 +21,11 @@ int git_hash_ctx_init(git_hash_ctx *ctx, git_hash_algorithm_t algorithm)
+ 
+ 	switch (algorithm) {
+ 	case GIT_HASH_ALGORITHM_SHA1:
+-		error = git_hash_sha1_ctx_init(&ctx->ctx.sha1);
+-		break;
+ 	case GIT_HASH_ALGORITHM_SHA256:
+-		error = git_hash_sha256_ctx_init(&ctx->ctx.sha256);
++		error = git_hash_sha1_ctx_init(&ctx->ctx.sha1);
+ 		break;
+ 	default:
+-		git_error_set(GIT_ERROR_INTERNAL, "unknown hash algorithm");
++		git_error_set(GIT_ERROR_INTERNAL, "unsupported hash algorithm");
+ 		error = -1;
+ 	}
+ 
+@@ -40,10 +37,8 @@ void git_hash_ctx_cleanup(git_hash_ctx *ctx)
+ {
+ 	switch (ctx->algorithm) {
+ 	case GIT_HASH_ALGORITHM_SHA1:
+-		git_hash_sha1_ctx_cleanup(&ctx->ctx.sha1);
+-		return;
+ 	case GIT_HASH_ALGORITHM_SHA256:
+-		git_hash_sha256_ctx_cleanup(&ctx->ctx.sha256);
++		git_hash_sha1_ctx_cleanup(&ctx->ctx.sha1);
+ 		return;
+ 	default:
+ 		/* unreachable */ ;
+@@ -54,14 +49,13 @@ int git_hash_init(git_hash_ctx *ctx)
+ {
+ 	switch (ctx->algorithm) {
+ 	case GIT_HASH_ALGORITHM_SHA1:
+-		return git_hash_sha1_init(&ctx->ctx.sha1);
+ 	case GIT_HASH_ALGORITHM_SHA256:
+-		return git_hash_sha256_init(&ctx->ctx.sha256);
++		return git_hash_sha1_init(&ctx->ctx.sha1);
+ 	default:
+ 		/* unreachable */ ;
+ 	}
+ 
+-	git_error_set(GIT_ERROR_INTERNAL, "unknown hash algorithm");
++	git_error_set(GIT_ERROR_INTERNAL, "unsupported hash algorithm");
+ 	return -1;
+ }
+ 
+@@ -69,14 +63,13 @@ int git_hash_update(git_hash_ctx *ctx, const void *data, size_t len)
+ {
+ 	switch (ctx->algorithm) {
+ 	case GIT_HASH_ALGORITHM_SHA1:
+-		return git_hash_sha1_update(&ctx->ctx.sha1, data, len);
+ 	case GIT_HASH_ALGORITHM_SHA256:
+-		return git_hash_sha256_update(&ctx->ctx.sha256, data, len);
++		return git_hash_sha1_update(&ctx->ctx.sha1, data, len);
+ 	default:
+ 		/* unreachable */ ;
+ 	}
+ 
+-	git_error_set(GIT_ERROR_INTERNAL, "unknown hash algorithm");
++	git_error_set(GIT_ERROR_INTERNAL, "unsupported hash algorithm");
+ 	return -1;
+ }
+ 
+@@ -85,13 +78,18 @@ int git_hash_final(unsigned char *out, git_hash_ctx *ctx)
+ 	switch (ctx->algorithm) {
+ 	case GIT_HASH_ALGORITHM_SHA1:
+ 		return git_hash_sha1_final(out, &ctx->ctx.sha1);
+-	case GIT_HASH_ALGORITHM_SHA256:
+-		return git_hash_sha256_final(out, &ctx->ctx.sha256);
++	case GIT_HASH_ALGORITHM_SHA256: {
++		int err = git_hash_sha1_final(out, &ctx->ctx.sha1);
++		if (err == 0)
++			memset(out + GIT_HASH_SHA1_SIZE, 0,
++			       GIT_HASH_SHA256_SIZE - GIT_HASH_SHA1_SIZE);
++		return err;
++	}
+ 	default:
+ 		/* unreachable */ ;
+ 	}
+ 
+-	git_error_set(GIT_ERROR_INTERNAL, "unknown hash algorithm");
++	git_error_set(GIT_ERROR_INTERNAL, "unsupported hash algorithm");
+ 	return -1;
+ }
+ 
+diff --git a/src/util/hash.h b/src/util/hash.h
+--- a/src/util/hash.h
++++ b/src/util/hash.h
+@@ -28,7 +28,6 @@ typedef enum {
+ typedef struct git_hash_ctx {
+ 	union {
+ 		git_hash_sha1_ctx sha1;
+-		git_hash_sha256_ctx sha256;
+ 	} ctx;
+ 	git_hash_algorithm_t algorithm;
+ } git_hash_ctx;
+diff --git a/src/util/hash/sha1dc/sha1.c b/src/util/hash/sha1dc/sha1.c
+--- a/src/util/hash/sha1dc/sha1.c
++++ b/src/util/hash/sha1dc/sha1.c
+@@ -1,3 +1,5 @@
++#define SHA1DC_NO_STANDARD_INCLUDES 1
++#include "git2_util.h"
+ /***
+ * Copyright 2017 Marc Stevens <marc@marc-stevens.nl>, Dan Shumow (danshu@microsoft.com)
+ * Distributed under the MIT Software License.
+diff --git a/src/util/hash/sha1dc/ubc_check.c b/src/util/hash/sha1dc/ubc_check.c
+--- a/src/util/hash/sha1dc/ubc_check.c
++++ b/src/util/hash/sha1dc/ubc_check.c
+@@ -1,3 +1,5 @@
++#define SHA1DC_NO_STANDARD_INCLUDES 1
++#include "git2_util.h"
+ /***
+ * Copyright 2017 Marc Stevens <marc@marc-stevens.nl>, Dan Shumow <danshu@microsoft.com>
+ * Distributed under the MIT Software License.
+diff --git a/src/util/regexp.h b/src/util/regexp.h
+--- a/src/util/regexp.h
++++ b/src/util/regexp.h
+@@ -23,6 +23,9 @@ typedef pcre2_code *git_regexp;
+ # include <regex.h>
+ typedef regex_t git_regexp;
+ # define GIT_REGEX_INIT { 0 }
++#elif defined(GIT_REGEX_NONE)
++typedef int git_regexp;
++# define GIT_REGEX_INIT 0
+ #else
+ # error "No regex backend"
+ #endif
+diff --git a/src/util/zstream.c b/src/util/zstream.c
+--- a/src/util/zstream.c
++++ b/src/util/zstream.c
+@@ -41,7 +41,7 @@ int git_zstream_init(git_zstream *zstream, git_zstream_t type)
+ 	if (zstream->type == GIT_ZSTREAM_INFLATE)
+ 		zstream->zerr = inflateInit(&zstream->z);
+ 	else
+-		zstream->zerr = deflateInit(&zstream->z, Z_DEFAULT_COMPRESSION);
++		zstream->zerr = Z_STREAM_ERROR;
+ 	return zstream_seterr(zstream);
+ }
+ 
+@@ -49,16 +49,12 @@ void git_zstream_free(git_zstream *zstream)
+ {
+ 	if (zstream->type == GIT_ZSTREAM_INFLATE)
+ 		inflateEnd(&zstream->z);
+-	else
+-		deflateEnd(&zstream->z);
+ }
+ 
+ void git_zstream_reset(git_zstream *zstream)
+ {
+ 	if (zstream->type == GIT_ZSTREAM_INFLATE)
+ 		inflateReset(&zstream->z);
+-	else
+-		deflateReset(&zstream->z);
+ 	zstream->in = NULL;
+ 	zstream->in_len = 0;
+ 	zstream->zerr = Z_STREAM_END;
+@@ -122,7 +118,7 @@ int git_zstream_get_output_chunk(
+ 	if (zstream->type == GIT_ZSTREAM_INFLATE)
+ 		zstream->zerr = inflate(&zstream->z, zstream->flush);
+ 	else
+-		zstream->zerr = deflate(&zstream->z, zstream->flush);
++		zstream->zerr = Z_STREAM_ERROR;
+ 
+ 	if (zstream_seterr(zstream))
+ 		return -1;

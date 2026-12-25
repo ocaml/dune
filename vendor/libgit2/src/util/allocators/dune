@@ -1,0 +1,15 @@
+(foreign_library
+ (archive_name git2_allocators)
+ (language c)
+ (include_dirs ../../../include)
+ (extra_deps
+  (glob_files *.h)
+  (glob_files ../*.h)
+  (glob_files ../unix/*.h)
+  (glob_files ../win32/*.h))
+ (flags
+  :standard
+  -I
+  ..
+  (:include ../../../flags/c_flags.sexp))
+ (names failalloc stdalloc))

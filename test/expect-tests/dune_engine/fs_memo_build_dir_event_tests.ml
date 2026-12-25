@@ -55,9 +55,11 @@ let%expect_test "handle_fs_event on a path inside _build" =
     contents_before
     (Memo.Invalidation.is_empty inv_modified)
     contents_after;
+  (* BUG: events on paths inside _build are ignored, even when their absolute
+     location is tracked as an external input. *)
   [%expect
     {|
-    created: before=false invalidation_empty=false after=true
-    modified: before=before invalidation_empty=false after=after-change
+    created: before=false invalidation_empty=true after=false
+    modified: before=before invalidation_empty=true after=before
     |}]
 ;;

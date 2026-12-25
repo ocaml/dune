@@ -291,6 +291,17 @@ let rec continue : type a. a continuation -> a -> eff =
 ;;
 
 let return x = Return_t x
+
+let[@inline] is_return = function
+  | Return_t _ -> true
+  | _ -> false
+;;
+
+let[@inline] peek_return = function
+  | Return_t x -> Some x
+  | _ -> None
+;;
+
 let bind t ~f = Bind_t (t, f)
 let bind_apply t f x = Bind_apply_t (t, f, x)
 let bind_result t ~f = Bind_result_t (t, f)
@@ -300,6 +311,11 @@ let[@inline] map t ~f =
   | Map_t (t, g) -> Map2_t (t, g, f)
   | Map2_t (t, g, h) -> Map3_t (t, g, h, f)
   | t -> Map_t (t, f)
+;;
+
+let[@inline] ignore = function
+  | Return_t _ -> Return_t ()
+  | t -> map t ~f:ignore
 ;;
 
 let with_error_handler f ~on_error = With_error_handler_t (f, on_error)
@@ -370,6 +386,11 @@ let primitive f x = Primitive_t (f, x)
 let primitive2 f x y = Primitive2_t (f, x, y)
 let primitive4 f w x y z = Primitive4_t (f, w, x, y, z)
 
+let eval_t t k =
+  try eval t k with
+  | exn -> Reraise (Exn_with_backtrace.capture exn)
+;;
+
 let apply_t f x k =
   try eval (f x) k with
   | exn -> Reraise (Exn_with_backtrace.capture exn)
@@ -425,14 +446,31 @@ let run_work = function
   | Apply_thunk_work (f, k) -> apply_t f () k
 ;;
 
-let run_parallel_iter_seq (seq : _ Seq.t) f k =
+let rec run_parallel_iter_seq (seq : _ Seq.t) f k =
   match seq () with
   | Nil -> continue k ()
   | Cons (x, seq) ->
-    let left_over = ref 1 in
-    let complete = Parallel_unit_complete (left_over, k) in
-    let f' x = apply_t f x complete in
-    nfork_seq left_over x seq f'
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match seq () with
+        | Nil -> Reraise exn
+        | Cons (y, seq) ->
+          let left_over = ref 2 in
+          let complete = Parallel_unit_complete (left_over, k) in
+          let f' x = apply_t f x complete in
+          Fork (Reraise exn, Nfork_seq_work (left_over, y, seq, f')))
+     | Return_t () -> run_parallel_iter_seq seq f k
+     | t ->
+       (match seq () with
+        | Nil -> eval_t t k
+        | Cons (y, seq) ->
+          let left_over = ref 2 in
+          let complete = Parallel_unit_complete (left_over, k) in
+          let f' x = apply_t f x complete in
+          (match eval_t t complete with
+           | End_of_fiber () -> nfork_seq left_over y seq f'
+           | eff -> Fork (eff, Nfork_seq_work (left_over, y, seq, f')))))
 ;;
 
 let parallel_iter_seq seq ~f = primitive2 run_parallel_iter_seq seq f
@@ -580,21 +618,39 @@ let of_thunk f = Thunk_t f
 let of_thunk_apply f x = Thunk_apply_t (f, x)
 
 module O = struct
-  let ( >>> ) a b = bind a ~f:(fun () -> b)
+  let ( >>> ) a b =
+    match a with
+    | Return_t () -> b
+    | a -> bind a ~f:(fun () -> b)
+  ;;
+
   let ( >>= ) t f = bind t ~f
   let ( >>| ) t f = map t ~f
   let ( let+ ) = ( >>| )
   let ( let* ) = ( >>= )
-  let ( and* ) a b = fork_and_join (fun () -> a) (fun () -> b)
+
+  let ( and* ) a b =
+    match a, b with
+    | Return_t x, Return_t y -> Return_t (x, y)
+    | Return_t x, b -> map b ~f:(fun y -> x, y)
+    | a, Return_t y -> map a ~f:(fun x -> x, y)
+    | a, b -> fork_and_join (fun () -> a) (fun () -> b)
+  ;;
+
   let ( and+ ) = ( and* )
 end
 
 open O
 
 let both a b =
-  let* x = a in
-  let* y = b in
-  return (x, y)
+  match a, b with
+  | Return_t x, Return_t y -> Return_t (x, y)
+  | Return_t x, b -> map b ~f:(fun y -> x, y)
+  | a, Return_t y -> map a ~f:(fun x -> x, y)
+  | a, b ->
+    let* x = a in
+    let* y = b in
+    return (x, y)
 ;;
 
 let sequential_map l ~f =
@@ -619,16 +675,31 @@ let sequential_iter l ~f =
   loop l
 ;;
 
-let run_parallel_iter l f k =
+let rec run_parallel_iter l f k =
   match l with
   | [] -> continue k ()
-  | [ x ] -> apply_t f x k
-  | x :: l ->
-    let len = List.length l + 1 in
-    let left_over = ref len in
-    let complete = Parallel_unit_complete (left_over, k) in
-    let f' x = apply_t f x complete in
-    nfork x l f'
+  | x :: rest ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match rest with
+        | [] -> Reraise exn
+        | y :: rest ->
+          let left_over = ref (List.length rest + 2) in
+          let complete = Parallel_unit_complete (left_over, k) in
+          let f' x = apply_t f x complete in
+          Fork (Reraise exn, Nfork_work (y, rest, f')))
+     | Return_t () -> run_parallel_iter rest f k
+     | t ->
+       (match rest with
+        | [] -> eval_t t k
+        | y :: rest ->
+          let left_over = ref (List.length rest + 2) in
+          let complete = Parallel_unit_complete (left_over, k) in
+          let f' x = apply_t f x complete in
+          (match eval_t t complete with
+           | End_of_fiber () -> nfork y rest f'
+           | eff -> Fork (eff, Nfork_work (y, rest, f')))))
 ;;
 
 let parallel_iter l ~f = primitive2 run_parallel_iter l f

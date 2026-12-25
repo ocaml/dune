@@ -18,6 +18,15 @@ type 'a fiber := 'a t
 (** Create a fiber that has already terminated. *)
 val return : 'a -> 'a t
 
+(** Whether a fiber was constructed directly with [return]. *)
+val is_return : _ t -> bool
+
+(** Extract the value of a fiber constructed directly with [return]. *)
+val peek_return : 'a t -> 'a option
+
+(** Discard the result of a fiber, preserving [is_return] on [return] values. *)
+val ignore : _ t -> unit t
+
 (** Convert a thunk to a fiber, making sure the thunk runs in the context of the fiber
     rather than in the current context.
     [of_thunk f] is equivalent to [return () >>= f] but is more explicit. *)

@@ -38,13 +38,13 @@ let%expect_test "sexp_for_digest" =
        (Conv.field "e" (Conv.optional Conv.char)));
   [%expect
     {|
-      (Iso
-       (Both
-        (Both (Field a (Required String)) (Field b (Optional Int)))
-        (Iso
-         (Both
-          (Field c (Required Float))
-          (Both (Field d (Required Unit)) (Field e (Optional Char))))))) |}];
+    (Record_fields
+     (Field a (Required String))
+     (Field b (Optional Int))
+     (Field c (Required Float))
+     (Field d (Required Unit))
+     (Field e (Optional Char)))
+    |}];
   print_sexp_for_digest (Conv.iso Conv.sexp (fun x -> x) (fun x -> x));
   [%expect {| (Iso Sexp) |}];
   let list_conv inner =
@@ -107,7 +107,7 @@ let%expect_test "print digests for all declared RPCs" =
         Response: Unit
       Version 3:
         Request: String
-        Response: 0e3f2f6008422025e109eea164914c9b
+        Response: 0156e49fd56e99a848637ed11f5ed44b
     flush-file-watcher
       Version 1:
         Request: Unit
@@ -123,13 +123,13 @@ let%expect_test "print digests for all declared RPCs" =
     promote_many
       Version 1:
         Request: (Iso (List String))
-        Response: 0e3f2f6008422025e109eea164914c9b
+        Response: 0156e49fd56e99a848637ed11f5ed44b
       Version 2:
         Request: d45d16a280aee5f61d5045595dfae97d
-        Response: 0e3f2f6008422025e109eea164914c9b
+        Response: 0156e49fd56e99a848637ed11f5ed44b
       Version 3:
         Request: f4a914559211335470846a71846951cc
-        Response: 0e3f2f6008422025e109eea164914c9b
+        Response: 0156e49fd56e99a848637ed11f5ed44b
     pending_promotions
       Version 1:
         Request: Unit
@@ -141,7 +141,7 @@ let%expect_test "print digests for all declared RPCs" =
     runtest
       Version 1:
         Request: (List String)
-        Response: 0e3f2f6008422025e109eea164914c9b
+        Response: 0156e49fd56e99a848637ed11f5ed44b
     server_info
       Version 1:
         Request: Unit
@@ -160,7 +160,7 @@ let%expect_test "print digests for all declared RPCs" =
         Response: 05a2a32fbb77ffc0f4b755ac82beedc4
       Version 2:
         Request: (List String)
-        Response: 0e3f2f6008422025e109eea164914c9b
+        Response: 0156e49fd56e99a848637ed11f5ed44b
     cancel-request
       Version 1:
         Payload: Sexp
@@ -196,13 +196,13 @@ let%expect_test "print digests for all declared RPCs" =
     poll/progress
       Version 1:
         Request: Sexp
-        Response: 889aa68f4ad3fc68ef5dfffbb7282c18
+        Response: ee1a7c8097cd57b6d96309d33d283ec9
       Version 2:
         Request: Sexp
-        Response: 929074caab98360dc7116b6f27c2b9ad
+        Response: 0d969a7777bfa8ba14c1ef96e365990d
       Version 3:
         Request: Sexp
-        Response: a93de7f59ba3f920d347184523437637
+        Response: 6e7ea99d7ded2428bb4caefa01150338
     cancel-poll/running-jobs
       Version 1:
         Payload: Sexp

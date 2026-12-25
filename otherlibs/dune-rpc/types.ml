@@ -309,40 +309,34 @@ module Packet = struct
 
   let sexp =
     let open Conv in
-    let to_ (id, result, call) =
-      match id, result, call with
-      | Some id, None, Some call -> Request (id, call)
-      | None, None, Some call -> Notification call
-      | Some id, Some result, None -> Response (id, result)
-      | _, _, _ -> Conv.error (Parse_error { message = "invalid packet"; payload = [] })
-    in
-    let from = function
-      | Request (id, payload) -> Some id, None, Some payload
-      | Response (id, response) -> Some id, Some response, None
-      | Notification call -> None, None, Some call
-    in
     record
-    @@ iso
-         (let id = Id.optional_field in
-          let result = field "result" (optional Response.result) in
-          let method_ = field "method" (optional Method.Name.sexp) in
-          let params = field "params" (optional sexp) in
-          let call =
-            iso
-              (both method_ params)
-              (fun (method_, params) ->
-                 match method_, params with
-                 | Some method_, Some params -> Some { Call.method_; params }
-                 | None, None -> None
-                 | Some _, None | None, Some _ ->
-                   Conv.error (Parse_error { message = "invalid call"; payload = [] }))
-              (function
-                | Some { Call.method_; params } -> Some method_, Some params
-                | None -> None, None)
-          in
-          three id result call)
-         to_
-         from
+      (Record.make (fun id result method_ params ->
+         let call =
+           match method_, params with
+           | Some method_, Some params -> Some { Call.method_; params }
+           | None, None -> None
+           | Some _, None | None, Some _ ->
+             Conv.error (Parse_error { message = "invalid call"; payload = [] })
+         in
+         match id, result, call with
+         | Some id, None, Some call -> Request (id, call)
+         | None, None, Some call -> Notification call
+         | Some id, Some result, None -> Response (id, result)
+         | _, _, _ ->
+           Conv.error (Parse_error { message = "invalid packet"; payload = [] }))
+       |> Record.add Id.optional_field ~get:(function
+         | Request (id, _) | Response (id, _) -> Some id
+         | Notification _ -> None)
+       |> Record.field "result" (optional Response.result) ~get:(function
+         | Response (_, response) -> Some response
+         | Request _ | Notification _ -> None)
+       |> Record.field "method" (optional Method.Name.sexp) ~get:(function
+         | Request (_, { method_; _ }) | Notification { method_; _ } -> Some method_
+         | Response _ -> None)
+       |> Record.field "params" (optional sexp) ~get:(function
+         | Request (_, { params; _ }) | Notification { params; _ } -> Some params
+         | Response _ -> None)
+       |> Record.finish)
   ;;
 end
 

@@ -348,40 +348,29 @@ module User_message = struct
   let sexp_without_annots =
     let open Conv in
     let sexp_pp = Pp.sexp Style.sexp in
-    let from
-          { loc
-          ; paragraphs
-          ; hints
-          ; compound = _
-          ; context
-          ; dir
-          ; has_embedded_location = _
-          ; needs_stack_trace = _
-          ; promotion = _
-          }
-      =
-      let loc = Option.map loc ~f:Import.Loc.to_lexbuf_loc in
-      loc, paragraphs, hints, context, dir
-    in
-    let to_ (loc, paragraphs, hints, context, dir) =
-      let loc = Option.map loc ~f:Import.Loc.of_lexbuf_loc in
-      { loc
-      ; paragraphs
-      ; hints
-      ; context
-      ; dir
-      ; compound = []
-      ; needs_stack_trace = false
-      ; has_embedded_location = false
-      ; promotion = None
-      }
-    in
-    let loc = field "loc" (optional Loc.sexp) in
-    let paragraphs = field "paragraphs" (required (list sexp_pp)) in
-    let hints = field "hints" (required (list sexp_pp)) in
-    let context = field "context" (optional string) in
-    let dir = field "dir" (optional string) in
-    iso (record (five loc paragraphs hints context dir)) to_ from
+    record
+      (Record.make (fun loc paragraphs hints context dir ->
+         let loc = Option.map loc ~f:Import.Loc.of_lexbuf_loc in
+         { loc
+         ; paragraphs
+         ; hints
+         ; context
+         ; dir
+         ; compound = []
+         ; needs_stack_trace = false
+         ; has_embedded_location = false
+         ; promotion = None
+         })
+       |> Record.field "loc" (optional Loc.sexp) ~get:(fun { loc; _ } ->
+         Option.map loc ~f:Import.Loc.to_lexbuf_loc)
+       |> Record.field
+            "paragraphs"
+            (required (list sexp_pp))
+            ~get:(fun { paragraphs; _ } -> paragraphs)
+       |> Record.field "hints" (required (list sexp_pp)) ~get:(fun { hints; _ } -> hints)
+       |> Record.field "context" (optional string) ~get:(fun { context; _ } -> context)
+       |> Record.field "dir" (optional string) ~get:(fun { dir; _ } -> dir)
+       |> Record.finish)
   ;;
 end
 
@@ -600,13 +589,49 @@ module Progress = struct
     | Interrupted
     | Success
 
-  let make_sexp fields of_fields to_fields =
+  type in_progress =
+    { complete : int
+    ; remaining : int
+    ; failed : int
+    ; running_jobs : int
+    ; goals : int
+    ; run : int option
+    ; started_at : float option
+    ; action_duration : float
+    }
+
+  let make_sexp fields =
     let open Conv in
     let waiting = constr "waiting" unit (fun () -> Waiting) in
     let failed = constr "failed" unit (fun () -> Failed) in
     let interrupted = constr "interrupted" unit (fun () -> Interrupted) in
     let success = constr "success" unit (fun () -> Success) in
-    let in_progress = constr "in_progress" (record fields) of_fields in
+    let in_progress =
+      constr
+        "in_progress"
+        (record fields)
+        (fun
+            { complete
+            ; remaining
+            ; failed
+            ; running_jobs
+            ; goals
+            ; run
+            ; started_at
+            ; action_duration
+            }
+           ->
+           In_progress
+             { complete
+             ; remaining
+             ; failed
+             ; running_jobs
+             ; goals
+             ; run
+             ; started_at
+             ; action_duration
+             })
+    in
     sum
       [ econstr waiting
       ; econstr failed
@@ -627,110 +652,91 @@ module Progress = struct
             ; action_duration
             } ->
           case
-            (to_fields
-               ~complete
-               ~remaining
-               ~failed
-               ~running_jobs
-               ~goals
-               ~run
-               ~started_at
-               ~action_duration)
+            { complete
+            ; remaining
+            ; failed
+            ; running_jobs
+            ; goals
+            ; run
+            ; started_at
+            ; action_duration
+            }
             in_progress
         | Failed -> case () failed
         | Interrupted -> case () interrupted
         | Success -> case () success)
   ;;
 
-  let complete = Conv.(field "complete" (required int))
-  let remaining = Conv.(field "remaining" (required int))
-  let failed = Conv.(field "failed" (required int))
-
   let legacy_in_progress ~complete ~remaining ~failed =
-    In_progress
-      { complete
-      ; remaining
-      ; failed
-      ; running_jobs = 0
-      ; goals = 0
-      ; run = None
-      ; started_at = None
-      ; action_duration = 0.
-      }
+    { complete
+    ; remaining
+    ; failed
+    ; running_jobs = 0
+    ; goals = 0
+    ; run = None
+    ; started_at = None
+    ; action_duration = 0.
+    }
   ;;
 
   let sexp_v1 =
+    let open Conv in
     make_sexp
-      (Conv.both complete remaining)
-      (fun (complete, remaining) -> legacy_in_progress ~complete ~remaining ~failed:0)
-      (fun ~complete
-        ~remaining
-        ~failed:_
-        ~running_jobs:_
-        ~goals:_
-        ~run:_
-        ~started_at:_
-        ~action_duration:_ -> complete, remaining)
+      (Record.make (fun complete remaining ->
+         legacy_in_progress ~complete ~remaining ~failed:0)
+       |> Record.field "complete" (required int) ~get:(fun { complete; _ } -> complete)
+       |> Record.field "remaining" (required int) ~get:(fun { remaining; _ } -> remaining)
+       |> Record.finish)
   ;;
 
   let sexp_v2 =
+    let open Conv in
     make_sexp
-      (Conv.three complete remaining failed)
-      (fun (complete, remaining, failed) ->
+      (Record.make (fun complete remaining failed ->
          legacy_in_progress ~complete ~remaining ~failed)
-      (fun ~complete
-        ~remaining
-        ~failed
-        ~running_jobs:_
-        ~goals:_
-        ~run:_
-        ~started_at:_
-        ~action_duration:_ -> complete, remaining, failed)
+       |> Record.field "complete" (required int) ~get:(fun { complete; _ } -> complete)
+       |> Record.field "remaining" (required int) ~get:(fun { remaining; _ } -> remaining)
+       |> Record.field "failed" (required int) ~get:(fun { failed; _ } -> failed)
+       |> Record.finish)
   ;;
 
   let sexp =
     let open Conv in
-    let running_jobs = field "running_jobs" (required int) in
-    let goals = field "goals" (required int) in
-    let run = field "run" (optional int) in
-    let started_at = field "started_at" (optional float) in
-    let action_duration = field "action_duration" (required float) in
     make_sexp
-      (eight complete remaining failed running_jobs goals run started_at action_duration)
-      (fun ( complete
-           , remaining
-           , failed
-           , running_jobs
-           , goals
-           , run
-           , started_at
-           , action_duration ) ->
-         In_progress
-           { complete
-           ; remaining
-           ; failed
-           ; running_jobs
-           ; goals
-           ; run
-           ; started_at
-           ; action_duration
-           })
-      (fun ~complete
-        ~remaining
-        ~failed
-        ~running_jobs
-        ~goals
-        ~run
-        ~started_at
-        ~action_duration ->
-         ( complete
-         , remaining
-         , failed
-         , running_jobs
-         , goals
-         , run
-         , started_at
-         , action_duration ))
+      (Record.make
+         (fun
+             complete
+              remaining
+              failed
+              running_jobs
+              goals
+              run
+              started_at
+              action_duration
+            ->
+            { complete
+            ; remaining
+            ; failed
+            ; running_jobs
+            ; goals
+            ; run
+            ; started_at
+            ; action_duration
+            })
+       |> Record.field "complete" (required int) ~get:(fun { complete; _ } -> complete)
+       |> Record.field "remaining" (required int) ~get:(fun { remaining; _ } -> remaining)
+       |> Record.field "failed" (required int) ~get:(fun { failed; _ } -> failed)
+       |> Record.field "running_jobs" (required int) ~get:(fun { running_jobs; _ } ->
+         running_jobs)
+       |> Record.field "goals" (required int) ~get:(fun { goals; _ } -> goals)
+       |> Record.field "run" (optional int) ~get:(fun { run; _ } -> run)
+       |> Record.field "started_at" (optional float) ~get:(fun { started_at; _ } ->
+         started_at)
+       |> Record.field
+            "action_duration"
+            (required float)
+            ~get:(fun { action_duration; _ } -> action_duration)
+       |> Record.finish)
   ;;
 end
 
@@ -868,12 +874,21 @@ module Compound_user_error = struct
 
   let sexp =
     let open Conv in
-    let from { main; related; severity } = main, related, severity in
-    let to_ (main, related, severity) = create ~main ~related ~severity in
-    let main = field "main" (required User_message.sexp_without_annots) in
-    let related = field "related" (required (list User_message.sexp_without_annots)) in
-    let severity = field "severity" (required Diagnostic.sexp_severity) in
-    iso (record (three main related severity)) to_ from
+    record
+      (Record.make (fun main related severity -> create ~main ~related ~severity)
+       |> Record.field
+            "main"
+            (required User_message.sexp_without_annots)
+            ~get:(fun { main; _ } -> main)
+       |> Record.field
+            "related"
+            (required (list User_message.sexp_without_annots))
+            ~get:(fun { related; _ } -> related)
+       |> Record.field
+            "severity"
+            (required Diagnostic.sexp_severity)
+            ~get:(fun { severity; _ } -> severity)
+       |> Record.finish)
   ;;
 
   let to_dyn { main; related; severity } =

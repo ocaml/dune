@@ -487,49 +487,6 @@ let field name spec = Field (name, spec)
 let enum choices = Enum choices
 let bool = enum Bool.all
 
-let three a b c =
-  iso (Both (a, Both (b, c))) (fun (x, (y, z)) -> x, y, z) (fun (x, y, z) -> x, (y, z))
-;;
-
-let four a b c d =
-  iso
-    (both (both a b) (both c d))
-    (fun ((w, x), (y, z)) -> w, x, y, z)
-    (fun (w, x, y, z) -> (w, x), (y, z))
-;;
-
-let five a b c d e =
-  iso
-    (both (both a b) (three c d e))
-    (fun ((a, b), (c, d, e)) -> a, b, c, d, e)
-    (fun (a, b, c, d, e) -> (a, b), (c, d, e))
-;;
-
-let six a b c d e f =
-  iso
-    (both (three a b c) (three d e f))
-    (fun ((a, b, c), (d, e, f)) -> a, b, c, d, e, f)
-    (fun (a, b, c, d, e, f) -> (a, b, c), (d, e, f))
-;;
-
-let seven a b c d e f g =
-  iso
-    (both (three a b c) (four d e f g))
-    (fun ((a, b, c), (d, e, f, g)) -> a, b, c, d, e, f, g)
-    (fun (a, b, c, d, e, f, g) -> (a, b, c), (d, e, f, g))
-;;
-
-let eight a b c d e f g h =
-  iso
-    (both (four a b c d) (four e f g h))
-    (fun ((a, b, c, d), (e, f, g, h)) -> a, b, c, d, e, f, g, h)
-    (fun (a, b, c, d, e, f, g, h) -> (a, b, c, d), (e, f, g, h))
-;;
-
-let sexp = Sexp
-let required x = Required x
-let optional x = Optional x
-
 module Record = struct
   type ('record, 'remaining) builder = ('record, 'remaining) record_builder
 
@@ -539,6 +496,72 @@ module Record = struct
   let finish builder = Record_fields builder
 end
 
+let three a b c =
+  Record.make (fun x y z -> x, y, z)
+  |> Record.add a ~get:(fun (x, _, _) -> x)
+  |> Record.add b ~get:(fun (_, y, _) -> y)
+  |> Record.add c ~get:(fun (_, _, z) -> z)
+  |> Record.finish
+;;
+
+let four a b c d =
+  Record.make (fun w x y z -> w, x, y, z)
+  |> Record.add a ~get:(fun (w, _, _, _) -> w)
+  |> Record.add b ~get:(fun (_, x, _, _) -> x)
+  |> Record.add c ~get:(fun (_, _, y, _) -> y)
+  |> Record.add d ~get:(fun (_, _, _, z) -> z)
+  |> Record.finish
+;;
+
+let five a b c d e =
+  Record.make (fun a b c d e -> a, b, c, d, e)
+  |> Record.add a ~get:(fun (a, _, _, _, _) -> a)
+  |> Record.add b ~get:(fun (_, b, _, _, _) -> b)
+  |> Record.add c ~get:(fun (_, _, c, _, _) -> c)
+  |> Record.add d ~get:(fun (_, _, _, d, _) -> d)
+  |> Record.add e ~get:(fun (_, _, _, _, e) -> e)
+  |> Record.finish
+;;
+
+let six a b c d e f =
+  Record.make (fun a b c d e f -> a, b, c, d, e, f)
+  |> Record.add a ~get:(fun (a, _, _, _, _, _) -> a)
+  |> Record.add b ~get:(fun (_, b, _, _, _, _) -> b)
+  |> Record.add c ~get:(fun (_, _, c, _, _, _) -> c)
+  |> Record.add d ~get:(fun (_, _, _, d, _, _) -> d)
+  |> Record.add e ~get:(fun (_, _, _, _, e, _) -> e)
+  |> Record.add f ~get:(fun (_, _, _, _, _, f) -> f)
+  |> Record.finish
+;;
+
+let seven a b c d e f g =
+  Record.make (fun a b c d e f g -> a, b, c, d, e, f, g)
+  |> Record.add a ~get:(fun (a, _, _, _, _, _, _) -> a)
+  |> Record.add b ~get:(fun (_, b, _, _, _, _, _) -> b)
+  |> Record.add c ~get:(fun (_, _, c, _, _, _, _) -> c)
+  |> Record.add d ~get:(fun (_, _, _, d, _, _, _) -> d)
+  |> Record.add e ~get:(fun (_, _, _, _, e, _, _) -> e)
+  |> Record.add f ~get:(fun (_, _, _, _, _, f, _) -> f)
+  |> Record.add g ~get:(fun (_, _, _, _, _, _, g) -> g)
+  |> Record.finish
+;;
+
+let eight a b c d e f g h =
+  Record.make (fun a b c d e f g h -> a, b, c, d, e, f, g, h)
+  |> Record.add a ~get:(fun (a, _, _, _, _, _, _, _) -> a)
+  |> Record.add b ~get:(fun (_, b, _, _, _, _, _, _) -> b)
+  |> Record.add c ~get:(fun (_, _, c, _, _, _, _, _) -> c)
+  |> Record.add d ~get:(fun (_, _, _, d, _, _, _, _) -> d)
+  |> Record.add e ~get:(fun (_, _, _, _, e, _, _, _) -> e)
+  |> Record.add f ~get:(fun (_, _, _, _, _, f, _, _) -> f)
+  |> Record.add g ~get:(fun (_, _, _, _, _, _, g, _) -> g)
+  |> Record.add h ~get:(fun (_, _, _, _, _, _, _, h) -> h)
+  |> Record.finish
+;;
+
+let sexp = Sexp
+let required x = Required x
+let optional x = Optional x
 let fdecl_id = ref 0
 
 let fixpoint f =

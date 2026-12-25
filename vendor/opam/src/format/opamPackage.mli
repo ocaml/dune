@@ -39,6 +39,10 @@ end
 module Name: sig
   include OpamStd.ABSTRACT
 
+  (** Construct a package name from a string already validated to satisfy
+      [of_string]'s invariants. *)
+  val unsafe_of_string: string -> t
+
   (** Compare two package names *)
   val compare: t -> t -> int
 

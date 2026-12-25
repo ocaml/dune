@@ -692,23 +692,41 @@ module OpamString = struct
   let rcut_at = cut_at_aux String.rindex
 
   let split s c =
-    (* old compat version (Re 1.2.0)
-       {[Re_str.split (Re_str.regexp (Printf.sprintf "[%c]+" c)) s]} *)
-    Re.(split (compile (rep1 (char c)))) s
+    let len = String.length s in
+    let rec loop acc i =
+      if i >= len then List.rev acc
+      else if String.unsafe_get s i = c then loop acc (i + 1)
+      else
+        let j = ref (i + 1) in
+        while !j < len && String.unsafe_get s !j <> c do
+          incr j
+        done;
+        let stop = !j in
+        loop (String.sub s i (stop - i) :: acc) stop
+    in
+    loop [] 0
 
   let split_delim s c =
-    let tokens = Re.(split_full (compile (char c)) s) in
-    let rec aux acc = function
-      | [] -> acc
-      | (`Delim _)::[] -> ""::acc
-      | (`Text s)::tl -> aux (s::acc) tl
-      | (`Delim _)::tl -> aux acc tl
-    in
-    let acc0 =
-      match tokens with
-      | (`Delim _)::_ -> [""]
-      |_ -> []
-    in List.rev (aux acc0 tokens)
+    let len = String.length s in
+    if len = 0 then []
+    else
+      let acc = if String.unsafe_get s 0 = c then [""] else [] in
+      let rec loop acc i =
+        if i >= len then
+          let acc =
+            if String.unsafe_get s (len - 1) = c then "" :: acc else acc
+          in
+          List.rev acc
+        else if String.unsafe_get s i = c then loop acc (i + 1)
+        else
+          let j = ref (i + 1) in
+          while !j < len && String.unsafe_get s !j <> c do
+            incr j
+          done;
+          let stop = !j in
+          loop (String.sub s i (stop - i) :: acc) stop
+      in
+      loop acc 0
 
   let fold_left f acc s =
     let acc = ref acc in
@@ -746,13 +764,15 @@ module OpamString = struct
       && String.sub full 0 length_s = s
 
   let is_hex s =
-    try
-      String.iter (function
-          | '0'..'9' | 'A'..'F' | 'a'..'f' -> ()
-          | _ -> raise Exit)
-        s;
-      true
-    with Exit -> false
+    let len = String.length s in
+    let i = ref 0 in
+    let ok = ref true in
+    while !i < len && !ok do
+      match String.unsafe_get s !i with
+      | '0'..'9' | 'A'..'F' | 'a'..'f' -> incr i
+      | _ -> ok := false
+    done;
+    !ok
 
 end
 

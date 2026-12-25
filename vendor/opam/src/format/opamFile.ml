@@ -235,6 +235,8 @@ module DescrIO = struct
       | Some (h,t) -> h, t in
     OpamStd.String.strip head, OpamStd.String.strip tail
 
+  let make ~synopsis ~body = synopsis, body
+
   let of_string _ = create
 
   let to_string _ = full
@@ -2288,6 +2290,20 @@ module URLSyntax = struct
       url; mirrors; checksum; swhid; errors = []; subpath;
     }
 
+  let make ~mirrors ~checksum ~subpath url =
+    let swhid, mirrors =
+      match mirrors with
+      | [] -> None, []
+      | ms ->
+        (match OpamStd.List.pick OpamSWHID.is_valid ms with
+         | None, ms -> None, ms
+         | Some swhid_url, ms' ->
+           (match OpamSWHID.of_url swhid_url with
+            | None -> None, ms
+            | Some _ as s -> s, ms'))
+    in
+    { url; mirrors; checksum; swhid; errors = []; subpath }
+
   let empty = {
     url     = OpamUrl.empty;
     mirrors = [];
@@ -2795,9 +2811,25 @@ module OPAMSyntax = struct
       Some (pkg_flag_of_string (OpamStd.String.remove_prefix ~prefix tag))
     else None
 
+  let v_1_2 = OpamVersion.of_string "1.2"
+  let v_1_3 = OpamVersion.of_string "1.3"
+  let v_2_1 = OpamVersion.of_string "2.1"
+
+  let rec is_flat_disj = function
+    | OpamFormula.Empty | OpamFormula.Atom _ -> true
+    | OpamFormula.Or (a, b) -> is_flat_disj a && is_flat_disj b
+    | _ -> false
+
+  let rec is_right_disj = function
+    | OpamFormula.Empty | OpamFormula.Atom _ -> true
+    | OpamFormula.Or (OpamFormula.Atom _, b) -> is_right_disj b
+    | _ -> false
+
   let cleanup_depopts opam_version ~pos depopts =
     if OpamFormatConfig.(!r.skip_version_checks) ||
-       OpamVersion.compare opam_version (OpamVersion.of_string "1.2") < 0
+       (opam_version != format_version &&
+        OpamVersion.compare opam_version v_1_2 < 0) ||
+       is_right_disj depopts
     then depopts
     else
     (* Make sure depopts are a pure disjunction *)
@@ -2823,18 +2855,15 @@ module OPAMSyntax = struct
     (* Conflicts were encoded as a conjunction before 1.3, which didn't match
        the semantics. The rewrite is done for all versions, but on 1.3+ it
        should be an error. *)
-    let is_disjunction f =
-      List.for_all (function Atom _ -> true | _ -> false)
-        OpamFormula.(ors_to_list f)
-    in
-    if is_disjunction conflicts then conflicts else
+    if is_flat_disj conflicts then conflicts else
     let force_disjunction f =
       OpamFormula.map_formula (function
           | And (a, b) -> Or (a, b)
           | f -> f)
         f
     in
-    if OpamVersion.(compare opam_version (of_string "1.3") >= 0) then
+    if opam_version == format_version ||
+       OpamVersion.compare opam_version v_1_3 >= 0 then
       Pp.warn ~pos "Conflicts must be a disjunction, '&' is not \
                     supported (treated as '|').";
     force_disjunction conflicts
@@ -2858,7 +2887,8 @@ module OPAMSyntax = struct
     tags
 
   let cleanup_dev_repo opam_version ~pos:_ dev_repo =
-    if OpamVersion.(compare opam_version (of_string "1.3") >= 0) then
+    if opam_version == format_version ||
+       OpamVersion.compare opam_version v_1_3 >= 0 then
       dev_repo
     else
       OpamUrl.parse ~handle_suffix:true (OpamUrl.to_string dev_repo)
@@ -3079,16 +3109,17 @@ module OPAMSyntax = struct
     List.map (fun (name, (raw_pp, _)) -> name, raw_pp)
       fields_gen
 
+  let flags_of_tags ~init tags =
+    List.fold_left (fun flags tag ->
+        match flag_of_tag tag with
+        | Some flag -> flag :: flags
+        | None -> flags)
+      init tags
+
   let handle_flags_in_tags =
     let parse ~pos:_ t =
-      let flags =
-        List.fold_left (fun flags tag ->
-            match flag_of_tag tag with
-            | Some flag -> flag :: flags
-            | None -> flags)
-          t.flags t.tags
-      in
-      {t with flags}
+      let flags = flags_of_tags ~init:t.flags t.tags in
+      if flags == t.flags then t else {t with flags}
     in
     let print t =
       let flags, tags =
@@ -3141,11 +3172,10 @@ module OPAMSyntax = struct
 
   let handle_subpath_2_0 =
     let subpath_xfield = "x-subpath" in
-    let pp_constraint =
-      pp_minimal_opam_version (OpamVersion.of_string "2.1")
-    in
+    let pp_constraint = pp_minimal_opam_version v_2_1 in
     let parse ~pos t =
-      if OpamVersion.(compare t.opam_version (of_string "2.0") > 0) then t
+      if t.opam_version != format_version &&
+         OpamVersion.compare t.opam_version format_version > 0 then t
       else
       match OpamStd.String.Map.find_opt subpath_xfield t.extensions with
       | Some {pelem = String subpath;_} ->
@@ -3164,7 +3194,8 @@ module OPAMSyntax = struct
     let print t =
       match t.url with
       | Some ({ URL.subpath = Some sb ; _ } as url) ->
-        if OpamVersion.(compare t.opam_version (of_string "2.0") > 0) then t
+        if t.opam_version != format_version &&
+           OpamVersion.compare t.opam_version format_version > 0 then t
         else
           add_extension t subpath_xfield
             (nullify_pos @@ String (OpamFilename.SubPath.to_string sb))
@@ -3176,11 +3207,10 @@ module OPAMSyntax = struct
 
   let handle_locked =
     let locked_xfield = "x-locked" in
-    let pp_constraint =
-      pp_minimal_opam_version (OpamVersion.of_string "2.1")
-    in
+    let pp_constraint = pp_minimal_opam_version v_2_1 in
     let parse ~pos t =
-      if OpamVersion.(compare t.opam_version (of_string "2.0") > 0) then t
+      if t.opam_version != format_version &&
+         OpamVersion.compare t.opam_version format_version > 0 then t
       else
       match OpamStd.String.Map.find_opt locked_xfield t.extensions with
       | Some {pelem = String locked;_} ->
@@ -3189,10 +3219,11 @@ module OPAMSyntax = struct
       | Some {pos; _} ->
         Pp.bad_format ~pos "Field %s must be a bool"
           (OpamConsole.colorise `underline locked_xfield)
-      | None -> { t with locked = None }
+      | None -> if t.locked = None then t else { t with locked = None }
     in
     let print t =
-      if OpamVersion.(compare t.opam_version (of_string "2.0") > 0) then t
+      if t.opam_version != format_version &&
+         OpamVersion.compare t.opam_version format_version > 0 then t
       else
       match t.locked with
       | None | Some "" ->
@@ -3202,6 +3233,39 @@ module OPAMSyntax = struct
         |> Pp.print pp_constraint
     in
     Pp.pp parse print
+
+  let check_url_subpath_ok t =
+    (t.opam_version != format_version &&
+     OpamVersion.compare t.opam_version format_version > 0) ||
+    match t.url with
+    | None -> true
+    | Some u -> URL.subpath u = None
+
+  let url_subpath_errmsg =
+    "The url.subpath field is not allowed in files with `opam-version` <= 2.0"
+
+  let post_parse ~filename t =
+    let t =
+      if t.ocaml_version = None && t.os = Empty then t
+      else Pp.parse ~pos:pos_null handle_deprecated_available t
+    in
+    if not (check_url_subpath_ok t) then
+      Pp.bad_format ~pos:(pos_file (OpamFilename.raw filename))
+        "%s" url_subpath_errmsg;
+    if OpamStd.String.Map.is_empty t.extensions then t
+    else if t.opam_version != format_version &&
+            OpamVersion.compare t.opam_version format_version > 0 then t
+    else
+      let t =
+        match OpamStd.String.Map.find_opt "x-subpath" t.extensions with
+        | None -> t
+        | Some _ ->
+          Pp.parse ~pos:(pos_file (OpamFilename.raw filename)) handle_subpath_2_0 t
+      in
+      match OpamStd.String.Map.find_opt "x-locked" t.extensions with
+      | None -> t
+      | Some _ ->
+        Pp.parse ~pos:(pos_file (OpamFilename.raw filename)) handle_locked t
 
   (* Doesn't handle package name encoded in directory name *)
   let pp_raw_fields =
@@ -3217,11 +3281,7 @@ module OPAMSyntax = struct
     Pp.pp
       (fun ~pos:_ (t, extensions) -> with_extensions extensions t)
       (fun t -> t, extensions t) -|
-    Pp.check (fun t ->
-        OpamVersion.(compare t.opam_version (of_string "2.0") > 0) ||
-        OpamStd.Option.Op.(t.url >>= URL.subpath) = None)
-      ~errmsg:"The url.subpath field is not allowed in files with \
-               `opam-version` <= 2.0" -|
+    Pp.check check_url_subpath_ok ~errmsg:url_subpath_errmsg -|
     handle_subpath_2_0 -|
     handle_locked
 

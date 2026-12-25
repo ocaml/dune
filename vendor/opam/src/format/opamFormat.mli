@@ -260,6 +260,12 @@ sig
     string ->
     (opamfile_item list, value option * opamfile_item list) t
 
+  (** Validates an optional parsed [opam_version] field, raising
+      [OpamPp.Bad_version] on failure. *)
+  val validate_opam_version :
+    ?optional:bool -> format_version:opam_version -> ?f:(opam_version -> bool)
+    -> pos:pos -> opam_version option -> unit
+
   (** Checks the [opam_version] field; otherwise the identity *)
   val check_opam_version :
     ?optional:bool -> format_version:opam_version -> ?f:(opam_version -> bool)

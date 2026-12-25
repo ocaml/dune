@@ -844,15 +844,30 @@ module I = struct
        (fun ~pos:_ (_,v) -> v)
        (fun v -> name,v))
 
+  let validate_opam_version
+      ?(optional=false)
+      ~format_version
+      ?(f=fun v -> v == format_version || OpamVersion.(compare format_version (nopatch v) >= 0))
+      ~pos v =
+    if not OpamFormatConfig.(!r.skip_version_checks) then
+      let ok = match v with
+        | Some v -> f v
+        | None -> optional
+      in
+      if not ok then
+        OpamPp.bad_version ~pos
+          "unsupported or missing file format version; should be %s or older"
+          (OpamVersion.to_string format_version)
+
   let check_opam_version
       ?(optional=false)
       ~format_version
-      ?(f=fun v -> OpamVersion.(compare format_version (nopatch v) >= 0))
+      ?(f=fun v -> v == format_version || OpamVersion.(compare format_version (nopatch v) >= 0))
       ()
     =
     let name = "opam-version" in
     let opam_v = V.string -| of_module name (module OpamVersion) in
-    let f v =
+    let f_opt v =
       OpamFormatConfig.(!r.skip_version_checks) || match v with
       | Some v -> f v
       | None -> optional
@@ -863,7 +878,7 @@ module I = struct
         (OpamVersion.to_string format_version)
     in
     field name (parse opam_v) -|
-    map_fst (check ~name ~raise:OpamPp.bad_version ~errmsg f) -|
+    map_fst (check ~name ~raise:OpamPp.bad_version ~errmsg f_opt) -|
     pp ~name
       (fun ~pos:_ (_,x) -> x)
       (fun x ->

@@ -24,6 +24,10 @@ val md5: string -> t
 val sha256: string -> t
 val sha512: string -> t
 
+(** Construct a hash from a string already validated to be lowercase hex of the
+    exact length required by [kind]. *)
+val unsafe_of_lowercase_hex: kind -> string -> t
+
 include OpamStd.ABSTRACT with type t := t
 
 val of_string_opt: string -> t option

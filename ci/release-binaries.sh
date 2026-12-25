@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Usage: ci/release-binaries.sh TAG DIR
+#
+# Attach the Dune binaries DIR/dune-TARGET/dune[.exe] to the GitHub release of
+# TAG, one archive per target, together with their checksums. The attestation
+# of each binary must be for this commit. Running it again replaces the files.
+#
+# Environment: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA.
+
+set -euo pipefail
+
+tag=$1
+dir=$2
+
+time=$(git show --no-patch --format=%ct "$GITHUB_SHA")
+out=$(mktemp -d)
+shopt -s nullglob
+for binary in "$dir"/dune-*/dune "$dir"/dune-*/dune.exe; do
+  target=$(basename "$(dirname "$binary")")
+  name=dune-$tag-${target#dune-}
+  gh attestation verify "$binary" \
+    --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA"
+  mkdir "$out/$name"
+  install -m 755 "$binary" "$out/$name"
+  # Archives of the same binary are identical.
+  tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner \
+    --mtime="@$time" -c "$name" | gzip -9n > "$out/$name.tar.gz"
+done
+
+cd "$out"
+archives=(*.tar.gz)
+if [ ${#archives[@]} = 0 ]; then
+  echo "::error::There are no binaries to attach."
+  exit 1
+fi
+sha256sum "${archives[@]}" | tee SHA256SUMS
+gh release upload "$tag" "${archives[@]}" SHA256SUMS \
+  --clobber --repo "$GITHUB_REPOSITORY"

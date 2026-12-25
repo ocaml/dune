@@ -103,7 +103,7 @@ git+http
   
   (source
    (fetch
-    (url git+http://github.com/foo#058003b274f05b092a391555ffdee8b36f1897b3)
+    (url git+http://github.com/foo#e12854ec52866021a2508c3c3aa2a5d836592542)
     (checksum md5=069aa55d40e548280f92af693f6c625a)))
 
 git+file
@@ -146,7 +146,7 @@ git+foobar
   (source
    (fetch
     (url
-     git+foobar://random-thing-here#058003b274f05b092a391555ffdee8b36f1897b3)
+     git+foobar://random-thing-here#e12854ec52866021a2508c3c3aa2a5d836592542)
     (checksum md5=069aa55d40e548280f92af693f6c625a)))
 
 file+git

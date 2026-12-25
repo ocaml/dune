@@ -66,10 +66,10 @@ let of_opam_url loc url =
 ;;
 
 let read t file =
+  let+ () = Fiber.return () in
   match t with
   | Git rev -> Rev_store.At_rev.content rev file
   | Path dir ->
-    let+ () = Fiber.return () in
     let file = Path.append_local dir file in
     (match Io.read_file ~binary:true file with
      | Ok s -> Some s
@@ -90,33 +90,16 @@ let stat t path =
      | _ -> `Absent_or_unrecognized
      | exception Unix.Unix_error (ENOENT, _, _) -> `Absent_or_unrecognized)
   | Git rev ->
-    (match
-       Rev_store.File.Set.is_empty
-         (Rev_store.At_rev.directory_entries rev ~recursive:false path)
-     with
-     | false -> `Dir
-     | true ->
-       (match Path.Local.parent path with
-        | None -> `Absent_or_unrecognized
-        | Some parent ->
-          let files = Rev_store.At_rev.directory_entries ~recursive:false rev parent in
-          let basename = Path.Local.basename path in
-          if
-            Rev_store.File.Set.exists files ~f:(fun file ->
-              let path = Rev_store.File.path file in
-              Filename.equal basename (Path.Local.basename path))
-          then `File
-          else `Absent_or_unrecognized))
+    (match Rev_store.At_rev.stat rev path with
+     | Some `File -> `File
+     | Some `Dir -> `Dir
+     | None -> `Absent_or_unrecognized)
 ;;
 
 let readdir t dir =
   let+ () = Fiber.return () in
   match t with
-  | Git rev ->
-    Rev_store.At_rev.directory_entries ~recursive:false rev dir
-    |> Rev_store.File.Set.to_list_map ~f:(fun file ->
-      Rev_store.File.path file |> Path.Local.basename)
-    |> Filename.Map.of_list_map_exn ~f:(fun fname -> fname, `File)
+  | Git rev -> Rev_store.At_rev.readdir rev dir |> Filename.Map.of_list_exn
   | Path p ->
     let dir = Path.append_local p dir in
     (match Path.readdir_unsorted_with_kinds dir with

@@ -229,8 +229,14 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
-  ; { path = "vendor/ocaml-lmdb"
-    ; main_module_name = Some "Lmdb"
+  ; { path = "vendor/libgit2"
+    ; main_module_name = None
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
+  ; { path = "src/dune_git2"
+    ; main_module_name = Some "Dune_git2"
     ; include_subdirs = No
     ; special_builtin_support = None
     ; root_module = None

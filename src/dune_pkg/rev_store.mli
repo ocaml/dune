@@ -34,8 +34,7 @@ module Object : sig
 end
 
 module File : sig
-  (** A file entry at a particular revision. May be a direct blob or a redirect
-      into a submodules file. *)
+  (** A file entry at a particular revision. *)
   type t
 
   val to_dyn : t -> Dyn.t
@@ -77,21 +76,27 @@ module At_rev : sig
 
   (** Read file content at this revision. Returns [None] if the file does not
       exist or is not a blob. *)
-  val content : t -> Path.Local.t -> string option Fiber.t
+  val content : t -> Path.Local.t -> string option
+
+  (** Inspect whether [path] is a file or directory at this revision. *)
+  val stat : t -> Path.Local.t -> [ `File | `Dir ] option
+
+  (** List immediate entries (files and subdirectories) under [path]. *)
+  val readdir : t -> Path.Local.t -> (Filename.t * [ `File | `Dir ]) list
 
   (** [directory_entries t ~recursive path] lists the files under [path]. If
       [recursive] then lists the full subtree. Symbolic links are returned as
       files. *)
   val directory_entries : t -> recursive:bool -> Path.Local.t -> File.Set.t
 
+  (** Fast lookup for opam repository package versions under
+      [packages/<pkg_name>/<ver>/opam], returning [(ver_dir_name, file)] pairs
+      without traversing [files/] subdirectories. *)
+  val opam_package_versions : t -> pkg_name:string -> (string * File.t) list
+
   (** [check_out t ~target] materialises the entire tree into [target]
       including any submodules. *)
   val check_out : t -> target:Path.t -> unit Fiber.t
-
-  (** For testing only. *)
-  module Config : sig
-    val parse : string -> (string * string option * string * string) option
-  end
 end
 
 (** Resolve the revision in the given remote. The [revision] can be any
@@ -118,11 +123,6 @@ val fetch_object
 (** Fetch the file contents of the repository at the given revision into the
     store and return the repository view. *)
 val fetch_resolved : t -> Remote.t -> Object.resolved -> At_rev.t Fiber.t
-
-module Debug : sig
-  val files_and_submodules_cache : bool ref
-  val content_of_files_cache : bool ref
-end
 
 module For_tests : sig
   val load_or_create : dir:Path.t -> t Fiber.t

@@ -232,3 +232,15 @@ let%expect_test "parallel combinators collect all synchronous exceptions" =
     Errors: map-2, map-4
     |}]
 ;;
+
+let%expect_test "Memo.List.iter runs in parallel" =
+  let node name v = Memo.lazy_node ~name (fun () -> Memo.return v) in
+  let a = node "a" () in
+  let b = node "b" () in
+  let c = node "c" () in
+  print_deps "iter" (Memo.List.iter [ a; b; c ] ~f:read);
+  [%expect
+    {|
+    iter: Par [ Singleton ("a", ()); Singleton ("b", ()); Singleton ("c", ()) ]
+    |}]
+;;

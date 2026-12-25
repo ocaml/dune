@@ -7,7 +7,11 @@ type 'a t
 
 type 'a memo := 'a t
 
-(** A type of Memo-like monads. *)
+(** A type of Memo-like monads.
+
+    Note: for [Memo.List], [map], [concat_map], and [iter] execute elements in
+    parallel (preserving list order), while [filter], [filter_map], [fold_left],
+    [find_map], [for_all], and [exists] execute sequentially. *)
 module type S = sig
   include Monad.S
   module List : Monad.List with type 'a t := 'a t

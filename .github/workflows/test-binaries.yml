@@ -1,7 +1,7 @@
 name: Test binaries
 
-# Use the daily binaries on the systems they are for, without
-# Nix. This is only an indicator: what a binary must pass to be uploaded is in
+# Use the daily and release binaries on the systems they are for, without Nix.
+# This is only an indicator: what a binary must pass to be uploaded is in
 # ci/check-binary.sh. Macs are left out because their runners are scarce.
 on:
   workflow_run:
@@ -15,7 +15,7 @@ permissions:
 jobs:
   test:
     name: ${{ matrix.name }}
-    if: github.event.workflow_run.event == 'schedule'
+    if: contains(fromJSON('["schedule", "release"]'), github.event.workflow_run.event)
     strategy:
       fail-fast: false
       matrix:

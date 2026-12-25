@@ -1,0 +1,34 @@
+(library
+ (name dune_git2)
+ (synopsis "Minimal vendored libgit2 bindings for Dune's revision store")
+ (libraries libgit2)
+ (foreign_stubs
+  (language c)
+  (include_dirs ../../vendor/libgit2/include)
+  (flags -I ../../vendor/libgit2/include :standard)
+  (names dune_git2_stubs))
+ (foreign_stubs
+  (language c)
+  (include_dirs
+   ../../vendor/libgit2/include
+   ../../vendor/libgit2/src/libgit2
+   ../../vendor/libgit2/src/util
+   ../../vendor/libgit2/deps/zlib)
+  (extra_deps
+   (glob_files ../../vendor/libgit2/src/util/allocators/*.h)
+   (glob_files ../../vendor/libgit2/src/util/hash/*.h)
+   (glob_files ../../vendor/libgit2/src/util/hash/sha1dc/*.h)
+   (glob_files ../../vendor/libgit2/src/util/unix/*.h)
+   (glob_files ../../vendor/libgit2/src/util/win32/*.h))
+  (flags
+   -I
+   ../../vendor/libgit2/include
+   -I
+   ../../vendor/libgit2/src/libgit2
+   -I
+   ../../vendor/libgit2/src/util
+   -I
+   ../../vendor/libgit2/deps/zlib
+   :standard
+   (:include ../../vendor/libgit2/flags/c_flags.sexp))
+  (names dune_git2_config)))

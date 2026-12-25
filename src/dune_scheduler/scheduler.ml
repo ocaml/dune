@@ -638,13 +638,16 @@ let flush_file_watcher () =
          | Ok () -> retry ()
          | Error `Cancelled -> Fiber.return ())
     in
-    Fiber.fork_and_join_unit retry (fun () ->
-      Fiber.finalize
-        (fun () -> File_watcher.Sync.await sync)
-        ~finally:(fun () ->
-          match !timer with
-          | None -> Fiber.return ()
-          | Some timer -> Async_io.Task.cancel timer))
+    let* () =
+      Fiber.fork_and_join_unit retry (fun () ->
+        Fiber.finalize
+          (fun () -> File_watcher.Sync.await sync)
+          ~finally:(fun () ->
+            match !timer with
+            | None -> Fiber.return ()
+            | Some timer -> Async_io.Task.cancel timer))
+    in
+    File_watcher.flush_streams file_watcher ~thread_pool:t.thread_pool
 ;;
 
 module Run = struct

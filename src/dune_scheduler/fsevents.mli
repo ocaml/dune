@@ -67,6 +67,11 @@ val start : t -> Dispatch_queue.t -> unit
 (** [stop t] stops listening to events. *)
 val stop : t -> unit
 
+(** [flush_sync t] flushes all pending events that might be held up by
+    debouncing, blocking until the callback completes for all buffered events.
+    Does nothing if [t] has already been stopped. *)
+val flush_sync : t -> unit
+
 (** Set a list of directories to ignore. A maximum of 8 directories may be
     specified *)
 val set_exclusion_paths : t -> paths:string list -> unit

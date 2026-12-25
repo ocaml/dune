@@ -326,6 +326,8 @@ module Raw = struct
     -> string list
     -> unit
     = "dune_fsevents_set_exclusion_paths"
+
+  external flush_sync : t -> unit = "dune_fsevents_flush_sync"
 end
 
 type state =
@@ -357,6 +359,14 @@ let start t (dq : Dispatch_queue.t) =
         | Idle dq' | Running dq' ->
           Raw.start r dq';
           State.set t (Start r)))
+;;
+
+let flush_sync t =
+  State.critical_section t (fun t ->
+    match State.get t with
+    | Idle _ -> Code_error.raise "Fsevents.flush_sync: idle" []
+    | Stop -> ()
+    | Start raw -> Raw.flush_sync raw)
 ;;
 
 let create ~paths ~latency ~f =

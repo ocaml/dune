@@ -47,19 +47,19 @@ primes the source FSEvents stream into its 5-second latency window.
   original-ext
 
 Edit [src] while the source stream is inside its 5-second latency window and
-flush the file watcher. Because flushing only waits on the separate
-[_build/.sync] stream, [src] remains buffered and the rebuild sees stale output:
+flush the file watcher. Flushing must deliver the buffered event before
+returning so the rebuild observes the update:
 
   $ echo updated-src > src
   $ with_timeout dune rpc flush-file-watcher --wait
   $ build out-src
   Success
   $ cat _build/default/out-src
-  original-src
+  updated-src
 
 Prime the external watched directory stream so it enters its 5-second latency
-window, then update [ext-tool] and flush the file watcher. The external stream
-is likewise not flushed, so the rebuild sees stale output:
+window, then update [ext-tool] and flush the file watcher. Flushing must also
+deliver the buffered external event before returning:
 
   $ printf '#!/bin/sh\necho 1\n' > "$EXT/ext-primer"
   $ wait_for_trace_jq_true '
@@ -71,7 +71,7 @@ is likewise not flushed, so the rebuild sees stale output:
   $ build out-ext
   Success
   $ cat _build/default/out-ext
-  original-ext
+  updated-ext
 
   $ stop_dune_quiet
   $ rm -rf "$EXT"

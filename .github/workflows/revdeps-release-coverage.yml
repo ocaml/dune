@@ -56,6 +56,16 @@ jobs:
           - dream-cli
           - irmin-bench
           - solid_server
+          # These remaining packages are widely used dev-tiils, which we want to
+          # ensure we support
+          - ocamlformat
+          - odoc
+          - utop
+          - earlybird
+          - odig
+          - dune-release
+          - ocaml-index
+          - merlin
  
     steps:
       - name: Checkout dune

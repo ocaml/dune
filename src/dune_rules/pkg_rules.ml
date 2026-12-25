@@ -1739,15 +1739,18 @@ let source_files root ~loc =
           | S_DIR -> if skip_dir name_s then Skip else Right relative
           | _ -> if skip_file name_s then Skip else Left relative)
       in
-      Memo.map_reduce
-        dirs
-        ~f:loop
-        ~empty:(Ok (Path.Local.Set.of_list files))
-        ~combine:(fun left right ->
-          let open Result.O in
-          let* left = left in
-          let+ right = right in
-          Path.Local.Set.union left right)
+      let+ subdir_files =
+        Memo.map_reduce
+          dirs
+          ~f:loop
+          ~empty:(Ok Path.Local.Set.empty)
+          ~combine:(fun left right ->
+            let open Result.O in
+            let* left = left in
+            let+ right = right in
+            Path.Local.Set.union left right)
+      in
+      Result.map subdir_files ~f:(Path.Local.Set.union (Path.Local.Set.of_list files))
   in
   loop Path.Local.root
 ;;

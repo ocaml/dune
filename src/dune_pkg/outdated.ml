@@ -86,7 +86,6 @@ let better_candidate
       ~(local_packages : Local_package.t Package_name.Map.t)
       (pkg : Lock_dir.Pkg.t)
   =
-  let open Fiber.O in
   let pkg_name = pkg.info.name |> Package_name.to_string |> OpamPackage.Name.of_string in
   let is_immediate_dep_of_local_package =
     Package_name.Map.exists local_packages ~f:(fun local_package ->
@@ -103,19 +102,10 @@ let better_candidate
       |> OpamFormula.atoms
       |> List.exists ~f:(fun (name', _) -> OpamPackage.Name.equal pkg_name name'))
   in
-  let+ all_versions =
-    Opam_repo.load_all_versions repos pkg_name
-    >>| OpamPackage.Version.Map.values
-    >>| List.map ~f:Resolved_package.opam_file
-  in
-  match
-    List.max all_versions ~f:(fun x y ->
-      Ordering.of_int
-        (OpamPackage.Version.compare (OpamFile.OPAM.version x) (OpamFile.OPAM.version y)))
-  with
+  let all_versions = Opam_repo.all_packages_versions_map repos pkg_name in
+  match OpamPackage.Version.Map.max_binding_opt all_versions with
   | None -> Package_not_found pkg.info.name
-  | Some newest_opam_file ->
-    let version = OpamFile.OPAM.version newest_opam_file in
+  | Some (version, _key) ->
     (match
        Package_version.to_opam_package_version pkg.info.version
        |> OpamPackage.Version.compare version
@@ -171,7 +161,8 @@ let pp results ~transitive ~lock_dir_path =
 
 let find ~repos ~local_packages packages =
   Package_name.Map.values packages
-  |> Fiber.parallel_map ~f:(better_candidate ~repos ~local_packages)
+  |> List.map ~f:(better_candidate ~repos ~local_packages)
+  |> Fiber.return
 ;;
 
 module For_tests = struct

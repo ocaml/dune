@@ -206,7 +206,10 @@ let all_packages_in_dir_at_path ~dir ~path loc =
 let all_packages_versions_in_dir loc ~dir opam_package_name =
   let path = Paths.package_root opam_package_name in
   all_packages_in_dir_at_path ~dir ~path loc
-  |> List.map ~f:(fun name -> OpamPackage.of_string (Filename.to_string name))
+  |> List.filter_map ~f:(fun name ->
+    let pkg = OpamPackage.of_string (Filename.to_string name) in
+    let opam_file_path = Path.append_local dir (Paths.opam_file pkg) in
+    if Fpath.exists (Path.to_string opam_file_path) then Some pkg else None)
 ;;
 
 let all_packages_versions_at_rev_at_path ~path rev =

@@ -46,8 +46,9 @@ val with_temp_file
 
 (** Like [with_temp_file], but keeps the write-only creation descriptor open.
     [perm] defaults to [Permissions.Mode.private_file] and is subject to umask.
-    The callback must not close the descriptor. It is closed before the temporary
-    name is removed, whether the callback returns or raises. *)
+    The callback may close the descriptor early. If still open, it is closed
+    before the temporary name is removed, whether the callback returns or
+    raises. *)
 val with_temp_file_fd
   :  ?perm:Permissions.Mode.t
   -> dir:Path.t

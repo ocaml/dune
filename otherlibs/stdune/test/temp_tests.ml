@@ -117,6 +117,60 @@ let%expect_test "temporary file can be renamed while its descriptor is open" =
     |}]
 ;;
 
+let%expect_test "temporary descriptor can be closed before renaming" =
+  let dir = Temp.create Dir ~prefix:"temp-fd" ~suffix:"test" in
+  let dst = Path.relative dir "published" in
+  let file =
+    Temp.with_temp_file_fd
+      ~dir
+      ~prefix:"file"
+      ~suffix:"test"
+      ~f:(fun result ->
+        let path, fd = Result.ok_exn result in
+        Io.write_fd fd "contents" |> Result.ok_exn;
+        Fd.close fd;
+        Unix.rename (Path.to_string path) (Path.to_string dst);
+        path, fd)
+      ()
+  in
+  print_cleanup file;
+  printfn "%s" (Io.read_file_exn dst);
+  [%expect
+    {|
+    exists: false
+    closed: true
+    contents
+    |}]
+;;
+
+let%expect_test "early close failure is not retried during cleanup" =
+  let dir = Temp.create Dir ~prefix:"temp-fd" ~suffix:"test" in
+  let file =
+    Temp.with_temp_file_fd
+      ~dir
+      ~prefix:"file"
+      ~suffix:"test"
+      ~f:(fun result ->
+        let path, fd = Result.ok_exn result in
+        Unix.close (Fd.unsafe_to_unix_file_descr fd);
+        let close_failed =
+          match Fd.close fd with
+          | () -> false
+          | exception Unix.Unix_error _ -> true
+        in
+        printfn "close failed: %b" close_failed;
+        path, fd)
+      ()
+  in
+  print_cleanup file;
+  [%expect
+    {|
+    close failed: true
+    exists: false
+    closed: true
+    |}]
+;;
+
 let%expect_test "Temp.clear_dir works" =
   let path = Temp.create Dir ~prefix:"dune" ~suffix:"unit_test" in
   Io.write_file_exn (Path.relative path "foo") "";

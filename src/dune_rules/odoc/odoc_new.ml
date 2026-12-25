@@ -1408,10 +1408,7 @@ module Index_tree = struct
   ;;
 
   let iter_memo t ~f =
-    let+ _ =
-      fold t ~init:[] ~f:(fun index x acc -> f index x :: acc) |> Memo.all_concurrently
-    in
-    ()
+    fold t ~init:[] ~f:(fun index x acc -> f index x :: acc) |> Memo.all_concurrently_unit
   ;;
 end
 

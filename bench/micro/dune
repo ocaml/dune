@@ -41,7 +41,9 @@
  (libraries base stdune core_bench.inline_benchmarks))
 
 (enabled_if
- (= %{profile} dev)
+ (or
+  (= %{profile} dev)
+  (= %{profile} bench))
  (plugin.dune_rules
   bench-mains
   memo_bench

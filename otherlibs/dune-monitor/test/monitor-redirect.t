@@ -29,11 +29,10 @@ itself:
   $ dune monitor --version
   n/a
 
-`dune-monitor` has no `--version` option:
+`dune-monitor` has a `--version` option of its own:
 
-  $ dune monitor -- --version 2>&1 | grep -o "unknown option.*"
-  unknown option '--version'.
-  [2]
+  $ dune monitor -- --version
+  n/a
 
 When `dune-monitor` is missing from both `dune`'s directory and PATH, `dune
 monitor` reports an actionable installation hint:

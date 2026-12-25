@@ -33,6 +33,12 @@ let split_eq_options argv =
   | prog :: args -> Array.of_list (prog :: loop [] args)
 ;;
 
+let version () =
+  match Build_info.V1.version () with
+  | None -> "n/a"
+  | Some version -> Build_info.V1.Version.to_string version
+;;
+
 let parse_argv argv =
   let quit_on_disconnect = ref false in
   let plain = ref false in
@@ -55,6 +61,9 @@ let parse_argv argv =
     ; ( "--trace-file"
       , Arg.String (fun s -> trace_file := Some s)
       , "FILE Observe this Dune trace file instead of <build-dir>/trace.csexp." )
+    ; ( "--version"
+      , Arg.Unit (fun () -> raise (Arg.Help (version () ^ "\n")))
+      , " Show version information." )
     ]
   in
   let argv = split_eq_options argv in

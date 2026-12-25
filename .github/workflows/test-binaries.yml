@@ -1,0 +1,44 @@
+name: Test binaries
+
+# Use the daily binaries on the systems they are for, without
+# Nix. This is only an indicator: what a binary must pass to be uploaded is in
+# ci/check-binary.sh. Macs are left out because their runners are scarce.
+on:
+  workflow_run:
+    workflows: [Binaries]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    if: github.event.workflow_run.event == 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            name: aarch64-unknown-linux-musl
+          - os: windows-latest
+            name: x86_64-pc-windows-gnu
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: dune-${{ matrix.name }}
+          path: binary
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - run: ci/test-binary.sh binary
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}

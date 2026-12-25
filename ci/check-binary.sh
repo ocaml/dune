@@ -2,9 +2,9 @@
 # Usage: ci/check-binary.sh FILE TARGET
 #
 # Check that the binary FILE, built for TARGET, runs on systems without Nix:
-# it must only load libraries that come with the operating system. If FILE is
-# Dune, its version must also be the one set in dune-project. Windows binaries
-# run under Wine.
+# it must only load libraries that come with the operating system, and work in an
+# empty environment. Its version must also be the one set in dune-project.
+# Windows binaries run under Wine.
 
 set -euo pipefail
 
@@ -63,10 +63,20 @@ check_windows() {
   [ -z "$foreign" ] || fail "loads DLLs that are not part of Windows"
 }
 
+home=$(mktemp -d)
+
+run() {
+  (cd "$home" && env -i HOME="$home" PATH=/usr/bin:/bin "$binary" "$@")
+}
+
 run_windows() {
   WINEPREFIX=$(mktemp -d) WINEDEBUG=-all \
     nix shell --inputs-from . nixpkgs#wine64Packages.minimal \
-    -c wine "$file" "$@" | tr -d '\r'
+    -c env -C "$home" wine "$binary" "$@" | tr -d '\r'
+}
+
+check_project() {
+  [ -f "$home/hello/bin/main.ml" ] || fail "cannot create a project"
 }
 
 case $target in
@@ -78,10 +88,21 @@ case $target in
   *) fail "unknown target" ;;
 esac
 
+# A build needs OCaml or, to install it, the network. Creating a project does not.
+binary=$(cd "$(dirname "$file")" && pwd)/$(basename "$file")
 case $(basename "$file") in
-  dune) version=$("$file" --version) ;;
-  dune.exe) version=$(run_windows --version) ;;
-  *) exit 0 ;;
+  dune)
+    version=$(run --version)
+    run init project hello
+    check_project
+    ;;
+  dune.exe)
+    version=$(run_windows --version)
+    run_windows init project hello
+    check_project
+    ;;
+  dune-monitor) version=$(run --version) ;;
+  *) fail "unknown binary" ;;
 esac
 expected=$(sed -n 's/^(version \(.*\))$/\1/p' dune-project)
 echo "Version $version"

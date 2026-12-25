@@ -304,7 +304,8 @@ retried the next day, and an issue is opened if it fails again.
 systems without Nix (``ci/check-binary.sh``). Each one that passes is uploaded
 as an artifact together with its attestation. ``bench.yml`` runs the synthetic
 build time benchmarks daily. Both workflows open an issue if they fail twice in
-a row.
+a row. ``test-binaries.yml`` then uses the uploaded binaries on clean Linux and
+Windows machines; a failure there blocks nothing.
 
 Setting Up Your Development Environment Using Nix
 =================================================

@@ -34,13 +34,11 @@ See #11281.
   > let () = Printf.printf "%d\n" Extra.Used.x
   > EOF
 
-The unused module is linked in:
+The unused module is not linked in:
 
   $ dune exec ./main.exe
-  unused module linked
   42
   $ dune exec ./main.bc
-  unused module linked
   42
 
 Before lang dune 3.26, -linkall is still forced:

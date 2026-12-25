@@ -100,9 +100,9 @@ by Dune. As such, the dependency on ``dune-site`` must be specified explicitly.
 
 .. warning::
 
-   An executable that depends, even transitively, on ``dune-site`` or
-   ``dune-site.plugins`` will be compiled with ``-linkall``, regardless of
-   other options.
+   An executable that depends, even transitively, on ``dune-site.plugins``
+   will be compiled with ``-linkall``, regardless of other options. Before
+   ``(lang dune 3.26)``, this was also the case for ``dune-site``.
 
 .. note::
 

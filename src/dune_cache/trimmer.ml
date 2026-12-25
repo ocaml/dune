@@ -39,9 +39,13 @@ let trim_broken_metadata_entries_for_layout (module L : Layout.Versioned) ~trimm
             (* A concurrent process must have removed this metadata file. No
                need to try removing such "phantom" metadata files again. *)
             false
-          | Error _exn ->
-            (* If a metadata file can't be restored, let's trim it. *)
+          | Error (Failure _) ->
+            (* If a metadata file is malformed, let's trim it. *)
             true
+          | Error _ ->
+            (* Preserve metadata on transient or permission I/O errors (e.g.
+               EACCES, EMFILE, EIO). *)
+            false
           | Restored { entries } ->
             List.exists entries ~f:(function
               | { Local.Artifacts.Metadata_entry.digest = None; path = _ } ->
@@ -49,7 +53,9 @@ let trim_broken_metadata_entries_for_layout (module L : Layout.Versioned) ~trimm
                 false
               | { digest = Some file_digest; path = _ } ->
                 let reference = file_path ~file_digest in
-                not (Fpath.exists (Path.to_string reference)))
+                (match Fpath.exists (Path.to_string reference) with
+                 | exists -> not exists
+                 | exception Unix.Unix_error _ -> false))
         in
         match should_be_removed with
         | false -> trimmed_so_far

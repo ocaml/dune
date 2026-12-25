@@ -3,6 +3,53 @@
 
 module Loc = Dune_rpc.Private.Rule_plugin.Loc
 
+(** Normalized workspace-relative source paths and single path components. *)
+module Path : sig
+  (** A single path component (non-empty, without directory separators, and
+      neither ["."] nor [".."]). *)
+  module Filename : sig
+    type t
+
+    val of_string : string -> t option
+    val of_string_exn : string -> t
+    val to_string : t -> string
+    val equal : t -> t -> bool
+    val compare : t -> t -> int
+    val remove_extension : t -> t
+    val check_suffix : t -> string -> bool
+  end
+
+  type t
+
+  (** The workspace root directory. *)
+  val root : t
+
+  val is_root : t -> bool
+  val parent : t -> t option
+  val basename : t -> Filename.t option
+
+  (** [relative base rel] resolves a relative path string [rel] against [base].
+      Returns [None] if [rel] is not relative or escapes the workspace root. *)
+  val relative : t -> string -> t option
+
+  (** Like {!relative}, raising [Invalid_argument] on invalid or escaping
+      paths. *)
+  val relative_exn : t -> string -> t
+
+  (** Append a single {!Filename.t} component to a path. *)
+  val relative_filename : t -> Filename.t -> t
+
+  (** Path relative to the workspace root (for example ["."] or ["src/foo"]). *)
+  val to_string : t -> string
+
+  (** [reach path ~from] formats [path] relative to the directory [from] (for
+      example ["a.txt"] or ["../other/a.txt"]). *)
+  val reach : t -> from:t -> string
+
+  val equal : t -> t -> bool
+  val compare : t -> t -> int
+end
+
 module Sexp : sig
   include module type of Dune_rpc.Private.Rule_plugin.Sexp
 
@@ -47,9 +94,8 @@ module Query : sig
     val ( and+ ) : 'a t -> 'b t -> ('a * 'b) t
   end
 
-  (** The source directory containing the invocation, relative to the workspace
-      root. *)
-  val directory : string t
+  (** The source directory containing the invocation. *)
+  val directory : Path.t t
 
   (** The build profile active for the invocation's context. *)
   val profile : string t
@@ -70,6 +116,10 @@ module Make
     type t
 
     val loc : t -> Loc.t
+
+    (** The source directory containing the invocation. *)
+    val dir : t -> Path.t
+
     val arguments : t -> Sexp.Ast.t list
 
     (** [decode decoder request] decodes [arguments request] as a sequence of

@@ -1,6 +1,7 @@
 module Rpc = Dune_rpc.Private
 module Protocol = Rpc.Rule_plugin
 module Loc = Protocol.Loc
+module Path = Protocol.Path
 
 module Sexp = struct
   include Protocol.Sexp
@@ -121,6 +122,7 @@ struct
   module Request = struct
     type t =
       { id : Protocol.Invocation_id.t
+      ; dir : Path.t
       ; loc : Loc.t
       ; arguments : Sexp.Ast.t list
       ; client : Client.t
@@ -132,6 +134,7 @@ struct
       }
 
     let loc { loc; _ } = loc
+    let dir { dir; _ } = dir
     let arguments { arguments; _ } = arguments
 
     let decode decoder { loc; arguments; _ } =
@@ -183,10 +186,10 @@ struct
     in
     let initialize = Rpc.Initialize.Request.create ~id in
     let ready = Fiber.Ivar.create () in
-    let handle_request { Protocol.Request.id; loc; arguments } =
+    let handle_request { Protocol.Request.id; dir; loc; arguments } =
       let open Fiber.O in
       let* client, query_request = Fiber.Ivar.read ready in
-      let req = { Request.id; loc; arguments; client; query_request } in
+      let req = { Request.id; dir; loc; arguments; client; query_request } in
       let+ result = Fiber.collect_errors (fun () -> f req) in
       match result with
       | Ok sexps -> Ok sexps

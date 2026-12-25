@@ -1,4 +1,5 @@
 module Loc = Dune_rules_plugin.Loc
+module Path = Dune_rules_plugin.Path
 module Sexp = Dune_rules_plugin.Sexp
 module Query = Dune_rules_plugin.Query
 

@@ -87,3 +87,22 @@
   stdune)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name fs_memo_build_dir_event_tests)
+ (modules fs_memo_build_dir_event_tests)
+ (inline_tests
+  (enabled_if
+   (= %{system} macosx))
+  (deps
+   (sandbox always)))
+ (libraries
+  dune_engine
+  dune_scheduler
+  dune_tests_common
+  dune_trace
+  fiber
+  memo
+  stdune)
+ (preprocess
+  (pps ppx_expect)))

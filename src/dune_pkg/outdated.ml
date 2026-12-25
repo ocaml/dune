@@ -170,9 +170,8 @@ let pp results ~transitive ~lock_dir_path =
 ;;
 
 let find ~repos ~local_packages packages =
-  Package_name.Map.to_list_map packages ~f:(fun _name pkg ->
-    better_candidate ~repos ~local_packages pkg)
-  |> Fiber.all_concurrently
+  Package_name.Map.values packages
+  |> Fiber.parallel_map ~f:(better_candidate ~repos ~local_packages)
 ;;
 
 module For_tests = struct

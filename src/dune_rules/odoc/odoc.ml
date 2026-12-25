@@ -459,20 +459,17 @@ let setup_library_odoc_rules sctx (local_lib : Lib.Local.t) =
   in
   Compilation_context.modules cctx
   |> Modules.With_vlib.drop_vlib
-  |> Modules.fold ~init:[] ~f:(fun m acc ->
-    let compiled =
-      compile_module
-        sctx
-        ~odoc_dir
-        ~obj_dir
-        ~includes
-        ~dep_graphs:(Compilation_context.dep_graphs cctx)
-        ~pkg_or_lnu
-        ~for_
-        m
-    in
-    compiled :: acc)
-  |> Memo.all_concurrently
+  |> Modules.fold ~init:[] ~f:List.cons
+  |> Memo.parallel_map
+       ~f:
+         (compile_module
+            sctx
+            ~odoc_dir
+            ~obj_dir
+            ~includes
+            ~dep_graphs:(Compilation_context.dep_graphs cctx)
+            ~pkg_or_lnu
+            ~for_)
   >>| Path.Set.of_list_map ~f:(fun (_, p) -> Path.build p)
   >>= Dep.setup_deps ctx (Lib local_lib)
 ;;

@@ -820,31 +820,28 @@ and execute_rule_action
     match sandbox_mode with
     | Some _ -> Memo.return ()
     | None ->
-      (match Action.optional_diff_targets action_ast with
-       | [] -> Memo.return ()
-       | targets ->
-         Memo.parallel_iter targets ~f:(fun target ->
-           Load_rules.get_target target
-           >>| function
-           | None -> ()
-           | Some file_target ->
-             let what, path =
-               match file_target with
-               | Source_file_copy src ->
-                 "a source file", Path.Source.to_string_maybe_quoted src
-               | Rule _ -> "a build target", Path.Build.to_string_maybe_quoted target
-             in
-             User_error.raise
-               ~loc
-               [ Pp.textf
-                   "Optional diff action cannot consume %s in an unsandboxed rule \
-                    because it is %s."
-                   path
-                   what
-               ]
-               ~hints:
-                 [ Pp.text "Use (diff ...) instead of (diff? ...), or enable sandboxing."
-                 ]))
+      Action.optional_diff_targets action_ast
+      |> Memo.parallel_iter ~f:(fun target ->
+        Load_rules.get_target target
+        >>| function
+        | None -> ()
+        | Some file_target ->
+          let what, path =
+            match file_target with
+            | Source_file_copy src ->
+              "a source file", Path.Source.to_string_maybe_quoted src
+            | Rule _ -> "a build target", Path.Build.to_string_maybe_quoted target
+          in
+          User_error.raise
+            ~loc
+            [ Pp.textf
+                "Optional diff action cannot consume %s in an unsandboxed rule because \
+                 it is %s."
+                path
+                what
+            ]
+            ~hints:
+              [ Pp.text "Use (diff ...) instead of (diff? ...), or enable sandboxing." ])
   in
   wrap_fiber (fun () ->
     let open Fiber.O in

@@ -207,8 +207,7 @@ module DB = struct
       in
       let resolve name =
         match Lib_name.Map.find by_name name with
-        | None | Some [] -> Memo.return []
-        | Some [ fr ] -> resolve_found_or_redirect ~public_libs fr >>| List.singleton
+        | None -> Memo.return []
         | Some frs -> Memo.parallel_map frs ~f:(resolve_found_or_redirect ~public_libs)
       and resolve_lib_id = resolve_lib_id ~public_libs by_id in
       Lib.DB.create

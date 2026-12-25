@@ -138,3 +138,97 @@ let%expect_test "dependency structure of Memo combinators" =
   print_deps "nested_empty" (seq (par (seq (par e))));
   [%expect {| nested_empty: Empty |}]
 ;;
+
+let%expect_test "parallel_iter and parallel_iter_seq fast paths and dep shape" =
+  let node name = Memo.lazy_node ~name (fun () -> Memo.return ()) in
+  let a, b, c = node "a", node "b", node "c" in
+  let check label iter =
+    print_deps
+      (label ^ " all_return")
+      (iter [ None; None; None ] ~f:(fun _ -> Memo.return ()));
+    print_deps
+      (label ^ " one_node")
+      (iter [ None; Some a; None ] ~f:(function
+         | None -> Memo.return ()
+         | Some n -> read n));
+    print_deps
+      (label ^ " multi_node")
+      (iter [ None; Some a; None; Some b; Some c; None ] ~f:(function
+         | None -> Memo.return ()
+         | Some n -> read n))
+  in
+  check "parallel_iter" Memo.parallel_iter;
+  check "parallel_iter_seq" (fun l ~f -> Memo.parallel_iter_seq (List.to_seq l) ~f);
+  [%expect
+    {|
+    parallel_iter all_return: Empty
+    parallel_iter one_node: Singleton ("a", ())
+    parallel_iter multi_node: Par [ Singleton ("a", ()); Singleton ("b", ()); Singleton ("c", ()) ]
+    parallel_iter_seq all_return: Empty
+    parallel_iter_seq one_node: Singleton ("a", ())
+    parallel_iter_seq multi_node: Par [ Singleton ("a", ()); Singleton ("b", ()); Singleton ("c", ()) ]
+    |}]
+;;
+
+let%expect_test "parallel_map preserves order with mixed Return and Memo nodes" =
+  let node name v = Memo.lazy_node ~name (fun () -> Memo.return v) in
+  let a, b = node "a" 2, node "b" 5 in
+  let run_map label items =
+    print_deps
+      label
+      (let+ xs =
+         Memo.parallel_map items ~f:(function
+           | `Pure v -> Memo.return v
+           | `Node n -> read n)
+       in
+       printfn "%s result: %s" label (Dyn.to_string (Dyn.list Dyn.int xs)))
+  in
+  run_map "all_pure" [ `Pure 1; `Pure 2; `Pure 3 ];
+  run_map "one_node" [ `Pure 1; `Node a; `Pure 3 ];
+  run_map "two_nodes" [ `Pure 1; `Node a; `Pure 3; `Pure 4; `Node b; `Pure 6 ];
+  [%expect
+    {|
+    all_pure result: [ 1; 2; 3 ]
+    all_pure: Empty
+    one_node result: [ 1; 2; 3 ]
+    one_node: Singleton ("a", ())
+    two_nodes result: [ 1; 2; 3; 4; 5; 6 ]
+    two_nodes: Par [ Singleton ("a", ()); Singleton ("b", ()) ]
+    |}]
+;;
+
+let%expect_test "parallel combinators collect all synchronous exceptions" =
+  let collect m =
+    match Scheduler.run (Fiber.collect_errors (fun () -> Memo.run m)) with
+    | Ok _ -> printfn "Ok"
+    | Error exns ->
+      List.map exns ~f:(fun exn ->
+        match exn.Exn_with_backtrace.exn with
+        | Failure s -> s
+        | exn -> Printexc.to_string exn)
+      |> List.sort ~compare:String.compare
+      |> String.concat ~sep:", "
+      |> printfn "Errors: %s"
+  in
+  collect
+    (Memo.parallel_iter [ 1; 2; 3; 4 ] ~f:(function
+       | 1 | 3 -> Memo.return ()
+       | i -> failwith (sprintf "iter-%d" i)));
+  collect
+    (Memo.parallel_iter_seq
+       (List.to_seq [ 1; 2; 3; 4 ])
+       ~f:(function
+         | 1 | 3 -> Memo.return ()
+         | i -> failwith (sprintf "seq-%d" i)));
+  collect
+    (Memo.parallel_map [ 1; 2; 3; 4 ] ~f:(function
+       | (1 | 3) as i -> Memo.return i
+       | i -> failwith (sprintf "map-%d" i))
+     |> Memo.ignore);
+  [%expect
+    {|
+    Errors: iter-2, iter-4
+    Errors: seq-2, seq-4
+    Errors: map-2, map-4
+    |}]
+;;

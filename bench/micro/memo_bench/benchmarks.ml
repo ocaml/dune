@@ -169,3 +169,129 @@ let memo_diamonds =
 let%bench_fun "memo diamonds (create and compute)" = memo_diamonds.create_and_compute ()
 let%bench_fun "memo diamonds (incr and recompute)" = memo_diamonds.incr_and_recompute ()
 let%bench_fun "memo diamonds (restore from cache)" = memo_diamonds.restore_from_cache ()
+
+let run_with_collector f =
+  let m = Memo.lazy_ ~name:"bench" f in
+  Fiber.run (Memo.run (Memo.Lazy.force m)) ~iter:(fun _ -> failwith "deadlock?")
+;;
+
+let make_cached_node v =
+  let node = Memo.lazy_ ~name:"leaf" (fun () -> Memo.return v) in
+  ignore
+    (Fiber.run (Memo.run (Memo.Lazy.force node)) ~iter:(fun _ -> failwith "deadlock?"));
+  node
+;;
+
+let%bench_fun ("parallel_iter all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_with_collector (fun () -> Memo.parallel_iter xs ~f:(fun _ -> Memo.return ()))
+;;
+
+let%bench_fun ("parallel_iter one node" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let mid = n / 2 in
+  let node = make_cached_node () in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.parallel_iter xs ~f:(fun i ->
+        if i = mid then Memo.Lazy.force node else Memo.return ()))
+;;
+
+let%bench_fun ("parallel_iter 10pct nodes" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let node = make_cached_node () in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.parallel_iter xs ~f:(fun i ->
+        if i mod 10 = 0 then Memo.Lazy.force node else Memo.return ()))
+;;
+
+let%bench_fun ("parallel_iter_seq all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.parallel_iter_seq (List.to_seq xs) ~f:(fun _ -> Memo.return ()))
+;;
+
+let%bench_fun ("parallel_iter_seq one node" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let mid = n / 2 in
+  let node = make_cached_node () in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.parallel_iter_seq (List.to_seq xs) ~f:(fun i ->
+        if i = mid then Memo.Lazy.force node else Memo.return ()))
+;;
+
+let%bench_fun ("parallel_map all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_with_collector (fun () -> Memo.parallel_map xs ~f:(fun i -> Memo.return i))
+;;
+
+let%bench_fun ("parallel_map one node" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let mid = n / 2 in
+  let node = make_cached_node 42 in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.parallel_map xs ~f:(fun i ->
+        if i = mid then Memo.Lazy.force node else Memo.return i))
+;;
+
+let%bench_fun ("parallel_map 10pct nodes" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let node = make_cached_node 42 in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.parallel_map xs ~f:(fun i ->
+        if i mod 10 = 0 then Memo.Lazy.force node else Memo.return i))
+;;
+
+let%bench_fun ("all_concurrently all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let ms = List.init n ~f:Memo.return in
+  fun () -> run_with_collector (fun () -> Memo.all_concurrently ms)
+;;
+
+let%bench_fun ("all_concurrently one node" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let mid = n / 2 in
+  let node = make_cached_node 42 in
+  let ms =
+    List.init n ~f:(fun i -> if i = mid then Memo.Lazy.force node else Memo.return i)
+  in
+  fun () -> run_with_collector (fun () -> Memo.all_concurrently ms)
+;;
+
+let%bench_fun ("all_concurrently_unit all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let ms = List.init n ~f:(fun _ -> Memo.return ()) in
+  fun () -> run_with_collector (fun () -> Memo.all_concurrently_unit ms)
+;;
+
+let%bench_fun ("all_concurrently_unit one node" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let mid = n / 2 in
+  let node = make_cached_node () in
+  let ms =
+    List.init n ~f:(fun i -> if i = mid then Memo.Lazy.force node else Memo.return ())
+  in
+  fun () -> run_with_collector (fun () -> Memo.all_concurrently_unit ms)
+;;
+
+let%bench_fun ("map_reduce all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.map_reduce xs ~f:Memo.return ~empty:0 ~combine:( + ))
+;;
+
+let%bench_fun ("map_reduce 10pct nodes" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let node = make_cached_node 42 in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.map_reduce
+        xs
+        ~f:(fun i -> if i mod 10 = 0 then Memo.Lazy.force node else Memo.return i)
+        ~empty:0
+        ~combine:( + ))
+;;

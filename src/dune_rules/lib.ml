@@ -1999,10 +1999,11 @@ end = struct
     in
     let avoid_direct_parent vlib (impl : lib) =
       match impl.implements with
-      | None -> Resolve.Memo.return true
+      | None -> true
       | Some x ->
-        let+ x = Memo.return x in
-        x <> vlib
+        (match Resolve.peek x with
+         | Ok x -> x <> vlib
+         | Error () -> false)
     in
     (* Either by variants or by default. *)
     let impl_for vlib =
@@ -2040,15 +2041,8 @@ end = struct
         (* Visit direct dependencies *)
         let* deps = R.lift (requires lib ~for_) in
         let* () =
-          R.lift
-            (Resolve.Memo.List.filter deps ~f:(fun x ->
-               let open Memo.O in
-               let+ peek = Resolve.Memo.peek (avoid_direct_parent x lib) in
-               Resolve.return
-                 (match peek with
-                  | Ok x -> x
-                  | Error () -> false)))
-          >>= R.List.iter ~f:(visit ~stack:(lib.info :: stack) ancestor_vlib ~for_)
+          List.filter deps ~f:(fun x -> avoid_direct_parent x lib)
+          |> R.List.iter ~f:(visit ~stack:(lib.info :: stack) ancestor_vlib ~for_)
         in
         (* If the library is an implementation of some virtual library that
            overrides default, add a link in the graph. *)

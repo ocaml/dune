@@ -44,7 +44,25 @@ let term =
              and memoizing whether or not the utop dev tool lockdir exists.
              thus if we generate the lockdir any later than this point, dune
              will not observe the fact that it now exists. *)
-          Lock_dev_tool.lock_dev_tool_if_enabled Utop
+          let* dev_tools_enabled = Dune_rules.Lock_dir.dev_tools_enabled ctx_name in
+          if dev_tools_enabled
+          then
+            let* group, _ =
+              Dune_rules.Lock_dir.tool_of_executable (Dune_pkg.Dev_tool.exe_name Utop)
+            in
+            if Workspace.Tool_group.usable_from group ctx_name
+            then Lock_dev_tool.lock_dev_tool Utop
+            else
+              User_error.raise
+                [ Pp.textf
+                    "The utop dev tool cannot be used in context %S."
+                    (Context_name.to_string ctx_name)
+                ; Pp.textf
+                    "Its tool group %S inherits another context, and a dev tool can only \
+                     be used in the context its tool group inherits."
+                    (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
+                ]
+          else Memo.return ()
         in
         Build_system.file_exists utop_exe
         >>= function
@@ -57,7 +75,7 @@ let term =
         | true ->
           let* () = Build_system.build_file utop_exe in
           let* findlib_conf =
-            Memo.Lazy.force Utop.utop_dev_tool_lock_dir_exists
+            Utop.uses_utop_dev_tool ctx_name
             >>= function
             | false -> Memo.return None
             | true ->

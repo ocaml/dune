@@ -25,8 +25,8 @@ let ocamlformat_dev_tool_lock_dir_exists () =
   match Config.get Compile_time.lock_dev_tools with
   | `Enabled -> Memo.return true
   | `Disabled ->
-    let path = Lock_dir.dev_tool_external_lock_dir Ocamlformat in
-    Fs_memo.dir_exists (Path.Outside_build_dir.External path)
+    Lock_dir.dev_tool_external_lock_dir Ocamlformat
+    >>= fun path -> Fs_memo.dir_exists (Path.Outside_build_dir.External path)
 ;;
 
 let ocamlformat_config_deps ~dir =
@@ -118,11 +118,12 @@ let ocamlformat_action ~expander ~dir ~source ~target kind =
     Action_builder.of_memo (ocamlformat_dev_tool_lock_dir_exists ())
   and* () = ocamlformat_config_deps ~dir:(Path.Build.parent_exn source) in
   if ocamlformat_is_locked
-  then (
-    let path = Path.build (Pkg_dev_tool.exe_path Ocamlformat) in
+  then
+    let* path = Action_builder.of_memo (Pkg_dev_tool.exe_path Ocamlformat) in
+    let path = Path.build path in
     let+ () = Action_builder.path path
     and+ env = Action_builder.of_memo (Pkg_rules.dev_tool_env Ocamlformat) in
-    action (Ok path) |> Action.Full.add_env env)
+    action (Ok path) |> Action.Full.add_env env
   else
     (let open Memo.O in
      let* artifacts = Expander.artifacts expander in

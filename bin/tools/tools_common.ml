@@ -3,7 +3,12 @@ module Pkg_dev_tool = Dune_rules.Pkg_dev_tool
 
 let dev_tool_bin_dirs =
   List.map Pkg_dev_tool.all ~f:(fun tool ->
-    Pkg_dev_tool.exe_path tool |> Path.Build.parent_exn |> Path.build)
+    Path.Build.relative
+      (Pkg_dev_tool.package_target_dir
+         (Pkg_dev_tool.tool_name tool)
+         (Pkg_dev_tool.package_name tool))
+      "bin"
+    |> Path.build)
 ;;
 
 let add_dev_tools_to_path env =
@@ -49,29 +54,6 @@ let lock_and_build ~common ~config builder lock =
       !built)
 ;;
 
-(* The tool group providing the executable [exe]. *)
-let tool_group_of_executable exe =
-  let open Memo.O in
-  let+ groups = Dune_rules.Lock_dir.tool_groups () in
-  match
-    List.filter groups ~f:(fun (group : Workspace.Tool_group.t) ->
-      List.exists group.tools ~f:(fun (_, (tool : Workspace.Tool_group.tool)) ->
-        List.exists tool.executables ~f:(fun (_, executable) ->
-          String.equal executable exe)))
-  with
-  | [] -> None
-  | [ group ] -> Some group
-  | groups ->
-    User_error.raise
-      [ Pp.textf
-          "Executable %S is provided by several tool groups: %s."
-          exe
-          (List.map groups ~f:(fun group ->
-             Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
-           |> String.concat ~sep:", ")
-      ]
-;;
-
 (* The paths to build to install the tools of [group]. *)
 let tool_group_paths group =
   let open Memo.O in
@@ -92,7 +74,7 @@ let lock_tool name =
         String.equal (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group)) name)
     with
     | Some group -> Memo.return (Some group)
-    | None -> tool_group_of_executable name
+    | None -> Dune_rules.Lock_dir.tool_of_executable_opt name >>| Option.map ~f:fst
   in
   match group with
   | Some group ->
@@ -172,13 +154,9 @@ let exec_command =
         ~config
         builder
         (let open Memo.O in
-         tool_group_of_executable exe
-         >>= function
-         | None ->
-           User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
-         | Some group ->
-           let* () = Lock_dev_tool.lock_tool_group_if_stale group in
-           tool_group_paths group)
+         let* group, _ = Dune_rules.Lock_dir.tool_of_executable exe in
+         let* () = Lock_dev_tool.lock_tool_group_if_stale group in
+         tool_group_paths group)
     in
     let exe_path =
       match
@@ -236,24 +214,13 @@ let which_command =
       Scheduler_setup.no_build_no_rpc ~config (fun () ->
         Memo.run
           (let open Memo.O in
-           tool_group_of_executable exe
-           >>| function
-           | None ->
-             User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
-           | Some group ->
-             let _, { Workspace.Tool_group.dependency = { name = package; _ }; _ } =
-               List.find_exn
-                 group.tools
-                 ~f:(fun (_, (tool : Workspace.Tool_group.tool)) ->
-                   List.exists tool.executables ~f:(fun (_, executable) ->
-                     String.equal executable exe))
-             in
-             Path.build
-               (Path.Build.L.relative
-                  (Pkg_dev_tool.package_target_dir
-                     (Workspace.Tool_group.name group)
-                     package)
-                  [ "bin"; exe ])))
+           let+ group, package = Dune_rules.Lock_dir.tool_of_executable exe in
+           Path.build
+             (Path.Build.L.relative
+                (Pkg_dev_tool.package_target_dir
+                   (Workspace.Tool_group.name group)
+                   package)
+                [ "bin"; exe ])))
     in
     if allow_not_installed || Fpath.exists (Path.to_string path)
     then print_endline (Path.to_absolute_filename path)

@@ -1,0 +1,19 @@
+(library
+ (name dune_git2)
+ (synopsis "Minimal vendored libgit2 bindings for Dune's revision store")
+ (libraries unix threads)
+ (foreign_archives
+  src/libgit2/git2_core
+  src/util/git2_util
+  src/util/allocators/git2_allocators
+  src/util/hash/git2_hash
+  src/util/hash/sha1dc/git2_sha1dc
+  src/util/unix/git2_unix
+  src/util/win32/git2_win32
+  deps/zlib/git2_zlib)
+ (foreign_stubs
+  (language c)
+  (include_dirs include)
+  (names dune_git2_stubs))
+ (c_library_flags
+  (:include flags/link_flags.sexp)))

@@ -30,12 +30,13 @@ let%expect_test "sexp_for_digest" =
     Pp.to_fmt Format.std_formatter (Sexp.pp (Conv.sexp_for_digest conv))
   in
   print_sexp_for_digest
-    (Conv.five
-       (Conv.field "a" (Conv.required Conv.string))
-       (Conv.field "b" (Conv.optional Conv.int))
-       (Conv.field "c" (Conv.required Conv.float))
-       (Conv.field "d" (Conv.required Conv.unit))
-       (Conv.field "e" (Conv.optional Conv.char)));
+    (Conv.Record.make (fun a b c d e -> a, b, c, d, e)
+     |> Conv.Record.field "a" (Conv.required Conv.string) ~get:(fun (a, _, _, _, _) -> a)
+     |> Conv.Record.field "b" (Conv.optional Conv.int) ~get:(fun (_, b, _, _, _) -> b)
+     |> Conv.Record.field "c" (Conv.required Conv.float) ~get:(fun (_, _, c, _, _) -> c)
+     |> Conv.Record.field "d" (Conv.required Conv.unit) ~get:(fun (_, _, _, d, _) -> d)
+     |> Conv.Record.field "e" (Conv.optional Conv.char) ~get:(fun (_, _, _, _, e) -> e)
+     |> Conv.Record.finish);
   [%expect
     {|
     (Record_fields

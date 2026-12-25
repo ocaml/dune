@@ -496,69 +496,6 @@ module Record = struct
   let finish builder = Record_fields builder
 end
 
-let three a b c =
-  Record.make (fun x y z -> x, y, z)
-  |> Record.add a ~get:(fun (x, _, _) -> x)
-  |> Record.add b ~get:(fun (_, y, _) -> y)
-  |> Record.add c ~get:(fun (_, _, z) -> z)
-  |> Record.finish
-;;
-
-let four a b c d =
-  Record.make (fun w x y z -> w, x, y, z)
-  |> Record.add a ~get:(fun (w, _, _, _) -> w)
-  |> Record.add b ~get:(fun (_, x, _, _) -> x)
-  |> Record.add c ~get:(fun (_, _, y, _) -> y)
-  |> Record.add d ~get:(fun (_, _, _, z) -> z)
-  |> Record.finish
-;;
-
-let five a b c d e =
-  Record.make (fun a b c d e -> a, b, c, d, e)
-  |> Record.add a ~get:(fun (a, _, _, _, _) -> a)
-  |> Record.add b ~get:(fun (_, b, _, _, _) -> b)
-  |> Record.add c ~get:(fun (_, _, c, _, _) -> c)
-  |> Record.add d ~get:(fun (_, _, _, d, _) -> d)
-  |> Record.add e ~get:(fun (_, _, _, _, e) -> e)
-  |> Record.finish
-;;
-
-let six a b c d e f =
-  Record.make (fun a b c d e f -> a, b, c, d, e, f)
-  |> Record.add a ~get:(fun (a, _, _, _, _, _) -> a)
-  |> Record.add b ~get:(fun (_, b, _, _, _, _) -> b)
-  |> Record.add c ~get:(fun (_, _, c, _, _, _) -> c)
-  |> Record.add d ~get:(fun (_, _, _, d, _, _) -> d)
-  |> Record.add e ~get:(fun (_, _, _, _, e, _) -> e)
-  |> Record.add f ~get:(fun (_, _, _, _, _, f) -> f)
-  |> Record.finish
-;;
-
-let seven a b c d e f g =
-  Record.make (fun a b c d e f g -> a, b, c, d, e, f, g)
-  |> Record.add a ~get:(fun (a, _, _, _, _, _, _) -> a)
-  |> Record.add b ~get:(fun (_, b, _, _, _, _, _) -> b)
-  |> Record.add c ~get:(fun (_, _, c, _, _, _, _) -> c)
-  |> Record.add d ~get:(fun (_, _, _, d, _, _, _) -> d)
-  |> Record.add e ~get:(fun (_, _, _, _, e, _, _) -> e)
-  |> Record.add f ~get:(fun (_, _, _, _, _, f, _) -> f)
-  |> Record.add g ~get:(fun (_, _, _, _, _, _, g) -> g)
-  |> Record.finish
-;;
-
-let eight a b c d e f g h =
-  Record.make (fun a b c d e f g h -> a, b, c, d, e, f, g, h)
-  |> Record.add a ~get:(fun (a, _, _, _, _, _, _, _) -> a)
-  |> Record.add b ~get:(fun (_, b, _, _, _, _, _, _) -> b)
-  |> Record.add c ~get:(fun (_, _, c, _, _, _, _, _) -> c)
-  |> Record.add d ~get:(fun (_, _, _, d, _, _, _, _) -> d)
-  |> Record.add e ~get:(fun (_, _, _, _, e, _, _, _) -> e)
-  |> Record.add f ~get:(fun (_, _, _, _, _, f, _, _) -> f)
-  |> Record.add g ~get:(fun (_, _, _, _, _, _, g, _) -> g)
-  |> Record.add h ~get:(fun (_, _, _, _, _, _, _, h) -> h)
-  |> Record.finish
-;;
-
 let sexp = Sexp
 let required x = Required x
 let optional x = Optional x

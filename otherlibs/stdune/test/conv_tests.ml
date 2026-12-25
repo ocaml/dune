@@ -12,9 +12,10 @@ module Sample = struct
   let legacy =
     let open Conv in
     iso
-      (record (three (field "name" (required string)) (field "age" (optional int)) tags))
-      (fun (name, age, tags) -> { name; age; tags })
-      (fun { name; age; tags } -> name, age, tags)
+      (record
+         (both (field "name" (required string)) (both (field "age" (optional int)) tags)))
+      (fun (name, (age, tags)) -> { name; age; tags })
+      (fun { name; age; tags } -> name, (age, tags))
   ;;
 
   let fields =
@@ -217,11 +218,16 @@ let%expect_test "records exceeding small field threshold round-trip and report e
   let fields =
     let open Conv in
     let f n = field (Printf.sprintf "f%02d" n) (required int) in
-    let g4 a b c d = four (f a) (f b) (f c) (f d) in
-    five (g4 1 2 3 4) (g4 5 6 7 8) (g4 9 10 11 12) (g4 13 14 15 16) (f 17)
+    let g4 a b c d = both (both (f a) (f b)) (both (f c) (f d)) in
+    both
+      (both (both (g4 1 2 3 4) (g4 5 6 7 8)) (both (g4 9 10 11 12) (g4 13 14 15 16)))
+      (f 17)
   in
   let conv = Conv.record fields in
-  let value = (1, 2, 3, 4), (5, 6, 7, 8), (9, 10, 11, 12), (13, 14, 15, 16), 17 in
+  let value =
+    ( ((((1, 2), (3, 4)), ((5, 6), (7, 8))), (((9, 10), (11, 12)), ((13, 14), (15, 16))))
+    , 17 )
+  in
   let sexp = Conv.to_sexp conv value in
   Printf.printf "round trip: %b\n" (Poly.equal (Conv.of_sexp conv sexp) (Ok value));
   let entries =

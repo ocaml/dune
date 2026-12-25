@@ -29,8 +29,6 @@ val enum : (string * 'a) list -> ('a, values) t
     types, [Record] avoids the need to convert to and from tuples. *)
 val iso : ('a, 'k) t -> ('a -> 'b) -> ('b -> 'a) -> ('b, 'k) t
 
-val iso_result : ('a, 'k) t -> ('a -> ('b, exn) result) -> ('b -> 'a) -> ('b, 'k) t
-
 (** {2 parsing records} *)
 
 type fields

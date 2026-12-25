@@ -5,12 +5,15 @@ module Sexp = Stdune.Dune_sexp
 let loc = Conv.iso Exported_types.Loc.sexp Loc.of_lexbuf_loc Loc.to_lexbuf_loc
 
 let atom =
-  Conv.iso_result
+  Conv.iso
     Conv.string
     (fun string ->
        match Sexp.Atom.parse string with
-       | Some atom -> Ok atom
-       | None -> Error (Failure "invalid Dune atom"))
+       | Some atom -> atom
+       | None ->
+         Conv.error
+           (Parse_error
+              { message = "invalid Dune atom"; payload = [ "atom", Atom string ] }))
     Sexp.Atom.to_string
 ;;
 

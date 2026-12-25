@@ -149,7 +149,6 @@ type ('a, 'kind) t =
   | Unit : (unit, values) t
   | Char : (char, values) t
   | Iso : ('a, 'kind) t * ('a -> 'b) * ('b -> 'a) -> ('b, 'kind) t
-  | Iso_result : ('a, 'kind) t * ('a -> ('b, exn) result) * ('b -> 'a) -> ('b, 'kind) t
   | Both :
       (* Invariant: field names must be different *)
       ('a, fields) t
@@ -227,7 +226,6 @@ let sexp_for_digest t =
       | Unit -> Atom "Unit"
       | Char -> Atom "Char"
       | Iso (t, _, _) -> List [ Atom "Iso"; iter ids t ]
-      | Iso_result (t, _, _) -> List [ Atom "Iso_result"; iter ids t ]
       | Both (a, b) -> List [ Atom "Both"; iter ids a; iter ids b ]
       | Sexp -> Atom "Sexp"
       | List t -> List [ Atom "List"; iter ids t ]
@@ -295,7 +293,6 @@ let to_sexp : 'a. ('a, values) t -> 'a -> Sexp.t =
         | _ -> Stdlib.List.sort compare_field entries
       in
       List entries
-    | Iso_result (t, _, from) -> value t (from a)
     | Iso (t, _, from) -> value t (from a)
     | Sum (_, constr) ->
       let (Case (a, constr)) = constr a in
@@ -323,7 +320,6 @@ let to_sexp : 'a. ('a, values) t -> 'a -> Sexp.t =
          (match a with
           | None -> acc
           | Some a -> Sexp.List [ Atom name; value t a ] :: acc))
-    | Iso_result (t, _, from) -> fields t (from a) acc
     | Iso (t, _, from) -> fields t (from a) acc
     | Both (x, y) ->
       let a, b = a in
@@ -399,11 +395,6 @@ let of_sexp : 'a. ('a, values) t -> Sexp.t -> 'a =
       Fields.check_empty f;
       a
     | Iso (t, f, _) -> f (value t ctx)
-    | Iso_result (t, f, _) ->
-      (match f (value t ctx) with
-       | Error (Of_sexp _ as exn) -> raise exn
-       | Error exn -> raise_of_sexp (Printexc.to_string exn)
-       | Ok a -> a)
     | Sum (constrs, _) ->
       (match ctx with
        | List [ Atom head; args ] ->
@@ -451,12 +442,6 @@ let of_sexp : 'a. ('a, values) t -> Sexp.t -> 'a =
     | Iso (t, f, _) ->
       let a, rest = fields t ctx in
       f a, rest
-    | Iso_result (t, f, _) ->
-      let a, rest = fields t ctx in
-      (match f a with
-       | Error (Of_sexp _ as exn) -> raise exn
-       | Error exn -> raise_of_sexp (Printexc.to_string exn)
-       | Ok a -> a, rest)
     | Both (x, y) ->
       let a, rest = fields x ctx in
       let b, rest = fields y rest in
@@ -482,7 +467,6 @@ let of_sexp conv sexp =
 let record r = Record r
 let either x y = Either (x, y)
 let iso a t f = Iso (a, t, f)
-let iso_result a t f = Iso_result (a, t, f)
 let field name spec = Field (name, spec)
 let enum choices = Enum choices
 let bool = enum Bool.all

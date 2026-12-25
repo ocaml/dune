@@ -98,8 +98,14 @@ let to_dyn = Repr.to_dyn repr
 let to_string t = Dbus_address.to_string (to_dbus t)
 
 let sexp : t Conv.value =
-  let open Conv in
-  iso_result Conv.string of_string to_string
+  Conv.iso
+    Conv.string
+    (fun s ->
+       match of_string s with
+       | Ok t -> t
+       | Error exn ->
+         Conv.error (Parse_error { message = Printexc.to_string exn; payload = [] }))
+    to_string
 ;;
 
 let add_to_env t env =

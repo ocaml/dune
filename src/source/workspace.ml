@@ -18,7 +18,7 @@ let default_repositories = [ Repository.overlay; Repository.upstream ]
 module Lock_dir = struct
   type t =
     { loc : Loc.t
-    ; path : Path.Source.t
+    ; path : Path.t
     ; version_preference : Dune_pkg.Version_preference.t option
     ; solver_env : Solver_env.Variables.t option
     ; qualifiers : bool option Solver_env.Qualifiers.t
@@ -34,7 +34,7 @@ module Lock_dir = struct
     Repr.record
       "lock-dir"
       [ Repr.field "loc" Loc.repr ~get:(fun t -> t.loc)
-      ; Repr.field "path" Path.Source.repr ~get:(fun t -> t.path)
+      ; Repr.field "path" Path.repr ~get:(fun t -> t.path)
       ; Repr.field
           "version_preference"
           (Repr.option (Repr.abstract Dune_pkg.Version_preference.to_dyn))
@@ -88,7 +88,7 @@ module Lock_dir = struct
     List.hash
       Int.hash
       [ Loc.hash loc
-      ; Path.Source.hash path
+      ; Path.hash path
       ; Option.hash Dune_pkg.Version_preference.hash version_preference
       ; Option.hash Solver_env.Variables.hash solver_env
       ; Solver_env.Qualifiers.hash (Option.hash Bool.hash) qualifiers
@@ -122,7 +122,7 @@ module Lock_dir = struct
         t
     =
     Loc.equal loc t.loc
-    && Path.Source.equal path t.path
+    && Path.equal path t.path
     && Option.equal
          Dune_pkg.Version_preference.equal
          version_preference
@@ -146,7 +146,7 @@ module Lock_dir = struct
   (* The configuration of an empty "lock_dir" stanza. *)
   let default ~loc ~dir =
     { loc
-    ; path = Path.Source.relative dir "dune.lock"
+    ; path = Path.source (Path.Source.relative dir "dune.lock")
     ; solver_env = None
     ; qualifiers = Solver_env.Qualifiers.unset
     ; unset_solver_vars = None
@@ -159,22 +159,20 @@ module Lock_dir = struct
     }
   ;;
 
-  let path { path; _ } =
-    let build_dir = Path.to_string Path.build_dir in
-    match
-      if Filename.is_relative build_dir
-      then Path.Source.descendant path ~of_:(Path.Source.of_string build_dir)
-      else None
-    with
-    | Some local ->
-      (match Path.Source.explode local |> Filename.L.to_string with
-       | ".dev-tools.locks" :: _ ->
-         Path.External.relative
-           (Path.to_absolute_filename Path.build_dir |> Path.External.of_string)
-           (Path.Source.to_string local)
-         |> Path.external_
-       | _ -> Path.source path)
-    | None -> Path.source path
+  let path { path; _ } = path
+
+  (* Where the lock directory at [path] is read and written: the automatic lock
+     directory of a context is that of the source tree, and other lock
+     directories under the build directory, those of tools, are external. *)
+  let normalize_path path =
+    let absolute = Path.External.of_string (Path.to_absolute_filename path) in
+    match Path.Expert.try_localize_external (Path.external_ absolute) with
+    | In_build_dir b ->
+      (match Path.Build.explode b |> Filename.L.to_string with
+       | _ :: _ :: ".lock" :: (_ :: _ as lock_dir_segs) ->
+         Path.source (Path.Source.L.relative Path.Source.root lock_dir_segs)
+       | _ -> Path.external_ absolute)
+    | path -> path
   ;;
 
   let decode ~dir =
@@ -191,7 +189,10 @@ module Lock_dir = struct
       let+ loc = loc
       and+ path =
         let+ path = field ~default:"dune.lock" "path" string in
-        Path.Source.relative dir path
+        normalize_path
+          (if Filename.is_relative path
+           then Path.source (Path.Source.relative dir path)
+           else Path.external_ (Path.External.of_string path))
       and+ solver_env = field_o "solver_env" (located Solver_env.Variables.decode)
       and+ qualifiers =
         field_o
@@ -1255,31 +1256,15 @@ let pkg_enabled { config; lock_dirs; _ } =
     (* CR-someday Alizter: Use the active lock directory instead of detecting lock
        directories in the source tree. *)
     let lock_dir_paths =
-      Path.Source.(relative root "dune.lock")
+      Path.source Path.Source.(relative root "dune.lock")
       :: List.map lock_dirs ~f:(fun (lock_dir : Lock_dir.t) -> lock_dir.path)
     in
-    List.exists lock_dir_paths ~f:(fun path -> Fpath.exists (Path.Source.to_string path))
-;;
-
-let source_path_of_lock_dir_path path =
-  match (path : Path.t) with
-  | In_source_tree s -> s
-  | In_build_dir b ->
-    (match Path.Build.explode b |> Filename.L.to_string with
-     | _ :: _ :: ".lock" :: (_ :: _ as lock_dir_segs) ->
-       Path.Source.L.relative Path.Source.root lock_dir_segs
-     | [ ".dev-tools.locks"; dev_tool ] ->
-       Path.Source.L.relative Path.Source.root [ "_build"; ".dev-tools.locks"; dev_tool ]
-     | components ->
-       Code_error.raise
-         "Unsupported build path"
-         [ "dir", Path.Build.to_dyn b; "components", Dyn.(list string) components ])
-  | External e -> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir e
+    List.exists lock_dir_paths ~f:(fun path -> Fpath.exists (Path.to_string path))
 ;;
 
 let find_lock_dir t path =
-  let path = source_path_of_lock_dir_path path in
-  List.find t.lock_dirs ~f:(fun lock_dir -> Path.Source.equal lock_dir.path path)
+  let path = Lock_dir.normalize_path path in
+  List.find t.lock_dirs ~f:(fun (lock_dir : Lock_dir.t) -> Path.equal lock_dir.path path)
 ;;
 
 let lock_dir t path =
@@ -1287,7 +1272,7 @@ let lock_dir t path =
   | Some lock_dir -> lock_dir
   | None ->
     { Lock_dir.loc = Loc.none
-    ; path = source_path_of_lock_dir_path path
+    ; path = Lock_dir.normalize_path path
     ; version_preference = None
     ; solver_env = None
     ; qualifiers = Solver_env.Qualifiers.unset
@@ -1458,16 +1443,13 @@ let check_no_default_repo_redefinition user_defined_repos =
 
 let check_lock_dirs_no_dupes lock_dirs =
   match
-    Path.Source.Map.of_list_map lock_dirs ~f:(fun ({ Lock_dir.path; _ } as ld) ->
-      path, ld)
+    Path.Map.of_list_map lock_dirs ~f:(fun ({ Lock_dir.path; _ } as ld) -> path, ld)
   with
   | Ok _ -> ()
   | Error (path, { Lock_dir.loc = loc1; _ }, { Lock_dir.loc = loc2; _ }) ->
     User_error.raise
       ~loc:loc2
-      [ Pp.textf
-          "Lock directory %S is defined multiple times:"
-          (Path.Source.to_string path)
+      [ Pp.textf "Lock directory %S is defined multiple times:" (Path.to_string path)
       ; Pp.enumerate ~f:Loc.pp_file_colon_line [ loc1; loc2 ]
       ]
 ;;

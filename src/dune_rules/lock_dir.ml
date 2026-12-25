@@ -500,8 +500,8 @@ let lock_dirs_of_workspace (workspace : Workspace.t) =
   | [], [] -> Set.singleton default_source_path
   | lock_dirs_from_ctx, lock_dirs_from_toplevel ->
     let lock_paths_from_toplevel =
-      List.map lock_dirs_from_toplevel ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
-        lock_dir.path)
+      List.filter_map lock_dirs_from_toplevel ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
+        Path.as_in_source_tree lock_dir.path)
     in
     Set.union (Set.of_list lock_paths_from_toplevel) (Set.of_list lock_dirs_from_ctx)
 ;;

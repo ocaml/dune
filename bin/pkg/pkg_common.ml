@@ -126,8 +126,8 @@ module Lock_dirs_arg = struct
     let default_path = Dune_rules.Lock_dir.default_source_path in
     let workspace_lock_dirs =
       default_path
-      :: List.map workspace.lock_dirs ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
-        lock_dir.path)
+      :: List.filter_map workspace.lock_dirs ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
+        Path.as_in_source_tree lock_dir.path)
       |> Set.of_list
       |> Set.to_list
     in

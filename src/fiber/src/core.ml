@@ -235,20 +235,7 @@ let rec continue : type a. a continuation -> a -> eff =
     current := combine !current x;
     decr running;
     if !running = 0 then continue k !current else End_of_fiber ()
-  | Array_map_complete (state, i) ->
-    let { results; len; running; k } = state in
-    let a =
-      match !results with
-      | [||] ->
-        let a = Array.make len x in
-        results := a;
-        a
-      | a ->
-        a.(i) <- x;
-        a
-    in
-    decr running;
-    if !running = 0 then continue k a else End_of_fiber ()
+  | Array_map_complete (state, i) -> complete_array_map state i x
   | Fork_join_left (state, k) ->
     (match !state with
      | Nothing_yet ->
@@ -288,6 +275,22 @@ let rec continue : type a. a continuation -> a -> eff =
     (match finalize_result body_result x with
      | Ok x -> continue k x
      | Error errors -> Reraise_all (Appendable_list.to_list errors))
+
+and complete_array_map : 'a. 'a array_map_state -> int -> 'a -> eff =
+  fun state i x ->
+  let { results; len; running; k } = state in
+  let a =
+    match !results with
+    | [||] ->
+      let a = Array.make len x in
+      results := a;
+      a
+    | a ->
+      a.(i) <- x;
+      a
+  in
+  decr running;
+  if !running = 0 then continue k a else End_of_fiber ()
 ;;
 
 let return x = Return_t x
@@ -415,8 +418,6 @@ let rec nforki_from i x l f =
      | End_of_fiber () -> nforki_from (i + 1) y l f
      | eff -> Fork (eff, Nforki_work (i + 1, y, l, f)))
 ;;
-
-let nforki x l f = nforki_from 0 x l f
 
 let rec nfork_seq left_over x (seq : _ Seq.t) f =
   match seq () with
@@ -704,27 +705,103 @@ let rec run_parallel_iter l f k =
 
 let parallel_iter l ~f = primitive2 run_parallel_iter l f
 
-let run_parallel_array_of_list_map' x l f k =
-  let len = List.length l + 1 in
-  let state = { results = ref [||]; len; running = ref len; k } in
-  let f' i x = apply_t f x (Array_map_complete (state, i)) in
-  nforki x l f'
+let array_of_rev_prefix total_len prefix_len = function
+  | [] -> [||]
+  | x :: xs ->
+    let a = Array.make total_len x in
+    let rec fill i = function
+      | [] -> a
+      | y :: ys ->
+        a.(i) <- y;
+        fill (i - 1) ys
+    in
+    fill (prefix_len - 2) xs
+;;
+
+let discard_tail f y rest =
+  let discard_k = Function (fun _ -> End_of_fiber ()) in
+  let f' z =
+    match f z with
+    | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+    | Return_t _ -> End_of_fiber ()
+    | t -> eval_t t discard_k
+  in
+  Nfork_work (y, rest, f')
+;;
+
+let run_parallel_array_tail n acc t y rest f k =
+  let tail_running = List.length rest + 2 in
+  let len = n + tail_running in
+  let results = ref (array_of_rev_prefix len n acc) in
+  let state = { results; len; running = ref tail_running; k } in
+  let f' i x =
+    match f x with
+    | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+    | Return_t v -> complete_array_map state i v
+    | t -> eval_t t (Array_map_complete (state, i))
+  in
+  match eval_t t (Array_map_complete (state, n)) with
+  | End_of_fiber () -> nforki_from (n + 1) y rest f'
+  | eff -> Fork (eff, Nforki_work (n + 1, y, rest, f'))
+;;
+
+let rec run_parallel_array_of_list_map_loop n acc l f k =
+  match l with
+  | [] -> continue k (array_of_rev_prefix n n acc)
+  | x :: rest ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match rest with
+        | [] -> Reraise exn
+        | y :: rest -> Fork (Reraise exn, discard_tail f y rest))
+     | Return_t v -> run_parallel_array_of_list_map_loop (n + 1) (v :: acc) rest f k
+     | t ->
+       (match rest with
+        | [] ->
+          eval_t t (Map ((fun v -> array_of_rev_prefix (n + 1) (n + 1) (v :: acc)), k))
+        | y :: rest -> run_parallel_array_tail n acc t y rest f k))
 ;;
 
 let run_parallel_array_of_list_map l f k =
   match l with
   | [] -> continue k [||]
-  | [ x ] -> apply_t f x (Map ((fun x -> [| x |]), k))
-  | x :: l -> run_parallel_array_of_list_map' x l f k
+  | [ x ] ->
+    (match f x with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t v -> continue k [| v |]
+     | t -> eval_t t (Map ((fun v -> [| v |]), k)))
+  | _ :: _ -> run_parallel_array_of_list_map_loop 0 [] l f k
 ;;
 
 let parallel_array_of_list_map l ~f = primitive2 run_parallel_array_of_list_map l f
 
+let rec run_parallel_map_loop n acc l f k =
+  match l with
+  | [] -> continue k (List.rev acc)
+  | x :: rest ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match rest with
+        | [] -> Reraise exn
+        | y :: rest -> Fork (Reraise exn, discard_tail f y rest))
+     | Return_t v -> run_parallel_map_loop (n + 1) (v :: acc) rest f k
+     | t ->
+       (match rest with
+        | [] -> eval_t t (Map ((fun v -> List.rev (v :: acc)), k))
+        | y :: rest -> run_parallel_array_tail n acc t y rest f (Map (Array.to_list, k))))
+;;
+
 let run_parallel_map l f k =
   match l with
   | [] -> continue k []
-  | [ x ] -> apply_t f x (Map ((fun x -> [ x ]), k))
-  | x :: l -> run_parallel_array_of_list_map' x l f (Map (Array.to_list, k))
+  | [ x ] ->
+    (match f x with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t v -> continue k [ v ]
+     | t -> eval_t t (Map ((fun v -> [ v ]), k)))
+  | _ :: _ -> run_parallel_map_loop 0 [] l f k
 ;;
 
 let parallel_map l ~f = primitive2 run_parallel_map l f

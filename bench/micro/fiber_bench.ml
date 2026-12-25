@@ -102,3 +102,54 @@ let%bench_fun ("both return" [@indexed n = [ 10; 100; 1_000 ]]) =
     in
     loop n)
 ;;
+
+let%bench_fun ("parallel_map all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () -> run_fiber (fun _yield -> Fiber.parallel_map xs ~f:Fiber.return)
+;;
+
+let%bench_fun ("parallel_map one suspend" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let mid = n / 2 in
+  fun () ->
+    run_fiber (fun yield ->
+      Fiber.parallel_map xs ~f:(fun i ->
+        if i = mid
+        then
+          let+ () = yield () in
+          i
+        else Fiber.return i))
+;;
+
+let%bench_fun ("parallel_map 10pct suspend" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_fiber (fun yield ->
+      Fiber.parallel_map xs ~f:(fun i ->
+        if i mod 10 = 0
+        then
+          let+ () = yield () in
+          i
+        else Fiber.return i))
+;;
+
+module Int_map_parallel = Fiber.Make_parallel_map (Int.Map)
+
+let%bench_fun ("Make_parallel_map all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let m = Int.Map.of_list_exn (List.init n ~f:(fun i -> i, i)) in
+  fun () ->
+    run_fiber (fun _yield ->
+      Int_map_parallel.parallel_map m ~f:(fun _ v -> Fiber.return v))
+;;
+
+let%bench_fun ("Make_parallel_map 10pct suspend" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let m = Int.Map.of_list_exn (List.init n ~f:(fun i -> i, i)) in
+  fun () ->
+    run_fiber (fun yield ->
+      Int_map_parallel.parallel_map m ~f:(fun i v ->
+        if i mod 10 = 0
+        then
+          let+ () = yield () in
+          v
+        else Fiber.return v))
+;;

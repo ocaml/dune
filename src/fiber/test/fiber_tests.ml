@@ -923,3 +923,113 @@ let%expect_test "parallel_iter and parallel_iter_seq with Return_t and errors" =
       ; { exn = "Failure(\"sync-4\")"; backtrace = "" }
       ] |}]
 ;;
+
+let%expect_test "parallel_map and Make_parallel_map Return_t fast paths and errors" =
+  let module Int_map_parallel = Fiber.Make_parallel_map (Int.Map) in
+  let show_list l = List.map l ~f:Int.to_string |> String.concat ~sep:"," in
+  let run_cases name map =
+    printfn "%s empty: %s" name (show_list (Scheduler.run (map [] ~f:Fiber.return)));
+    printfn
+      "%s single-ret: %s"
+      name
+      (show_list (Scheduler.run (map [ 7 ] ~f:Fiber.return)));
+    printfn
+      "%s single-yield: %s"
+      name
+      (show_list
+         (Scheduler.run
+            (map [ 7 ] ~f:(fun x ->
+               let+ () = Scheduler.yield () in
+               x * 2))));
+    printfn
+      "%s all-ret: %s"
+      name
+      (show_list (Scheduler.run (map [ 1; 2; 3; 4 ] ~f:(fun x -> Fiber.return (x * 10)))));
+    printfn
+      "%s last-yield: %s"
+      name
+      (show_list
+         (Scheduler.run
+            (map [ 1; 2; 3; 4 ] ~f:(fun x ->
+               if x = 4
+               then
+                 let+ () = Scheduler.yield () in
+                 x * 10
+               else Fiber.return (x * 10)))));
+    printfn
+      "%s mid-yield: %s"
+      name
+      (show_list
+         (Scheduler.run
+            (map [ 1; 2; 3; 4; 5 ] ~f:(fun x ->
+               if x = 3
+               then
+                 let+ () = Scheduler.yield () in
+                 x * 10
+               else Fiber.return (x * 10)))));
+    printfn
+      "%s first-yield: %s"
+      name
+      (show_list
+         (Scheduler.run
+            (map [ 1; 2; 3; 4 ] ~f:(fun x ->
+               if x = 1
+               then
+                 let+ () = Scheduler.yield () in
+                 x * 10
+               else Fiber.return (x * 10)))));
+    let ran = ref [] in
+    let err_res =
+      Scheduler.run
+        (Fiber.collect_errors (fun () ->
+           map [ 1; 2; 3; 4; 5 ] ~f:(fun x ->
+             ran := x :: !ran;
+             match x with
+             | 1 -> Fiber.return x
+             | 2 -> failwith "sync-2"
+             | 3 ->
+               let+ () = Scheduler.yield () in
+               x
+             | 4 ->
+               let* () = Scheduler.yield () in
+               failwith "async-4"
+             | _ -> failwith "sync-5")))
+    in
+    printfn
+      "%s errors (ran=%s): %s"
+      name
+      (show_list (List.rev !ran))
+      (Dyn.to_string (backtrace_result (list int) (sorted_failures err_res)))
+  in
+  run_cases "list" Fiber.parallel_map;
+  run_cases "map" (fun l ~f ->
+    let m = Int.Map.of_list_exn (List.map l ~f:(fun x -> x, x)) in
+    let+ m = Int_map_parallel.parallel_map m ~f:(fun _ v -> f v) in
+    Int.Map.values m);
+  [%expect
+    {|
+    list empty:
+    list single-ret: 7
+    list single-yield: 14
+    list all-ret: 10,20,30,40
+    list last-yield: 10,20,30,40
+    list mid-yield: 10,20,30,40,50
+    list first-yield: 10,20,30,40
+    list errors (ran=1,2,3,4,5): Error
+      [ { exn = "Failure(\"async-4\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-2\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-5\")"; backtrace = "" }
+      ]
+    map empty:
+    map single-ret: 7
+    map single-yield: 14
+    map all-ret: 10,20,30,40
+    map last-yield: 10,20,30,40
+    map mid-yield: 10,20,30,40,50
+    map first-yield: 10,20,30,40
+    map errors (ran=1,2,3,4,5): Error
+      [ { exn = "Failure(\"async-4\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-2\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-5\")"; backtrace = "" }
+      ] |}]
+;;

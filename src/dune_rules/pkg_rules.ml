@@ -460,6 +460,7 @@ module Action_expander = struct
       ; context : Context_name.t
       ; version : Package_version.t
       ; env : Value.t list Env.Map.t
+      ; self_installed : bool
       }
 
     let map_exe _ x =
@@ -532,7 +533,7 @@ module Action_expander = struct
         Memo.return [ Value.Dir dir ]
     ;;
 
-    let expand_pkg_macro ~loc (paths : _ Paths.t) deps macro_invocation =
+    let expand_pkg_macro ~loc (paths : _ Paths.t) ~self_installed deps macro_invocation =
       let* deps = deps in
       let { Package_variable.name = variable_name; scope } =
         match Package_variable.of_macro_invocation ~loc macro_invocation with
@@ -543,12 +544,12 @@ module Action_expander = struct
              encoding"
             []
       in
+      let is_self, package_name =
+        match scope with
+        | Self -> true, paths.name
+        | Package package_name -> Package.Name.equal package_name paths.name, package_name
+      in
       let variables, paths =
-        let package_name =
-          match scope with
-          | Self -> paths.name
-          | Package package_name -> package_name
-        in
         match Package.Name.Map.find deps package_name with
         | None -> Package_variable_name.Map.empty, None
         | Some (var, paths) -> var, Some paths
@@ -556,13 +557,13 @@ module Action_expander = struct
       match Package_variable_name.Map.find variables variable_name with
       | Some v -> Memo.return @@ Ok (Variable.dune_value v)
       | None ->
-        let present = Option.is_some paths in
+        let installed = if is_self then self_installed else Option.is_some paths in
         (* TODO we should be looking it up in all packages now *)
         (match Package_variable_name.to_string variable_name with
          | "pinned" -> Memo.return @@ Ok [ Value.false_ ]
          | "enable" ->
-           Memo.return @@ Ok [ Value.String (if present then "enable" else "disable") ]
-         | "installed" -> Memo.return @@ Ok [ Value.String (Bool.to_string present) ]
+           Memo.return @@ Ok [ Value.String (if installed then "enable" else "disable") ]
+         | "installed" -> Memo.return @@ Ok [ Value.String (Bool.to_string installed) ]
          | "build-id" ->
            (* build-id is used by some packages (e.g., relocatable-compiler) for
               caching across opam switches. Since dune doesn't do this, we use a
@@ -584,7 +585,15 @@ module Action_expander = struct
     ;;
 
     let expand_pform
-          { env = _; paths; artifacts = _; context; depends; version = _; depexts = _ }
+          { env = _
+          ; paths
+          ; artifacts = _
+          ; context
+          ; depends
+          ; version = _
+          ; depexts = _
+          ; self_installed
+          }
           ~source
           (pform : Pform.t)
       : (Value.t list, [ `Undefined_pkg_var of Package_variable_name.t ]) result Memo.t
@@ -601,7 +610,7 @@ module Action_expander = struct
         in
         Ok [ Value.Path make ]
       | Macro ({ macro = Pkg | Pkg_self; _ } as macro_invocation) ->
-        expand_pkg_macro ~loc paths depends macro_invocation
+        expand_pkg_macro ~loc paths ~self_installed depends macro_invocation
       | _ -> Expander0.isn't_allowed_in_this_position ~source
     ;;
 
@@ -745,7 +754,7 @@ module Action_expander = struct
         }
 
       let name = "substitute"
-      let version = 5
+      let version = 6
       let runs_process = false
       let can_run_in_action_runner = false
       let bimap t f g = { t with src = f t.src; dst = g t.dst }
@@ -1013,7 +1022,7 @@ module Action_expander = struct
     ;;
   end
 
-  let expander context (pkg : Pkg.t) =
+  let expander context (pkg : Pkg.t) ~self_installed =
     let closure =
       Memo.lazy_
         ~name:"package-dependency-closure"
@@ -1046,12 +1055,13 @@ module Action_expander = struct
     ; depexts = pkg.depexts
     ; version = pkg.info.version
     ; env
+    ; self_installed
     }
   ;;
 
   let expand context (pkg : Pkg.t) action =
     let+ action =
-      let expander = expander context pkg in
+      let expander = expander context pkg ~self_installed:false in
       let dir = Path.as_in_build_dir_exn pkg.paths.source_dir in
       expand action ~expander >>| Action.chdir dir
     in
@@ -1283,7 +1293,10 @@ end = struct
       in
       let+ exported_env =
         let expander =
-          Action_expander.expander (Package_universe.context_name package_universe) t
+          Action_expander.expander
+            (Package_universe.context_name package_universe)
+            t
+            ~self_installed:true
         in
         Memo.parallel_map exported_env ~f:(Action_expander.exported_env expander)
       in
@@ -2495,7 +2508,7 @@ let resolve_installed_file ~loc ~context_name ~pkg_name ~section ~file =
 let all_filtered_depexts context =
   let* all_project_deps = all_project_deps context in
   Memo.List.concat_map all_project_deps ~f:(fun (pkg : Pkg.t) ->
-    let expander = Action_expander.expander context pkg in
+    let expander = Action_expander.expander context pkg ~self_installed:false in
     Action_expander.Expander.filtered_depexts expander)
   >>| List.sort_uniq ~compare:String.compare
 ;;

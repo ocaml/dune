@@ -342,9 +342,11 @@ let gen_rules ~dir ~module_path cctx (stanza : stanza) =
     |> rule ~mode
   in
   (* [process1] is the simpler one-step process where Menhir is invoked directly. *)
-  let process1 base ~cmly deps : unit Memo.t =
+  let process1 base ~only_tokens ~cmly deps : unit Memo.t =
     let* expanded_flags = expand_flags stanza.flags
-    and* explain_flags = explain_flags base
+    and* explain_flags =
+      (* Menhir writes no [.conflicts] file with [--only-tokens]. *)
+      if only_tokens then Memo.return [] else explain_flags base
     and* mode = expand_rule_mode stanza.mode in
     menhir
       [ Command.Args.dyn expanded_flags
@@ -360,7 +362,7 @@ let gen_rules ~dir ~module_path cctx (stanza : stanza) =
      when [--only-tokens] is present, no [--infer-*] command should be used. *)
   let process ~only_tokens ~cmly (base, sources, target) : unit Memo.t =
     if only_tokens || not stanza.infer
-    then process1 base ~cmly sources
+    then process1 base ~only_tokens ~cmly sources
     else process3 base ~cmly ~target sources
   in
   let* stanzas = stanzas () in

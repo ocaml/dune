@@ -2,8 +2,9 @@
 #
 # Returns:
 #   - `default`: native build
-#   - `musl-static`: x86_64 musl static cross build (nixpkgs' dune with the
-#     source tree's bootstrap invoked under `--static`)
+#   - `musl-static`: musl static build, for aarch64 on aarch64-linux and for
+#     x86_64 elsewhere (nixpkgs' dune with the source tree's bootstrap invoked
+#     under `--static`)
 #   - `windows-static`: mingw static cross build (via `dune build -x windows`,
 #     driven from the `dune-target.nix` derivation)
 #   - `dune-static`: alias for `musl-static`
@@ -69,9 +70,18 @@ let
     );
   };
 
-  pkgs-static = nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.appendOverlays [
-    dune-static-overlay
-  ];
+  # What nix-overlays does for `pkgsCross.musl64`. Its aarch64 set is no use
+  # here: the `dune` in it is the native one, which is not static.
+  pkgs-musl =
+    let
+      inherit (pkgs.stdenv.hostPlatform) system;
+      target = if system == "aarch64-linux" then "aarch64-multiplatform-musl" else "musl64";
+    in
+    nixpkgs.inputs.nixpkgs.legacyPackages.${system}.pkgsCross.${target}.appendOverlays [
+      (import "${nixpkgs}/overlay/overlay.nix")
+      dune-static-overlay
+      (import "${nixpkgs}/static")
+    ];
 
   # Used by `windows-static`. The `dune_target` overlay is applied only to
   # the cross pkgs we're building against, so it never leaks into the dev
@@ -211,13 +221,13 @@ rec {
       ];
     };
 
-  musl-static = pkgs-static.pkgsCross.musl64.ocamlPackages.dune;
+  musl-static = pkgs-musl.ocamlPackages.dune;
 
   monitor =
     monitorFor nixpkgs.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.ocamlPackages
       { dune_3 = default; };
 
-  monitor-static = (monitorFor pkgs-static.pkgsCross.musl64.ocamlPackages { }).overrideAttrs {
+  monitor-static = (monitorFor pkgs-musl.ocamlPackages { }).overrideAttrs {
     OCAMLPARAM = "_,ccopt=-static";
   };
 

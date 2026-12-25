@@ -231,12 +231,19 @@ let%expect_test "parallel combinators collect all synchronous exceptions" =
        | 3 -> Memo.return (Some 3)
        | i -> failwith (sprintf "filter_map-%d" i))
      |> Memo.ignore);
+  collect
+    (Memo.List.filter [ 1; 2; 3; 4 ] ~f:(function
+       | 1 -> Memo.return false
+       | 3 -> Memo.return true
+       | i -> failwith (sprintf "filter-%d" i))
+     |> Memo.ignore);
   [%expect
     {|
     Errors: iter-2, iter-4
     Errors: seq-2, seq-4
     Errors: map-2, map-4
     Errors: filter_map-2, filter_map-4
+    Errors: filter-2, filter-4
     |}]
 ;;
 
@@ -308,5 +315,66 @@ let%expect_test "Memo.List.filter_map runs in parallel and preserves order" =
     filter_map_one_node_none: Singleton ("ob", ())
     filter_map_multi result: [ 1; 10; 20; 30 ]
     filter_map_multi: Par [ Singleton ("oa", ()); Singleton ("ob", ()); Singleton ("oc", ()) ]
+    |}]
+;;
+
+let%expect_test "Memo.List.filter runs in parallel and preserves order" =
+  let node name v = Memo.lazy_node ~name (fun () -> Memo.return v) in
+  let a = node "a" true in
+  let b = node "b" false in
+  let c = node "c" true in
+  let ids xs = List.map xs ~f:(function `Pure (id, _) | `Node (id, _) -> id) in
+  print_deps
+    "filter_all_false"
+    (let+ xs = Memo.List.filter [ 1; 2; 3 ] ~f:(fun _ -> Memo.return false) in
+     printfn "filter_all_false result: %s" (Dyn.to_string (Dyn.list Dyn.int xs)));
+  print_deps
+    "filter_one_node_true"
+    (let+ xs =
+       Memo.List.filter
+         [ `Pure (1, true); `Pure (2, false); `Node (3, a); `Pure (4, true) ]
+         ~f:(function
+           | `Pure (_, keep) -> Memo.return keep
+           | `Node (_, n) -> read n)
+     in
+     printfn "filter_one_node_true result: %s" (Dyn.to_string (Dyn.list Dyn.int (ids xs))));
+  print_deps
+    "filter_one_node_false"
+    (let+ xs =
+       Memo.List.filter
+         [ `Pure (1, true); `Node (2, b); `Pure (3, true) ]
+         ~f:(function
+           | `Pure (_, keep) -> Memo.return keep
+           | `Node (_, n) -> read n)
+     in
+     printfn
+       "filter_one_node_false result: %s"
+       (Dyn.to_string (Dyn.list Dyn.int (ids xs))));
+  print_deps
+    "filter_multi"
+    (let+ xs =
+       Memo.List.filter
+         [ `Pure (1, true)
+         ; `Pure (2, false)
+         ; `Node (3, a)
+         ; `Node (4, b)
+         ; `Pure (5, true)
+         ; `Node (6, c)
+         ]
+         ~f:(function
+           | `Pure (_, keep) -> Memo.return keep
+           | `Node (_, n) -> read n)
+     in
+     printfn "filter_multi result: %s" (Dyn.to_string (Dyn.list Dyn.int (ids xs))));
+  [%expect
+    {|
+    filter_all_false result: []
+    filter_all_false: Empty
+    filter_one_node_true result: [ 1; 3; 4 ]
+    filter_one_node_true: Singleton ("a", ())
+    filter_one_node_false result: [ 1; 3 ]
+    filter_one_node_false: Singleton ("b", ())
+    filter_multi result: [ 1; 3; 5; 6 ]
+    filter_multi: Par [ Singleton ("a", ()); Singleton ("b", ()); Singleton ("c", ()) ]
     |}]
 ;;

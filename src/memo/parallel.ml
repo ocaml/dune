@@ -241,6 +241,83 @@ let parallel_filter_map l ~f =
       scan_zero [] l)
 ;;
 
+type 'a filter_slot =
+  | Keep of 'a
+  | Pending of 'a
+
+let splice_filter =
+  let rec loop acc slots_rev pending_rev =
+    match slots_rev, pending_rev with
+    | [], [] -> acc
+    | [], _ :: _ -> Code_error.raise "Memo.Parallel.splice_filter: length mismatch" []
+    | Keep x :: slots_rev, pending_rev -> loop (x :: acc) slots_rev pending_rev
+    | Pending _ :: _, [] ->
+      Code_error.raise "Memo.Parallel.splice_filter: length mismatch" []
+    | Pending x :: slots_rev, true :: pending_rev -> loop (x :: acc) slots_rev pending_rev
+    | Pending _ :: slots_rev, false :: pending_rev -> loop acc slots_rev pending_rev
+  in
+  fun slots_rev pending -> loop [] slots_rev (List.rev pending)
+;;
+
+let parallel_filter l ~f =
+  match l with
+  | [] -> Fiber.return []
+  | [ value ] -> Fiber.map (f value) ~f:(fun keep -> if keep then [ value ] else [])
+  | _ :: _ :: _ ->
+    Fiber.of_thunk (fun () ->
+      let rec scan_zero acc = function
+        | [] -> Fiber.return (List.rev acc)
+        | x :: rest ->
+          let t = call_or_reraise f x in
+          (match Fiber.peek_return t with
+           | Some false -> scan_zero acc rest
+           | Some true -> scan_zero (x :: acc) rest
+           | None -> scan_one acc x t [] rest)
+      and scan_one before_rev first_x first after_rev = function
+        | [] ->
+          Fiber.map first ~f:(fun keep ->
+            let after = List.rev after_rev in
+            if keep
+            then List.rev_append before_rev (first_x :: after)
+            else List.rev_append before_rev after)
+        | x :: rest ->
+          let t = call_or_reraise f x in
+          (match Fiber.peek_return t with
+           | Some false -> scan_one before_rev first_x first after_rev rest
+           | Some true -> scan_one before_rev first_x first (x :: after_rev) rest
+           | None ->
+             let rec collect slots_rev pending_rev pending_count = function
+               | [] ->
+                 let pending = List.rev pending_rev in
+                 Fiber.map
+                   (Deps_collector.run_parallel ~num_threads:pending_count (function
+                      | None -> Fiber.all_concurrently pending
+                      | Some { Deps_collector.run } ->
+                        Fiber.parallel_map pending ~f:(fun fiber -> run ~f:Fun.id fiber)))
+                   ~f:(splice_filter slots_rev)
+               | x :: rest ->
+                 let t = call_or_reraise f x in
+                 (match Fiber.peek_return t with
+                  | Some false -> collect slots_rev pending_rev pending_count rest
+                  | Some true ->
+                    collect (Keep x :: slots_rev) pending_rev pending_count rest
+                  | None ->
+                    collect
+                      (Pending x :: slots_rev)
+                      (t :: pending_rev)
+                      (pending_count + 1)
+                      rest)
+             in
+             let slots_rev =
+               Pending x
+               :: (List.map after_rev ~f:(fun y -> Keep y)
+                   @ (Pending first_x :: List.map before_rev ~f:(fun y -> Keep y)))
+             in
+             collect slots_rev [ t; first ] 2 rest)
+      in
+      scan_zero [] l)
+;;
+
 let parallel_iter_set
       (type a s)
       (module S : Set.S with type elt = a and type t = s)

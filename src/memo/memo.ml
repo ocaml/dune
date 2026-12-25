@@ -384,6 +384,7 @@ module List = struct
 
   let map = parallel_map
   let iter = parallel_iter
+  let filter = parallel_filter
   let filter_map = parallel_filter_map
   let concat_map l ~f = map l ~f >>| List.concat
 end

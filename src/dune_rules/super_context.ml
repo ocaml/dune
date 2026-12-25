@@ -1,12 +1,31 @@
 open Import
 open Memo.O
 
+module Action_env = struct
+  (* [with_local_bin_dirs] is [env] with [local_bin_dirs] added to [PATH],
+     shared by the actions whose environment adds nothing to [PATH]. [env] and
+     [local_bin_dirs] are kept for the others, whose entries go between the
+     two. *)
+  type t =
+    { env : Env.t
+    ; local_bin_dirs : Path.t list
+    ; with_local_bin_dirs : Env.t
+    }
+
+  (* [with_local_bin_dirs] is determined by the other two fields, so it is
+     deliberately not compared. The converse does not hold. *)
+  let equal t { env; local_bin_dirs; with_local_bin_dirs = _ } =
+    Env.equal t.env env && List.equal Path.equal t.local_bin_dirs local_bin_dirs
+  ;;
+end
+
 type t =
   { context : Context.t
   ; host : t option
   ; artifacts : Artifacts.t Memo.t
   ; get_node : Path.Build.t -> Env_node.t Memo.t
   ; get_expander : Path.Build.t -> Expander.t Memo.t
+  ; get_action_env : Path.Build.t -> Action_env.t Memo.t
   }
 
 let hash t = Context.hash t.context
@@ -68,6 +87,11 @@ let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_n
   in
   let profile = Context.profile context in
   let visible_packages = expander >>= Expander.visible_packages in
+  let lockdir_bin_paths =
+    let* packages = visible_packages in
+    let* context = Context.host context in
+    Pkg_rules.bin_paths_for_packages ~packages (Context.name context)
+  in
   Env_node.make
     ~dir
     ~config_stanza
@@ -77,6 +101,7 @@ let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_n
     ~default_env:context_env
     ~default_artifacts:artifacts
     ~visible_packages
+    ~lockdir_bin_paths
 ;;
 
 let create ~context ~host_env_tree ~default_env ~root_expander ~artifacts ~context_env =
@@ -107,36 +132,59 @@ let create ~context ~host_env_tree ~default_env ~root_expander ~artifacts ~conte
          Expander.set_artifacts expander_for_artifacts ~artifacts_host)
     |> Memo.exec
   in
-  { context; host = host_env_tree; artifacts; get_node; get_expander }
+  let compiler_bin_paths =
+    Memo.lazy_ ~name:"compiler-bin-paths" ~cutoff:(List.equal Path.equal) (fun () ->
+      Context.host context >>| Context.name >>= Pkg_rules.compiler_bin_paths)
+  in
+  let get_action_env =
+    Memo.create
+      "super-context-action-env"
+      ~input:(module Path.Build)
+      ~cutoff:Action_env.equal
+      (fun dir ->
+         let* node = get_node dir in
+         let+ env = Env_node.base_env node
+         and+ local_bin_dirs = Env_node.local_bin_dirs node
+         and+ compiler_bin_paths = Memo.Lazy.force compiler_bin_paths in
+         (* The lock directory compiler, which [Context] adds to [PATH], is
+            the one exception to the removal of build directory entries. *)
+         let env =
+           Global.remove_build_dir_from_env env
+           |> Env_path.cons_multi ~dirs:compiler_bin_paths
+         in
+         { Action_env.env
+         ; local_bin_dirs
+         ; with_local_bin_dirs = Env_path.cons_multi env ~dirs:local_bin_dirs
+         })
+    |> Memo.exec
+  in
+  { context; host = host_env_tree; artifacts; get_node; get_expander; get_action_env }
 ;;
 
 let extend_action_env t ~dir action =
   let open Action_builder.O in
   let+ (action : Action.Full.t) = action
-  and+ env, local_bin_dirs =
-    Action_builder.of_memo
-      (let open Memo.O in
-       let* node = t.get_node dir in
-       let+ env = Env_node.base_env node
-       and+ local_bin_dirs = Env_node.local_bin_dirs node
-       and+ compiler_bin_paths =
-         Context.host t.context >>| Context.name >>= Pkg_rules.compiler_bin_paths
-       in
-       (* The lock directory compiler, which [Context] adds to [PATH], is
-          the one exception to the removal of build directory entries. *)
-       ( Global.remove_build_dir_from_env env
-         |> Env_path.cons_multi ~dirs:compiler_bin_paths
-       , local_bin_dirs ))
+  and+ { Action_env.env; local_bin_dirs; with_local_bin_dirs } =
+    Action_builder.of_memo (t.get_action_env dir)
   in
   (* Cons path-like vars from the action's environment (bin-layout PATH,
      package-layout OCAMLPATH/etc.) onto the directory env so that both layout
      and system entries remain visible. Other vars from the action's environment
      overwrite dir env. *)
-  let env = Install.Roots.extend_env_concat_path_vars env action.props.env in
-  (* [(env (binaries ...))] is the most specific contributor to [PATH], so it is
-     added last: a binary staged by [(deps (package ...))] must not shadow one
-     the user bound explicitly. *)
-  let env = Env_path.cons_multi env ~dirs:local_bin_dirs in
+  let env =
+    if Env.mem action.props.env ~var:Env_path.var
+    then
+      (* [(env (binaries ...))] is the most specific contributor to [PATH], so
+         it is added last: a binary staged by [(deps (package ...))] must not
+         shadow one the user bound explicitly. *)
+      Install.Roots.extend_env_concat_path_vars env action.props.env
+      |> Env_path.cons_multi ~dirs:local_bin_dirs
+    else
+      (* The action's environment adds nothing to [PATH], so every such action
+         in the directory gets the same one: share it instead of building a
+         copy each time. *)
+      Install.Roots.extend_env_concat_path_vars with_local_bin_dirs action.props.env
+  in
   Action.Full.add_env env action
 ;;
 
@@ -211,6 +259,10 @@ let make_default_env_node
       let* () = Memo.return () in
       Code_error.raise "[expander_for_artifacts] in [default_env] is undefined" []
     in
+    let lockdir_bin_paths =
+      let* () = Memo.return () in
+      Code_error.raise "[lockdir_bin_paths] in [default_env] is undefined" []
+    in
     fire_hooks config_stanza ~profile;
     Env_node.make
       ~dir
@@ -221,6 +273,7 @@ let make_default_env_node
       ~default_env:root_env
       ~default_artifacts:artifacts
       ~visible_packages:(Memo.return Package.Name.Selection.All)
+      ~lockdir_bin_paths
   in
   make
     ~config_stanza:env_nodes.context
@@ -368,16 +421,4 @@ let () =
 
 let context t = t.context
 let env_node t ~dir = t.get_node dir
-
-let context_env_by_dir t ~dir =
-  let* node = env_node t ~dir in
-  let* env = Env_node.base_env node in
-  let* local_bin_dirs = Env_node.local_bin_dirs node in
-  let+ lockdir_bin_paths =
-    let* packages = expander t ~dir >>= Expander.visible_packages in
-    let* context = Context.host t.context in
-    Pkg_rules.bin_paths_for_packages ~packages (Context.name context)
-  in
-  Env_path.cons_multi env ~dirs:lockdir_bin_paths
-  |> Env_path.cons_multi ~dirs:local_bin_dirs
-;;
+let context_env_by_dir t ~dir = env_node t ~dir >>= Env_node.context_env

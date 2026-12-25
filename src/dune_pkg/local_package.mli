@@ -64,4 +64,5 @@ end
 val to_opam_file : t -> OpamFile.OPAM.t
 
 val non_local_dependencies : t list -> Dependency_formula.t
+val build_dependencies : t -> platform:Solver_env.Variables.t -> Package_name.t list
 val of_package : Dune_lang.Package.t -> t

@@ -4,6 +4,9 @@ val set_entry_resolver
   :  (Context_name.t -> Package.Name.t -> Install.Entry.Sourced.Unexpanded.t list Memo.t)
   -> unit
 
+(** Layout prefix directory for a package set. *)
+val root : Context_name.t -> Package.Name.Set.t -> Path.Build.t
+
 (** Env extension for an action depending on a package set. Returns an env
     with PATH, OCAMLPATH, etc. prepended for the layout root, and registers
     the action's dependency on every install entry the layout produces for

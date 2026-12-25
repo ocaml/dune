@@ -63,12 +63,14 @@ let add_atomically ~mode ~src ~dst : Write_result.t =
         | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Already_present
         | exception e -> Error e)
      | Copy ->
-       (match Fpath.exists (Path.to_string dst) with
-        | true -> Already_present
-        | false ->
-          (match Optimistically.rename ~src ~dst with
-           | () -> Ok
-           | exception e -> Error e)))
+       (try
+          if Fpath.exists (Path.to_string dst)
+          then Already_present
+          else (
+            Optimistically.rename ~src ~dst;
+            Ok)
+        with
+        | e -> Error e))
 ;;
 
 let write_atomically ~mode ~content dst : Write_result.t =

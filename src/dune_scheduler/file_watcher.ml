@@ -1096,27 +1096,34 @@ let retry_sync t sync =
 ;;
 
 let flush_streams t ~thread_pool =
-  if Thread_safe_channel.is_closed t.events
-  then Fiber.return ()
-  else (
-    match t.kind with
-    | Fswatch _ | Inotify _ | Fswatch_win _ -> Fiber.return ()
-    | Fsevents f ->
+  match t.kind with
+  | Fswatch _ | Inotify _ | Fswatch_win _ -> Fiber.return ()
+  | Fsevents f ->
+    if Thread_safe_channel.is_closed t.events
+    then Fiber.return ()
+    else (
       let streams = f.source :: List.map (Watch_trie.to_list f.external_) ~f:snd in
+      let thread_pool = Lazy.force thread_pool in
+      let open Fiber.O in
+      let* () =
+        Fiber.parallel_iter streams ~f:(fun stream ->
+          let ivar = Fiber.Ivar.create () in
+          Thread_pool.task thread_pool ~f:(fun () ->
+            let res =
+              Exn_with_backtrace.try_with (fun () -> Fsevents.flush_sync stream)
+            in
+            Scheduler_event.Queue.send_worker_tasks_completed
+              t.event_queue
+              [ Fiber.Fill (ivar, res) ]);
+          Fiber.Ivar.read ivar
+          >>| function
+          | Ok () -> ()
+          | Error exn -> Exn_with_backtrace.reraise exn)
+      in
       let ivar = Fiber.Ivar.create () in
-      Thread_pool.task (Lazy.force thread_pool) ~f:(fun () ->
-        let res =
-          Exn_with_backtrace.try_with (fun () -> List.iter streams ~f:Fsevents.flush_sync)
-        in
-        let fill = Fiber.Fill (ivar, res) in
-        match Thread_safe_channel.write_fill t.events fill with
-        | `Ok -> ()
-        | `Closed ->
-          Scheduler_event.Queue.send_worker_tasks_completed t.event_queue [ fill ]);
-      Fiber.Ivar.read ivar
-      |> Fiber.map ~f:(function
-        | Ok () -> ()
-        | Error exn -> Exn_with_backtrace.reraise exn))
+      match Thread_safe_channel.write_fill t.events (Fiber.Fill (ivar, ())) with
+      | `Closed -> Fiber.return ()
+      | `Ok -> Fiber.Ivar.read ivar)
 ;;
 
 (* Return the parent directory of [ext] if [ext] denotes a file. *)

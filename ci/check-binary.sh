@@ -46,7 +46,7 @@ check_macos() {
 }
 
 check_linux() {
-  expect_file "ELF 64-bit.* x86-64.* (statically|static-pie) linked"
+  expect_file "ELF 64-bit.* $1.* (statically|static-pie) linked"
 }
 
 # The DLLs of Windows that Dune uses.
@@ -72,7 +72,8 @@ run_windows() {
 case $target in
   aarch64-apple-darwin) check_macos arm64 ;;
   x86_64-apple-darwin) check_macos x86_64 ;;
-  x86_64-unknown-linux-musl) check_linux ;;
+  aarch64-unknown-linux-musl) check_linux "ARM aarch64" ;;
+  x86_64-unknown-linux-musl) check_linux x86-64 ;;
   x86_64-pc-windows-gnu) check_windows ;;
   *) fail "unknown target" ;;
 esac

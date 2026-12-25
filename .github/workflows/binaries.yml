@@ -43,6 +43,13 @@ jobs:
             name: x86_64-unknown-linux-musl
             installable: .#monitor-static
             package: dune-monitor
+          - os: ubuntu-26.04-arm
+            name: aarch64-unknown-linux-musl
+            installable: .#dune-static
+          - os: ubuntu-26.04-arm
+            name: aarch64-unknown-linux-musl
+            installable: .#monitor-static
+            package: dune-monitor
           - os: ubuntu-26.04
             name: x86_64-pc-windows-gnu
             installable: .#windows-static

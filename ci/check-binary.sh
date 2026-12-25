@@ -85,4 +85,6 @@ case $(basename "$file") in
 esac
 expected=$(sed -n 's/^(version \(.*\))$/\1/p' dune-project)
 echo "Version $version"
-[ "$version" = "$expected" ] || fail "expected version $expected"
+# Ignore quotes: the bootstrap keeps those of dune-project, Dune does not.
+[[ -n $expected && ${version//\"/} == *"${expected//\"/}"* ]] ||
+  fail "expected version $expected"

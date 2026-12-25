@@ -1033,3 +1033,99 @@ let%expect_test "parallel_map and Make_parallel_map Return_t fast paths and erro
       ; { exn = "Failure(\"sync-5\")"; backtrace = "" }
       ] |}]
 ;;
+
+let%expect_test
+    "parallel_iter and parallel_iter_seq trailing Return_t () and mixed errors"
+  =
+  let run_case name iter =
+    let ran = ref [] in
+    Scheduler.run
+      (iter [ 1; 2; 3; 4; 5 ] ~f:(fun i ->
+         ran := i :: !ran;
+         if i = 1
+         then
+           let+ () = Scheduler.yield () in
+           ran := -i :: !ran
+         else Fiber.return ()));
+    printfn
+      "%s first-yield: %s"
+      name
+      (List.rev !ran |> List.map ~f:Int.to_string |> String.concat ~sep:",");
+    let res =
+      Scheduler.run
+        (Fiber.collect_errors (fun () ->
+           iter [ 1; 2; 3; 4; 5 ] ~f:(fun i ->
+             match i with
+             | 1 ->
+               let* () = Scheduler.yield () in
+               failwith "async-1"
+             | 2 -> Fiber.return ()
+             | 3 -> failwith "sync-3"
+             | 4 -> Fiber.return ()
+             | _ ->
+               let* () = Scheduler.yield () in
+               failwith "async-5")))
+    in
+    printfn
+      "%s mixed-errors: %s"
+      name
+      (Dyn.to_string (backtrace_result unit (sorted_failures res)))
+  in
+  run_case "list" Fiber.parallel_iter;
+  run_case "seq" (fun l ~f -> Fiber.parallel_iter_seq (List.to_seq l) ~f);
+  let seq_boom_1 =
+    let rec make i () =
+      if i = 2 then failwith "seq-boom-1" else Seq.Cons (i, make (i + 1))
+    in
+    make 1
+  in
+  let res_boom_1 =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.parallel_iter_seq seq_boom_1 ~f:(fun _ ->
+           let* () = Scheduler.yield () in
+           failwith "elem-1-err")))
+  in
+  printfn
+    "seq lookahead-1: %s"
+    (Dyn.to_string (backtrace_result unit (sorted_failures res_boom_1)));
+  let seq_boom_2 =
+    let rec make i () =
+      if i = 3 then failwith "seq-boom-2" else Seq.Cons (i, make (i + 1))
+    in
+    make 1
+  in
+  let called_2 = ref false in
+  let res_boom_2 =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.parallel_iter_seq seq_boom_2 ~f:(fun i ->
+           if i = 2 then called_2 := true;
+           let* () = Scheduler.yield () in
+           Fiber.return ())))
+  in
+  printfn
+    "seq lookahead-2 (called_2=%b): %s"
+    !called_2
+    (Dyn.to_string (backtrace_result unit (sorted_failures res_boom_2)));
+  [%expect
+    {|
+    list first-yield: 1,2,3,4,5,-1
+    list mixed-errors: Error
+      [ { exn = "Failure(\"async-1\")"; backtrace = "" }
+      ; { exn = "Failure(\"async-5\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-3\")"; backtrace = "" }
+      ]
+    seq first-yield: 1,2,3,4,5,-1
+    seq mixed-errors: Error
+      [ { exn = "Failure(\"async-1\")"; backtrace = "" }
+      ; { exn = "Failure(\"async-5\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-3\")"; backtrace = "" }
+      ]
+    seq lookahead-1: Error
+      [ { exn = "Failure(\"elem-1-err\")"; backtrace = "" }
+      ; { exn = "Failure(\"seq-boom-1\")"; backtrace = "" }
+      ]
+    seq lookahead-2 (called_2=false): Error [ { exn = "Failure(\"seq-boom-2\")"; backtrace = "" } ]
+    |}]
+;;

@@ -2422,8 +2422,16 @@ let compiler_bin_paths context =
     let* lock_dir = Lock_dir.get_exn context in
     (match lock_dir.ocaml with
      | None -> Memo.return []
-     | Some (_, ocaml) ->
-       bin_paths_for_packages ~packages:(Only (Package.Name.Set.singleton ocaml)) context)
+     | Some ocaml ->
+       let+ pkg = resolve_pkg_dep context ocaml in
+       let compiler_deps =
+         Pkg.deps_closure pkg
+         |> List.filter ~f:(fun (pkg : Pkg.t) ->
+           Dune_pkg.Dev_tool.is_compiler_package pkg.info.name)
+       in
+       Pkg.build_env_of_deps (compiler_deps @ [ pkg ])
+       |> Value_list_env.to_env
+       |> Env_path.path)
 ;;
 
 let find_package ctx pkg =

@@ -1,8 +1,6 @@
-The compiler of the lock directory is on the PATH of actions. Since OCaml 5.5,
+The compiler of the lock directory is on the PATH of actions. Since OCaml 5.3,
 the package named by [(ocaml ..)] is empty and its dependency [ocaml-compiler]
 installs the binaries.
-
-CR: That dependency is missing from PATH.
 
   $ ocamlc -config > config
   $ mkdir system
@@ -49,5 +47,5 @@ The compiler should come from the lock directory. Its dependencies that aren't
 compilers should stay hidden.
 
   $ DUNE_CONFIG__SYS_OCAML_VERSION=5.5.2 dune build @foo 2>&1 | censor
-  $PWD/system/ocamlc
+  $PWD/_build/_private/default/.pkg/ocaml-compiler/target/bin/ocamlc
   no other

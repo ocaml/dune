@@ -826,3 +826,100 @@ let%expect_test "all_concurrently_unit" =
     successfully caught error
     multi element list |}]
 ;;
+
+let%expect_test "Return fast-path helpers and combinators" =
+  let thunk_unit () = Fiber.of_thunk (fun () -> Fiber.return ()) in
+  printfn "is_return (return 1) = %b" (Fiber.is_return (Fiber.return 1));
+  printfn "is_return (thunk) = %b" (Fiber.is_return (thunk_unit ()));
+  printfn
+    "peek_return (return 42) = %s"
+    (Dyn.to_string (Dyn.option Dyn.int (Fiber.peek_return (Fiber.return 42))));
+  printfn
+    "peek_return (thunk) = %s"
+    (Dyn.to_string (Dyn.option Dyn.unit (Fiber.peek_return (thunk_unit ()))));
+  printfn
+    "is_return (ignore (return 1)) = %b"
+    (Fiber.is_return (Fiber.ignore (Fiber.return 1)));
+  printfn "is_return (ignore thunk) = %b" (Fiber.is_return (Fiber.ignore (thunk_unit ())));
+  printfn
+    "is_return (return () >>> return 1) = %b"
+    (Fiber.is_return (Fiber.return () >>> Fiber.return 1));
+  printfn
+    "is_return (and* return return) = %b"
+    (Fiber.is_return (Fiber.O.( and* ) (Fiber.return 1) (Fiber.return 2)));
+  printfn
+    "is_return (both return return) = %b"
+    (Fiber.is_return (Fiber.both (Fiber.return 1) (Fiber.return 2)));
+  let a, b =
+    Scheduler.run
+      (let+ a = Fiber.return 1
+       and+ b = Fiber.of_thunk (fun () -> Fiber.return 2) in
+       a, b)
+  in
+  printfn "and+ return/thunk = (%d, %d)" a b;
+  let a, b =
+    Scheduler.run
+      (let+ a = Fiber.of_thunk (fun () -> Fiber.return 3)
+       and+ b = Fiber.return 4 in
+       a, b)
+  in
+  printfn "and+ thunk/return = (%d, %d)" a b;
+  [%expect
+    {|
+    is_return (return 1) = true
+    is_return (thunk) = false
+    peek_return (return 42) = Some 42
+    peek_return (thunk) = None
+    is_return (ignore (return 1)) = true
+    is_return (ignore thunk) = false
+    is_return (return () >>> return 1) = true
+    is_return (and* return return) = true
+    is_return (both return return) = true
+    and+ return/thunk = (1, 2)
+    and+ thunk/return = (3, 4) |}]
+;;
+
+let%expect_test "parallel_iter and parallel_iter_seq with Return_t and errors" =
+  let run_case name iter =
+    let log = ref [] in
+    Scheduler.run
+      (iter [ 1; 2; 3; 4 ] ~f:(fun i ->
+         if i mod 2 = 1
+         then Fiber.return ()
+         else
+           let+ () = Scheduler.yield () in
+           log := i :: !log));
+    printfn
+      "%s mixed: %s"
+      name
+      (List.rev !log |> List.map ~f:Int.to_string |> String.concat ~sep:",");
+    let res =
+      Scheduler.run
+        (Fiber.collect_errors (fun () ->
+           iter [ 1; 2; 3; 4 ] ~f:(fun i ->
+             match i with
+             | 1 -> Fiber.return ()
+             | 2 -> failwith "sync-2"
+             | 3 -> Fiber.return ()
+             | _ -> failwith "sync-4")))
+    in
+    printfn
+      "%s errors: %s"
+      name
+      (Dyn.to_string (backtrace_result unit (sorted_failures res)))
+  in
+  run_case "list" Fiber.parallel_iter;
+  run_case "seq" (fun l ~f -> Fiber.parallel_iter_seq (List.to_seq l) ~f);
+  [%expect
+    {|
+    list mixed: 2,4
+    list errors: Error
+      [ { exn = "Failure(\"sync-2\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-4\")"; backtrace = "" }
+      ]
+    seq mixed: 2,4
+    seq errors: Error
+      [ { exn = "Failure(\"sync-2\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-4\")"; backtrace = "" }
+      ] |}]
+;;

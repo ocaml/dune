@@ -6,6 +6,7 @@ declare -A benchmarks=(
   [memo]="memo_bench:memo_bench_main"
   [thread_pool]="thread_pool_bench:thread_pool_bench_main"
   [digest]="digest_bench:digest_bench_main"
+  [fiber]="fiber_bench:fiber_bench_main"
   [path]="path_bench:path_bench_main"
 )
 

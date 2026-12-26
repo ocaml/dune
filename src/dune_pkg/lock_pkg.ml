@@ -588,23 +588,32 @@ let opam_package_to_lock_file_pkg_single
       in
       let patch_step =
         OpamFile.OPAM.patches opam_file
-        |> List.map ~f:(fun (basename, filter) ->
-          let action =
-            Action.Patch
-              (String_with_vars.make_text Loc.none (OpamFilename.Base.to_string basename))
-          in
-          match filter with
-          | None -> action
-          | Some filter ->
-            let blang =
-              filter_to_blang
-                ~packages_in_solution
-                ~package:opam_package
-                ~loc:Loc.none
-                filter
-              |> Slang.simplify_blang
+        |> List.filter_map ~f:(fun (basename, filter) ->
+          let filter = Option.map filter ~f:(OpamFilter.partial_eval filter_env) in
+          match partial_eval_filter filter with
+          | `Skip -> None
+          | `Filter filter ->
+            let action =
+              Action.Patch
+                (String_with_vars.make_text
+                   Loc.none
+                   (OpamFilename.Base.to_string basename))
             in
-            Action.When (blang, action))
+            (match filter with
+             | None -> Some action
+             | Some filter ->
+               let blang =
+                 filter_to_blang
+                   ~packages_in_solution
+                   ~package:opam_package
+                   ~loc:Loc.none
+                   filter
+                 |> Slang.simplify_blang
+               in
+               (match blang with
+                | Const true -> Some action
+                | Const false -> None
+                | _ -> Some (Action.When (blang, action)))))
       and build_step =
         opam_commands_to_actions
           ~packages_in_solution

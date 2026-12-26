@@ -47,23 +47,14 @@ generates the _fetch rules, before the group is locked:
   $ dune build @pkg-install
   Success
 
-Install the group.
-
-BUG: the running dune does not see the tool lock dir appear, because the
-watcher drops the events of paths in the build directory, so it fails to build
+Install the group. The running dune sees the tool lock dir appear and builds
 foo:
 
   $ dune tools install foo 2>&1 | grep -E '^(Solution|-|Error)' | sed -E 's/url-[0-9a-f]+/url-$DIGEST/'
   Solution for _build/.dev-tools.locks/foo:
   - foo.0.0.1
-  Error: No rule found for url-$DIGEST-dir (context
-  -> required by _build/_private/default/.dev-tool/foo/foo/source
-  -> required by _build/_private/default/.dev-tool/foo/foo/target
-  Error: Build failed with 1 error.
-  [1]
   $ (eval $(dune tools env) && foo) 2>&1 | dune_cmd subst '.*line [0-9]*: ' ''
-  foo: command not found
-  [127]
+  hello from foo
 
 The running dune prints its build summary after answering the build request:
 wait for both summaries before stopping it.
@@ -71,5 +62,4 @@ wait for both summaries before stopping it.
   $ wait_for_watch_build_summary 2
   $ stop_dune | grep -E '^(Success|Error|Had)' | sed -E 's/url-[0-9a-f]+/url-$DIGEST/'
   Success, waiting for filesystem changes...
-  Error: No rule found for url-$DIGEST-dir (context
-  Had 1 error, waiting for filesystem changes...
+  Success, waiting for filesystem changes...

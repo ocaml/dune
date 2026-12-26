@@ -17,108 +17,47 @@ module Transitive_deps_output : sig
     -> Action.Full.t Action_builder.With_targets.t
 
   val merge
-    :  dir:Path.Build.t
-    -> transitive:t Action_builder.t list
+    :  transitive:t Action_builder.t list
     -> immediate:Module_name.Unique.t list
     -> t Action_builder.t
 end = struct
-  type encoded = string
-  type t = encoded
+  type t = Module_name.Unique.Set.t
 
-  module Merge = struct
-    module Spec = struct
-      type ('src, 'dst) t =
-        { transitive : encoded list
-        ; immediate : Module_name.Unique.t list
-        }
+  let empty = Module_name.Unique.Set.empty
+  let equal = Module_name.Unique.Set.equal
 
-      let name = "merge_dep_output"
-      let version = 3
-      let runs_process = false
-      let can_run_in_action_runner = false
-      let is_useful_to_memoize = true
-
-      let bimap
-            (type src dst src' dst')
-            ({ transitive; immediate } : (src, dst) t)
-            (_path : src -> src')
-            (_target : dst -> dst')
-        : (src', dst') t
-        =
-        { transitive; immediate }
-      ;;
-
-      let encode
-            (type src dst)
-            ({ transitive; immediate } : (src, dst) t)
-            (_input : src -> Sexp.t)
-            (_output : dst -> Sexp.t)
-        : Sexp.t
-        =
-        List
-          [ List (List.map transitive ~f:(fun s -> Sexp.Atom s))
-          ; List
-              (List.map
-                 ~f:(fun s -> Sexp.Atom (Module_name.Unique.to_string s))
-                 immediate)
-          ]
-      ;;
-
-      let action { transitive; immediate } ~ectx:_ ~(eenv : Action.env) =
-        Async.async (fun () ->
-          let deps =
-            List.fold_left
-              transitive
-              ~init:(Module_name.Unique.Set.of_list immediate)
-              ~f:(fun set deps ->
-                String.split_lines deps
-                |> Module_name.Unique.Set.of_list_map
-                     ~f:Module_name.Unique.of_string_unchecked
-                |> Module_name.Unique.Set.union set)
-            |> Module_name.Unique.Set.to_list_map ~f:Module_name.Unique.to_string
-          in
-          let stdout = Process.Io.out_channel eenv.stdout_to in
-          List.iter deps ~f:(fun dep ->
-            output_string stdout dep;
-            output_char stdout '\n'))
-      ;;
-    end
-
-    module Action = Action_ext.Make (Spec)
-
-    let action ~transitive ~immediate = Action.action { transitive; immediate }
-  end
-
-  let empty = ""
-  let equal = String.equal
-  let read = Action_builder.contents
-  let write path contents = Action_builder.write_file_dyn path contents
-
-  let of_modules modules =
-    String.concat_map modules ~sep:"\n" ~f:(fun m ->
-      Module.obj_name m |> Module_name.Unique.to_string)
+  let read path =
+    Action_builder.contents path
+    |> Action_builder.map ~f:(fun contents ->
+      String.split_lines contents
+      |> Module_name.Unique.Set.of_list_map ~f:Module_name.Unique.of_string_unchecked)
   ;;
 
-  let parse ~modules output =
+  let write path deps =
+    Action_builder.map deps ~f:(fun deps ->
+      Module_name.Unique.Set.to_list_map deps ~f:Module_name.Unique.to_string
+      |> String.concat ~sep:"\n")
+    |> Action_builder.write_file_dyn path
+  ;;
+
+  let of_modules modules = Module_name.Unique.Set.of_list_map modules ~f:Module.obj_name
+
+  let parse ~modules deps =
     let obj_map = Modules.With_vlib.obj_map modules in
-    String.split_lines output
-    |> List.filter_map ~f:(fun m ->
-      let obj_name = Module_name.Unique.of_string_unchecked m in
+    Module_name.Unique.Set.to_list deps
+    |> List.filter_map ~f:(fun obj_name ->
       Module_name.Unique.Map.find obj_map obj_name
       |> Option.map ~f:Modules.Sourced_module.to_module)
   ;;
 
-  let merge ~dir ~transitive ~immediate =
+  let merge ~transitive ~immediate =
     let open Action_builder.O in
-    let anon =
-      let action =
-        let+ transitive = Action_builder.all transitive in
-        Merge.action ~transitive ~immediate
-        |> Action.Full.make ~sandbox:Sandbox_config.no_sandboxing
-      in
-      Rule.Anonymous_action.make ~dir action
-    in
-    Build_system.execute_action_stdout anon |> Action_builder.of_memo
+    Action_builder.goal
+      (let+ transitive = Action_builder.all transitive in
+       List.fold_left
+         transitive
+         ~init:(Module_name.Unique.Set.of_list immediate)
+         ~f:Module_name.Unique.Set.union)
   ;;
 end
 
@@ -403,7 +342,7 @@ and transitive_deps_output_uncached t unit ~ml_kind =
          :: transitive)
   in
   let immediate = List.map immediate_deps ~f:Module.obj_name in
-  Transitive_deps_output.merge ~dir:t.dir ~transitive ~immediate
+  Transitive_deps_output.merge ~transitive ~immediate
 
 and transitive_deps_output_of_sourced_module
       t
@@ -453,7 +392,7 @@ and transitive_deps_output_of_imported_vlib t m ~ml_kind =
                 |> Action_builder.map ~f:(fun memoized -> memoized.output)))
        in
        let immediate = List.map deps ~f:(fun (dep, _) -> Module.obj_name dep) in
-       Transitive_deps_output.merge ~dir:t.dir ~transitive ~immediate)
+       Transitive_deps_output.merge ~transitive ~immediate)
 ;;
 
 let transitive_deps_of t ~ml_kind unit =

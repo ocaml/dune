@@ -8,18 +8,16 @@
  (modules dune_file_watcher_tests_macos)
  (inline_tests
   (enabled_if
-   (and
-    (<> %{env:CI=false} true) ;; in github action, CI=true
-    (= %{system} macosx)))
+   (= %{system} macosx))
   (deps
    (sandbox always)))
  (libraries
   unix
   dune_scheduler
   dune_file_watcher_tests_lib
+  fiber
   stdune
-  threads.posix
-  stdio)
+  threads.posix)
  (preprocess
   (pps ppx_expect)))
 
@@ -34,6 +32,7 @@
  (libraries
   dune_scheduler
   dune_file_watcher_tests_lib
+  fiber
   stdune
   threads.posix
   stdio

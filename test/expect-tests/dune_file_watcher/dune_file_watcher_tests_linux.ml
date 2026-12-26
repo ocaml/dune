@@ -74,3 +74,24 @@ let%expect_test "atomic writes with O_TMPFILE do not emit spurious watcher event
     { path = In_source_tree "atomic/done"; kind = File_changed }
     |}]
 ;;
+
+let%expect_test "run_with_watcher flushes events" =
+  run_with_watcher ~watch_exclusions:[] (fun ~watcher ~flush ~drain_events ->
+    let open Fiber.O in
+    let (_ : _) = Fpath.mkdir_p "synced" in
+    (match Dune_scheduler.File_watcher.add_watch watcher (Path.of_string "synced") with
+     | Error _ -> Code_error.raise "add_watch failed" []
+     | Ok () -> ());
+    let* () = flush () in
+    let (_ : _) = drain_events () in
+    Io.write_file_exn (Path.of_string "synced/x") "hello";
+    let* () = flush () in
+    let seen =
+      List.exists (drain_events ()) ~f:(function
+        | Dune_scheduler.Event.File_watcher_event.Queue_overflow -> true
+        | Fs_memo_event { path; kind = _ } -> Path.equal path (Path.of_string "synced/x"))
+    in
+    Printf.printf "seen: %b\n" seen;
+    Fiber.return ());
+  [%expect {| seen: true |}]
+;;

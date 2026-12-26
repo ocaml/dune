@@ -1,6 +1,6 @@
-Reproduce a bin-narrowing bug when a scoped package with [(dir ...)] uses
-[(ocamllex ...)] or [(ocamlyacc ...)] with a locked OCaml compiler and no OCaml
-tools on ambient PATH.
+A scoped package with [(dir ...)] can use [(ocamllex ...)] and
+[(ocamlyacc ...)] with a locked OCaml compiler and no OCaml tools on ambient
+PATH.
 
 In a lock directory, [ocaml] is a meta-package that installs no binaries;
 [ocamllex] and [ocamlyacc] are installed by the compiler package
@@ -8,7 +8,7 @@ In a lock directory, [ocaml] is a meta-package that installs no binaries;
 While [ocamlc]/[ocamldep]/etc. are resolved through [Ocaml_toolchain],
 [Parser_generator_rules] resolves [ocamllex] and [ocamlyacc] through
 [Super_context.resolve_program] -> [Pkg_rules.lock_dir_binaries], which is
-narrowed to direct dependencies only ([Only { mypkg; ocaml }]).
+narrowed to direct dependencies and the compiler packages.
 
   $ real_ocaml_bin=$(dirname "$(command -v ocamlc)")
 
@@ -92,26 +92,12 @@ lock directory:
 
   $ PATH="$PWD/.bin" dune build pkg/plain.cma
 
-However, [(ocamllex ...)] and [(ocamlyacc ...)] fail to find their tools from
-the locked compiler:
+[(ocamllex ...)] and [(ocamlyacc ...)] also find their tools in the locked
+compiler:
 
   $ PATH="$PWD/.bin" dune build pkg/lexer.ml
-  File "pkg/dune", line 13, characters 0-16:
-  13 | (ocamllex lexer)
-       ^^^^^^^^^^^^^^^^
-  Error: Program ocamllex not found in the tree or in PATH
-   (context: default)
-  Hint: add a dependency on the package installing "ocamllex" to this package
-  [1]
 
   $ PATH="$PWD/.bin" dune build pkg/parser.ml
-  File "pkg/dune", line 14, characters 0-18:
-  14 | (ocamlyacc parser)
-       ^^^^^^^^^^^^^^^^^^
-  Error: Program ocamlyacc not found in the tree or in PATH
-   (context: default)
-  Hint: add a dependency on the package installing "ocamlyacc" to this package
-  [1]
 
 Without [(dir pkg)], binary lookup is not narrowed and the same build succeeds
 using the locked compiler's [ocamllex] and [ocamlyacc]:

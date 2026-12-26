@@ -164,11 +164,11 @@ let store_targets_to ~temp_dir ~(targets : _ Targets.Produced.t) ~mode : unit Or
 (* Step II of [store_skipping_metadata].
 
      Computing digests can be slow, so we do that in parallel. *)
-let compute_digests_in ~temp_dir ~targets : Digest.t Targets.Produced.t Or_exn.t Fiber.t =
+let compute_digests_in ~dir ~targets : Digest.t Targets.Produced.t Or_exn.t Fiber.t =
   Fiber.collect_errors (fun () ->
     Targets.Produced.parallel_map targets ~f:(fun path target ->
       let executable = Target.executable target in
-      let file = Path.append_local temp_dir path in
+      let file = Path.append_local dir path in
       Dune_digest.file_with_executable_bit ~executable file))
   >>| Result.map_error ~f:(function
     | exn :: _ -> exn.Exn_with_backtrace.exn
@@ -247,27 +247,57 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
         Store_result.combine results result)
 ;;
 
+let store_hardlinks_to_cache ~temp_dir artifacts =
+  Targets.Produced.foldi
+    artifacts
+    ~init:Store_result.empty
+    ~f:(fun target digest results ->
+      match results, digest with
+      | Store_result.Error _, _ | _, None -> results
+      | _, Some file_digest ->
+        let path_in_build_dir =
+          Path.build (Path.Build.append_local artifacts.root target)
+        in
+        let path_in_cache = Layout.file_path ~file_digest in
+        let result =
+          match Util.link_atomically ~src:path_in_build_dir ~dst:path_in_cache with
+          | Ok -> Store_result.Stored
+          | Error e -> Error e
+          | Already_present ->
+            deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir
+        in
+        Store_result.combine results result)
+;;
+
 let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
-  Fiber.Temp.with_temp_dir
-    ~parent_dir:(Lazy.force Layout.temp_dir)
-    ~prefix:"dune"
-    ~suffix:"artifacts"
-    ~f:(function
-    | Error exn -> Fiber.return (Store_artifacts_result.Error (exn, None))
-    | Ok temp_dir ->
-      (let store () = store_targets_to ~temp_dir ~targets ~mode in
-       match (mode : Mode.t) with
-       | Hardlink -> Fiber.return (store ())
-       | Copy -> Dune_scheduler.Scheduler.async_exn store)
-      >>= (function
-       | Error exn -> Fiber.return (Store_artifacts_result.Error (exn, None))
-       | Ok () ->
-         compute_digests_in ~temp_dir ~targets
-         >>| (function
-          | Error exn -> Store_artifacts_result.Error (exn, None)
-          | Ok artifacts ->
-            let result = store_to_cache_from ~temp_dir ~mode artifacts in
-            Store_artifacts_result.of_store_result ~artifacts result)))
+  match (mode : Mode.t) with
+  | Hardlink ->
+    compute_digests_in ~dir:(Path.build targets.Targets.Produced.root) ~targets
+    >>| (function
+     | Error exn -> Store_artifacts_result.Error (exn, None)
+     | Ok artifacts ->
+       let temp_dir = Lazy.force Layout.temp_dir in
+       let result = store_hardlinks_to_cache ~temp_dir artifacts in
+       Store_artifacts_result.of_store_result ~artifacts result)
+  | Copy ->
+    Fiber.Temp.with_temp_dir
+      ~parent_dir:(Lazy.force Layout.temp_dir)
+      ~prefix:"dune"
+      ~suffix:"artifacts"
+      ~f:(function
+      | Error exn -> Fiber.return (Store_artifacts_result.Error (exn, None))
+      | Ok temp_dir ->
+        Dune_scheduler.Scheduler.async_exn (fun () ->
+          store_targets_to ~temp_dir ~targets ~mode)
+        >>= (function
+         | Error exn -> Fiber.return (Store_artifacts_result.Error (exn, None))
+         | Ok () ->
+           compute_digests_in ~dir:temp_dir ~targets
+           >>| (function
+            | Error exn -> Store_artifacts_result.Error (exn, None)
+            | Ok artifacts ->
+              let result = store_to_cache_from ~temp_dir ~mode artifacts in
+              Store_artifacts_result.of_store_result ~artifacts result)))
 ;;
 
 let store_artifacts ~mode ~rule_digest targets : Store_artifacts_result.t Fiber.t =
@@ -504,7 +534,7 @@ let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
      | Already_present targets_and_digests ->
        Log.info "cache store skipped: already present" [ "hex", Dyn.string hex ];
        Fiber.return (Some targets_and_digests)
-     | Error (Unix.Unix_error (Unix.EXDEV, "link", file), artifacts) ->
+     | Error (Unix.Unix_error (Unix.EXDEV, _, file), artifacts) ->
        (* We cannot hardlink across partitions so we kindly let the user know
             that they should use copy cache instead. *)
        Log.info

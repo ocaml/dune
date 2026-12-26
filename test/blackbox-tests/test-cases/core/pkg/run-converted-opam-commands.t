@@ -24,7 +24,7 @@ Generate a mock opam repository
   >   ["echo" "installed and pinned"] { installed & pinned }
   >   ["echo" "version greater than 0.1 (version is %{version}%)"] { version > "0.1" }
   >   ["echo" "version greater than 0 (version is %{version}%)"] { version > "0" }
-  >   ["echo" "disjunction with some undefined vars"] { madeup | false | installed | madeup2 }
+  >   ["echo" "disjunction with some undefined vars"] { madeup | false | ! installed | madeup2 }
   >   ["echo" "conjunction with some undefined vars"] { ! (madeup & false & installed & madeup2) }
   >   ["echo" "check if variable 'madeup' is defined"] { ? madeup }
   >   ["echo" "check if variable 'installed' is defined"] { ? installed }
@@ -48,7 +48,7 @@ Generate a mock opam repository
 
   $ mkpkg error2 <<EOF
   > install: [
-  >   ["echo" "conjunction with all undefined or true vars"] { a & b & true & c & installed }
+  >   ["echo" "conjunction with all undefined or true vars"] { a & b & true & c & ! installed }
   > ]
   > EOF
 
@@ -68,23 +68,21 @@ Generate a mock opam repository
   Solution for dune.lock:
   - foo.0.0.1
   package: foo.0.0.1
-  enable: enable
-  installed: true
-  string selection: foo
+  enable: disable
+  installed: false
+  string selection: bar
   package conjunction: false
   package conjunction string selection: bar
   $ build_single_package bar
   Solution for dune.lock:
   - bar.0.0.1
-  installed
-  installed or pinned
   version greater than 0 (version is 0.0.1)
   disjunction with some undefined vars
   conjunction with some undefined vars
   $ build_single_package baz
   Solution for dune.lock:
   - baz.0.0.1
-  installed
+  not installed
   not madeup:installed
   hello
   

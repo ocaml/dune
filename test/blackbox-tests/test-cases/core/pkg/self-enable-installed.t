@@ -27,8 +27,8 @@ Dune currently diverges in both build commands and substs files:
   > EOF
 
   $ build_pkg foo
-  cmd: enable=enable _:enable=enable installed=true _:installed=true
-  subst: enable=enable _:enable=enable installed=true _:installed=true
+  cmd: enable=disable _:enable=disable installed=false _:installed=false
+  subst: enable=disable _:enable=disable installed=false _:installed=false
 
 In opam, self-references by explicit package name (%{bar:installed}%,
 %{bar:enable}%) also evaluate to false / disable during build, while installed
@@ -59,5 +59,5 @@ dependencies (%{dep:installed}%, %{dep:enable}%) evaluate to true / enable:
   > EOF
 
   $ build_pkg bar
-  cmd: bar:installed=true bar:enable=enable dep:installed=true dep:enable=enable
-  subst: bar:installed=true bar:enable=enable dep:installed=true dep:enable=enable
+  cmd: bar:installed=false bar:enable=disable dep:installed=true dep:enable=enable
+  subst: bar:installed=false bar:enable=disable dep:installed=true dep:enable=enable

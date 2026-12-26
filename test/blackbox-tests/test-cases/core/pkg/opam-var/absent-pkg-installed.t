@@ -105,7 +105,7 @@ present:
   6 |     (run echo (if (catch_undefined_var %{pkg-self:enable} false) yes no))))))
                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   Error: This expression is used as a condition and so must evaluate to either
-  "true" or "false", however it evaluated to "enable".
+  "true" or "false", however it evaluated to "disable".
   [1]
 
   $ mkpkg "test-enable-converter-dep" <<'EOF'

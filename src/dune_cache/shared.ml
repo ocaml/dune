@@ -175,6 +175,31 @@ let compute_digests_in ~temp_dir ~targets : Digest.t Targets.Produced.t Or_exn.t
     | [] -> Code_error.raise "Fiber.collect_errors returned empty error list" [])
 ;;
 
+(* Deduplicate [path_in_build_dir] against an existing [path_in_cache] by
+   staging a hard link at [temp_file] and renaming it over [path_in_build_dir]. *)
+let deduplicate_target ~temp_file ~path_in_cache ~path_in_build_dir =
+  match
+    Fpath.unlink_no_err (Path.to_string temp_file);
+    (* At first, we deduplicate the temporary file. Doing this intermediate step
+       allows us to keep the original target in case the below link step fails.
+       This might happen if the trimmer has just deleted [path_in_cache]. In
+       this rare case, this function fails with an [Error], and so we might end
+       up with some duplicates in the workspace. *)
+    link_even_if_there_are_too_many_links_already ~src:path_in_cache ~dst:temp_file;
+    (* Now we can simply rename the temporary file into the target, knowing that
+       the original target remains in place if the renaming fails.
+
+       One curious case to think about is if the file in the cache happens to
+       have the same inode as the file in the workspace. In that case this
+       deduplication should be a no-op, but the [rename] operation has a quirk
+       where [temp_file] can remain on disk. This is not a problem because the
+       caller cleans up [temp_file] afterward. *)
+    Fpath.rename_exn (Path.to_string temp_file) (Path.to_string path_in_build_dir)
+  with
+  | exception e -> Store_result.Error e
+  | () -> Already_present
+;;
+
 (* Step III of [store_skipping_metadata]. *)
 let store_to_cache_from ~temp_dir ~mode artifacts =
   Targets.Produced.foldi
@@ -196,38 +221,14 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
           with
           | Hardlink, Already_present ->
             (* We end up here if the cache already contains an entry for this
-                 artifact. We deduplicate by keeping only one copy, in the
-                 cache. *)
+               artifact. We deduplicate by keeping only one copy, in the cache. *)
             let path_in_build_dir =
               Path.build (Path.Build.append_local artifacts.root target)
             in
-            (match
-               Fpath.unlink_no_err (Path.to_string path_in_temp_dir);
-               (* At first, we deduplicate the temporary file. Doing this
-                    intermediate step allows us to keep the original target in case
-                    the below link step fails. This might happen if the trimmer has
-                    just deleted [path_in_cache]. In this rare case, this function
-                    fails with an [Error], and so we might end up with some
-                    duplicates in the workspace. *)
-               link_even_if_there_are_too_many_links_already
-                 ~src:path_in_cache
-                 ~dst:path_in_temp_dir;
-               (* Now we can simply rename the temporary file into the target,
-                    knowing that the original target remains in place if the
-                    renaming fails.
-
-                    One curious case to think about is if the file in the cache
-                    happens to have the same inode as the file in the workspace. In
-                    that case this deduplication should be a no-op, but the
-                    [rename] operation has a quirk where [path_in_temp_dir] can
-                    remain on disk. This is not a problem because we clean the
-                    temporary directory later. *)
-               Fpath.rename_exn
-                 (Path.to_string path_in_temp_dir)
-                 (Path.to_string path_in_build_dir)
-             with
-             | exception e -> Store_result.Error e
-             | () -> Already_present)
+            deduplicate_target
+              ~temp_file:path_in_temp_dir
+              ~path_in_cache
+              ~path_in_build_dir
           | _, Error e -> Error e
           | _, Ok -> Stored
           | Copy, Already_present -> Already_present

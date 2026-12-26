@@ -38,29 +38,18 @@ let expand_interpolations_line_wise lines env write =
   aux lines
 ;;
 
-let package_variable self full_variable =
-  let name =
-    OpamVariable.Full.variable full_variable
-    |> OpamVariable.to_string
-    |> Package_variable_name.of_string
-  in
-  match OpamVariable.Full.scope full_variable with
+let package_variable self ({ scope; variable = name } : OpamFilter.Full_variable.t) =
+  match scope with
   | Global ->
     if Package_variable_name.equal Package_variable_name.name name
     then Variable.Package { Package_variable.scope = Self; name }
     else if Package_variable_name.equal name Package_variable_name.version
     then Variable.Package { Package_variable.scope = Self; name }
     else Variable.Global name
-  | _ ->
-    let scope : Package_variable.Scope.t =
-      match
-        OpamVariable.Full.package ~self full_variable
-        |> Option.map ~f:Package_name.of_opam_package_name
-      with
-      | None -> Self
-      | Some p -> Package p
-    in
-    Variable.Package { Package_variable.scope; name }
+  | Self -> Variable.Package { Package_variable.scope = Package self; name }
+  | Package p ->
+    Variable.Package
+      { Package_variable.scope = Package (Package_name.of_opam_package_name p); name }
 ;;
 
 let subst env self ~src ~dst =
@@ -77,27 +66,24 @@ let subst env self ~src ~dst =
   in
   let variables =
     let write _ = () in
-    let variables = ref OpamVariable.Full.Set.empty in
+    let variables = ref OpamFilter.Full_variable.Set.empty in
     let env var =
-      variables := OpamVariable.Full.Set.add var !variables;
+      variables := OpamFilter.Full_variable.Set.add !variables var;
       None
     in
     expand env write;
     !variables
   in
-  let env =
-    let self = self |> Package_name.to_string |> OpamPackage.Name.of_string in
-    fun full_variable -> env (package_variable self full_variable)
-  in
+  let env full_variable = env (package_variable self full_variable) in
   let+ expansions =
     let+ expanded =
-      OpamVariable.Full.Set.to_list_map Fun.id variables
+      OpamFilter.Full_variable.Set.to_list variables
       |> Memo.List.map ~f:(fun var ->
         let+ value = env var in
         var, value)
     in
-    OpamVariable.Full.Map.of_list expanded
+    OpamFilter.Full_variable.Map.of_list_exn expanded
   in
-  let env var = OpamVariable.Full.Map.find var expansions in
+  let env var = OpamFilter.Full_variable.Map.find_exn expansions var in
   Io.with_file_out (Path.build dst) ~f:(fun oc -> expand env (output_string oc))
 ;;

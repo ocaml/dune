@@ -10,12 +10,57 @@
 (**************************************************************************)
 
 open OpamFormula
-open OpamVariable
 module OpamPrinter = OpamPrinter.FullPos
 module OpamVersionCompare = Dune_lang.OpamVersionCompare
+module Var = Dune_lang.Package_variable_name
 
-type env = OpamVariable.Full.t -> OpamVariable.variable_contents option
-type fident = OpamPackage.Name.t option list * OpamVariable.t * (string * string) option
+type variable_contents =
+  | B of bool
+  | S of string
+  | L of string list
+
+module Full_variable = struct
+  type scope =
+    | Global
+    | Self
+    | Package of OpamPackage.Name.t
+
+  module T = struct
+    type t =
+      { scope : scope
+      ; variable : Var.t
+      }
+
+    let to_string { scope; variable } =
+      let prefix =
+        match scope with
+        | Global -> ""
+        | Self -> "_:"
+        | Package p -> OpamPackage.Name.to_string p ^ ":"
+      in
+      prefix ^ Var.to_string variable
+    ;;
+
+    let compare { scope; variable } fv =
+      match scope, fv.scope with
+      | Global, Global | Self, Self -> Var.compare variable fv.variable
+      | Package n, Package m ->
+        (match Stdune.Ordering.of_int (OpamPackage.Name.compare n m) with
+         | Eq -> Var.compare variable fv.variable
+         | c -> c)
+      | Global, _ | _, Self -> Gt
+      | Self, _ | _, Global -> Lt
+    ;;
+
+    let to_dyn t = Dyn.string (to_string t)
+  end
+
+  include T
+  include Stdune.Comparable.Make (T)
+end
+
+type env = Full_variable.t -> variable_contents option
+type fident = OpamPackage.Name.t option list * Var.t * (string * string) option
 
 type t =
   | FBool of bool
@@ -35,25 +80,45 @@ type 'a filter_or_constraint =
 type condition = t filter_or_constraint OpamFormula.formula
 type filtered_formula = (OpamPackage.Name.t * condition) OpamFormula.formula
 
+let var_of_string s =
+  match Var.of_string_opt s with
+  | Some v -> v
+  | None -> failwith "Variable name can't be empty"
+;;
+
 let filter_ident_of_string s =
-  match Stdune.String.rsplit2 s ~on:':' with
-  | None -> [], OpamVariable.of_string s, None
-  | Some (p, last) ->
-    let get_names s =
-      Stdune.String.split s ~on:'+'
-      |> List.filter (fun x -> not (Stdune.String.is_empty x))
-      |> List.map (function
-        | "_" -> None
-        | s -> Some (OpamPackage.Name.of_string s))
-    in
-    (match Stdune.String.rsplit2 p ~on:'?' with
-     | None -> get_names p, OpamVariable.of_string last, None
-     | Some (p, val_if_true) ->
-       let converter = Some (val_if_true, last) in
-       (match Stdune.String.rsplit2 p ~on:':' with
-        | None -> [], OpamVariable.of_string p, converter
-        | Some (packages, var) ->
-          get_names packages, OpamVariable.of_string var, converter))
+  (* Handle the opam 2.2 special interpolation syntax for packages whose names
+     contain '+', e.g. "%{?conf-g++:your-variable:}%". *)
+  let special =
+    let len = String.length s in
+    if len >= 2 && s.[0] = '?' && s.[len - 1] = ':'
+    then (
+      match Stdune.String.lsplit2 (String.sub s 1 (len - 2)) ~on:':' with
+      | Some (pkg, var) when var <> "" ->
+        Some ([ Some (OpamPackage.Name.of_string pkg) ], var_of_string var, None)
+      | _ -> None)
+    else None
+  in
+  match special with
+  | Some fident -> fident
+  | None ->
+    (match Stdune.String.rsplit2 s ~on:':' with
+     | None -> [], var_of_string s, None
+     | Some (p, last) ->
+       let get_names s =
+         Stdune.String.split s ~on:'+'
+         |> List.filter (fun x -> not (Stdune.String.is_empty x))
+         |> List.map (function
+           | "_" -> None
+           | s -> Some (OpamPackage.Name.of_string s))
+       in
+       (match Stdune.String.rsplit2 p ~on:'?' with
+        | None -> get_names p, var_of_string last, None
+        | Some (p, val_if_true) ->
+          let converter = Some (val_if_true, last) in
+          (match Stdune.String.rsplit2 p ~on:':' with
+           | None -> [], var_of_string p, converter
+           | Some (packages, var) -> get_names packages, var_of_string var, converter)))
 ;;
 
 let to_string ?custom t =
@@ -79,7 +144,7 @@ let to_string ?custom t =
                 | Some p -> OpamPackage.Name.to_string p)
               pkgs)
          ^ (if pkgs <> [] then ":" else "")
-         ^ OpamVariable.to_string var
+         ^ Var.to_string var
          ^
            (match converter with
            | Some (it, ifu) -> "?" ^ it ^ ":" ^ ifu
@@ -173,9 +238,8 @@ let value_bool ?default = function
 ;;
 
 let desugar_fident ((packages, var, converter) as fident) =
-  let enable = OpamVariable.of_string "enable" in
-  if packages <> [] && var = enable && converter = None
-  then packages, OpamVariable.of_string "installed", Some ("enable", "disable")
+  if packages <> [] && Var.equal var Var.enable && converter = None
+  then packages, Var.installed, Some ("enable", "disable")
   else fident
 ;;
 
@@ -190,16 +254,16 @@ let resolve_ident_raw ?(no_undef_expand = false) env fident =
     | L _ -> None
   in
   let resolve name =
-    let var =
+    let scope : Full_variable.scope =
       match name with
-      | Some n -> OpamVariable.Full.create n var
-      | None -> OpamVariable.Full.self var
+      | Some n -> Package n
+      | None -> Self
     in
-    env var
+    env { Full_variable.scope; variable = var }
   in
   let value_opt : variable_contents option =
     match packages with
-    | [] -> env (OpamVariable.Full.global var)
+    | [] -> env { Full_variable.scope = Global; variable = var }
     | [ name ] -> resolve name
     | names ->
       List.fold_left
@@ -394,7 +458,7 @@ let deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev var =
     | Some b -> Some (B b)
     | None -> invalid_arg "filter_deps"
   in
-  match OpamVariable.Full.to_string var with
+  match Full_variable.to_string var with
   | "build" -> Some (B build)
   | "post" -> Some (B post)
   | "with-test" -> get_opt test

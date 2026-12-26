@@ -17,7 +17,7 @@ val decode : t Decoder.t
 val encode : t Encoder.t
 val to_string : t -> string
 val to_opam_filter : t -> OpamFilter.t
-val to_opam_variable_contents : t -> OpamVariable.variable_contents
+val to_opam_variable_contents : t -> OpamFilter.variable_contents
 
 (** [sentinel_value_of_variable_name name] is a value based on [name] that is
     very unlikely to be seen in the wild as a value of the given variable. A

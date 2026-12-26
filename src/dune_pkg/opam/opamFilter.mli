@@ -11,8 +11,33 @@
 
 (** Formulas on variables, as used in opam files build scripts *)
 
-type env = OpamVariable.Full.t -> OpamVariable.variable_contents option
-type fident = OpamPackage.Name.t option list * OpamVariable.t * (string * string) option
+type variable_contents =
+  | B of bool
+  | S of string
+  | L of string list
+
+module Full_variable : sig
+  type scope =
+    | Global
+    | Self
+    | Package of OpamPackage.Name.t
+
+  type t =
+    { scope : scope
+    ; variable : Dune_lang.Package_variable_name.t
+    }
+
+  val to_string : t -> string
+
+  include Stdune.Comparable_intf.S with type key := t
+end
+
+type env = Full_variable.t -> variable_contents option
+
+type fident =
+  OpamPackage.Name.t option list
+  * Dune_lang.Package_variable_name.t
+  * (string * string) option
 
 type t =
   | FBool of bool

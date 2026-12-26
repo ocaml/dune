@@ -161,15 +161,10 @@ let formula_to_package_names version_by_package_name opam_formula =
 (* Override the setting of the "post" variable to a given boolean
    value by passing [Some value], or force it to be unset by passing
    [None]. *)
-let override_post post_value env var =
-  match OpamVariable.Full.scope var with
-  | Global
-    when Package_variable_name.equal
-           (OpamVariable.Full.variable var
-            |> OpamVariable.to_string
-            |> Package_variable_name.of_string)
-           Package_variable_name.post ->
-    Option.map post_value ~f:(fun b -> OpamVariable.B b)
+let override_post post_value env (var : OpamFilter.Full_variable.t) =
+  match var.scope with
+  | Global when Package_variable_name.equal var.variable Package_variable_name.post ->
+    Option.map post_value ~f:(fun b -> OpamFilter.B b)
   | _ -> env var
 ;;
 

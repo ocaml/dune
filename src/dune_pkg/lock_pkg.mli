@@ -1,11 +1,7 @@
 open Stdune
 
 (** Add values for expanding [%{name}] for a package *)
-val add_self_to_filter_env
-  :  OpamPackage.t
-  -> (OpamVariable.Full.t -> OpamVariable.variable_contents option)
-  -> OpamVariable.Full.t
-  -> OpamVariable.variable_contents option
+val add_self_to_filter_env : OpamPackage.t -> OpamFilter.env -> OpamFilter.env
 
 (** Evaluate a local package's dependency formula. This is the single
     implementation shared by the solver and by validation

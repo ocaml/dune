@@ -17,10 +17,7 @@ module Constraint = struct
   module Variable = struct
     include Package_variable_name
 
-    let to_opam_filter (t : t) =
-      OpamFilter.FIdent ([], OpamVariable.of_string (to_string t), None)
-    ;;
-
+    let to_opam_filter (t : t) = OpamFilter.FIdent ([], t, None)
     let to_opam t = nopos (OpamParserTypes.FullPos.Ident (to_string t))
   end
 
@@ -42,8 +39,7 @@ module Constraint = struct
       match filter with
       | FString string -> Ok (Value.String_literal string)
       | FBool bool -> Ok (Value.String_literal (Bool.to_string bool))
-      | FIdent ([], name, None) ->
-        Ok (Value.Variable (Variable.of_string (OpamVariable.to_string name)))
+      | FIdent ([], name, None) -> Ok (Value.Variable name)
       | _ -> Error (Convert_from_opam_error.Can't_convert_opam_filter_to_value filter)
     ;;
   end
@@ -70,8 +66,7 @@ module Constraint = struct
   let rec of_opam_filter (filter : OpamFilter.t) =
     let open Result.O in
     match filter with
-    | FIdent ([], name, None) ->
-      Ok (Bvar (Variable.of_string (OpamVariable.to_string name)))
+    | FIdent ([], name, None) -> Ok (Bvar name)
     | FOp (lhs, op, rhs) ->
       let+ lhs = Value.of_opam_filter lhs
       and+ rhs = Value.of_opam_filter rhs in

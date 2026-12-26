@@ -12,12 +12,12 @@ include struct
   module Depexts = Lock_dir.Depexts
   module Dune_dep = Dune_dep
   module OpamFile = OpamFile
+  module OpamFilter = OpamFilter
   module OpamParserTypes = OpamParserTypes
-  module OpamVariable = OpamVariable
 end
 
 module Variable = struct
-  type value = OpamVariable.variable_contents =
+  type value = OpamFilter.variable_contents =
     | B of bool
     | S of string
     | L of string list
@@ -986,7 +986,7 @@ module Action_expander = struct
     type artifacts_and_deps =
       { binaries : Path.t Filename.Map.t
       ; dep_info :
-          (OpamVariable.variable_contents Package_variable_name.Map.t * Path.t Paths.t)
+          (OpamFilter.variable_contents Package_variable_name.Map.t * Path.t Paths.t)
             Package.Name.Map.t
       }
 
@@ -1538,8 +1538,6 @@ module Install_action = struct
             User_error.raise [ message_with_loc; User_error.reason (Pp.verbatim message) ]
         in
         bindings
-        |> List.map ~f:(fun (name, value) ->
-          Package_variable_name.of_string (OpamVariable.to_string name), value)
     ;;
 
     (* On Windows, .install files may omit .exe for bin/sbin entries.

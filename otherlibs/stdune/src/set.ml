@@ -76,10 +76,8 @@ module Make (Key : Map_intf.Key) (M : Map_intf.S with type key = Key.t) = struct
   ;;
 
   let of_list_filter_map xs ~f =
-    List.fold_left xs ~init:empty ~f:(fun acc x ->
-      match f x with
-      | None -> acc
-      | Some x -> add acc x)
+    (* Same as [of_list_map]: [of_list] has a specialized implementation *)
+    List.filter_map xs ~f |> of_list
   ;;
 end
 

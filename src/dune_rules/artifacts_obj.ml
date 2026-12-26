@@ -64,7 +64,7 @@ let make
       name, info, modules, obj_dir)
   in
   let libraries =
-    List.map libs ~f:(fun (name, info, _, _) -> name, info) |> Lib_name.Map.of_list_exn
+    Lib_name.Map.of_list_map_exn libs ~f:(fun (name, info, _, _) -> name, info)
   in
   let modules_by_source_path, modules_by_logical_path =
     let add_modules modules obj_dir =
@@ -96,9 +96,9 @@ let make
       else modules)
   in
   let melange_emits =
-    match Path.Build.Map.of_list melange_emits with
-    | Ok map -> Path.Build.Map.map map ~f:fst
-    | Error (target_dir, (_, loc1), (_, loc2)) ->
+    match Path.Build.Map.of_list_map melange_emits ~f:(fun (dir, (m, _)) -> dir, m) with
+    | Ok map -> map
+    | Error (target_dir, (_, (_, loc1)), (_, (_, loc2))) ->
       User_error.raise
         ~loc:loc1
         [ Pp.textf

@@ -149,20 +149,19 @@ let of_package (t : Dune_lang.Package.t) =
     let pins =
       match
         OpamFile.OPAM.pin_depends opam_file
-        |> List.map ~f:(fun (pkg, url) ->
+        |> Package_name.Map.of_list_map ~f:(fun (pkg, url) ->
           let name = Package_name.of_opam_package_name (OpamPackage.name pkg) in
           let version =
             Package_version.of_opam_package_version (OpamPackage.version pkg)
           in
           let loc = Loc.in_file (Path.source file) in
           name, { loc; version; url = loc, url; name; origin = Opam_file })
-        |> Package_name.Map.of_list
       with
       | Ok x -> x
-      | Error (_, pkg, _) ->
+      | Error (name, _, _) ->
         User_error.raise
-          ~loc:pkg.loc
-          [ Pp.textf "package %s is already pinned" (Package_name.to_string pkg.name) ]
+          ~loc:(Loc.in_file (Path.source file))
+          [ Pp.textf "package %s is already pinned" (Package_name.to_string name) ]
     in
     { name
     ; version

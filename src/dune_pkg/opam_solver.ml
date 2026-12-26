@@ -1155,7 +1155,7 @@ module Solver = struct
       in
       let (_ : bool) = Conflict_classes.seal conflict_classes sat in
       let (_ : bool) = Cross_platform_version.seal cross_platform_versions in
-      (match max_avoids, OpamPackage.Map.bindings !avoids |> List.map ~f:snd with
+      (match max_avoids, OpamPackage.Map.values !avoids with
        | None, _ | _, [] -> ()
        | Some max_avoids, avoids ->
          let _ : Sat.at_most_clause = Sat.at_most sat max_avoids avoids in
@@ -2010,7 +2010,7 @@ module Solver = struct
                  platform
                  (Package_name.Map.set platform_packages name version) )))
     |> fun (packages, packages_by_platform) ->
-    OpamPackage.Name.Map.bindings packages |> List.map ~f:snd, packages_by_platform
+    OpamPackage.Name.Map.values packages, packages_by_platform
   ;;
 end
 

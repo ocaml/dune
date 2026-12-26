@@ -1003,7 +1003,7 @@ let%expect_test "parallel_map and Make_parallel_map Return_t fast paths and erro
   in
   run_cases "list" Fiber.parallel_map;
   run_cases "map" (fun l ~f ->
-    let m = Int.Map.of_list_exn (List.map l ~f:(fun x -> x, x)) in
+    let m = Int.Map.of_list_map_exn l ~f:(fun x -> x, x) in
     let+ m = Int_map_parallel.parallel_map m ~f:(fun _ v -> f v) in
     Int.Map.values m);
   [%expect

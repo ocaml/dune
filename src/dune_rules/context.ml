@@ -121,13 +121,13 @@ module Builder = struct
   ;;
 
   let extend_paths t ~env =
-    let t =
-      let f (var, t) =
+    let to_absolute_filename s = Path.of_string s |> Path.to_absolute_filename in
+    let sep = String.make 1 Bin.path_sep in
+    let standard = Env_path.path env |> List.map ~f:(fun p -> None, Path.to_string p) in
+    let vars =
+      Env.Map.of_list_map_exn t ~f:(fun (var, t) ->
         let var = Env.Var.of_string var in
         let parse ~loc s = Some loc, s in
-        let standard =
-          Env_path.path env |> List.map ~f:(fun p -> None, Path.to_string p)
-        in
         let eq (_, a) (_, b) = String.equal a b in
         let dirs = Ordered_set_lang.eval t ~parse ~standard ~eq in
         (match Env.Var.compare var Env_path.var with
@@ -136,7 +136,7 @@ module Builder = struct
            List.iter dirs ~f:(function
              | None, _ -> ()
              | Some loc, dir ->
-               if Global.is_in_build_dir (Path.of_string dir |> Path.to_absolute_filename)
+               if Global.is_in_build_dir (to_absolute_filename dir)
                then
                  User_error.raise
                    ~loc
@@ -145,16 +145,7 @@ module Builder = struct
                         build directory are not visible to build rules."
                        dir
                    ]));
-        var, List.map dirs ~f:snd
-      in
-      List.map ~f t
-    in
-    let vars =
-      let to_absolute_filename s = Path.of_string s |> Path.to_absolute_filename in
-      let sep = String.make 1 Bin.path_sep in
-      let env = Env.Map.of_list_exn t in
-      let f l = String.concat_map ~sep l ~f:to_absolute_filename in
-      Env.Map.map ~f env
+        var, String.concat_map ~sep dirs ~f:(fun (_, s) -> to_absolute_filename s))
     in
     Env.extend ~vars env
   ;;

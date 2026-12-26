@@ -366,8 +366,7 @@ end = struct
                      (Path.Local.of_comps first.dst |> Path.Local.to_string_maybe_quoted)
                      (Path.Local.of_comps second.dst |> Path.Local.to_string_maybe_quoted)
                  ])
-      |> Path.Local.Map.values
-      |> List.map ~f:snd
+      |> Path.Local.Map.to_list_map ~f:(fun _ -> snd)
     ;;
 
     let rec drop_prefix path prefix =

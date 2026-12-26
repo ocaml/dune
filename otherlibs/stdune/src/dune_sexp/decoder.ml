@@ -95,17 +95,14 @@ end = struct
   ;;
 
   let unparsed_ast =
-    let rec loop acc = function
-      | [] -> acc
-      | (x : Unparsed.t) :: xs ->
-        loop
-          (x.entry :: acc)
-          (match x.prev with
-           | None -> xs
-           | Some p -> p :: xs)
+    let rec add_chain (x : Unparsed.t) acc =
+      let acc = x.entry :: acc in
+      match x.prev with
+      | None -> acc
+      | Some p -> add_chain p acc
     in
     fun { unparsed; _ } ->
-      loop [] (Name.Map.values unparsed)
+      Name.Map.fold unparsed ~init:[] ~f:add_chain
       |> List.sort ~compare:(fun a b ->
         loc_compare_start_pos_cnum (Ast.loc a) (Ast.loc b))
   ;;

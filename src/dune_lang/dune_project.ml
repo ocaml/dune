@@ -370,13 +370,12 @@ module Extension = struct
 
   let explicit_extensions_map explicit_extensions =
     match
-      Syntax.Name.Map.of_list
-        (List.map explicit_extensions ~f:(fun (e : instance) ->
-           let syntax =
-             let (Packed e) = e.extension in
-             e.syntax
-           in
-           Syntax.name syntax, e))
+      Syntax.Name.Map.of_list_map explicit_extensions ~f:(fun (e : instance) ->
+        let syntax =
+          let (Packed e) = e.extension in
+          e.syntax
+        in
+        Syntax.name syntax, e)
     with
     | Error (name, _, ext) ->
       let name = Syntax.Name.to_string name in

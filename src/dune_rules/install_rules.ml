@@ -847,10 +847,7 @@ end = struct
           in
           name, Dune_package.Entry.Library dune_lib)
       in
-      List.rev_append libraries deprecated
-      |> List.sort ~compare:(fun (x, _) (y, _) -> Lib_name.compare x y)
-      |> List.fold_left ~init:Lib_name.Map.empty ~f:(fun acc (name, x) ->
-        Lib_name.Map.add_exn acc name x)
+      List.rev_append libraries deprecated |> Lib_name.Map.of_list_exn
     in
     let+ files =
       let+ map = Stanzas_to_entries.stanzas_to_entries sctx in

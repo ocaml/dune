@@ -1776,8 +1776,7 @@ let hierarchical_index_rules sctx (tree : Index_tree.info Index_tree.t) =
   let rec inner index (Index_tree.Br ((ii : Index_tree.info), children) as t) =
     let mld = Artifact.index ctx index in
     let extra_children =
-      let subindexes = Index.Ty_map.keys children |> List.map ~f:(fun x -> x :: index) in
-      List.map ~f:(Artifact.index ctx) subindexes
+      Index.Ty_map.to_list_map children ~f:(fun x _ -> Artifact.index ctx (x :: index))
     in
     let quiet = false in
     let* () =

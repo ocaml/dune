@@ -166,7 +166,7 @@ module Variables = struct
     else
       Pp.concat
         ~sep:(Pp.text "; ")
-        (List.map (Package_variable_name.Map.to_list t) ~f:(fun (variable, value) ->
+        (Package_variable_name.Map.to_list_map t ~f:(fun variable value ->
            Pp.textf
              "%s = %s"
              (Package_variable_name.to_string variable)

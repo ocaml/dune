@@ -2160,15 +2160,14 @@ let setup_pkg_install_alias =
     (* Fetching the package target implies that we will also fetch the extra
        sources. *)
     let open Action_builder.O in
-    let* packages =
+    let* paths =
       Action_builder.of_memo
         (let open Memo.O in
          let+ db = DB.get (Dependencies ctx_name) in
-         Package.Name.Map.keys db.pkg_table)
+         Package.Name.Map.to_list_map db.pkg_table ~f:(fun package _ ->
+           Paths.make (Dependencies ctx_name) package |> Paths.target_dir |> Path.build))
     in
-    List.map packages ~f:(fun package ->
-      Paths.make (Dependencies ctx_name) package |> Paths.target_dir |> Path.build)
-    |> Action_builder.paths
+    Action_builder.paths paths
   in
   fun ~dir ctx_name ->
     (* We only need to build when the build_dir is the root of the context *)

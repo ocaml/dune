@@ -56,8 +56,8 @@ let package_env ~dir ~packages:by_dir =
     | Some p -> Inside_package p
     | None ->
       let by_id =
-        Path.Source.Map.to_list by_dir
-        |> Package_id.Map.of_list_map_exn ~f:(fun (dir, id) -> id, dir)
+        Path.Source.Map.foldi by_dir ~init:Package_id.Map.empty ~f:(fun dir id acc ->
+          Package_id.Map.add_exn acc id dir)
       in
       Forbidden_packages by_id)
 ;;

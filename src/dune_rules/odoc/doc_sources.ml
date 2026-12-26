@@ -53,11 +53,10 @@ let from_mld_files mlds (doc : Documentation.t) dir =
               (Path.to_string_maybe_quoted
                  (Path.drop_optional_build_context (Path.build dir)))
           ])
-  |> String.Map.map ~f:(fun in_doc ->
+  |> String.Map.to_list_map ~f:(fun _ in_doc ->
     let path = Path.Build.relative dir in_doc in
     let in_doc = Path.Local.of_string in_doc in
     { path; in_doc })
-  |> String.Map.values
 ;;
 
 let build_mlds_map stanzas ~dir ~files expander =

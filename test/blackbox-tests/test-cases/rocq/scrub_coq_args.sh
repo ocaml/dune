@@ -6,11 +6,11 @@
 
 # \f (form feed) is used as a delayed new line for sed
 
-sed 's/$ (cd .*coqc/coqc/' $1 | # cleanup coqc
+sed 's/$ (cd .*coqc/coqc/' "$@" | # cleanup coqc
 sed 's/$ (cd .*coqdep/coqdep/' | # cleanup coqdep
 sed 's/$ (cd .*coqdoc/coqdoc/' | # cleanup coqdoc
-sed 's/$ (cd .*rocq compile/rocq compile/' $1 | # cleanup rocq
-sed 's/$ (cd .*rocq dep/rocq dep/' $1 | # cleanup rocq
+sed 's/$ (cd .*rocq compile/rocq compile/' | # cleanup rocq
+sed 's/$ (cd .*rocq dep/rocq dep/' | # cleanup rocq
 sed 's/)//' | # remove trailing )
 sed 's/ -I/\f-I/g' | # new line for each -I
 sed 's/ -nI/\f-nI/g' | # new line for each -nI

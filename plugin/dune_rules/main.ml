@@ -1,5 +1,7 @@
 open Stdune
 module Scheduler = Dune_scheduler.Scheduler
+module Path = Dune_rules_plugin.Path
+module Query = Dune_rules_plugin.Query
 module Sexp = Dune_rules_plugin.Sexp
 
 module Plugin =
@@ -24,18 +26,36 @@ let shellcheck_fields =
 |}
 ;;
 
-let check_sh scripts =
-  let open Sexp in
-  let scripts = Nonempty_list.to_list scripts in
-  let bash_rules =
-    List.map scripts ~f:(fun script ->
-      list (atom "rule" :: list [ atom "deps"; atom script ] :: bash_n_fields))
+let check_sh req =
+  let open Fiber.O in
+  let+ dir_contents = Request.query req (Query.read_dir (Request.dir req)) in
+  let scripts =
+    match dir_contents with
+    | None -> []
+    | Some { Query.Dir_contents.files; sub_dirs = _ } ->
+      List.filter_map files ~f:(fun file ->
+        if Path.Filename.check_suffix file ".sh"
+        then Some (Path.Filename.to_string file)
+        else None)
   in
-  let shellcheck_rule =
-    list
-      (atom "rule" :: list (atom "deps" :: List.map scripts ~f:atom) :: shellcheck_fields)
-  in
-  bash_rules @ [ shellcheck_rule ]
+  match scripts with
+  | [] ->
+    Dune_rules_plugin.error
+      ~loc:(Request.loc req)
+      (Printf.sprintf "No .sh scripts found in %s" (Path.to_string (Request.dir req)))
+  | _ :: _ ->
+    let open Sexp in
+    let bash_rules =
+      List.map scripts ~f:(fun script ->
+        list (atom "rule" :: list [ atom "deps"; atom script ] :: bash_n_fields))
+    in
+    let shellcheck_rule =
+      list
+        (atom "rule"
+         :: list (atom "deps" :: List.map scripts ~f:atom)
+         :: shellcheck_fields)
+    in
+    bash_rules @ [ shellcheck_rule ]
 ;;
 
 let opam_templates ~from ~packages =
@@ -204,18 +224,40 @@ let decode_raw_list =
   repeat1 raw >>| Nonempty_list.to_list >>| List.map ~f:Sexp.Ast.remove_locs
 ;;
 
+module Command = struct
+  type t =
+    | Check_sh
+    | Opam_templates of
+        { from : string
+        ; packages : string list
+        }
+    | Github_workflows of (string * string * string list) list
+    | Empty_mli of string list
+    | Cram_packages of
+        { applies_to : Sexp.t list option
+        ; extra_deps : Sexp.t list
+        ; packages : string list
+        }
+    | Cram_windows of string list
+    | Cram_c_library of
+        { name : string
+        ; source : string
+        ; header : string
+        ; macos_rpath : bool
+        }
+    | Bench_mains of string list
+end
+
 let decode_command =
   let open Sexp.Decoder in
   let* cmd =
     enum
-      [ ( "check-sh"
-        , let+ scripts = repeat1 string in
-          check_sh scripts )
+      [ "check-sh", return Command.Check_sh
       ; ( "opam-templates"
         , fields
             (let+ from = field "from" string
              and+ packages = field "packages" (repeat1 string) in
-             opam_templates ~from ~packages:(Nonempty_list.to_list packages)) )
+             Command.Opam_templates { from; packages = Nonempty_list.to_list packages }) )
       ; ( "github-workflows"
         , let+ entries =
             repeat1
@@ -225,38 +267,48 @@ let decode_command =
                   and+ extra_args = repeat string in
                   target, input, extra_args))
           in
-          github_workflows (Nonempty_list.to_list entries) )
+          Command.Github_workflows (Nonempty_list.to_list entries) )
       ; ( "empty-mli"
         , let+ modules = repeat1 string in
-          empty_mli (Nonempty_list.to_list modules) )
+          Command.Empty_mli (Nonempty_list.to_list modules) )
       ; ( "cram-packages"
         , fields
             (let+ applies_to = field_o "applies_to" decode_raw_list
              and+ extra_deps = field ~default:[] "deps" decode_raw_list
              and+ packages = field "packages" (repeat1 string) in
-             cram_packages
-               ~applies_to
-               ~extra_deps
-               ~packages:(Nonempty_list.to_list packages)) )
+             Command.Cram_packages
+               { applies_to; extra_deps; packages = Nonempty_list.to_list packages }) )
       ; ( "cram-windows"
         , let+ tests = repeat1 string in
-          cram_windows (Nonempty_list.to_list tests) )
+          Command.Cram_windows (Nonempty_list.to_list tests) )
       ; ( "cram-c-library"
         , fields
             (let+ name = field "name" string
              and+ source = field "source" string
              and+ header = field "header" string
              and+ macos_rpath = field_b "macos_rpath" in
-             cram_c_library ~name ~source ~header ~macos_rpath) )
+             Command.Cram_c_library { name; source; header; macos_rpath }) )
       ; ( "bench-mains"
         , let+ libs = repeat1 string in
-          bench_mains (Nonempty_list.to_list libs) )
+          Command.Bench_mains (Nonempty_list.to_list libs) )
       ]
   in
   cmd
 ;;
 
-let rules req = Request.decode decode_command req
+let rules req =
+  match Request.decode decode_command req with
+  | Command.Check_sh -> check_sh req
+  | Opam_templates { from; packages } -> Fiber.return (opam_templates ~from ~packages)
+  | Github_workflows entries -> Fiber.return (github_workflows entries)
+  | Empty_mli modules -> Fiber.return (empty_mli modules)
+  | Cram_packages { applies_to; extra_deps; packages } ->
+    Fiber.return (cram_packages ~applies_to ~extra_deps ~packages)
+  | Cram_windows tests -> Fiber.return (cram_windows tests)
+  | Cram_c_library { name; source; header; macos_rpath } ->
+    Fiber.return (cram_c_library ~name ~source ~header ~macos_rpath)
+  | Bench_mains libs -> Fiber.return (bench_mains libs)
+;;
 
 let () =
   let where =
@@ -275,7 +327,7 @@ let () =
         Rpc.Csexp_rpc.Client.create (Rpc.Where.to_socket where)
         |> Rpc.Csexp_rpc.Client.connect_exn
       in
-      Plugin.run conn ~f:(fun args -> Fiber.return (rules args)))
+      Plugin.run conn ~f:rules)
   with
   | Dune_scheduler.Shutdown.E Requested -> ()
   | Dune_scheduler.Shutdown.E (Signal _) -> exit 130

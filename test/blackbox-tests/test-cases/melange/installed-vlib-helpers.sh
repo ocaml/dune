@@ -31,6 +31,7 @@ setup_no_melobjinfo_path() {
 	EOF
     chmod +x "no-melobjinfo-bin/$program"
   done
+  # shellcheck disable=SC2034
   no_melobjinfo_path="$PWD/no-melobjinfo-bin"
 }
 
@@ -50,6 +51,7 @@ show_installed_vlib_deps() {
   PATH="$tool_path" OCAMLPATH="$PWD/prefix/lib:$OCAMLPATH" \
     dune rules --root consumer --recursive --format=json --deps \
     --display=quiet impl/.impl.objs/melange/vlib__Virt.cmj >deps.json || return
+  # shellcheck disable=SC2016
   jq_dune -r '
     [ $ARGS.positional[] | ("vlib__" + .) + (".cmi", ".cmj") ] as $files
     | [.[] | depsFilePaths

@@ -19,4 +19,4 @@
 
 (enabled_if
  (= %{profile} dev)
- (plugin.dune_rules check-sh forbid-files.sh lint-change-fragments.sh))
+ (plugin.dune_rules check-sh))

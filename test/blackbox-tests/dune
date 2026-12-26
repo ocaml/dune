@@ -6,7 +6,7 @@
 
 (enabled_if
  (= %{profile} dev)
- (plugin.dune_rules check-sh setup-script.sh))
+ (plugin.dune_rules check-sh))
 
 ;; This rule is here to make sure that all of our tests have descriptions
 

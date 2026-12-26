@@ -355,22 +355,20 @@ let resolve_symlinks_in root =
     ()
 ;;
 
-let fetch ~unpack ~checksum ~target ~url:(url_loc, url) =
-  let event =
-    Dune_trace.(
-      Out.start (global ()) (fun () ->
-        Dune_trace.Event.Async.fetch
-          ~url:(OpamUrl.to_string url)
-          ~target
-          ~checksum:(Option.map ~f:Checksum.to_string checksum)))
-  in
+let fetch ~unpack ~checksum ~target ~url:(url_loc, (url : OpamUrl.t)) =
+  let start = Time.now () in
   let unsupported_backend s =
     User_error.raise ~loc:url_loc [ Pp.textf "Unsupported backend: %s" s ]
   in
   Fiber.finalize_now
     ~finally:(fun () ->
-      Option.iter (Dune_trace.global ()) ~f:(fun trace ->
-        Dune_trace.Out.finish trace event))
+      Dune_trace.emit Pkg (fun () ->
+        Dune_trace.Event.fetch
+          ~url:(OpamUrl.to_string url)
+          ~target
+          ~checksum:(Option.map ~f:Checksum.to_string checksum)
+          ~start
+          ~stop:(Time.now ())))
     (fun () ->
        let+ fetch_result =
          match url.backend with

@@ -31,16 +31,17 @@ module Category : sig
 end
 
 module Event : sig
-  module Async : sig
-    type t
-    type data
-
-    val create_sandbox : loc:Loc.t -> data
-    val fetch : url:string -> target:Path.t -> checksum:string option -> data
-    val pkg_load_lock_dir : path:string -> data
-  end
-
   type t
+
+  val fetch
+    :  url:string
+    -> target:Path.t
+    -> checksum:string option
+    -> start:Time.t
+    -> stop:Time.t
+    -> t
+
+  val pkg_load_lock_dir : path:string -> start:Time.t -> stop:Time.t -> t
 
   val sandbox
     :  [ `Create | `Snapshot | `Destroy | `Extract | `Corrected ]
@@ -364,8 +365,6 @@ module Out : sig
 
   val create : [ `Path of Path.t | `Fd of Fd.t ] -> t
   val emit : ?buffered:bool -> t -> Event.t -> unit
-  val start : t option -> (unit -> Event.Async.data) -> Event.Async.t option
-  val finish : t -> Event.Async.t option -> unit
 end
 
 val global : unit -> Out.t option

@@ -120,27 +120,6 @@ let emit_runtime t =
       flush t))
 ;;
 
-let start t k : Event.Async.t option =
-  match t with
-  | None -> None
-  | Some _ ->
-    let event_data = k () in
-    let start = Time.now () in
-    Some (Event.Async.create ~event_data ~start)
-;;
-
-let finish t event =
-  match event with
-  | None -> ()
-  | Some { Event.Async.start; event_data = { args; cat; name } } ->
-    let dur =
-      let stop = Time.now () in
-      Time.diff stop start
-    in
-    let event = Event.Event.complete ?args ~start ~dur cat ~name in
-    emit t event
-;;
-
 let setup_runtime ~events_dir =
   Option.iter events_dir ~f:(fun path ->
     let dir = Path.relative (Path.parent_exn path) ".runtime-events" in

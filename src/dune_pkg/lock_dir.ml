@@ -1626,11 +1626,7 @@ struct
   ;;
 
   let load lock_dir_path =
-    let event =
-      Dune_trace.(
-        Out.start (global ()) (fun () ->
-          Event.Async.pkg_load_lock_dir ~path:(Path.to_string lock_dir_path)))
-    in
+    let start = Time.now () in
     let open Io.O in
     let* version, metadata =
       load_metadata (Path.relative_fname lock_dir_path metadata_filename)
@@ -1683,7 +1679,11 @@ struct
         ; solved_for_platforms
         })
     in
-    Option.iter (Dune_trace.global ()) ~f:(fun trace -> Dune_trace.Out.finish trace event);
+    Dune_trace.emit Pkg (fun () ->
+      Dune_trace.Event.pkg_load_lock_dir
+        ~path:(Path.to_string lock_dir_path)
+        ~start
+        ~stop:(Time.now ()));
     result
   ;;
 

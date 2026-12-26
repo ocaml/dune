@@ -217,12 +217,28 @@ module Context = struct
     }
   ;;
 
-  (* Filter deps for a specific platform *)
+  (* Filter a formula for a specific platform without injecting workspace
+     constraints (used for conflicts, where ANDing constraints would invert
+     them under [OpamFormula.neg]). *)
+  let filter_formula t ~platform package filtered_formula =
+    let package_is_local =
+      OpamPackage.name package
+      |> Package_name.of_opam_package_name
+      |> Package_name.Map.mem (Lazy.force t.local_packages)
+    in
+    let solver_env = Solver_env.extend t.solver_env platform in
+    Solver_env.to_env solver_env ~local:package_is_local
+    |> Solver_stats.Updater.wrap_env t.stats_updater
+    |> Lock_pkg.add_self_to_filter_env package
+    |> Resolve_opam_formula.apply_filter ~formula:filtered_formula
+  ;;
+
+  (* Filter deps for a specific platform, injecting workspace constraints. *)
   let filter_deps t ~platform package filtered_formula =
     (* Add additional constraints to the formula. This works in two steps.
        First identify all the additional constraints applied to packages which
        appear in the current package's dependency formula. Then each additional
-       constnraint is and-ed with the current package's dependency formula. *)
+       constraint is and-ed with the current package's dependency formula. *)
     let filtered_formula =
       OpamFormula.fold_left
         (fun additional_formulae (pkg, _) ->
@@ -236,16 +252,7 @@ module Context = struct
       |> List.fold_left ~init:filtered_formula ~f:(fun additional acc ->
         OpamFormula.And (acc, additional))
     in
-    let package_is_local =
-      OpamPackage.name package
-      |> Package_name.of_opam_package_name
-      |> Package_name.Map.mem (Lazy.force t.local_packages)
-    in
-    let solver_env = Solver_env.extend t.solver_env platform in
-    Solver_env.to_env solver_env ~local:package_is_local
-    |> Solver_stats.Updater.wrap_env t.stats_updater
-    |> Lock_pkg.add_self_to_filter_env package
-    |> Resolve_opam_formula.apply_filter ~formula:filtered_formula
+    filter_formula t ~platform package filtered_formula
   ;;
 
   let filtered_local_formulas t ~platform local_package =
@@ -259,7 +266,7 @@ module Context = struct
             local_package.version
         in
         ( filter_deps t ~platform package local_package.depends
-        , filter_deps t ~platform package local_package.conflicts ))
+        , filter_formula t ~platform package local_package.conflicts ))
   ;;
 
   exception Found of Package_name.t
@@ -777,13 +784,15 @@ module Solver = struct
             let requires =
               lazy
                 (let rank = Rank.assign () in
-                 let make_deps importance xform deps =
-                   Context.filter_deps context ~platform pkg deps
+                 let make_deps filter importance xform deps =
+                   filter context ~platform pkg deps
                    |> xform
                    |> list_deps ~importance ~rank ~platform
                  in
-                 (OpamFile.OPAM.depends opam |> make_deps Ensure ensure)
-                 @ (OpamFile.OPAM.conflicts opam |> make_deps Prevent prevent))
+                 (OpamFile.OPAM.depends opam
+                  |> make_deps Context.filter_deps Ensure ensure)
+                 @ (OpamFile.OPAM.conflicts opam
+                    |> make_deps Context.filter_formula Prevent prevent))
             in
             let conflict_class = OpamFile.OPAM.conflict_class opam in
             Some (RealImpl { pkg; avoid; requires; conflict_class }))

@@ -55,7 +55,7 @@ let rev_concat_map t ~f =
   aux f [] t
 ;;
 
-let concat_map t ~f = rev (rev_concat_map t ~f)
+let concat_map t ~f = ListLabels.concat_map ~f t
 
 let rev_partition_map =
   let rec loop l accl accr ~f =
@@ -182,11 +182,7 @@ let rec nth t i =
 ;;
 
 let physically_equal = Stdlib.( == )
-
-let init =
-  let rec loop acc i n f = if i = n then rev acc else loop (f i :: acc) (i + 1) n f in
-  fun n ~f -> loop [] 0 n f
-;;
+let init n ~f = ListLabels.init ~len:n ~f
 
 let hd_opt = function
   | [] -> None

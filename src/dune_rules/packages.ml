@@ -12,9 +12,9 @@ let mlds_by_package_def =
        let ctx = Super_context.context sctx in
        Context.name ctx
        |> Dune_load.dune_files
-       >>= Memo.parallel_map ~f:(fun dune_file ->
+       >>= Memo.List.concat_map ~f:(fun dune_file ->
          Dune_file.stanzas dune_file
-         >>= Memo.parallel_map ~f:(fun stanza ->
+         >>= Memo.List.filter_map ~f:(fun stanza ->
            match Stanza.repr stanza with
            | Documentation.T stanza ->
              let+ mlds =
@@ -28,9 +28,7 @@ let mlds_by_package_def =
              in
              let name = Package.name stanza.package in
              Some (name, mlds)
-           | _ -> Memo.return None)
-         >>| List.filter_opt)
-       >>| List.concat
+           | _ -> Memo.return None))
        >>| Package.Name.Map.of_list_reduce ~f:List.rev_append)
 ;;
 

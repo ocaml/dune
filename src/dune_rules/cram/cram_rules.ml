@@ -447,7 +447,7 @@ let cram_tests dir =
     let+ dir_tests =
       Source_tree.Dir.sub_dirs dir
       |> Filename.Array.Map.to_list
-      |> Memo.parallel_map ~f:(fun (name, sub_dir) ->
+      |> Memo.List.filter_map ~f:(fun (name, sub_dir) ->
         match Cram_test.is_cram_suffix name with
         | false -> Memo.return None
         | true ->
@@ -466,7 +466,6 @@ let cram_tests dir =
               (if Filename.Array.Set.mem files fname
                then Ok test
                else Error (Missing_run_t test)))
-      >>| List.filter_opt
     in
     file_tests @ dir_tests
 ;;

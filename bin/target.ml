@@ -144,14 +144,13 @@ let resolve_path path ~(setup : Dune_rules.Main.build_system)
       ])
   in
   let matching_targets src =
-    Memo.parallel_map setup.contexts ~f:(fun ctx ->
+    Memo.List.filter_map setup.contexts ~f:(fun ctx ->
       let path = Path.Build.append_source (Context.build_dir ctx) src in
       Load_rules.is_target path
       >>| function
       | Yes _ | Under_directory_target_so_cannot_say ->
         Some (Request.File (Path.build path))
       | No -> None)
-    >>| List.filter_opt
   in
   let matching_target () =
     Load_rules.is_target (Path.as_in_build_dir_exn path)

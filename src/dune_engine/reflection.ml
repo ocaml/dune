@@ -84,7 +84,7 @@ let eval ~recursive ~request =
   let rules_of_deps deps =
     Expand.deps deps
     >>| Path.Set.to_list
-    >>= Memo.parallel_map ~f:(fun p ->
+    >>= Memo.List.filter_map ~f:(fun p ->
       match Path.as_in_build_dir p with
       | None -> Memo.return None
       | Some p ->
@@ -92,7 +92,6 @@ let eval ~recursive ~request =
         >>= (function
          | None -> Memo.return None
          | Some rule -> evaluate_rule rule >>| Option.some))
-    >>| List.filter_opt
   in
   let* (), deps = Action_builder.evaluate_and_collect_deps request in
   let* root_rules = rules_of_deps deps in

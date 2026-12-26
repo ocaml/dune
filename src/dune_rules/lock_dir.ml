@@ -458,12 +458,11 @@ let dev_tool_group dev_tool =
 let lock_dirs_of_workspace (workspace : Workspace.t) =
   let module Set = Path.Source.Set in
   let+ lock_dirs_from_ctx =
-    Memo.List.map workspace.contexts ~f:(function
+    Memo.List.filter_map workspace.contexts ~f:(function
       | Opam _ | Default { lock_dir = None; _ } -> Memo.return None
       | Default { lock_dir = Some selection; _ } ->
         let+ path = select_lock_dir selection in
         Some path)
-    >>| List.filter_opt
   in
   match lock_dirs_from_ctx, workspace.lock_dirs with
   | [], [] -> Set.singleton default_source_path

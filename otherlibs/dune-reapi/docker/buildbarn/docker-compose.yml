@@ -1,0 +1,116 @@
+# Local single-machine Buildbarn cluster (REAPI v2, hardlinking worker)
+#
+# Start:
+#   docker compose -f otherlibs/dune-reapi/docker/buildbarn/docker-compose.yml up
+#
+# Verify capabilities:
+#   dune-reapi --endpoint grpc://127.0.0.1:8980 --check-capabilities
+#
+# Run Dune build against Buildbarn (do not pass --platform unless you add the
+# exact same properties to config/worker.jsonnet):
+#   dune build --remote-action-runner "dune-reapi --endpoint grpc://127.0.0.1:8980"
+#
+# Note: The runner container executes actions inside ubuntu:24.04 by default.
+# To compile OCaml projects inside Buildbarn, swap the runner image below for
+# an OCaml toolchain image whose tool paths match your Dune build environment.
+
+services:
+  init:
+    image: docker.io/busybox:1.36
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p \
+          /storage-ac/persistent_state \
+          /storage-cs/persistent_state \
+          /storage-cms/persistent_state \
+          /worker/build \
+          /worker/cache
+        chmod -R 0777 /storage-ac /storage-cs /storage-cms /worker
+    volumes:
+      - storage-ac:/storage-ac
+      - storage-cs:/storage-cs
+      - storage-cms:/storage-cms
+      - worker-root:/worker
+
+  frontend:
+    image: ghcr.io/buildbarn/bb-storage:20261102T091443Z-ca3d8b4
+    command:
+      - /config/frontend.jsonnet
+    ports:
+      - "127.0.0.1:8980:8980"
+    volumes:
+      - ./config:/config:ro
+    depends_on:
+      - storage
+      - scheduler
+
+  storage:
+    image: ghcr.io/buildbarn/bb-storage:20261102T091443Z-ca3d8b4
+    command:
+      - /config/storage.jsonnet
+    volumes:
+      - ./config:/config:ro
+      - storage-ac:/storage-ac
+      - storage-cs:/storage-cs
+      - storage-cms:/storage-cms
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  scheduler:
+    image: ghcr.io/buildbarn/bb-scheduler:20261102T094740Z-c9ba98c
+    command:
+      - /config/scheduler.jsonnet
+    volumes:
+      - ./config:/config:ro
+    depends_on:
+      - storage
+
+  runner-installer:
+    image: ghcr.io/buildbarn/bb-runner-installer:20261102T094740Z-c9ba98c
+    volumes:
+      - bb-bin:/bb
+
+  worker:
+    image: ghcr.io/buildbarn/bb-worker:20261102T094740Z-c9ba98c
+    command:
+      - /config/worker.jsonnet
+    volumes:
+      - ./config:/config:ro
+      - worker-root:/worker
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      scheduler:
+        condition: service_started
+      storage:
+        condition: service_started
+
+  runner:
+    image: docker.io/ubuntu:24.04
+    command:
+      - /bb/tini
+      - --
+      - /bb/bb_runner
+      - /config/runner.jsonnet
+    network_mode: none
+    volumes:
+      - ./config:/config:ro
+      - bb-bin:/bb:ro
+      - worker-root:/worker
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      runner-installer:
+        condition: service_completed_successfully
+      worker:
+        condition: service_started
+
+volumes:
+  storage-ac:
+  storage-cs:
+  storage-cms:
+  bb-bin:
+  worker-root:

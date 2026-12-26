@@ -1,0 +1,30 @@
+# Local EngFlow Free Tier (REAPI v2 + Web UI)
+#
+# Start (Linux x86_64 Docker host; DATA_DIR must be a host bind mount at the
+# identical path because EngFlow spawns sibling action containers via
+# /var/run/docker.sock):
+#   mkdir -p /tmp/engflow_data
+#   docker compose -f otherlibs/dune-reapi/docker/engflow/docker-compose.yml up
+#
+# Verify capabilities:
+#   dune-reapi --endpoint grpc://127.0.0.1:8080 --check-capabilities
+#
+# Run Dune build (EngFlow requires a container-image platform property; to
+# compile OCaml projects, use an OCaml image whose tool paths match your Dune
+# build environment):
+#   dune build --remote-action-runner \
+#     "dune-reapi --endpoint grpc://127.0.0.1:8080 --platform container-image=docker://docker.io/ubuntu:24.04"
+#
+# Web UI: http://127.0.0.1:8080
+
+services:
+  engflow:
+    image: ghcr.io/engflow/free:2.8.0
+    init: true
+    environment:
+      DATA_DIR: ${DATA_DIR:-/tmp/engflow_data}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${DATA_DIR:-/tmp/engflow_data}:${DATA_DIR:-/tmp/engflow_data}

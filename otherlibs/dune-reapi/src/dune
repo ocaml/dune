@@ -1,0 +1,20 @@
+(library
+ (name dune_reapi)
+ (package dune-reapi)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (libraries
+  csexp
+  curl
+  curl_lwt
+  digestif
+  dune-rpc
+  dune-rpc-lwt
+  dune_reapi_proto
+  lwt
+  lwt.unix
+  ocaml-protoc-plugin
+  ocaml-protoc-plugin.google_types
+  stdune
+  unix
+  zstd))

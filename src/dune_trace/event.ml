@@ -963,6 +963,30 @@ module Action = struct
       let args = ("name", Arg.string (Action_runner_name.to_string name)) :: extra_args in
       Event.instant ~args ~name:event_name (Time.now ()) Action
     ;;
+
+    let remote_rule ~name ~prog ~args ~exit_code ~cached ~start ~dur ~extra_args =
+      let extra_args =
+        List.filter_map extra_args ~f:(fun (k, v) ->
+          match k with
+          | "name" | "prog" | "process_args" | "exit_code" | "cached" -> None
+          | _ -> Some (k, Arg.string v))
+      in
+      let exit_code_arg =
+        match exit_code with
+        | None -> []
+        | Some code -> [ "exit_code", Arg.int code ]
+      in
+      let args =
+        [ "name", Arg.string (Action_runner_name.to_string name)
+        ; "prog", Arg.string prog
+        ; "process_args", Arg.list (List.map args ~f:Arg.string)
+        ; "cached", Arg.bool cached
+        ]
+        @ exit_code_arg
+        @ extra_args
+      in
+      Event.complete ~args ~name:"remote-rule" ~start ~dur Action
+    ;;
   end
 
   module Rule_plugin = struct

@@ -1,0 +1,42 @@
+(library
+ (name dune_reapi_tests)
+ (package dune-reapi)
+ (modules reapi_unit_tests mock_reapi_tests)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (inline_tests)
+ (libraries
+  csexp
+  dune_reapi
+  dune_reapi_proto
+  dune-rpc
+  lwt
+  lwt.unix
+  ocaml-protoc-plugin
+  ocaml-protoc-plugin.google_types
+  unix
+  zstd
+  ;; Needed because of (implicit_transitive_deps false) in dune-project
+  ppx_expect.config
+  ppx_expect.config_types
+  base
+  ppx_inline_test.config)
+ (preprocess
+  (pps ppx_expect)))
+
+(cram
+ (applies_to nativelink.t)
+ (package dune-reapi)
+ (shell bash)
+ (timeout 120)
+ (enabled_if
+  (and
+   (<> %{ocaml-config:os_type} Win32)
+   %{bin-available:nativelink}
+   %{bin-available:openssl}
+   %{bin-available:python3}
+   %{bin-available:jq}))
+ (setup_scripts ../../../test/blackbox-tests/setup-script.sh)
+ (deps
+  (package dune)
+  (package dune-reapi)))

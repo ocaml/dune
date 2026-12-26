@@ -648,6 +648,7 @@ module Builder = struct
     ; target_exec : string option
     ; action_runner : bool
     ; sandbox_actions : bool
+    ; remote_action_runner : string option
     ; has_used_args : bool
     }
 
@@ -1006,6 +1007,25 @@ module Builder = struct
             [ "action-runner" ]
             ~docs
             ~doc:(Some "Run spawned build processes in an external dune action runner."))
+    and+ remote_action_runner =
+      let doc =
+        "Command to spawn as a remote rule-level action runner (for example, \
+         $(b,my-runner --endpoint ...))."
+      in
+      Arg.(
+        value
+        & opt (some string) None
+        & info
+            [ "remote-action-runner" ]
+            ~docs
+            ~docv:"CMD"
+            ~env:(Cmd.Env.info ~doc "DUNE_REMOTE_ACTION_RUNNER")
+            ~doc:(Some doc))
+    in
+    let remote_action_runner =
+      match remote_action_runner with
+      | Some s when String.is_empty (String.trim s) -> None
+      | other -> other
     in
     { no_build
     ; debug_dep_path
@@ -1053,6 +1073,7 @@ module Builder = struct
     ; target_exec
     ; action_runner
     ; sandbox_actions
+    ; remote_action_runner
     ; has_used_args = false
     }
   ;;
@@ -1092,7 +1113,10 @@ let rpc t =
 ;;
 
 let action_runner_requested t =
-  t.builder.allow_builds && (t.builder.action_runner || t.builder.sandbox_actions)
+  t.builder.allow_builds
+  && (t.builder.action_runner
+      || t.builder.sandbox_actions
+      || Option.is_some t.builder.remote_action_runner)
 ;;
 
 let action_runner t =
@@ -1208,6 +1232,15 @@ let maybe_init_cache (cache_config : Dune_cache.Config.t) =
 ;;
 
 let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Builder.t) =
+  if
+    Option.is_some builder.remote_action_runner
+    && (builder.action_runner || builder.sandbox_actions)
+  then
+    User_error.raise
+      [ Pp.text
+          "--remote-action-runner cannot be combined with --action-runner or \
+           --sandbox-actions."
+      ];
   (match builder.watch with
    | No ->
      Memo.set_incremental false;
@@ -1351,11 +1384,14 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
       `Allow
         (lazy
           (let action_runner =
-             if builder.action_runner || builder.sandbox_actions
-             then
-               Some
-                 (Action_runner.create ~config ~sandbox_actions:builder.sandbox_actions)
-             else None
+             match builder.remote_action_runner with
+             | Some command -> Some (Action_runner.create_remote ~config ~command)
+             | None ->
+               if builder.action_runner || builder.sandbox_actions
+               then
+                 Some
+                   (Action_runner.create ~config ~sandbox_actions:builder.sandbox_actions)
+               else None
            in
            let rpc_build () =
              match rpc_build with

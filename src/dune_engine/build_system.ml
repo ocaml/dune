@@ -613,6 +613,7 @@ and build_deps deps = Dep.Map.parallel_map deps ~f:(fun dep () -> build_dep dep)
 and execute_action_for_rule
       ~rule_kind
       ~rule_digest
+      ~always_rerun
       ~action
       ~facts
       ~loc
@@ -628,133 +629,206 @@ and execute_action_for_rule
       ; locks
       ; can_go_in_shared_cache = _
       ; can_use_sandbox_policy
-      ; sandbox = _
+      ; sandbox = sandbox_config
       ; corrections
       ; job_slots = _
       }
     =
     props
   in
-  let cancellation = Option.map (Process.Build.get ()) ~f:Process.Build.cancellation in
-  let execute_action sandbox =
-    let action_trace = Action_trace.create rule_digest in
-    let sandbox_root = Sandbox.root sandbox in
-    let is_sandboxed = Option.is_some sandbox_root in
-    let process_sandbox =
-      match sandbox_root with
-      | None -> None
-      | Some root ->
-        if
-          can_use_sandbox_policy
-          && Action.runs_process action
-          && Execution_parameters.use_sandbox_policy execution_parameters
-        then Some (Process.Sandbox.for_action (Lazy.force process_sandbox_base) ~root)
-        else None
-    in
-    let action = if is_sandboxed then Action.sandbox action sandbox else action in
-    let action =
-      (* We must add the creation of the stamp file after sandboxing it, as
-         otherwise the stamp file would end up inside the sandbox. This is
-         especially a problem for the [Patch_back_source_tree] sandboxing
-         mode. *)
-      match rule_kind with
-      | Normal_rule -> action
-      | Anonymous_action { stamp_file; capture_stdout; _ } ->
-        if capture_stdout
-        then Action.with_stdout_to stamp_file action
-        else Action.progn [ action; Action.write_file stamp_file "" ]
-    in
-    let context = Build_context.of_build_path targets.root in
-    let root =
-      match context with
-      | None -> Path.Build.root
-      | Some context -> context.build_dir
-    in
-    let root = Path.build (Sandbox.map_path sandbox root) in
-    let execute () =
-      with_locks ~cancellation locks ~f:(fun () ->
-        let dynamic_deps_stages = ref [] in
-        let* () =
-          let input =
-            let env = Action_trace.add_to_env action_trace env in
-            { Action_exec.root
-            ; env
-            ; targets
-            ; rule_loc = loc
-            ; execution_parameters
-            ; sandbox = process_sandbox
-            ; action
-            ; job_slots
-            }
-          in
-          let build_deps deps =
-            let* facts = Memo.run (build_deps deps) in
-            let+ () =
-              Sandbox.add_deps
-                sandbox
-                facts
-                ~expand_aliases:
-                  (Execution_parameters.expand_aliases_in_sandbox execution_parameters)
-            in
-            let digest =
-              let d = Digest.Manual.create () in
-              Dep.Facts.digest facts d ~env;
-              Digest.Manual.get d
-            in
-            dynamic_deps_stages := (deps, digest) :: !dynamic_deps_stages
-          in
-          Fiber.finalize
-            (fun () -> Action_exec.exec input ~build_deps)
-            ~finally:(fun () -> Action_trace.collect action_trace)
-        in
-        let+ () =
-          (* The stamp file for anonymous actions is always created outside
-             the sandbox, so we can't move it. *)
-          let skip_files =
-            match rule_kind with
-            | Normal_rule -> Path.Build.Set.empty
-            | Anonymous_action { stamp_file; _ } -> Path.Build.Set.singleton stamp_file
-          in
-          Sandbox.move_targets_to_build_dir sandbox ~skip_files ~targets
-        in
-        match Targets.Produced.of_validated targets with
-        | Ok produced_targets ->
-          { Exec_result.produced_targets
-          ; dynamic_deps_stages = List.rev !dynamic_deps_stages
-          }
-        | Error error -> User_error.raise ~loc (Targets.Produced.Error.message error))
-    in
-    match process_sandbox with
-    | None -> execute ()
-    | Some process_sandbox ->
-      Fiber.finalize_now execute ~finally:(fun () ->
-        Process.Sandbox.destroy process_sandbox)
+  let build = Process.Build.get () in
+  let cancellation = Option.map build ~f:Process.Build.cancellation in
+  let remote_runner =
+    match build with
+    | None -> None
+    | Some build ->
+      (match Process.Build.action_runner build with
+       | Some runner when Action_runner.is_remote runner -> Some (build, runner)
+       | Some _ | None -> None)
   in
-  let { Dep.Facts.For_sandboxing.staged = deps
-      ; unstaged = unstaged_deps
-      ; dirs = sandbox_dirs
-      }
-    =
-    match sandbox_mode with
-    | None -> Dep.Facts.For_sandboxing.empty
-    | Some _ ->
+  let skip_files =
+    match rule_kind with
+    | Normal_rule -> Path.Build.Set.empty
+    | Anonymous_action { stamp_file; _ } -> Path.Build.Set.singleton stamp_file
+  in
+  let stamp_file =
+    match rule_kind with
+    | Normal_rule -> `None
+    | Anonymous_action { stamp_file; capture_stdout = true; _ } ->
+      `Capture_stdout stamp_file
+    | Anonymous_action { stamp_file; capture_stdout = false; _ } -> `Empty stamp_file
+  in
+  let remote_action =
+    match remote_runner, sandbox_mode, corrections with
+    | ( Some (build, runner)
+      , (None | Some (Sandbox_mode.Symlink | Copy | Hardlink))
+      , (None | Some Ignore) )
+      when Action_remote.sandbox_allowed ~sandbox_config ->
       let expand_aliases =
         Execution_parameters.expand_aliases_in_sandbox execution_parameters
       in
-      Dep.Facts.for_sandboxing facts ~expand_aliases
+      let for_sandboxing = Dep.Facts.for_sandboxing facts ~expand_aliases in
+      if Path.Set.is_empty for_sandboxing.unstaged
+      then
+        Action_remote.try_extract
+          ~env
+          ~rule_digest
+          ~run_id:(Process.Build.run_id build)
+          ~always_rerun
+          ~targets
+          ~skip_targets:skip_files
+          ~stamp_file
+          ~job_slots
+          ~inputs:for_sandboxing
+          ~action
+        |> Option.map ~f:(fun extracted -> build, runner, extracted)
+      else None
+    | _ -> None
   in
-  Sandbox.with_
-    ~mode:sandbox_mode
-    ~cancellation
-    (Option.value ~default:Ignore corrections)
-    ~rule_loc:loc
-    ~dirs:sandbox_dirs
-    ~deps
-    ~unstaged_deps
-    ~rule_dir:targets.root
-    ~rule_digest
-    ~targets
-    ~f:execute_action
+  match remote_action with
+  | Some (build, runner, extracted) ->
+    Sandbox.with_
+      ~mode:None
+      ~cancellation
+      Ignore
+      ~rule_loc:loc
+      ~dirs:Path.Build.Set.empty
+      ~deps:Path.Set.empty
+      ~unstaged_deps:Path.Set.empty
+      ~rule_dir:targets.root
+      ~rule_digest
+      ~targets
+      ~f:(fun _sandbox ->
+        with_locks ~cancellation locks ~f:(fun () ->
+          let+ () =
+            Action_remote.exec
+              runner
+              extracted
+              ~cancellation:(Process.Build.cancellation build)
+              ~loc
+              ~execution_parameters
+          in
+          match Targets.Produced.of_validated targets with
+          | Ok produced_targets ->
+            { Exec_result.produced_targets; dynamic_deps_stages = [] }
+          | Error error -> User_error.raise ~loc (Targets.Produced.Error.message error)))
+  | None ->
+    let { Dep.Facts.For_sandboxing.staged = deps
+        ; unstaged = unstaged_deps
+        ; dirs = sandbox_dirs
+        }
+      =
+      match sandbox_mode with
+      | None -> Dep.Facts.For_sandboxing.empty
+      | Some _ ->
+        Dep.Facts.for_sandboxing
+          facts
+          ~expand_aliases:
+            (Execution_parameters.expand_aliases_in_sandbox execution_parameters)
+    in
+    let execute_action sandbox =
+      let sandbox_root = Sandbox.root sandbox in
+      let is_sandboxed = Option.is_some sandbox_root in
+      let process_sandbox =
+        match sandbox_root with
+        | None -> None
+        | Some root ->
+          if
+            can_use_sandbox_policy
+            && Action.runs_process action
+            && Execution_parameters.use_sandbox_policy execution_parameters
+          then Some (Process.Sandbox.for_action (Lazy.force process_sandbox_base) ~root)
+          else None
+      in
+      let execute () =
+        with_locks ~cancellation locks ~f:(fun () ->
+          let action_trace = Action_trace.create rule_digest in
+          let context = Build_context.of_build_path targets.root in
+          let root =
+            match context with
+            | None -> Path.Build.root
+            | Some context -> context.build_dir
+          in
+          let root = Path.build (Sandbox.map_path sandbox root) in
+          let dynamic_deps_stages = ref [] in
+          let* () =
+            let sandboxed_action =
+              if is_sandboxed then Action.sandbox action sandbox else action
+            in
+            let action =
+              (* We must add the creation of the stamp file after sandboxing it, as
+                 otherwise the stamp file would end up inside the sandbox. This is
+                 especially a problem for the [Patch_back_source_tree] sandboxing
+                 mode. *)
+              match rule_kind with
+              | Normal_rule -> sandboxed_action
+              | Anonymous_action { stamp_file; capture_stdout; _ } ->
+                if capture_stdout
+                then Action.with_stdout_to stamp_file sandboxed_action
+                else Action.progn [ sandboxed_action; Action.write_file stamp_file "" ]
+            in
+            let input =
+              let env = Action_trace.add_to_env action_trace env in
+              { Action_exec.root
+              ; env
+              ; targets
+              ; rule_loc = loc
+              ; execution_parameters
+              ; sandbox = process_sandbox
+              ; action
+              ; job_slots
+              }
+            in
+            let build_deps deps =
+              let* facts = Memo.run (build_deps deps) in
+              let+ () =
+                Sandbox.add_deps
+                  sandbox
+                  facts
+                  ~expand_aliases:
+                    (Execution_parameters.expand_aliases_in_sandbox execution_parameters)
+              in
+              let digest =
+                let d = Digest.Manual.create () in
+                Dep.Facts.digest facts d ~env;
+                Digest.Manual.get d
+              in
+              dynamic_deps_stages := (deps, digest) :: !dynamic_deps_stages
+            in
+            Fiber.finalize
+              (fun () -> Action_exec.exec input ~build_deps)
+              ~finally:(fun () -> Action_trace.collect action_trace)
+          in
+          let+ () =
+            (* The stamp file for anonymous actions is always created outside
+               the sandbox, so we can't move it. *)
+            Sandbox.move_targets_to_build_dir sandbox ~skip_files ~targets
+          in
+          match Targets.Produced.of_validated targets with
+          | Ok produced_targets ->
+            { Exec_result.produced_targets
+            ; dynamic_deps_stages = List.rev !dynamic_deps_stages
+            }
+          | Error error -> User_error.raise ~loc (Targets.Produced.Error.message error))
+      in
+      match process_sandbox with
+      | None -> execute ()
+      | Some process_sandbox ->
+        Fiber.finalize_now execute ~finally:(fun () ->
+          Process.Sandbox.destroy process_sandbox)
+    in
+    Sandbox.with_
+      ~mode:sandbox_mode
+      ~cancellation
+      (Option.value ~default:Ignore corrections)
+      ~rule_loc:loc
+      ~dirs:sandbox_dirs
+      ~deps
+      ~unstaged_deps
+      ~rule_dir:targets.root
+      ~rule_digest
+      ~targets
+      ~f:execute_action
 
 and execute_rule_impl rule =
   let { Rule.id = _; targets; mode; action; info = _ } = rule in
@@ -932,6 +1006,7 @@ and execute_rule_action
               execute_action_for_rule
                 ~rule_kind
                 ~rule_digest
+                ~always_rerun
                 ~action
                 ~facts
                 ~loc

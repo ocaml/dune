@@ -4,6 +4,8 @@ open Import
 open Action_types
 module Action_output_limit := Execution_parameters.Action_output_limit
 
+val truncate_output : [ `String of string | `Channel of in_channel ] -> n:int -> string
+
 module Sandbox : sig
   (** Platform-independent sandbox requirements for a process. The concrete
       enforcement mechanism is selected when the process is spawned. *)

@@ -256,32 +256,49 @@ let cram_c_library req ~name =
   ]
 ;;
 
-let bench_mains req =
+let bench_mains req ~exclude =
   let open Fiber.O in
-  let+ files = Request.query req (dir_files req) in
-  let prefixes =
-    List.filter_map files ~f:(fun file ->
-      match String.drop_suffix file ~suffix:"_bench_main.ml" with
-      | Some "" | None -> None
-      | Some prefix -> Some prefix)
+  let+ dir_contents = Request.query req (Query.read_dir (Request.dir req)) in
+  let exclude = String.Set.of_list exclude in
+  let libs =
+    match dir_contents with
+    | None -> String.Set.empty
+    | Some { Query.Dir_contents.files; sub_dirs } ->
+      let from_files =
+        List.filter_map files ~f:(fun file ->
+          match String.drop_suffix (Path.Filename.to_string file) ~suffix:"_bench.ml" with
+          | Some "" | None -> None
+          | Some prefix -> Some (prefix ^ "_bench"))
+      in
+      let from_dirs =
+        List.filter_map sub_dirs ~f:(fun dir ->
+          let name = Path.Filename.to_string dir in
+          if String.ends_with ~suffix:"_bench" name && String.length name > 6
+          then Some name
+          else None)
+      in
+      String.Set.diff (String.Set.of_list (from_files @ from_dirs)) exclude
   in
-  match prefixes with
-  | [] ->
+  if String.Set.is_empty libs
+  then
     error
       ~loc:(Request.loc req)
-      "No *_bench_main.ml files found in %s"
+      "No *_bench benchmarks found in %s"
       (Path.to_string (Request.dir req))
-  | _ :: _ ->
-    List.map prefixes ~f:(fun prefix ->
-      let lib = prefix ^ "_bench" in
+  else
+    String.Set.to_list libs
+    |> List.concat_map ~f:(fun lib ->
       let name = lib ^ "_main" in
-      form
-        "executable"
-        [ form "name" [ s name ]
-        ; form "allow_overlapping_dependencies" []
-        ; form "modules" [ s name ]
-        ; form "libraries" [ s lib; s "core_bench.inline_benchmarks" ]
-        ])
+      let contents = sprintf "Inline_benchmarks_public.Runner.main ~libname:%S\n" lib in
+      [ form "rule" [ form "write-file" [ s (name ^ ".ml"); Sexp.quoted contents ] ]
+      ; form
+          "executable"
+          [ form "name" [ s name ]
+          ; form "allow_overlapping_dependencies" []
+          ; form "modules" [ s name ]
+          ; form "libraries" [ s lib; s "core_bench.inline_benchmarks" ]
+          ]
+      ])
 ;;
 
 module Command = struct
@@ -296,7 +313,7 @@ module Command = struct
         }
     | Cram_windows of string list
     | Cram_c_library of string
-    | Bench_mains
+    | Bench_mains of { exclude : string list }
 end
 
 let decode_command =
@@ -333,7 +350,10 @@ let decode_command =
       ; ( "cram-c-library"
         , let+ name = string in
           Command.Cram_c_library name )
-      ; "bench-mains", return Command.Bench_mains
+      ; ( "bench-mains"
+        , fields
+            (let+ exclude = field ~default:[] "exclude" strings in
+             Command.Bench_mains { exclude }) )
       ]
   in
   cmd
@@ -348,7 +368,7 @@ let rules req =
   | Cram_packages { applies_to; packages } -> cram_packages req ~applies_to ~packages
   | Cram_windows tests -> Fiber.return (cram_windows tests)
   | Cram_c_library name -> cram_c_library req ~name
-  | Bench_mains -> bench_mains req
+  | Bench_mains { exclude } -> bench_mains req ~exclude
 ;;
 
 let () =

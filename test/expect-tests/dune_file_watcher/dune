@@ -22,6 +22,24 @@
   (pps ppx_expect)))
 
 (library
+ (name fsevents_repro_tests)
+ (modules fsevents_repro_tests)
+ (inline_tests
+  (enabled_if
+   (= %{system} macosx))
+  (deps
+   (sandbox always)))
+ (libraries
+  unix
+  dune_scheduler
+  dune_file_watcher_tests_lib
+  fiber
+  stdune
+  threads.posix)
+ (preprocess
+  (pps ppx_expect)))
+
+(library
  (name dune_file_watcher_tests_linux)
  (modules dune_file_watcher_tests_linux)
  (inline_tests

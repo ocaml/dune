@@ -324,50 +324,29 @@ module Produced = struct
     { root; contents = dir_contents_of_builder contents }
   ;;
 
-  let contents_of_dir (dir : Path.Build.t) : (unit dir_contents, Error.t) result =
-    let exception Traverse_error of Error.t in
-    let root = dir in
-    let on_file ~dir fname acc =
-      let key =
-        Path.Local.relative_fname (Path.Local.relative Path.Local.root dir) fname
+  let rec contents_of_dir (dir : Path.Build.t) : (unit dir_contents, Error.t) result =
+    match Path.readdir_unsorted_with_kinds (Path.build dir) with
+    | Error (Unix.ENOENT, _, _) -> Error (Missing_dir dir)
+    | Error err -> Error (Unreadable_dir (dir, err))
+    | Ok entries ->
+      let rec process files subdirs = function
+        | [] ->
+          Ok
+            { files =
+                Filename.Array.Set.of_list files
+                |> Filename.Array.Map.of_set ~f:(fun (_ : Filename.t) -> ())
+            ; subdirs = Filename.Array.Map.of_list_exn subdirs
+            }
+        | (fname, kind) :: rest ->
+          (match (kind : File_kind.t) with
+           | S_REG | S_LNK -> process (fname :: files) subdirs rest
+           | S_DIR ->
+             (match contents_of_dir (Path.Build.relative_fname dir fname) with
+              | Error _ as err -> err
+              | Ok sub_contents -> process files ((fname, sub_contents) :: subdirs) rest)
+           | _ -> Error (Unsupported_file (Path.Build.relative_fname dir fname, kind)))
       in
-      Path.Local.Map.set acc key (Some ())
-    in
-    let on_dir ~dir fname acc =
-      let key =
-        Path.Local.relative_fname (Path.Local.relative Path.Local.root dir) fname
-      in
-      Path.Local.Map.set acc key None
-    in
-    let on_error ~dir err _acc =
-      let dir = Path.Build.relative root dir in
-      raise_notrace
-        (Traverse_error
-           (match err with
-            | Unix.ENOENT, _, _ -> Missing_dir dir
-            | _ -> Unreadable_dir (dir, err)))
-    in
-    try
-      let entries =
-        Fpath.traverse
-          ~dir:(Path.Build.to_string root)
-          ~init:Path.Local.Map.empty
-          ~on_file
-          ~on_dir
-          ~on_other:
-            (`Call
-                (fun ~dir fname kind _ ->
-                  let path =
-                    Path.Build.relative_fname (Path.Build.relative root dir) fname
-                  in
-                  raise_notrace (Traverse_error (Unsupported_file (path, kind)))))
-          ~on_symlink:(`Call (fun ~dir fname acc -> on_file ~dir fname acc, None))
-          ~on_error:(`Call on_error)
-          ()
-      in
-      Ok (of_files root entries).contents
-    with
-    | Traverse_error err -> Error err
+      process [] [] entries
   ;;
 
   let of_validated (validated : Validated.t) =

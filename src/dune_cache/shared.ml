@@ -175,6 +175,17 @@ let compute_digests_in ~temp_dir ~targets : Digest.t Targets.Produced.t Or_exn.t
     | [] -> Code_error.raise "Fiber.collect_errors returned empty error list" [])
 ;;
 
+(* Refresh [path]'s ctime via a no-op chmod so copy-mode trimming keeps
+   recently stored or restored entries. *)
+let touch_ctime path =
+  let path = Path.to_string path in
+  match Unix.stat path with
+  | exception Unix.Unix_error _ -> ()
+  | stats ->
+    (try Unix.chmod path stats.st_perm with
+     | Unix.Unix_error _ -> ())
+;;
+
 (* Step III of [store_skipping_metadata]. *)
 let store_to_cache_from ~temp_dir ~mode artifacts =
   Targets.Produced.foldi
@@ -230,7 +241,9 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
              | () -> Already_present)
           | _, Error e -> Error e
           | _, Ok -> Stored
-          | Copy, Already_present -> Already_present
+          | Copy, Already_present ->
+            touch_ctime path_in_cache;
+            Already_present
         in
         Store_result.combine results result)
 ;;
@@ -308,14 +321,7 @@ module File_restore = struct
        raise_notrace (E (Error (Failure "cache entry is a directory")))
      | Error `Dst_is_a_dir -> raise_notrace (E (Error (Failure "target is a directory")))
      | Error (`Src_error exn | `Other exn) -> raise_notrace (E (Error exn)));
-    (* Refresh [src]'s ctime via a no-op chmod so copy-mode trimming keeps
-       recently restored entries. *)
-    let src = Path.to_string src in
-    match Unix.stat src with
-    | exception Unix.Unix_error _ -> ()
-    | stats ->
-      (try Unix.chmod src stats.st_perm with
-       | Unix.Unix_error _ -> ())
+    touch_ctime src
   ;;
 
   let create_all_or_none (mode : Mode.t) (artifacts : _ Targets.Produced.t) =

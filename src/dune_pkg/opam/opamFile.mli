@@ -29,21 +29,21 @@ module URL : sig
 
   val create
     :  ?mirrors:url list
-    -> ?checksum:OpamHash.t list
+    -> ?checksum:Checksum.t list
     -> ?subpath:subpath
     -> url
     -> t
 
   val make
     :  mirrors:url list
-    -> checksum:OpamHash.t list
+    -> checksum:Checksum.t list
     -> subpath:subpath option
     -> url
     -> t
 
   val url : t -> url
   val mirrors : t -> url list
-  val checksum : t -> OpamHash.t list
+  val checksum : t -> Checksum.t list
   val subpath : t -> subpath option
   val with_url : url -> t -> t
 end
@@ -86,7 +86,7 @@ module OPAM : sig
     ; extensions : value Stdune.String.Map.t
     ; url : URL.t option
     ; descr : Descr.t option
-    ; extra_files : (OpamFilename.Base.t * OpamHash.t) list option
+    ; extra_files : (OpamFilename.Base.t * Checksum.t) list option
     ; locked : string option
     ; format_errors : (string * OpamPp.bad_format) list
     ; ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option

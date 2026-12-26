@@ -57,9 +57,9 @@ let fetch_and_hash_archive_cached (url_loc, url) =
     Some
       (match
          Result.try_with (fun () ->
-           OpamHash.compute ~kind:`SHA256 (Path.to_string target))
+           Checksum.compute ~kind:`SHA256 (Path.to_string target))
        with
-       | Ok checksum -> Checksum.of_opam_hash checksum
+       | Ok checksum -> checksum
        | Error exn ->
          User_error.raise
            ~loc:url_loc

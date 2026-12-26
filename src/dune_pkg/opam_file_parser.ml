@@ -513,8 +513,9 @@ let parse_url_tok backend (t : Lexer.t) : OpamUrl.t =
 ;;
 
 let[@inline never] parse_hash_fallback (t : Lexer.t) (buf : bytes) off len =
-  try OpamHash.of_string (Bytes.sub_string_unchecked buf ~pos:off ~len) with
-  | Invalid_argument msg | Failure msg -> field_error t msg
+  match Checksum.of_string_opt (Bytes.sub_string_unchecked buf ~pos:off ~len) with
+  | Some h -> h
+  | None -> field_error t "invalid checksum"
 ;;
 
 let parse_hash_slice (t : Lexer.t) (buf : bytes) off len =
@@ -539,7 +540,7 @@ let parse_hash_slice (t : Lexer.t) (buf : bytes) off len =
         lower_hex_set
     in
     if String.length s <> 0
-    then OpamHash.unsafe_of_lowercase_hex kind s
+    then Checksum.unsafe_of_lowercase_hex kind s
     else parse_hash_fallback t buf off len
 ;;
 
@@ -1210,7 +1211,12 @@ let ast_try (t : Lexer.t) f x =
 let ast_pkgname t v = ast_try t OpamPackage.Name.of_string (ast_string t v)
 let ast_basename t v = ast_try t OpamFilename.Base.of_string (ast_string t v)
 let ast_url t v = ast_try t OpamUrl.of_string (ast_string t v)
-let ast_hash t v = ast_try t OpamHash.of_string (ast_string t v)
+
+let ast_hash t v =
+  match Checksum.of_string_opt (ast_string t v) with
+  | Some h -> h
+  | None -> field_error t "invalid checksum"
+;;
 
 let ast_filter (t : Lexer.t) (l : value list) : OpamTypes.filter =
   let rec aux (v : value) : OpamTypes.filter =

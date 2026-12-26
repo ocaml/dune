@@ -1,8 +1,10 @@
 ; FIXME(shonfeder): workaround for broken `--with-test` installation
-; (including dune-action-trace); see https://github.com/ocaml/dune/issues/13732
+; see https://github.com/ocaml/dune/issues/13732
 
 (enabled_if
- (= %{profile} dev)
+ (or
+  (= %{profile} dev)
+  (= %{profile} bench))
  (plugin.dune_rules
   opam-templates
   (from dune-private-libs.opam.template)))

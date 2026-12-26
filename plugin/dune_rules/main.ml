@@ -26,88 +26,75 @@ let shellcheck_fields =
 |}
 ;;
 
+let dir_files req =
+  let open Query.O in
+  let+ dir_contents = Query.read_dir (Request.dir req) in
+  match dir_contents with
+  | None -> []
+  | Some { Query.Dir_contents.files; sub_dirs = _ } ->
+    List.map files ~f:Path.Filename.to_string
+;;
+
 let check_sh req =
   let open Fiber.O in
-  let+ dir_contents = Request.query req (Query.read_dir (Request.dir req)) in
+  let+ files = Request.query req (dir_files req) in
   let scripts =
-    match dir_contents with
-    | None -> []
-    | Some { Query.Dir_contents.files; sub_dirs = _ } ->
-      List.filter_map files ~f:(fun file ->
-        if Path.Filename.check_suffix file ".sh"
-        then Some (Path.Filename.to_string file)
-        else None)
+    List.filter_map files ~f:(fun file ->
+      if String.ends_with ~suffix:".sh" file
+      then Some (Sexp.atom_or_quoted_string file)
+      else None)
   in
   match scripts with
   | [] ->
     Dune_rules_plugin.error
       ~loc:(Request.loc req)
-      (Printf.sprintf "No .sh scripts found in %s" (Path.to_string (Request.dir req)))
+      (sprintf "No .sh scripts found in %s" (Path.to_string (Request.dir req)))
   | _ :: _ ->
     let open Sexp in
     let bash_rules =
       List.map scripts ~f:(fun script ->
-        list (atom "rule" :: list [ atom "deps"; atom script ] :: bash_n_fields))
+        list (atom "rule" :: list [ atom "deps"; script ] :: bash_n_fields))
     in
     let shellcheck_rule =
-      list
-        (atom "rule"
-         :: list (atom "deps" :: List.map scripts ~f:atom)
-         :: shellcheck_fields)
+      list (atom "rule" :: list (atom "deps" :: scripts) :: shellcheck_fields)
     in
     bash_rules @ [ shellcheck_rule ]
 ;;
 
-let rec sexp_contains_atom target = function
-  | Sexp.Atom a -> String.equal (Sexp.Atom.to_string a) target
-  | Sexp.List xs -> List.exists xs ~f:(sexp_contains_atom target)
-  | Sexp.Quoted_string _ | Sexp.Template _ -> false
-;;
-
-let is_non_runtime_dep sexp =
-  sexp_contains_atom ":with-test" sexp
-  || sexp_contains_atom ":with-doc" sexp
-  || sexp_contains_atom ":with-dev-setup" sexp
+let rec is_non_runtime_dep = function
+  | Sexp.Atom (A (":with-test" | ":with-doc" | ":with-dev-setup")) -> true
+  | Sexp.List xs -> List.exists xs ~f:is_non_runtime_dep
+  | Sexp.Atom _ | Sexp.Quoted_string _ | Sexp.Template _ -> false
 ;;
 
 let parse_dep = function
-  | Sexp.Atom a -> Some (Sexp.Atom.to_string a)
-  | Sexp.List (Sexp.Atom a :: rest) ->
-    if List.exists rest ~f:is_non_runtime_dep then None else Some (Sexp.Atom.to_string a)
+  | Sexp.Atom (A name) | Sexp.Quoted_string name -> Some name
+  | Sexp.List ((Sexp.Atom (A name) | Sexp.Quoted_string name) :: rest) ->
+    if List.exists rest ~f:is_non_runtime_dep then None else Some name
   | _ -> None
 ;;
 
-let parse_package_stanza fields =
-  let name =
-    List.find_map fields ~f:(function
-      | Sexp.List [ Sexp.Atom head; Sexp.Atom pkg ]
-        when String.equal (Sexp.Atom.to_string head) "name" ->
-        Some (Sexp.Atom.to_string pkg)
-      | _ -> None)
-  in
-  let deps =
-    List.find_map fields ~f:(function
-      | Sexp.List (Sexp.Atom head :: deps)
-        when String.equal (Sexp.Atom.to_string head) "depends" ->
-        Some (List.filter_map deps ~f:parse_dep)
-      | _ -> None)
-    |> Option.value ~default:[]
-  in
-  Option.map name ~f:(fun name -> name, deps)
-;;
-
 let parse_dune_project contents =
-  let packages =
-    Sexp.parse_many contents
-    |> List.filter_map ~f:(function
-      | Sexp.List (Sexp.Atom head :: fields)
-        when String.equal (Sexp.Atom.to_string head) "package" ->
-        parse_package_stanza fields
-      | _ -> None)
-  in
-  let workspace_packages = List.map packages ~f:fst |> String.Set.of_list in
-  List.map packages ~f:(fun (name, deps) ->
-    name, List.filter deps ~f:(String.Set.mem workspace_packages))
+  Sexp.parse_many contents
+  |> List.filter_map ~f:(function
+    | Sexp.List (Sexp.Atom (A "package") :: fields) ->
+      let name =
+        List.find_map fields ~f:(function
+          | Sexp.List
+              [ Sexp.Atom (A "name"); (Sexp.Atom (A pkg) | Sexp.Quoted_string pkg) ] ->
+            Some pkg
+          | _ -> None)
+      in
+      let deps =
+        List.find_map fields ~f:(function
+          | Sexp.List (Sexp.Atom (A "depends") :: deps) ->
+            Some (List.filter_map deps ~f:parse_dep)
+          | _ -> None)
+        |> Option.value ~default:[]
+      in
+      Option.map name ~f:(fun name -> name, deps)
+    | _ -> None)
+  |> String.Map.of_list_reduce ~f:( @ )
 ;;
 
 let read_dune_project req ~root =
@@ -118,33 +105,34 @@ let read_dune_project req ~root =
   | None ->
     Dune_rules_plugin.error
       ~loc:(Request.loc req)
-      (Printf.sprintf "Missing %s" (Path.to_string dune_project))
+      (sprintf "Missing %s" (Path.to_string dune_project))
   | Some contents -> parse_dune_project contents
 ;;
 
 let opam_templates req ~from =
   let open Fiber.O in
-  let* root, dir_contents =
+  let* root, files =
     Request.query
       req
       (let open Query.O in
        let+ root = Query.project_root
-       and+ dir_contents = Query.read_dir (Request.dir req) in
-       root, dir_contents)
+       and+ files = dir_files req in
+       root, files)
   in
-  let existing_files =
-    match dir_contents with
-    | None -> String.Set.empty
-    | Some { Query.Dir_contents.files; sub_dirs = _ } ->
-      List.map files ~f:Path.Filename.to_string |> String.Set.of_list
-  in
+  let existing_files = String.Set.of_list files in
   let+ packages = read_dune_project req ~root in
   let open Sexp in
-  List.filter_map packages ~f:(fun (pkg, _) ->
+  String.Map.to_list_filter_map packages ~f:(fun pkg _deps ->
     let target = pkg ^ ".opam.template" in
     if String.Set.mem existing_files target
     then None
-    else Some (list [ atom "rule"; list [ atom "copy"; atom from; atom target ] ]))
+    else
+      Some
+        (list
+           [ atom "rule"
+           ; list
+               [ atom "copy"; atom_or_quoted_string from; atom_or_quoted_string target ]
+           ]))
 ;;
 
 let github_workflows entries =
@@ -154,18 +142,22 @@ let github_workflows entries =
     let cmd =
       atom "run"
       :: atom "../../ci/update_version.exe"
-      :: (List.map extra_args ~f:atom @ [ atom input ])
+      :: (List.map extra_args ~f:atom_or_quoted_string @ [ atom_or_quoted_string input ])
     in
     [ list
         [ atom "rule"
-        ; list [ atom "deps"; atom input ]
-        ; list [ atom "target"; atom gen ]
+        ; list [ atom "deps"; atom_or_quoted_string input ]
+        ; list [ atom "target"; atom_or_quoted_string gen ]
         ; list [ atom "action"; list [ atom "with-stdout-to"; var "target"; list cmd ] ]
         ]
     ; list
         [ atom "rule"
         ; list [ atom "alias"; atom "runtest" ]
-        ; list [ atom "action"; list [ atom "diff"; atom target; atom gen ] ]
+        ; list
+            [ atom "action"
+            ; list
+                [ atom "diff"; atom_or_quoted_string target; atom_or_quoted_string gen ]
+            ]
         ]
     ])
 ;;
@@ -175,7 +167,7 @@ let empty_mli modules =
   List.map modules ~f:(fun m ->
     list
       [ atom "rule"
-      ; list [ atom "with-stdout-to"; atom (m ^ ".mli"); list [ atom "echo"; quoted "" ] ]
+      ; list [ atom "write-file"; atom_or_quoted_string (m ^ ".mli"); quoted "" ]
       ])
 ;;
 
@@ -184,28 +176,36 @@ let transitive_packages workspace_deps pkgs =
     if String.Set.mem acc pkg
     then acc
     else (
-      let acc = String.Set.add acc pkg in
-      match List.assoc workspace_deps pkg with
+      match String.Map.find workspace_deps pkg with
       | None -> acc
-      | Some deps -> List.fold_left deps ~init:acc ~f:visit)
+      | Some deps ->
+        let acc = String.Set.add acc pkg in
+        List.fold_left deps ~init:acc ~f:visit)
   in
-  List.fold_left pkgs ~init:String.Set.empty ~f:visit |> String.Set.to_list
+  List.fold_left pkgs ~init:String.Set.empty ~f:visit
 ;;
 
 let cram_packages req ~applies_to ~extra_deps ~packages =
   let open Fiber.O in
   let* root = Request.query req Query.project_root in
   let+ workspace_deps = read_dune_project req ~root in
+  List.iter packages ~f:(fun pkg ->
+    if not (String.Map.mem workspace_deps pkg)
+    then
+      Dune_rules_plugin.error
+        ~loc:(Request.loc req)
+        (sprintf "Unknown workspace package %S in cram-packages" pkg));
   let open Sexp in
   let pkg_deps =
     transitive_packages workspace_deps packages
-    |> List.map ~f:(fun pkg -> list [ atom "package"; atom pkg ])
+    |> String.Set.to_list_map ~f:(fun pkg ->
+      list [ atom "package"; atom_or_quoted_string pkg ])
   in
+  let deps = list (atom "deps" :: (extra_deps @ pkg_deps)) in
   let fields =
-    (match applies_to with
-     | None -> []
-     | Some items -> [ list (atom "applies_to" :: items) ])
-    @ [ list (atom "deps" :: (extra_deps @ pkg_deps)) ]
+    match applies_to with
+    | None -> [ deps ]
+    | Some items -> [ list (atom "applies_to" :: items); deps ]
   in
   [ list (atom "cram" :: fields) ]
 ;;
@@ -294,7 +294,7 @@ let bench_mains libs =
 
 let decode_raw_list =
   let open Sexp.Decoder in
-  repeat1 raw >>| Nonempty_list.to_list >>| List.map ~f:Sexp.Ast.remove_locs
+  repeat1 raw >>| Nonempty_list.to_list_map ~f:Sexp.Ast.remove_locs
 ;;
 
 module Command = struct
@@ -381,16 +381,19 @@ let rules req =
 
 let () =
   let where =
-    match Rpc.Where.Where.get ~env:Sys.getenv_opt ~build_dir:"_build" with
-    | Ok (Some where) -> where
-    | Ok None -> invalid_arg "this program must be started by Dune"
-    | Error exn -> raise exn
+    match Dune_rpc.Private.Where.of_env Env.initial with
+    | Ok where -> where
+    | Error `Missing -> invalid_arg "this program must be started by Dune"
+    | Error (`Exn exn) -> raise exn
   in
-  let config : Scheduler.Config.t =
-    { concurrency = 1; print_ctrl_c_warning = false; watch_exclusions = [] }
+  let config =
+    { Scheduler.Config.concurrency = 1
+    ; print_ctrl_c_warning = false
+    ; watch_exclusions = []
+    }
   in
   try
-    Scheduler.Run.go config ~file_watcher:No_watcher (fun () ->
+    Scheduler.Run.go config (fun () ->
       let open Fiber.O in
       let* conn =
         Rpc.Csexp_rpc.Client.create (Rpc.Where.to_socket where)

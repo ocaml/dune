@@ -4,7 +4,14 @@
   (= %{profile} bench))
  (executable
   (name main)
-  (libraries dune-rules-plugin dune_scheduler dune_util fiber rpc stdune))
+  (libraries
+   dune-rpc
+   dune-rules-plugin
+   dune_scheduler
+   dune_util
+   fiber
+   rpc
+   stdune))
  (plugin
   (name dune_rules)
   (executable ./main.exe)))

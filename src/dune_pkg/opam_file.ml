@@ -27,11 +27,11 @@ let loc_of_opam_pos
 let opam_file_of_string_exn ~contents path =
   let filename = Path.to_absolute_filename path in
   try Opam_file_parser.parse_opam_file ~contents ~filename with
-  | OpamPp.Bad_version (_, message) ->
+  | OpamFile.Bad_version (_, message) ->
     User_error.raise
       ~loc:(Loc.in_file path)
       [ Pp.text "unexpected version"; Pp.text message ]
-  | OpamPp.Bad_format (pos, message) ->
+  | OpamFile.Bad_format (pos, message) ->
     let loc =
       match pos with
       | None -> Loc.in_file path

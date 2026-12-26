@@ -2041,12 +2041,12 @@ let solve_package_list packages ~context =
     Error (`Solve_error diagnostics)
   | Error (`Exn exn) ->
     (match exn.exn with
-     | OpamPp.(Bad_format _ | Bad_format_list _ | Bad_version _) as bad_format ->
+     | OpamFile.(Bad_format _ | Bad_version _) as bad_format ->
        (* CR-rgrinberg: needs to include locations *)
        Fiber.return
        @@ Error
             (`Manifest_error
-                (User_error.make [ Pp.text (OpamPp.string_of_bad_format bad_format) ]))
+                (User_error.make [ Pp.text (OpamFile.string_of_bad_format bad_format) ]))
      | User_error.E message -> Fiber.return @@ Error (`Manifest_error message)
      | _ ->
        Code_error.raise

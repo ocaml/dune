@@ -11,8 +11,8 @@ include struct
   module Pkg_info = Lock_dir.Pkg_info
   module Depexts = Lock_dir.Depexts
   module Dune_dep = Dune_dep
+  module OpamFile = OpamFile
   module OpamParserTypes = OpamParserTypes
-  module OpamPp = OpamPp
   module OpamVariable = OpamVariable
 end
 
@@ -1497,7 +1497,7 @@ module Install_action = struct
               ~filename
           with
           | s -> s
-          | exception OpamPp.Bad_format (pos, message) ->
+          | exception OpamFile.Bad_format (pos, message) ->
             let loc =
               Option.map
                 pos

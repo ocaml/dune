@@ -273,7 +273,7 @@ opam-version: "2.1"|};
      Parser.parse_opam_file ~contents:{|opam-version: "2.1"|} ~filename:"/v21.opam"
    with
    | _ -> Printf.printf "v2.1 opam: UNEXPECTED OK\n"
-   | exception OpamPp.Bad_version (_, msg) -> Printf.printf "v2.1 opam: %s\n" msg);
+   | exception OpamFile.Bad_version (_, msg) -> Printf.printf "v2.1 opam: %s\n" msg);
   (* Reject url.subpath on opam-version 2.0 *)
   (match
      Parser.parse_opam_file
@@ -286,7 +286,7 @@ url {
        ~filename:"/subpath.opam"
    with
    | _ -> Printf.printf "url.subpath 2.0: UNEXPECTED OK\n"
-   | exception OpamPp.Bad_format (_, msg) -> Printf.printf "url.subpath 2.0: %s\n" msg);
+   | exception OpamFile.Bad_format (_, msg) -> Printf.printf "url.subpath 2.0: %s\n" msg);
   [%expect
     {|
     dup-2.1: opam-version cannot be repeated

@@ -45,7 +45,6 @@ module Hardcoded_ocaml_path = struct
     | None
     | Relocatable
     | Hardcoded of string list
-    | Findlib_config of string
 
   let t =
     lazy
@@ -56,7 +55,6 @@ module Hardcoded_ocaml_path = struct
          let l = String.split_on_char '\000' s in
          (match l with
           | "hardcoded" :: l -> Hardcoded l
-          | [ "findlibconfig"; p ] -> Findlib_config p
           | _ -> invalid_arg "dune error: hardcoded_ocamlpath parsing error"))
   ;;
 end
@@ -114,7 +112,6 @@ let ocamlpath =
          String.split_on_char path_sep (Sys.getenv dune_ocaml_hardcoded_env_var)
        | Hardcoded_ocaml_path.Relocatable -> [ Filename.concat (Lazy.force prefix) "lib" ]
        | Hardcoded_ocaml_path.Hardcoded l -> l
-       | Hardcoded_ocaml_path.Findlib_config _ -> assert false
      in
      env @ static)
 ;;

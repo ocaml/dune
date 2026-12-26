@@ -20,8 +20,26 @@ let not_fatal = function
   | _ -> true
 ;;
 
+let nopatch_version v =
+  try
+    let i = Stdlib.String.index v '.' in
+    let i = Stdlib.String.index_from v (i + 1) '.' in
+    Stdlib.String.sub v 0 i
+  with
+  | Not_found ->
+    let rec f i =
+      if i >= String.length v
+      then v
+      else (
+        match v.[i] with
+        | '0' .. '9' | '.' -> f (i + 1)
+        | _ -> Stdlib.String.sub v 0 i)
+    in
+    f 0
+;;
+
 let nopatch v =
-  let s = OpamVersion.to_string (OpamVersion.nopatch (OpamVersion.of_string v)) in
+  let s = nopatch_version v in
   try Stdlib.Scanf.sscanf s "%u.%u%!" (fun maj min -> maj, min) with
   | Stdlib.Scanf.Scan_failure _ | Failure _ | End_of_file ->
     (try Stdlib.Scanf.sscanf s "%u%!" (fun maj -> maj, 0) with
@@ -1074,10 +1092,7 @@ let parse_url_section (t : Lexer.t) ~sec_start =
             then checksum := parse_list_depth1 t parse_hash_tok
             else if key_id = 8
             then mirrors := parse_list_depth1 t parse_url_elem
-            else (
-              let s = expect_string t in
-              try subpath := Some (OpamFilename.SubPath.of_string s) with
-              | Failure msg | Invalid_argument msg -> field_error t msg)))
+            else subpath := Some (expect_string t)))
         else (
           match t.kind with
           | Lbrace | String | String_triple | String_slow ->
@@ -1132,7 +1147,7 @@ let validate_opam_version ?(optional = false) ~format_version ~pos v =
     match v with
     | Some v ->
       v == format_version
-      || OpamVersion.compare format_version (OpamVersion.nopatch v) >= 0
+      || Dune_lang.OpamVersionCompare.compare format_version (nopatch_version v) >= 0
     | None -> optional
   in
   if not ok
@@ -1140,7 +1155,7 @@ let validate_opam_version ?(optional = false) ~format_version ~pos v =
     OpamPp.bad_version
       ~pos
       "unsupported or missing file format version; should be %s or older"
-      (OpamVersion.to_string format_version)
+      format_version
 ;;
 
 (* AST helpers for rare/deprecated OPAM fields *)
@@ -1204,7 +1219,7 @@ let ast_try (t : Lexer.t) f x =
 ;;
 
 let ast_pkgname t v = ast_try t OpamPackage.Name.of_string (ast_string t v)
-let ast_basename t v = ast_try t OpamFilename.Base.of_string (ast_string t v)
+let ast_basename t v = ast_string t v
 let ast_url t v = ast_try t OpamUrl.of_string (ast_string t v)
 
 let ast_hash t v =
@@ -1525,7 +1540,7 @@ let parse_rare_field (t : Lexer.t) key_id (opam : OpamFile.OPAM.t) : OpamFile.OP
                 let base =
                   match b with
                   | Some b -> b
-                  | None -> OpamFilename.Base.of_string (OpamUrl.basename u)
+                  | None -> OpamUrl.basename u
                 in
                 base, OpamFile.URL.create ~checksum:[ h ] u)
              v
@@ -1535,16 +1550,14 @@ let parse_rare_field (t : Lexer.t) key_id (opam : OpamFile.OPAM.t) : OpamFile.OP
 ;;
 
 let bad_format_file filename msg =
-  raise
-    (OpamPp.Bad_format
-       (Some (pos_file (OpamFilename.to_string (OpamFilename.raw filename))), msg))
+  raise (OpamPp.Bad_format (Some (pos_file filename), msg))
 ;;
 
 type opam_state =
   { mutable rare_opam : OpamFile.OPAM.t
   ; mutable seen_lo : int
   ; mutable seen_hi : int
-  ; mutable opam_version : OpamVersion.t option
+  ; mutable opam_version : string option
   ; mutable opam_version_2_1 : bool
   ; mutable synopsis : string option
   ; mutable descr_body : string option
@@ -1565,7 +1578,7 @@ type opam_state =
   ; mutable dev_repo : OpamUrl.t option
   ; mutable url : OpamFile.URL.t option
   ; mutable extensions : value String.Map.t
-  ; mutable extra_sources : (OpamFilename.Base.t * OpamFile.URL.t) list
+  ; mutable extra_sources : (string * OpamFile.URL.t) list
   ; mutable format_errors : (string * OpamPp.bad_format) list
   ; mutable trap_exceptions : bool
   ; mutable cur_key_id : int
@@ -1625,7 +1638,7 @@ let[@inline never] parse_opam_version_slow
           Option.iter err ~f:(fun msg ->
             raise
               (OpamPp.Bad_format (Some (Lexer.pos_of_offsets t item_start t.stop_pos), msg))));
-        if is_2_0 then some_format_version else Some (OpamVersion.of_string s)))
+        if is_2_0 then some_format_version else Some s))
   in
   if Option.is_some st.opam_version
   then bad_format_file t.filename "Duplicate 'opam-version:' field";
@@ -1688,9 +1701,7 @@ let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_
        <- skip_section_err t "extra-source" item_start "missing extra-source name"
           :: st.format_errors
      | Some sname ->
-       if
-         List.exists st.extra_sources ~f:(fun (b, _) ->
-           String.equal (OpamFilename.Base.to_string b) sname)
+       if List.exists st.extra_sources ~f:(fun (b, _) -> String.equal b sname)
        then
          st.format_errors
          <- skip_section_err t "extra-source" item_start "Duplicate section extra-source"
@@ -1701,9 +1712,7 @@ let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_
            st.format_errors
            <- mk_err t "extra-source" item_start sec_stop "missing URL"
               :: st.format_errors
-         | Ok (url, _) ->
-           st.extra_sources
-           <- (OpamFilename.Base.of_string sname, url) :: st.extra_sources))
+         | Ok (url, _) -> st.extra_sources <- (sname, url) :: st.extra_sources))
   | _ ->
     let k = Bytes.sub_string_unchecked t.raw_buf ~pos:item_start ~len:item_len in
     st.format_errors
@@ -1845,7 +1854,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     | v_opt ->
       validate_opam_version
         ~format_version:OpamFile.OPAM.format_version
-        ~pos:(pos_file (OpamFilename.to_string (OpamFilename.raw filename)))
+        ~pos:(pos_file filename)
         v_opt;
       Option.value v_opt ~default:OpamFile.OPAM.format_version
   in
@@ -1857,9 +1866,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
       then af
       else (
         st.format_errors
-        <- ( "author"
-           , ( Some (pos_file (OpamFilename.to_string (OpamFilename.raw filename)))
-             , "multiple \"authors:\" fields" ) )
+        <- ("author", (Some (pos_file filename), "multiple \"authors:\" fields"))
            :: st.format_errors;
         st.author)
   in
@@ -1879,27 +1886,25 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
   let depopts =
     if not (is_seen st 13)
     then st.depopts
-    else OpamFile.OPAM.cleanup_depopts opam_version ~pos:pos_null st.depopts
+    else OpamFile.OPAM.cleanup_depopts opam_version st.depopts
   in
   let conflicts =
     if not (is_seen st 14)
     then st.conflicts
-    else OpamFile.OPAM.cleanup_conflicts opam_version ~pos:pos_null st.conflicts
+    else OpamFile.OPAM.cleanup_conflicts opam_version st.conflicts
   in
   let dev_repo =
     match st.dev_repo with
     | None -> None
     | Some u ->
-      let u' = OpamFile.OPAM.cleanup_dev_repo opam_version ~pos:pos_null u in
+      let u' = OpamFile.OPAM.cleanup_dev_repo opam_version u in
       if u' == u then st.dev_repo else Some u'
   in
   let extra_sources =
     match st.extra_sources with
     | [] -> base.extra_sources
     | [ _ ] as l -> l
-    | entries ->
-      List.sort entries ~compare:(fun (x, _) (y, _) ->
-        Ordering.of_int (OpamFilename.Base.compare x y))
+    | entries -> List.sort entries ~compare:(fun (x, _) (y, _) -> String.compare x y)
   in
   let flags = OpamFile.OPAM.flags_of_tags ~init:base.flags st.tags in
   OpamFile.OPAM.post_parse
@@ -1929,7 +1934,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     }
 ;;
 
-let v_1_3_dev3 = OpamVersion.of_string "1.3~dev3"
+let v_1_3_dev3 = "1.3~dev3"
 
 let parse_dot_config ~contents ~filename
   : (OpamVariable.t * OpamVariable.variable_contents) list
@@ -1958,15 +1963,15 @@ let parse_dot_config ~contents ~filename
   let opam_version =
     List.find_map file.file_contents ~f:(function
       | { pelem = Variable ({ pelem = "opam-version"; _ }, { pelem = String s; _ }); _ }
-        -> Some (OpamVersion.of_string s)
+        -> Some s
       | _ -> None)
   in
   match opam_version with
-  | Some v when OpamVersion.compare v v_1_3_dev3 > 0 ->
+  | Some v when Dune_lang.OpamVersionCompare.compare v v_1_3_dev3 > 0 ->
     validate_opam_version
       ~optional:true
       ~format_version:OpamFile.OPAM.format_version
-      ~pos:(pos_file (OpamFilename.to_string (OpamFilename.raw filename)))
+      ~pos:(pos_file filename)
       opam_version;
     List.find_map file.file_contents ~f:(function
       | { pelem =

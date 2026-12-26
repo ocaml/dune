@@ -31,7 +31,6 @@ module Tool_name = Tool_name
 module Outdated = Outdated
 module Dune_dep = Dune_dep
 module OpamFile = OpamFile
-module OpamFilename = OpamFilename
 module OpamFilter = OpamFilter
 module OpamFormula = OpamFormula
 module OpamPackage = OpamPackage

@@ -52,27 +52,27 @@ module URL : sig
   val create
     :  ?mirrors:Dune_lang.Url.t list
     -> ?checksum:Checksum.t list
-    -> ?subpath:OpamFilename.SubPath.t
+    -> ?subpath:string
     -> Dune_lang.Url.t
     -> t
 
   val make
     :  mirrors:Dune_lang.Url.t list
     -> checksum:Checksum.t list
-    -> subpath:OpamFilename.SubPath.t option
+    -> subpath:string option
     -> Dune_lang.Url.t
     -> t
 
   val url : t -> Dune_lang.Url.t
   val mirrors : t -> Dune_lang.Url.t list
   val checksum : t -> Checksum.t list
-  val subpath : t -> OpamFilename.SubPath.t option
+  val subpath : t -> string option
   val with_url : Dune_lang.Url.t -> t -> t
 end
 
 module OPAM : sig
   type t =
-    { opam_version : OpamVersion.t
+    { opam_version : string
     ; name : OpamPackage.Name.t option
     ; version : OpamPackage.Version.t option
     ; depends : OpamFilter.filtered_formula
@@ -86,11 +86,11 @@ module OPAM : sig
     ; run_test : command list
     ; install : command list
     ; remove : command list
-    ; substs : OpamFilename.Base.t list
-    ; patches : (OpamFilename.Base.t * OpamFilter.t option) list
+    ; substs : string list
+    ; patches : (string * OpamFilter.t option) list
     ; build_env : env_update list
     ; features : (OpamVariable.t * OpamFilter.filtered_formula * string) list
-    ; extra_sources : (OpamFilename.Base.t * URL.t) list
+    ; extra_sources : (string * URL.t) list
     ; messages : (string * OpamFilter.t option) list
     ; post_messages : (string * OpamFilter.t option) list
     ; depexts : (OpamSysPkg.Set.t * OpamFilter.t) list
@@ -108,7 +108,7 @@ module OPAM : sig
     ; extensions : value Stdune.String.Map.t
     ; url : URL.t option
     ; descr : Descr.t option
-    ; extra_files : (OpamFilename.Base.t * Checksum.t) list option
+    ; extra_files : (string * Checksum.t) list option
     ; locked : string option
     ; format_errors : (string * OpamPp.bad_format) list
     ; ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option
@@ -117,25 +117,26 @@ module OPAM : sig
     ; deprecated_build_doc : command list
     }
 
-  val format_version : OpamVersion.t
+  val format_version : string
+  val current_version : string
   val empty : t
   val create : OpamPackage.t -> t
   val equal : t -> t -> bool
   val name : t -> OpamPackage.Name.t
   val package : t -> OpamPackage.t
   val available : t -> OpamFilter.t
-  val substs : t -> OpamFilename.Base.t list
+  val substs : t -> string list
   val build_env : t -> env_update list
   val build : t -> command list
   val install : t -> command list
   val depends : t -> OpamFilter.filtered_formula
   val depopts : t -> OpamFilter.filtered_formula
   val depexts : t -> (OpamSysPkg.Set.t * OpamFilter.t) list
-  val extra_sources : t -> (OpamFilename.Base.t * URL.t) list
+  val extra_sources : t -> (string * URL.t) list
   val extensions : t -> value Stdune.String.Map.t
   val conflicts : t -> OpamFilter.filtered_formula
   val conflict_class : t -> OpamPackage.Name.t list
-  val patches : t -> (OpamFilename.Base.t * OpamFilter.t option) list
+  val patches : t -> (string * OpamFilter.t option) list
   val author : t -> string list
   val flags : t -> package_flag list
   val has_flag : package_flag -> t -> bool
@@ -161,17 +162,15 @@ module OPAM : sig
   val flags_of_tags : init:package_flag list -> string list -> package_flag list
 
   val cleanup_depopts
-    :  OpamVersion.t
-    -> pos:pos
+    :  string
     -> OpamFilter.filtered_formula
     -> OpamFilter.filtered_formula
 
   val cleanup_conflicts
-    :  OpamVersion.t
-    -> pos:pos
+    :  string
     -> OpamFilter.filtered_formula
     -> OpamFilter.filtered_formula
 
-  val cleanup_dev_repo : OpamVersion.t -> pos:pos -> Dune_lang.Url.t -> Dune_lang.Url.t
+  val cleanup_dev_repo : string -> Dune_lang.Url.t -> Dune_lang.Url.t
   val post_parse : filename:string -> t -> t
 end

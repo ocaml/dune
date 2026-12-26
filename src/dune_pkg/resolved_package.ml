@@ -207,7 +207,7 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
   let h = M.create () in
   let url h (u : OpamUrl.t) = M.string h (OpamUrl.to_string u) in
   let hash h (x : Checksum.t) = M.string h (Checksum.to_string x) in
-  let basename h b = M.string h (OpamFilename.Base.to_string b) in
+  let basename h b = M.string h b in
   let filter h f = M.string h (OpamFilter.to_string f) in
   let filtered_formula h f = M.string h (OpamFilter.string_of_filtered_formula f) in
   let env_update h (var, op, value, comment) =
@@ -232,10 +232,9 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
     url h (OpamFile.URL.url u);
     M.list h ~f:url (OpamFile.URL.mirrors u);
     M.list h ~f:hash (OpamFile.URL.checksum u);
-    M.option h (OpamFile.URL.subpath u) ~f:(fun h sp ->
-      M.string h (OpamFilename.SubPath.normalised_string sp))
+    M.option h (OpamFile.URL.subpath u) ~f:M.string
   in
-  M.string h (OpamVersion.to_string opam.opam_version);
+  M.string h opam.opam_version;
   M.option h opam.name ~f:(fun h n -> M.string h (OpamPackage.Name.to_string n));
   M.option h opam.version ~f:(fun h v -> M.string h (OpamPackage.Version.to_string v));
   filtered_formula h opam.depends;

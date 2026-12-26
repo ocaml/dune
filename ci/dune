@@ -1,3 +1,7 @@
 (executable
  (name update_version)
  (libraries stdune dune_rpc re))
+
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules check-sh))

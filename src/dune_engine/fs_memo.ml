@@ -115,60 +115,63 @@ module Cached_digest = struct
 
   let delete_very_recent_entries () =
     let cache = Lazy.force cache in
-    if !Clflags.wait_for_filesystem_clock then wait_for_fs_clock_to_advance ();
-    let now = get_current_filesystem_time () in
-    (* We can only trust digests with timestamps in the past. We had issues in
-       the past with file systems having a slow internal clock, where we cached
-       digests too aggressively. *)
-    match Time.compare cache.max_timestamp now with
-    | Lt -> ()
-    | Eq | Gt ->
-      let max_timestamp = ref (Time.of_ns 0) in
-      let filter (data : _ file) =
-        let mtime = Stats.mtime data.stats in
-        match Time.compare mtime now with
-        | Lt ->
-          max_timestamp := Time.max !max_timestamp mtime;
-          true
-        | Gt | Eq -> false
-      in
-      (match Dune_trace.enabled Digest with
-       | false ->
-         Path.Table.filter_inplace cache.table ~f:filter;
-         Path.Table.filter_inplace cache.dir_contents ~f:filter
-       | true ->
-         let dropped = ref [] in
-         Path.Table.filteri_inplace cache.table ~f:(fun ~key:path ~data ->
-           let filter = filter data in
-           if not filter then dropped := path :: !dropped;
-           filter);
-         Path.Table.filteri_inplace cache.dir_contents ~f:(fun ~key:path ~data ->
-           let filter = filter data in
-           if not filter then dropped := path :: !dropped;
-           filter);
-         (match !dropped with
-          | [] -> ()
-          | _ :: _ ->
-            Dune_trace.emit ~buffered:true Digest (fun () ->
-              Dune_trace.Event.Digest.dropped_stale_mtimes !dropped ~fs_now:now)));
-      Workspace_cache.source_file_copies ()
-      |> Path.Build.Table.iter
-           ~f:
-             (fun
-               ({ Workspace_cache.Source_file_copy.src = _
-                ; src_stats
-                ; dst_stats = _
-                ; dst_digest = _
-                } as data)
-             ->
-             Option.iter src_stats ~f:(fun src_stats ->
-               let timestamp = Stats.newest_timestamp src_stats in
-               match Time.compare timestamp now with
-               | Lt -> max_timestamp := Time.max !max_timestamp timestamp
-               | Eq | Gt ->
-                 Workspace_cache.mark_dirty ();
-                 data.src_stats <- None));
-      cache.max_timestamp <- !max_timestamp
+    match Time.compare cache.max_timestamp (Time.of_ns 0) with
+    | Eq | Lt -> ()
+    | Gt ->
+      if !Clflags.wait_for_filesystem_clock then wait_for_fs_clock_to_advance ();
+      let now = get_current_filesystem_time () in
+      (* We can only trust digests with timestamps in the past. We had issues in
+         the past with file systems having a slow internal clock, where we cached
+         digests too aggressively. *)
+      (match Time.compare cache.max_timestamp now with
+       | Lt -> ()
+       | Eq | Gt ->
+         let max_timestamp = ref (Time.of_ns 0) in
+         let filter (data : _ file) =
+           let mtime = Stats.mtime data.stats in
+           match Time.compare mtime now with
+           | Lt ->
+             max_timestamp := Time.max !max_timestamp mtime;
+             true
+           | Gt | Eq -> false
+         in
+         (match Dune_trace.enabled Digest with
+          | false ->
+            Path.Table.filter_inplace cache.table ~f:filter;
+            Path.Table.filter_inplace cache.dir_contents ~f:filter
+          | true ->
+            let dropped = ref [] in
+            Path.Table.filteri_inplace cache.table ~f:(fun ~key:path ~data ->
+              let filter = filter data in
+              if not filter then dropped := path :: !dropped;
+              filter);
+            Path.Table.filteri_inplace cache.dir_contents ~f:(fun ~key:path ~data ->
+              let filter = filter data in
+              if not filter then dropped := path :: !dropped;
+              filter);
+            (match !dropped with
+             | [] -> ()
+             | _ :: _ ->
+               Dune_trace.emit ~buffered:true Digest (fun () ->
+                 Dune_trace.Event.Digest.dropped_stale_mtimes !dropped ~fs_now:now)));
+         Workspace_cache.source_file_copies ()
+         |> Path.Build.Table.iter
+              ~f:
+                (fun
+                  ({ Workspace_cache.Source_file_copy.src = _
+                   ; src_stats
+                   ; dst_stats = _
+                   ; dst_digest = _
+                   } as data)
+                ->
+                Option.iter src_stats ~f:(fun src_stats ->
+                  let timestamp = Stats.newest_timestamp src_stats in
+                  match Time.compare timestamp now with
+                  | Lt -> max_timestamp := Time.max !max_timestamp timestamp
+                  | Eq | Gt ->
+                    Workspace_cache.mark_dirty ();
+                    data.src_stats <- None));
+         cache.max_timestamp <- !max_timestamp)
   ;;
 
   let () =
@@ -181,8 +184,8 @@ module Cached_digest = struct
     if Lazy.is_val cache
     then (
       let cache = Lazy.force cache in
-      cache.checked_key <- cache.checked_key + 1);
-    delete_very_recent_entries ()
+      cache.checked_key <- cache.checked_key + 1;
+      delete_very_recent_entries ())
   ;;
 
   let set_max_timestamp (cache : t) (stat : Stat.t) =
@@ -912,6 +915,12 @@ end = struct
      functions than necessary. We can use a separate table for each [Fs_cache]
      operation, or even better use [Fs_cache] tables in Memo directory, e.g. via
      [Memo.create_with_store]. *)
+  let invalidate_if_present table key ~reason =
+    match Memo.node_opt table key with
+    | None -> Memo.Invalidation.empty
+    | Some node -> Memo.Node.invalidate node ~reason
+  ;;
+
   let invalidate path =
     let reason : Memo.Invalidation.Reason.t =
       Path_changed (Path.outside_build_dir path)
@@ -932,7 +941,7 @@ end = struct
            then Memo.Invalidation.empty
            else (
              Path.Build.Set.iter targets ~f:Source_file_copy_cache.invalidate;
-             Memo.Node.invalidate (Memo.node memo_for_source_file_copies src) ~reason))
+             invalidate_if_present memo_for_source_file_copies src ~reason))
     in
     match update_all path with
     | `Skipped | `Unchanged -> source_file_copies
@@ -940,8 +949,8 @@ end = struct
       Memo.Invalidation.combine
         source_file_copies
         (Memo.Invalidation.combine
-           (Memo.Node.invalidate (Memo.node memo_for_watching_directly path) ~reason)
-           (Memo.Node.invalidate (Memo.node memo_for_watching_via_parent path) ~reason))
+           (invalidate_if_present memo_for_watching_directly path ~reason)
+           (invalidate_if_present memo_for_watching_via_parent path ~reason))
   ;;
 
   let init ~dune_file_watcher =

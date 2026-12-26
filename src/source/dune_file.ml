@@ -342,7 +342,7 @@ let rec evaluate_includes
           (prefix : string)
           (stanzas : Ast.t list)
   =
-  Memo.parallel_map stanzas ~f:(function
+  Memo.List.concat_map stanzas ~f:(function
     | Include { loc; file } ->
       let inside_include = true in
       let* ast, context =
@@ -368,7 +368,6 @@ let rec evaluate_includes
       in
       [ Ast.Subdir (subdir, stanzas) ]
     | stanza -> Memo.return [ stanza ])
-  >>| List.concat
 ;;
 
 module Group = struct

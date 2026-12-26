@@ -1037,18 +1037,16 @@ let html_generate sctx ~search_db (a : Artifact.t) =
       ; Dep (Path.build (Artifact.odocl_file a))
       ]
   in
-  let rule, result =
+  let rule =
     match Artifact.artifact_ty a with
     | Mld ->
-      ( Action_builder.With_targets.add ~file_targets:[ Artifact.html_file a ] run_odoc
-      , None )
+      Action_builder.With_targets.add ~file_targets:[ Artifact.html_file a ] run_odoc
     | Module _ ->
-      let dir = Artifact.html_dir a in
-      ( Action_builder.With_targets.add_directories ~directory_targets:[ dir ] run_odoc
-      , Some dir )
+      Action_builder.With_targets.add_directories
+        ~directory_targets:[ Artifact.html_dir a ]
+        run_odoc
   in
-  let+ () = add_rule sctx rule in
-  result
+  add_rule sctx rule
 ;;
 
 (* Intra-library module dependencies have to be found out for
@@ -1842,28 +1840,19 @@ let hierarchical_index_rules sctx (tree : Index_tree.info Index_tree.t) =
 
 let hierarchical_html_rules sctx tree ~search_db =
   let ctx = Super_context.context sctx in
-  Index_tree.fold ~init:(Memo.return []) tree ~f:(fun index (ii : Index_tree.info) dirs ->
-    let* dirs = dirs in
+  Index_tree.iter_memo tree ~f:(fun index (ii : Index_tree.info) ->
     let artifacts =
       let index_artifact = Artifact.index ctx index in
       let all_artifacts = Index_tree.all_artifacts ii in
       List.filter ~f:Artifact.is_visible (index_artifact :: all_artifacts)
     in
-    let* new_dirs =
-      Memo.List.filter_map artifacts ~f:(fun a -> html_generate ~search_db sctx a)
+    let* () = Memo.parallel_iter artifacts ~f:(html_generate ~search_db sctx) in
+    let html_files = List.map artifacts ~f:(fun a -> Path.build (Artifact.html_file a)) in
+    let html_alias =
+      let html_dir = Index.html_dir ctx index in
+      Dep.html_alias html_dir
     in
-    let+ () =
-      let html_files =
-        List.filter artifacts ~f:Artifact.is_visible
-        |> List.map ~f:(fun a -> Path.build (Artifact.html_file a))
-      in
-      let html_alias =
-        let html_dir = Index.html_dir ctx index in
-        Dep.html_alias html_dir
-      in
-      Rules.Produce.Alias.add_deps html_alias (Action_builder.paths html_files)
-    in
-    new_dirs @ dirs)
+    Rules.Produce.Alias.add_deps html_alias (Action_builder.paths html_files))
 ;;
 
 let hierarchical_odoc_rules sctx tree =
@@ -1894,20 +1883,8 @@ let hierarchical_odoc_rules sctx tree =
 ;;
 
 (* And finally the rules to drive all of the above. *)
-let setup_all_index_rules sctx =
-  let+ () = full_tree sctx >>= hierarchical_index_rules sctx in
-  []
-;;
-
-let setup_odoc_rules sctx =
-  let+ () = full_tree sctx >>= hierarchical_odoc_rules sctx in
-  []
-;;
-
-let static_html_rule ctx =
-  let open Paths in
-  [ odoc_support ctx ]
-;;
+let setup_all_index_rules sctx = full_tree sctx >>= hierarchical_index_rules sctx
+let setup_odoc_rules sctx = full_tree sctx >>= hierarchical_odoc_rules sctx
 
 let setup_all_html_rules sctx =
   let ctx = Super_context.context sctx in
@@ -1933,7 +1910,7 @@ let setup_all_html_rules sctx =
   let+ () =
     let html =
       let artifact = Artifact.index ctx [] in
-      Artifact.html_file artifact :: static_html_rule ctx
+      [ Artifact.html_file artifact; Paths.odoc_support ctx ]
       |> List.map ~f:(fun b -> Path.build b)
     in
     Rules.Produce.Alias.add_deps
@@ -1949,13 +1926,13 @@ let setup_all_html_rules sctx =
     Rules.Produce.Alias.add_deps
       (Dep.html_alias (Index.html_dir ctx []))
       (Action_builder.deps deps)
-  and+ dirs = hierarchical_html_rules sctx tree ~search_db
+  and+ () = hierarchical_html_rules sctx tree ~search_db
   and+ () = Odoc.setup_support_files_rule sctx ~dir:(Paths.odoc_support ctx)
   and+ () =
     let dir = Index.html_dir ctx [] in
     Sherlodoc.sherlodoc_dot_js sctx ~dir
   in
-  Paths.odoc_support ctx :: dirs
+  ()
 ;;
 
 (* End of external rules *)
@@ -1979,11 +1956,9 @@ let gen_project_rules sctx project =
 ;;
 
 let has_rules m =
-  let* dirs, rules = Rules.collect (fun () -> m) in
-  let directory_targets =
-    Path.Build.Map.of_list_map_exn dirs ~f:(fun dir -> dir, Loc.none)
-  in
-  Memo.return (Gen_rules.make ~directory_targets (Memo.return rules))
+  let+ rules = Rules.collect_unit (fun () -> m) in
+  let directory_targets = Rules.directory_targets rules in
+  Gen_rules.make ~directory_targets (Memo.return rules)
 ;;
 
 let gen_rules sctx ~dir rest =

@@ -779,8 +779,7 @@ let expand_pkg_macro ~loc { context; _ } macro_invocation =
     match Section.of_string section with
     | Some Misc | None ->
       let supported =
-        Section.Set.to_list Section.all
-        |> List.filter_map ~f:(fun s ->
+        Section.Set.to_list_filter_map Section.all ~f:(fun s ->
           if Section.equal s Misc then None else Some (Section.to_string s))
         |> String.enumerate_and
       in

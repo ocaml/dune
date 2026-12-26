@@ -16,6 +16,14 @@ module Make (Key : Map_intf.Key) (M : Map_intf.S with type key = Key.t) = struct
     fold t ~init:[] ~f:(fun a acc -> f a :: acc) |> List.rev
   ;;
 
+  let to_list_filter_map t ~f =
+    fold t ~init:[] ~f:(fun a acc ->
+      match f a with
+      | None -> acc
+      | Some x -> x :: acc)
+    |> List.rev
+  ;;
+
   let mem t x = mem x t
   let add t x = add x t
   let remove t x = remove x t
@@ -66,6 +74,13 @@ module Make (Key : Map_intf.Key) (M : Map_intf.S with type key = Key.t) = struct
        specialized implementation *)
     List.map xs ~f |> of_list
   ;;
+
+  let of_list_filter_map xs ~f =
+    List.fold_left xs ~init:empty ~f:(fun acc x ->
+      match f x with
+      | None -> acc
+      | Some x -> add acc x)
+  ;;
 end
 
 module Of_map (Key : Map_intf.Key) (Map : Map_intf.S with type key = Key.t) = struct
@@ -84,6 +99,14 @@ module Of_map (Key : Map_intf.Key) (Map : Map_intf.S with type key = Key.t) = st
   let to_list_map t ~f =
     (* optimize if we get a right fold *)
     Map.to_list_map t ~f:(fun a () -> f a)
+  ;;
+
+  let to_list_filter_map t ~f =
+    Map.foldi t ~init:[] ~f:(fun a () acc ->
+      match f a with
+      | None -> acc
+      | Some x -> x :: acc)
+    |> List.rev
   ;;
 
   let mem t x = Map.mem t x
@@ -164,5 +187,13 @@ module Of_map (Key : Map_intf.Key) (Map : Map_intf.S with type key = Key.t) = st
   let to_map t ~f = Map.mapi t ~f:(fun k () -> f k)
   let of_list l = List.fold_left l ~init:empty ~f:add
   let of_list_map l ~f = List.fold_left l ~init:empty ~f:(fun acc x -> add acc (f x))
+
+  let of_list_filter_map l ~f =
+    List.fold_left l ~init:empty ~f:(fun acc x ->
+      match f x with
+      | None -> acc
+      | Some x -> add acc x)
+  ;;
+
   let to_seq t = Map.to_seq t |> Seq.map ~f:fst
 end

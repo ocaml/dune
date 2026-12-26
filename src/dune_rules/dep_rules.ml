@@ -161,8 +161,7 @@ let transitive_dep m =
 ;;
 
 let imported_vlib_modules ~vlib_obj_map ~self imports =
-  Module_name.Unique.Set.to_list imports
-  |> List.filter_map ~f:(fun dep ->
+  Module_name.Unique.Set.to_list_filter_map imports ~f:(fun dep ->
     if Module_name.Unique.equal self dep
     then None
     else

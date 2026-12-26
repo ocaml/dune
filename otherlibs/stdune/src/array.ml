@@ -228,6 +228,21 @@ module Sorted = struct
         loop (length t - 1) []
       ;;
 
+      let to_list_filter_map t ~f =
+        let rec loop i acc =
+          if i < 0
+          then acc
+          else (
+            let acc =
+              match f t.(i) with
+              | None -> acc
+              | Some x -> x :: acc
+            in
+            loop (i - 1) acc)
+        in
+        loop (length t - 1) []
+      ;;
+
       let to_list = Stdlib.Array.to_list
 
       let of_sorted_list =

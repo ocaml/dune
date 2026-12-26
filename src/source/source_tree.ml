@@ -211,7 +211,7 @@ and virtual_ ~project ~sub_dirs ~parent_status ~dune_file ~init ~path =
       Source_dir_status.Spec.eval sub_dirs ~gitignore:Gitignore.Stack.empty ~dirs
     in
     let virtual_dirs =
-      Filename.Array.Set.to_list_map dirs ~f:(fun fn ->
+      Filename.Array.Set.to_list_filter_map dirs ~f:(fun fn ->
         match eval_status ~status_map ~parent_status fn with
         | None -> None
         | Some status ->
@@ -231,7 +231,6 @@ and virtual_ ~project ~sub_dirs ~parent_status ~dune_file ~init ~path =
                       }
                     |> Memo.Node.read
                 } ))
-      |> List.filter_opt
       |> Filename.Array.Map.of_sorted_list_exn
     in
     Filename.Array.Map.union_left_biased init virtual_dirs

@@ -1247,11 +1247,10 @@ module With_vlib = struct
       (match Module_name.Set.mem s.unwrapped (Module.name of_) with
        | true -> []
        | false ->
-         Module_name.Set.to_list_map s.unwrapped ~f:(fun name ->
+         Module_name.Set.to_list_filter_map s.unwrapped ~f:(fun name ->
            match Module_name.equal name (Module.name of_) with
            | true -> None
-           | false -> modules_find t name)
-         |> List.filter_opt)
+           | false -> modules_find t name))
   ;;
 
   let singleton_exe m = Modules (make_singleton m Exe)

@@ -281,8 +281,7 @@ let files_to_mdx t ~sctx ~dir =
   let build_path src_path = Path.Build.append_source build_dir src_path in
   Path.Build.drop_build_context_exn dir
   |> Source_tree.files_of
-  >>| Path.Source.Set.to_list
-  >>| List.filter_map ~f:(fun src_path ->
+  >>| Path.Source.Set.to_list_filter_map ~f:(fun src_path ->
     if must_mdx src_path then Some (build_path src_path) else None)
 ;;
 

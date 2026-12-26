@@ -293,8 +293,7 @@ let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_pac
       ]
   | Ok closure ->
     let packages = packages_on_platform lock_dir ~platform in
-    Package_name.Set.to_list closure
-    |> List.filter_map ~f:(fun name ->
+    Package_name.Set.to_list_filter_map closure ~f:(fun name ->
       Package_name.Map.find packages name
       |> Option.map ~f:(fun (pkg : Pkg.t) ->
         { Dune_lang.Package_dependency.name

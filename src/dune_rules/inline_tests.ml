@@ -326,8 +326,7 @@ include Sub_system.Register_end_point (struct
           let lib_modes = Dune_lang.Mode_conf.Lib.Set.eval lib.modes ~has_native in
           lib_modes.ocaml.native
         in
-        Mode_conf.Set.to_list info.modes
-        |> List.filter_map ~f:(fun (mode : Mode_conf.t) ->
+        Mode_conf.Set.to_list_filter_map info.modes ~f:(fun (mode : Mode_conf.t) ->
           match mode with
           | Best -> Some (if lib_has_native then mode else Mode_conf.Byte)
           | Native | Byte -> Some mode

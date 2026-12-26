@@ -9,6 +9,7 @@
   dune_tests_common
   fiber
   memo
-  predicate_lang)
+  predicate_lang
+  unix)
  (preprocess
   (pps ppx_expect)))

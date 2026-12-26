@@ -295,6 +295,7 @@ module Descr: sig
   include IO_FILE
 
   val create: string -> t
+  val make: synopsis:string -> body:string -> t
 
   (** Create an abstract description file from a string *)
   val of_string: t typed_file -> string -> t
@@ -319,6 +320,10 @@ module URL: sig
     ?mirrors:url list -> ?checksum:OpamHash.t list ->
     ?swhid:OpamSWHID.t -> ?subpath:subpath ->
     url -> t
+
+  val make:
+    mirrors:url list -> checksum:OpamHash.t list ->
+    subpath:subpath option -> url -> t
 
   (** URL address *)
   val url: t -> url
@@ -345,7 +350,7 @@ end
 (** OPAM files *)
 module OPAM: sig
 
-  type t = private {
+  type t = {
     opam_version: opam_version;
 
     (* Package ident *)
@@ -732,8 +737,15 @@ module OPAM: sig
 
   (** Low-level values used for linting and similar processing *)
 
+  val format_version: opam_version
+
   (** Allow 'flag:xxx' tags as flags, for compat *)
   val flag_of_tag: string -> package_flag option
+
+  val flags_of_tags: init:package_flag list -> string list -> package_flag list
+  val cleanup_depopts: opam_version -> pos:pos -> filtered_formula -> filtered_formula
+  val cleanup_conflicts: opam_version -> pos:pos -> filtered_formula -> filtered_formula
+  val cleanup_dev_repo: opam_version -> pos:pos -> url -> url
 
   val fields: (t, value) OpamFormat.I.fields_def
 
@@ -742,6 +754,8 @@ module OPAM: sig
 
   (** Doesn't handle package name encoded in directory name *)
   val pp_raw_fields: (opamfile_item list, t) OpamPp.t
+
+  val post_parse: filename:string -> t -> t
 
   (** Returns the raw print-AST contents of the file *)
   val contents: ?filename:'a typed_file -> t -> opamfile

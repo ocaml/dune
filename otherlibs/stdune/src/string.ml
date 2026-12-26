@@ -1,37 +1,15 @@
 (* Because other the syntax s.[x] causes trouble *)
 module String = Stdlib.String
 
-module Cased_functions (X : sig
-    val normalize : char -> char
+module Make_prefix_suffix (X : sig
+    val starts_with : prefix:string -> string -> bool
+    val ends_with : suffix:string -> string -> bool
   end) =
 struct
   let length = String.length
   let sub = StringLabels.sub
-
-  let rec check_prefix s ~prefix len i =
-    i = len
-    || (X.normalize (String.unsafe_get s i) = X.normalize (String.unsafe_get prefix i)
-        && check_prefix s ~prefix len (i + 1))
-  ;;
-
-  let rec check_suffix s ~suffix suffix_len offset i =
-    i = suffix_len
-    || (X.normalize (String.unsafe_get s (offset + i))
-        = X.normalize (String.unsafe_get suffix i)
-        && check_suffix s ~suffix suffix_len offset (i + 1))
-  ;;
-
-  let starts_with ~prefix s =
-    let len = length s in
-    let prefix_len = length prefix in
-    len >= prefix_len && check_prefix s ~prefix prefix_len 0
-  ;;
-
-  let ends_with ~suffix s =
-    let len = length s in
-    let suffix_len = length suffix in
-    len >= suffix_len && check_suffix s ~suffix suffix_len (len - suffix_len) 0
-  ;;
+  let starts_with = X.starts_with
+  let ends_with = X.ends_with
 
   let drop_prefix ~prefix s =
     if starts_with ~prefix s
@@ -64,14 +42,58 @@ struct
   ;;
 end
 
-module Case_sensitive = Cased_functions (struct
-    let normalize c = c
+module Case_sensitive = Make_prefix_suffix (struct
+    let starts_with ~prefix s =
+      let len = String.length s in
+      let prefix_len = String.length prefix in
+      len >= prefix_len
+      && Bytes.equal_string_unchecked
+           (Bytes.unsafe_of_string s)
+           ~pos:0
+           ~len:prefix_len
+           prefix
+    ;;
+
+    let ends_with ~suffix s =
+      let len = String.length s in
+      let suffix_len = String.length suffix in
+      len >= suffix_len
+      && Bytes.equal_string_unchecked
+           (Bytes.unsafe_of_string s)
+           ~pos:(len - suffix_len)
+           ~len:suffix_len
+           suffix
+    ;;
   end)
 
 include Case_sensitive
 
-module Caseless = Cased_functions (struct
-    let normalize = Char.lowercase_ascii
+module Caseless = Make_prefix_suffix (struct
+    let rec check_prefix s ~prefix len i =
+      i = len
+      || (Char.lowercase_ascii (String.unsafe_get s i)
+          = Char.lowercase_ascii (String.unsafe_get prefix i)
+          && check_prefix s ~prefix len (i + 1))
+    ;;
+
+    let rec check_suffix s ~suffix suffix_len offset i =
+      i = suffix_len
+      || (Char.lowercase_ascii (String.unsafe_get s (offset + i))
+          = Char.lowercase_ascii (String.unsafe_get suffix i)
+          && check_suffix s ~suffix suffix_len offset (i + 1))
+    ;;
+
+    let starts_with ~prefix s =
+      let len = String.length s in
+      let prefix_len = String.length prefix in
+      len >= prefix_len && check_prefix s ~prefix prefix_len 0
+    ;;
+
+    let ends_with ~suffix s =
+      let len = String.length s in
+      let suffix_len = String.length suffix in
+      len >= suffix_len && check_suffix s ~suffix suffix_len (len - suffix_len) 0
+    ;;
   end)
 
 include Stdlib.StringLabels
@@ -200,23 +222,21 @@ include String_split
 let split_on_char ~sep s = split s ~on:sep
 
 let escape_only c s =
-  let n = ref 0 in
   let len = length s in
-  for i = 0 to len - 1 do
-    if unsafe_get s i = c then incr n
-  done;
-  if !n = 0
+  let n = Bytes.count_in_range_unchecked (Bytes.unsafe_of_string s) ~pos:0 ~len c in
+  if n = 0
   then s
   else (
-    let b = Bytes.create (len + !n) in
-    n := 0;
+    let b = Bytes.create (len + n) in
+    let pos = ref 0 in
     for i = 0 to len - 1 do
-      if unsafe_get s i = c
+      let ch = unsafe_get s i in
+      if ch = c
       then (
-        Bytes.unsafe_set b !n '\\';
-        incr n);
-      Bytes.unsafe_set b !n (unsafe_get s i);
-      incr n
+        Bytes.unsafe_set b !pos '\\';
+        incr pos);
+      Bytes.unsafe_set b !pos ch;
+      incr pos
     done;
     Bytes.unsafe_to_string b)
 ;;

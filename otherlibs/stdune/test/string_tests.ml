@@ -367,3 +367,104 @@ let%expect_test "table dedupe_by preserves first occurrences across calls" =
     [ ("c", 6); ("a", 7) ]
     |}]
 ;;
+
+let%expect_test "fast bytes scanning, slicing, ASCII set, and keyword table primitives" =
+  let bytes = Bytes.of_string "  abc\n\"def\\\r123\n\200xyz  \t\r\n" in
+  let total = Bytes.length bytes in
+  let alpha_set =
+    Bytes.Ascii_set.of_predicate (function
+      | 'a' .. 'z' | '0' .. '9' -> true
+      | _ -> false)
+  in
+  let is_ws = function
+    | ' ' | '\t' | '\r' | '\n' -> true
+    | _ -> false
+  in
+  for pos = 0 to total do
+    for len = 0 to total - pos do
+      let slice = Bytes.sub_string bytes ~pos ~len in
+      assert (String.equal (Bytes.sub_string_unchecked bytes ~pos ~len) slice);
+      assert (Bytes.equal_string_unchecked bytes ~pos ~len slice);
+      if len > 0
+      then assert (not (Bytes.equal_string_unchecked bytes ~pos ~len (slice ^ "x")));
+      (* rindex & count *)
+      List.iter [ '\n'; ' '; '"'; '\200'; 'Z' ] ~f:(fun ch ->
+        let expected_rindex =
+          match Stdlib.String.rindex_opt slice ch with
+          | None -> -1
+          | Some i -> pos + i
+        in
+        assert (
+          Int.equal (Bytes.rindex_in_range_unchecked bytes ~pos ~len ch) expected_rindex);
+        let expected_count =
+          String.fold_left slice ~init:0 ~f:(fun acc c ->
+            if Char.equal c ch then acc + 1 else acc)
+        in
+        assert (
+          Int.equal (Bytes.count_in_range_unchecked bytes ~pos ~len ch) expected_count));
+      (* index_any3 *)
+      let expected_any3 =
+        let rec loop i =
+          if i = len
+          then -1
+          else (
+            match slice.[i] with
+            | '"' | '\\' | '\r' -> pos + i
+            | _ -> loop (i + 1))
+        in
+        loop 0
+      in
+      assert (
+        Int.equal (Bytes.index_any3_unchecked bytes ~pos ~len '"' '\\' '\r') expected_any3);
+      (* Ascii_set skip & sub_string_if *)
+      let in_set c =
+        match c with
+        | 'a' .. 'z' | '0' .. '9' -> true
+        | _ -> false
+      in
+      let expected_skip =
+        let rec loop i = if i < len && in_set slice.[i] then loop (i + 1) else pos + i in
+        loop 0
+      in
+      assert (
+        Int.equal
+          (Bytes.skip_while_ascii_set_unchecked bytes ~pos ~len alpha_set)
+          expected_skip);
+      let expected_if = if len > 0 && expected_skip = pos + len then slice else "" in
+      assert (
+        String.equal
+          (Bytes.sub_string_if_ascii_set_unchecked bytes ~pos ~len alpha_set)
+          expected_if);
+      (* trim_sub_string_unchecked *)
+      let expected_trim =
+        let l = ref 0 in
+        let r = ref (len - 1) in
+        while !l <= !r && is_ws slice.[!l] do
+          incr l
+        done;
+        while !r >= !l && is_ws slice.[!r] do
+          decr r
+        done;
+        if !l > !r then "" else String.sub slice ~pos:!l ~len:(!r - !l + 1)
+      in
+      assert (String.equal (Bytes.trim_sub_string_unchecked bytes ~pos ~len) expected_trim)
+    done
+  done;
+  (* Keyword_table *)
+  let keywords = [| ""; "a"; "src"; "depends"; "opam-version"; "extra-source" |] in
+  let tbl = Bytes.Keyword_table.create keywords in
+  Array.iteri keywords ~f:(fun i kw ->
+    let padded = Bytes.of_string ("__" ^ kw ^ "__") in
+    assert (
+      Int.equal
+        (Bytes.Keyword_table.find_unchecked tbl padded ~pos:2 ~len:(String.length kw))
+        i));
+  List.iter [ "b"; "sr"; "depends2"; "unknown" ] ~f:(fun miss ->
+    let b = Bytes.of_string miss in
+    assert (
+      Int.equal
+        (Bytes.Keyword_table.find_unchecked tbl b ~pos:0 ~len:(String.length miss))
+        (-1)));
+  print_endline "all fast bytes primitives agree";
+  [%expect {| all fast bytes primitives agree |}]
+;;

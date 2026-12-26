@@ -1,5 +1,6 @@
 (library
  (name dune_pkg_unit_tests)
+ (modules :standard \ opam_file_parser_quick_tests)
  (inline_tests
   (deps
    tar-inputs/plaintext.md
@@ -20,11 +21,21 @@
   fiber
   memo
   opam_core
+  opam_format
   threads.posix
   unix
   xdg)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name opam_file_parser_quick_tests)
+ (modules opam_file_parser_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries stdune dune_pkg opam_format base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))
 
 (rule
  (target tarball.tar.gz)

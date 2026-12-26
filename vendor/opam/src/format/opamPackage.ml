@@ -108,13 +108,15 @@ module Version = struct
          | _ -> None
 
   let of_string x =
-    if String.length x = 0 then failwith "Package version can't be empty";
-    String.iter (function
-        | 'a'..'z' | 'A'..'Z' | '0'..'9' | '-' | '_' | '+' | '.' | '~' -> ()
-        | c ->
-          failwith
-            (Printf.sprintf "Invalid character '%c' in package version %S" c x))
-      x;
+    let len = String.length x in
+    if len = 0 then failwith "Package version can't be empty";
+    for i = 0 to len - 1 do
+      match String.unsafe_get x i with
+      | 'a'..'z' | 'A'..'Z' | '0'..'9' | '-' | '_' | '+' | '.' | '~' -> ()
+      | c ->
+        failwith
+          (Printf.sprintf "Invalid character '%c' in package version %S" c x)
+    done;
     { raw = x
     ; small = small_of_string x
     }
@@ -177,22 +179,25 @@ module Name = struct
   let to_string x = x
 
   let of_string x =
-    match
-      OpamStd.String.fold_left (fun acc c ->
-          if acc = Some false then acc else match c with
-            | 'a'..'z' | 'A'..'Z' -> Some true
-            | '0'..'9' | '-' | '_' | '+' -> acc
-            | _ -> Some false)
-        None x
-    with
-    | Some false ->
+    let len = String.length x in
+    let has_letter = ref false in
+    let i = ref 0 in
+    while !i < len do
+      match String.unsafe_get x !i with
+      | 'a'..'z' | 'A'..'Z' ->
+        has_letter := true;
+        incr i
+      | '0'..'9' | '-' | '_' | '+' ->
+        incr i
+      | _ ->
+        failwith (Printf.sprintf "Invalid character in package name %S" x)
+    done;
+    if not !has_letter then
       failwith
-        (Printf.sprintf "Invalid character in package name %S" x)
-    | None ->
-      failwith
-        (Printf.sprintf "Package name %S should contain at least one letter" x)
-    | Some true ->
-      x
+        (Printf.sprintf "Package name %S should contain at least one letter" x);
+    x
+
+  let unsafe_of_string x = x
 
   let compare = OpamStd.String.compare_case
 

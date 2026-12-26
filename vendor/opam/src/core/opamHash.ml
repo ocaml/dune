@@ -61,13 +61,41 @@ let is_null h =
   in
   OpamStd.String.fold_left count_not_zero 0 (contents h) <> 0
 
+let hex_class_tbl =
+  String.init 256 (fun i ->
+      match Char.unsafe_chr i with
+      | '0'..'9' | 'a'..'f' -> '\000'
+      | 'A'..'F' -> '\001'
+      | _ -> '\002')
+
+let normalize_hex expected_len s =
+  let n = String.length s in
+  if n <> expected_len then ""
+  else
+    let i = ref 0 in
+    let mask = ref 0 in
+    while !i + 4 <= n do
+      let c0 = Char.code (String.unsafe_get hex_class_tbl (Char.code (String.unsafe_get s !i))) in
+      let c1 = Char.code (String.unsafe_get hex_class_tbl (Char.code (String.unsafe_get s (!i + 1)))) in
+      let c2 = Char.code (String.unsafe_get hex_class_tbl (Char.code (String.unsafe_get s (!i + 2)))) in
+      let c3 = Char.code (String.unsafe_get hex_class_tbl (Char.code (String.unsafe_get s (!i + 3)))) in
+      mask := !mask lor c0 lor c1 lor c2 lor c3;
+      i := !i + 4
+    done;
+    if !mask >= 2 then ""
+    else if !mask = 1 then String.lowercase_ascii s
+    else s
+
 let make kind s =
-  if valid kind s then kind, String.lowercase_ascii s
-  else invalid_arg ("OpamHash.make_"^string_of_kind kind)
+  let h = normalize_hex (len kind) s in
+  if String.length h = 0 then
+    invalid_arg ("OpamHash.make_"^string_of_kind kind)
+  else kind, h
 
 let md5 = make `MD5
 let sha256 = make `SHA256
 let sha512 = make `SHA512
+let unsafe_of_lowercase_hex kind s = kind, s
 
 let of_string_opt s =
   try
@@ -76,8 +104,8 @@ let of_string_opt s =
       | None -> `MD5, s
       | Some (skind, s) -> kind_of_string skind, s
     in
-    if valid kind s then Some (kind, String.lowercase_ascii s)
-    else None
+    let h = normalize_hex (len kind) s in
+    if String.length h = 0 then None else Some (kind, h)
   with Invalid_argument _ -> None
 
 let of_string s =

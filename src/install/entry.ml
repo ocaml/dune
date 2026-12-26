@@ -268,7 +268,10 @@ module Expanded = struct
 
   let load_install_file path local =
     let open OpamParserTypes.FullPos in
-    let file = Io.with_lexbuf_from_file_exn path ~f:Dune_pkg.Opam_file.parse in
+    let file =
+      Io.read_file_exn ~binary:true path
+      |> Dune_pkg.Opam_file.parse ~filename:(Path.to_string path)
+    in
     let fail { filename = pos_fname; start; stop } msg =
       let position_of_loc (pos_lnum, pos_cnum) =
         { Lexing.pos_fname; pos_lnum; pos_bol = 0; pos_cnum }

@@ -6,22 +6,20 @@ let default_build_command =
   let before_1_11 =
     lazy
       (Opam_file.parse_value
-         (Lexbuf.from_string
-            ~fname:"<internal>"
-            {|
+         ~filename:"<internal>"
+         {|
 [
   [ "dune" "subst" ] {pinned}
   [ "dune" "build" "-p" name "-j" jobs]
   [ "dune" "runtest" "-p" name "-j" jobs] {with-test}
   [ "dune" "build" "-p" name "@doc"] {with-doc}
 ]
-|}))
+|})
   and from_1_11_before_2_7 =
     lazy
       (Opam_file.parse_value
-         (Lexbuf.from_string
-            ~fname:"<internal>"
-            {|
+         ~filename:"<internal>"
+         {|
 [
   [ "dune" "subst" ] {pinned}
   [ "dune" "build" "-p" name "-j" jobs
@@ -30,13 +28,12 @@ let default_build_command =
       "@doc" {with-doc}
   ]
 ]
-|}))
+|})
   and from_2_7 =
     lazy
       (Opam_file.parse_value
-         (Lexbuf.from_string
-            ~fname:"<internal>"
-            {|
+         ~filename:"<internal>"
+         {|
 [
   [ "dune" "subst" ] {dev}
   [ "dune" "build" "-p" name "-j" jobs
@@ -45,13 +42,12 @@ let default_build_command =
       "@doc" {with-doc}
   ]
 ]
-|}))
+|})
   and from_2_9 =
     lazy
       (Opam_file.parse_value
-         (Lexbuf.from_string
-            ~fname:"<internal>"
-            {|
+         ~filename:"<internal>"
+         {|
 [
   [ "dune" "subst" ] {dev}
   [ "dune" "build" "-p" name "-j" jobs "--promote-install-files=false"
@@ -61,7 +57,7 @@ let default_build_command =
   ]
   [ "dune" "install" "-p" name "--create-install-files" name ]
 ]
-|}))
+|})
   and from_3 ~with_subst ~with_sites ~include_install_alias ~runtest =
     let subst = if with_subst then {|  [ "dune" "subst" ] {dev} |} else "" in
     let promote_install_files =
@@ -74,10 +70,9 @@ let default_build_command =
       else ""
     in
     Opam_file.parse_value
-      (Lexbuf.from_string
-         ~fname:"<internal>"
-         (Printf.sprintf
-            {|
+      ~filename:"<internal>"
+      (Printf.sprintf
+         {|
 [
   %s
   [ "dune" "build" "-p" name "-j" jobs %s
@@ -88,11 +83,11 @@ let default_build_command =
   %s
 ]
 |}
-            subst
-            promote_install_files
-            install_alias
-            runtest
-            install))
+         subst
+         promote_install_files
+         install_alias
+         runtest
+         install)
   in
   fun project package ->
     let version = Dune_project.dune_version project in
@@ -417,8 +412,7 @@ let generate project pkg ~template =
     | None -> Fun.id
     | Some (fname, contents) ->
       let vars_in_template =
-        Lexbuf.from_string ~fname:(Path.to_string fname) contents
-        |> Opam_file.parse
+        Opam_file.parse ~filename:(Path.to_string fname) contents
         |> Opam_file.existing_variables
       in
       List.filter ~f:(fun (v, _) -> not (String.Set.mem vars_in_template v))

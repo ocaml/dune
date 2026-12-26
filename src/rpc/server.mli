@@ -26,20 +26,20 @@ module Session : sig
       If it supports it, [Ok _] is returned. Otherwise [Error _] is returned. *)
   val prepare_notification
     :  _ t
-    -> 'payload Decl.Notification.witness
-    -> ('payload Versioned.Staged.notification, Version_error.t) result
+    -> 'payload Decl.Caller.Notification.t
+    -> ('payload Decl.Staged.notification, Version_error.t) result
 
   (** [send_notification session n a] Send notification [a] defined by [n] to
       [session] *)
-  val send_notification : _ t -> 'a Versioned.Staged.notification -> 'a -> unit Fiber.t
+  val send_notification : _ t -> 'a Decl.Staged.notification -> 'a -> unit Fiber.t
 
   (** [prepare_request t r] prepares a request [r] by checking if [t] supports
       it. If it supports it, [Ok _] is returned. Otherwise [Error _] is
       returned. *)
   val prepare_request
     :  _ t
-    -> ('a, 'b) Decl.Request.witness
-    -> (('a, 'b) Versioned.Staged.request, Version_error.t) result
+    -> ('a, 'b) Decl.Caller.Request.t
+    -> (('a, 'b) Decl.Staged.request, Version_error.t) result
 
   (** [send_request t r id payload] sends a prepared request [r] to [t] with
       [id] and [payload].
@@ -48,7 +48,7 @@ module Session : sig
       closed before a response is received. *)
   val send_request
     :  _ t
-    -> ('a, 'b) Versioned.Staged.request
+    -> ('a, 'b) Decl.Staged.request
     -> Dune_rpc.Private.Id.t
     -> 'a
     -> 'b Fiber.t
@@ -63,7 +63,7 @@ module Session : sig
       closed before a response is received. *)
   val request
     :  _ t
-    -> ('a, 'b) Decl.Request.witness
+    -> ('a, 'b) Decl.Caller.Request.t
     -> Dune_rpc.Private.Id.t
     -> 'a
     -> 'b Fiber.t
@@ -112,36 +112,36 @@ module Handler : sig
     -> unit
     -> 'a t
 
-  (** [implement_request handler decl callback] Add a request to [handler] using
-      [callback] as the implementation and [decl] as the metadata *)
+  (** [implement_request handler callee callback] Add a request to [handler] using
+      [callback] as the implementation and [callee] as the versioned spec. *)
   val implement_request
     :  's t
-    -> ('a, 'b) Decl.request
+    -> ('a, 'b) Decl.Callee.Request.t
     -> ('s Session.t -> 'a -> 'b Fiber.t)
     -> unit
 
   val implement_request_with_id
     :  's t
-    -> ('a, 'b) Decl.request
+    -> ('a, 'b) Decl.Callee.Request.t
     -> ('s Session.t -> Dune_rpc.Private.Id.t -> 'a -> 'b Fiber.t)
     -> unit
 
-  (** [implement_notification handler decl callback] Add a notification to
-      [handler] using [callback] as the implementation and [decl] as the
-      metadata *)
+  (** [implement_notification handler callee callback] Add a notification to
+      [handler] using [callback] as the implementation and [callee] as the
+      versioned spec. *)
   val implement_notification
     :  's t
-    -> 'a Decl.notification
+    -> 'a Decl.Callee.Notification.t
     -> ('s Session.t -> 'a -> unit Fiber.t)
     -> unit
 
-  (** [declare_notification handler decl] Declares that this server may send
-      notifications according to metadata [decl]. *)
-  val declare_notification : 's t -> 'a Decl.notification -> unit
+  (** [declare_notification handler caller] Declares that this server may send
+      notifications according to [caller]. *)
+  val declare_notification : 's t -> _ Decl.Caller.Notification.t -> unit
 
-  (** [declare_request handle decl] declares that this server may send requests
-      according to the metadata [decl]. *)
-  val declare_request : 's t -> ('a, 'b) Decl.request -> unit
+  (** [declare_request handler caller] Declares that this server may send
+      requests according to [caller]. *)
+  val declare_request : 's t -> (_, _) Decl.Caller.Request.t -> unit
 
   (** [implement_long_poll t proc_diff source ~equal ~diff] will implement long
       polling routines to sync the state observed through [source]. [equal] is used to
@@ -149,7 +149,7 @@ module Handler : sig
       efficient operations to bring the state up to date. *)
   val implement_long_poll
     :  _ t
-    -> 'diff Procedures.Poll.t
+    -> 'diff Decl.Callee.Poll.t
     -> 'state Long_poll.Source.t
     -> equal:('state -> 'state -> bool)
     -> diff:(last:'state option -> now:'state -> 'diff)
@@ -169,7 +169,7 @@ module Handler : sig
 
     val implement_poll
       :  's t
-      -> 'a Procedures.Poll.t
+      -> 'a Decl.Callee.Poll.t
       -> on_poll:('s Session.t -> 'a option Fiber.t)
       -> on_cancel:('s Session.t -> unit Fiber.t)
       -> unit

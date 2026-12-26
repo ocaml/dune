@@ -26,8 +26,6 @@ module Request = struct
 end
 
 module Decl = struct
-  module Decl = Dune_rpc.Decl
-
   let marshal () =
     let to_ data = Marshal.from_string data in
     let from value = Marshal.to_string value ~sharing:true in
@@ -35,10 +33,12 @@ module Decl = struct
   ;;
 
   let make method_ ~resp =
-    let v1 = Decl.Request.make_current_gen ~req:(marshal ()) ~resp ~version:1 in
-    Decl.Request.make
+    Dune_rpc.Decl.Spec.Request.create
       ~method_:(Dune_rpc.Method.Name.of_string ("action/" ^ method_))
-      ~generations:[ v1 ]
+      ~version:1
+      ~req:(marshal ())
+      ~resp
+    |> Dune_rpc.Decl.Both.Request.singleton
   ;;
 
   let exec = make "exec" ~resp:(marshal ())

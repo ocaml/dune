@@ -111,11 +111,13 @@ let start ~name ~rpc_fd =
   let connection = Client.Connection.of_fd rpc_fd in
   Dune_trace.emit Action (fun () ->
     Dune_trace.Event.Action.Runner.runner_event ~name Connection_established);
+  let caller = Dune_rpc.Decl.Both.Request.caller in
+  let callee = Dune_rpc.Decl.Both.Request.callee in
   let private_menu : Client.proc list =
-    [ Client.Request Decl.ready
-    ; Handle_request (Decl.exec, exec_process t)
-    ; Handle_request (Decl.cancel_build, cancel_build t ~name)
-    ; Handle_request (Decl.finish_build, finish_build t)
+    [ Client.Request (caller Decl.ready)
+    ; Handle_request (callee Decl.exec, exec_process t)
+    ; Handle_request (callee Decl.cancel_build, cancel_build t ~name)
+    ; Handle_request (callee Decl.finish_build, finish_build t)
     ]
   in
   let initialize =
@@ -124,7 +126,7 @@ let start ~name ~rpc_fd =
     Dune_rpc.Initialize.Request.create ~id
   in
   Client.client ~private_menu connection initialize ~f:(fun client ->
-    Client.Versioned.prepare_request client (Dune_rpc.Decl.Request.witness Decl.ready)
+    Client.Versioned.prepare_request client (caller Decl.ready)
     >>= function
     | Error version_error ->
       User_error.raise

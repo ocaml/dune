@@ -8,12 +8,15 @@ open Common
 let print pp = Format.printf "%a@." Pp.to_fmt pp
 let print_dyn dyn = print (Dyn.pp dyn)
 let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.unit Conv.unit
-let witness = Decl.Request.witness decl
+let witness = Decl.Both.Request.caller decl
+let decl_callee = Decl.Both.Request.callee decl
 
 let server_request_decl =
   simple_request ~method_:(Method.Name.of_string "server-request") Conv.unit Conv.unit
 ;;
 
+let server_request_caller = Decl.Both.Request.caller server_request_decl
+let server_request_callee = Decl.Both.Request.callee server_request_decl
 let () = Printexc.record_backtrace false
 
 type callback =
@@ -59,7 +62,7 @@ let test callback =
     let rpc = handler callback in
     let () =
       let cb _ () = failwith "never works" in
-      Handler.implement_request rpc decl cb
+      Handler.implement_request rpc decl_callee cb
     in
     rpc
   in
@@ -76,7 +79,7 @@ let test callback =
     ; id = Id.make (Atom "test-client")
     }
   in
-  test ~init ~client ~handler ~private_menu:[ Request decl ] ()
+  test ~init ~client ~handler ~private_menu:[ Request witness ] ()
 ;;
 
 let%expect_test "termination is always called" =
@@ -245,7 +248,7 @@ let%expect_test "server-side pending request fails on client disconnect" =
   let handler =
     let on_upgrade session _menu = Fiber.Ivar.fill upgraded_session session in
     let rpc = Handler.create ~on_init ~on_upgrade () in
-    let () = Handler.declare_request rpc server_request_decl in
+    let () = Handler.declare_request rpc server_request_caller in
     rpc
   in
   let init =
@@ -259,7 +262,7 @@ let%expect_test "server-side pending request fails on client disconnect" =
     let client () =
       let private_menu =
         [ Client.Handle_request
-            ( server_request_decl
+            ( server_request_callee
             , fun () ->
                 let* () = Fiber.Ivar.fill client_request_started () in
                 Fiber.Ivar.read release_client_request )
@@ -278,7 +281,7 @@ let%expect_test "server-side pending request fails on client disconnect" =
       let id = Id.make (Atom "server-request") in
       let* result =
         Fiber.collect_errors (fun () ->
-          Session.request session (Decl.Request.witness server_request_decl) id ())
+          Session.request session server_request_caller id ())
       in
       match result with
       | Ok () -> Code_error.raise "server request unexpectedly completed" []
@@ -350,7 +353,7 @@ let%expect_test "server-side pending request keeps a response read before close"
   let handler =
     let on_upgrade session _menu = Fiber.Ivar.fill upgraded_session session in
     let rpc = Handler.create ~on_init ~on_upgrade () in
-    let () = Handler.declare_request rpc server_request_decl in
+    let () = Handler.declare_request rpc server_request_caller in
     rpc
   in
   let init =
@@ -363,7 +366,7 @@ let%expect_test "server-side pending request keeps a response read before close"
     let client_chan, sessions = setup_direct_client_server () in
     let client () =
       let private_menu =
-        [ Client.Handle_request (server_request_decl, fun () -> Fiber.return ()) ]
+        [ Client.Handle_request (server_request_callee, fun () -> Fiber.return ()) ]
       in
       Client.connect_with_menu client_chan init ~private_menu ~f:(fun _client ->
         Fiber.Ivar.read response_written)
@@ -372,11 +375,7 @@ let%expect_test "server-side pending request keeps a response read before close"
       let* session = Fiber.Ivar.read upgraded_session in
       let* result =
         Fiber.collect_errors (fun () ->
-          Session.request
-            session
-            (Decl.Request.witness server_request_decl)
-            server_request_id
-            ())
+          Session.request session server_request_caller server_request_id ())
       in
       match result with
       | Ok () ->
@@ -409,7 +408,7 @@ let%expect_test "client-side reply write raises on disconnect" =
   let handler =
     let on_upgrade session _menu = Fiber.Ivar.fill upgraded_session session in
     let rpc = Handler.create ~on_init ~on_upgrade () in
-    let () = Handler.declare_request rpc server_request_decl in
+    let () = Handler.declare_request rpc server_request_caller in
     rpc
   in
   let init =
@@ -423,7 +422,7 @@ let%expect_test "client-side reply write raises on disconnect" =
     let client () =
       let private_menu =
         [ Drpc.Client.Handle_request
-            ( server_request_decl
+            ( server_request_callee
             , fun () ->
                 let* () = Fiber.Ivar.fill client_request_started () in
                 Fiber.Ivar.read release_client_request )
@@ -443,7 +442,7 @@ let%expect_test "client-side reply write raises on disconnect" =
       let id = Id.make (Atom "server-request") in
       let* result =
         Fiber.collect_errors (fun () ->
-          Session.request session (Decl.Request.witness server_request_decl) id ())
+          Session.request session server_request_caller id ())
       in
       match result with
       | Ok () -> Code_error.raise "server request unexpectedly completed" []
@@ -480,7 +479,7 @@ let%expect_test "client-side reply write raises on disconnect" =
 let%expect_test "client-side request write raises after close" =
   let handler =
     let rpc = Handler.create ~on_init () in
-    let () = Handler.implement_request rpc decl (fun _ () -> Fiber.return ()) in
+    let () = Handler.implement_request rpc decl_callee (fun _ () -> Fiber.return ()) in
     rpc
   in
   let init =
@@ -495,7 +494,7 @@ let%expect_test "client-side request write raises after close" =
       Drpc.Client.connect_with_menu
         client_chan
         init
-        ~private_menu:[ Request decl ]
+        ~private_menu:[ Request witness ]
         ~f:(fun client ->
           let* () =
             printfn "client: closing channel";
@@ -528,7 +527,7 @@ let%expect_test "client-side request write raises after close" =
 let%expect_test "buffered packet read after session close" =
   let handler =
     let rpc = Handler.create ~on_init () in
-    Handler.implement_request rpc decl (fun _ () ->
+    Handler.implement_request rpc decl_callee (fun _ () ->
       printfn "server: handling request";
       Fiber.return ());
     rpc
@@ -559,7 +558,7 @@ let%expect_test "buffered packet read after session close" =
       Client.connect_with_menu
         client_chan
         init
-        ~private_menu:[ Request decl ]
+        ~private_menu:[ Request witness ]
         ~f:(fun _client ->
           let unexpected_resp =
             Packet.Response (Id.make (Atom "unknown"), Ok (Sexp.Atom "unexpected"))
@@ -672,7 +671,7 @@ let%expect_test "connect_with_menu closes channel on preemptive abort" =
     let params =
       Conv.to_sexp Message.sexp { Message.payload = None; message = "server abort" }
     in
-    let call = { Call.method_ = Procedures.Server_side.abort.decl.method_; params } in
+    let call = { Call.method_ = Procedures.Server_side.abort_method; params } in
     Conv.to_sexp Packet.sexp (Packet.Notification call)
   in
   let chan =
@@ -756,7 +755,7 @@ let%expect_test "on_terminate raising after on_upgrade failure does not kill ser
         Fiber.return ())
     in
     let rpc = Handler.create ~on_init ~on_upgrade ~on_terminate () in
-    Handler.implement_request rpc decl (fun _ () ->
+    Handler.implement_request rpc decl_callee (fun _ () ->
       printfn "server: handled client-2 request";
       Fiber.return ());
     rpc
@@ -777,7 +776,7 @@ let%expect_test "on_terminate raising after on_upgrade failure does not kill ser
           Drpc.Client.connect_with_menu
             client1_chan
             (make_init client1_id)
-            ~private_menu:[ Request decl ]
+            ~private_menu:[ Request witness ]
             ~f:(fun _ -> Chan.close client1_chan))
       in
       Fiber.Ivar.fill client1_done ()
@@ -787,7 +786,7 @@ let%expect_test "on_terminate raising after on_upgrade failure does not kill ser
       Drpc.Client.connect_with_menu
         client2_chan
         (make_init client2_id)
-        ~private_menu:[ Request decl ]
+        ~private_menu:[ Request witness ]
         ~f:(fun client ->
           let* resp = request_exn client witness () in
           (match resp with
@@ -878,8 +877,8 @@ let%expect_test "buffered log followed by abort after version menu does not dead
       Conv.to_sexp
         Version_negotiation.Response.sexp
         (Version_negotiation.Response.create
-           [ Procedures.Server_side.log.decl.method_, 1
-           ; Procedures.Server_side.abort.decl.method_, 1
+           [ Procedures.Server_side.log_method, 1
+           ; Procedures.Server_side.abort_method, 1
            ])
     in
     Conv.to_sexp
@@ -890,12 +889,12 @@ let%expect_test "buffered log followed by abort after version menu does not dead
     let params =
       Conv.to_sexp Message.sexp { Message.payload = None; message = "hello" }
     in
-    let call = { Call.method_ = Procedures.Server_side.log.decl.method_; params } in
+    let call = { Call.method_ = Procedures.Server_side.log_method; params } in
     Conv.to_sexp Packet.sexp (Packet.Notification call)
   in
   let abort_pkt =
     let params = Conv.to_sexp Message.sexp { Message.payload = None; message = "bye" } in
-    let call = { Call.method_ = Procedures.Server_side.abort.decl.method_; params } in
+    let call = { Call.method_ = Procedures.Server_side.abort_method; params } in
     Conv.to_sexp Packet.sexp (Packet.Notification call)
   in
   let step = ref 0 in
@@ -978,8 +977,7 @@ let%expect_test "buffered log followed by error after version menu does not dead
     let menu =
       Conv.to_sexp
         Version_negotiation.Response.sexp
-        (Version_negotiation.Response.create
-           [ Procedures.Server_side.log.decl.method_, 1 ])
+        (Version_negotiation.Response.create [ Procedures.Server_side.log_method, 1 ])
     in
     Conv.to_sexp
       Packet.sexp
@@ -989,7 +987,7 @@ let%expect_test "buffered log followed by error after version menu does not dead
     let params =
       Conv.to_sexp Message.sexp { Message.payload = None; message = "hello" }
     in
-    let call = { Call.method_ = Procedures.Server_side.log.decl.method_; params } in
+    let call = { Call.method_ = Procedures.Server_side.log_method; params } in
     Conv.to_sexp Packet.sexp (Packet.Notification call)
   in
   let bad_resp =
@@ -1113,7 +1111,7 @@ let%expect_test "buffered response after terminate does not raise unexpected res
         (Mock_client.connect_with_menu
            chan
            init
-           ~private_menu:[ Request decl ]
+           ~private_menu:[ Request witness ]
            ~f:(fun client ->
              let* staged = Mock_client.Versioned.prepare_request client witness in
              let staged =
@@ -1150,7 +1148,7 @@ let%expect_test "server rejects duplicate in-flight request id with Invalid_requ
   in
   let handler =
     let rpc = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) () in
-    Handler.implement_request rpc block_decl (fun _ () ->
+    Handler.implement_request rpc (Decl.Both.Request.callee block_decl) (fun _ () ->
       let* () = Fiber.Ivar.fill started () in
       Fiber.Ivar.read release);
     rpc
@@ -1237,31 +1235,34 @@ let%expect_test "server rejects duplicate in-flight request id with Invalid_requ
 
 let%expect_test "server aborts session cleanly on invalid notifications" =
   let unnegotiated_decl =
-    Decl.Notification.make
+    Decl.Spec.Notification.create
       ~method_:(Method.Name.of_string "unnegotiated")
-      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version:1 ]
+      ~version:1
+      ~payload:Conv.unit
+    |> Decl.Callee.Notification.singleton
   in
   let int_decl =
-    Decl.Notification.make
+    Decl.Spec.Notification.create
       ~method_:(Method.Name.of_string "notify-int")
-      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.int ~version:1 ]
+      ~version:1
+      ~payload:Conv.int
+    |> Decl.Callee.Notification.singleton
   in
   let upgrade_decl =
-    Decl.Notification.make
+    Decl.Spec.Notification.create
       ~method_:(Method.Name.of_string "notify-upgrade")
-      ~generations:
-        [ Decl.Notification.make_gen
-            ~conv:Conv.int
-            ~upgrade:(fun _ -> failwith "upgrade boom")
-            ~downgrade:Fun.id
-            ~version:1
-        ]
+      ~version:1
+      ~payload:Conv.int
+    |> Decl.Callee.Notification.singleton
+    |> Decl.Callee.Notification.map_payload ~f:(fun _ -> failwith "upgrade boom")
   in
   let run_case label call =
     printfn "=== %s ===" label;
     let handler =
       let rpc = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) () in
-      Handler.declare_notification rpc Procedures.Server_side.abort;
+      Handler.declare_notification
+        rpc
+        (Decl.Both.Notification.caller Procedures.Server_side.abort);
       Handler.implement_notification rpc unnegotiated_decl (fun _ () -> Fiber.return ());
       Handler.implement_notification rpc int_decl (fun _ _ -> Fiber.return ());
       Handler.implement_notification rpc upgrade_decl (fun _ _ -> Fiber.return ());
@@ -1310,7 +1311,7 @@ let%expect_test "server aborts session cleanly on invalid notifications" =
       let* _init_resp = read_packet () in
       let menu_req =
         Version_negotiation.Request.create
-          [ Procedures.Server_side.abort.decl.method_, [ 1 ]
+          [ Procedures.Server_side.abort_method, [ 1 ]
           ; Method.Name.of_string "notify-int", [ 1 ]
           ; Method.Name.of_string "notify-upgrade", [ 1 ]
           ]
@@ -1450,12 +1451,12 @@ let%expect_test "client validates version_menu response against offered versions
     ~f:(fun _ -> Fiber.return ());
   let log_pkt =
     let params = Conv.to_sexp Message.sexp { Message.payload = None; message = "hi" } in
-    let call = { Call.method_ = Procedures.Server_side.log.decl.method_; params } in
+    let call = { Call.method_ = Procedures.Server_side.log_method; params } in
     Conv.to_sexp Packet.sexp (Packet.Notification call)
   in
   run_case
     ~label:"unoffered server notification version"
-    ~menu_entries:[ Procedures.Server_side.log.decl.method_, 99 ]
+    ~menu_entries:[ Procedures.Server_side.log_method, 99 ]
     ~extra_reads:[ (fun () -> Fiber.return (Some log_pkt)) ]
     ~f:(fun _ -> Fiber.return ());
   [%expect

@@ -1,7 +1,6 @@
 open Import
 open Types
 open Exported_types
-module Rpc_versioned = Versioned
 
 module type Public = sig
   type t
@@ -24,12 +23,12 @@ module type Public = sig
 
     val prepare_request
       :  t
-      -> ('a, 'b) Decl.Request.witness
+      -> ('a, 'b) Decl.Caller.Request.t
       -> (('a, 'b) request, Version_error.t) result fiber
 
     val prepare_notification
       :  t
-      -> 'a Decl.Notification.witness
+      -> 'a Decl.Caller.Notification.t
       -> ('a notification, Version_error.t) result fiber
   end
 
@@ -80,14 +79,15 @@ end
 module type S = sig
   include
     Public
-    with type ('a, 'b) Versioned.request = ('a, 'b) Rpc_versioned.Staged.request
-     and type 'a Versioned.notification = 'a Rpc_versioned.Staged.notification
+    with type ('a, 'b) Versioned.request = ('a, 'b) Decl.Staged.request
+     and type 'a Versioned.notification = 'a Decl.Staged.notification
 
   type proc =
-    | Request : ('a, 'b) Decl.request -> proc
-    | Notification : 'a Decl.notification -> proc
-    | Poll : 'a Procedures.Poll.t -> proc
-    | Handle_request : ('a, 'b) Decl.request * ('a -> 'b fiber) -> proc
+    | Request : (_, _) Decl.Caller.Request.t -> proc
+    | Notification : _ Decl.Caller.Notification.t -> proc
+    | Poll : _ Decl.Caller.Poll.t -> proc
+    | Handle_request : ('a, 'b) Decl.Callee.Request.t * ('a -> 'b fiber) -> proc
+    | Handle_notification : 'a Decl.Callee.Notification.t * ('a -> unit fiber) -> proc
 
   val connect_with_menu
     :  ?handler:Handler.t
@@ -436,10 +436,11 @@ struct
     | Ok res ->
       (match decode res with
        | Ok s -> Fiber.return (Ok s)
-       | Error e ->
+       | Error (Decl.Staged.Conversion e) -> Fiber.return (Error e)
+       | Error (Decl.Staged.Wire e) ->
          terminate_with_error
            t
-           "response not matched by decl"
+           "response not matched by procedure"
            [ "e", Response.Error.to_dyn e ])
   ;;
 
@@ -452,21 +453,22 @@ struct
   ;;
 
   module Versioned = struct
-    type ('a, 'b) request = ('a, 'b) Rpc_versioned.Staged.request
-    type 'a notification = 'a Rpc_versioned.Staged.notification
+    type ('a, 'b) request = ('a, 'b) Decl.Staged.request
+    type 'a notification = 'a Decl.Staged.notification
 
-    let prepare_request t (decl : _ Decl.Request.witness) =
+    let prepare_request t caller =
       let+ handler = require_handler t in
-      V.Handler.prepare_request handler decl
+      V.Handler.prepare_request handler caller
     ;;
 
-    let prepare_notification (type a) t (decl : a Decl.Notification.witness) =
+    let prepare_notification t caller =
       let+ handler = require_handler t in
-      V.Handler.prepare_notification handler decl
+      V.Handler.prepare_notification handler caller
     ;;
   end
 
   let request t id ({ encode_req; decode_resp } : _ Versioned.request) req =
+    let* () = Fiber.return () in
     let req = encode_req req in
     let* res = request_untyped t (id, req) in
     match res with
@@ -534,8 +536,7 @@ struct
     let create sub client id =
       let+ handler = require_handler client in
       let open Result.O in
-      let+ poll = V.Handler.prepare_request handler (Sub.poll sub)
-      and+ cancel = V.Handler.prepare_notification handler (Sub.poll_cancel sub) in
+      let+ { Decl.Staged.poll; cancel } = V.Handler.prepare_poll handler sub in
       { poll; cancel; client; id; pending_request_id = None; active = true }
     ;;
 
@@ -655,7 +656,7 @@ struct
         | Packet.Notification n ->
           if Handler_state.is_pre_handshake t.handler
           then
-            if Method.Name.equal n.method_ Procedures.Server_side.abort.decl.method_
+            if Method.Name.equal n.method_ Procedures.Server_side.abort_method
             then (
               match Conv.of_sexp Message.sexp n.params with
               | Ok msg -> t.on_preemptive_abort msg
@@ -758,27 +759,36 @@ struct
   end
 
   type proc =
-    | Request : ('a, 'b) Decl.request -> proc
-    | Notification : 'a Decl.notification -> proc
-    | Poll : 'a Procedures.Poll.t -> proc
-    | Handle_request : ('a, 'b) Decl.request * ('a -> 'b Fiber.t) -> proc
+    | Request : (_, _) Decl.Caller.Request.t -> proc
+    | Notification : _ Decl.Caller.Notification.t -> proc
+    | Poll : _ Decl.Caller.Poll.t -> proc
+    | Handle_request : ('a, 'b) Decl.Callee.Request.t * ('a -> 'b Fiber.t) -> proc
+    | Handle_notification : 'a Decl.Callee.Notification.t * ('a -> unit Fiber.t) -> proc
 
   let setup_versioning ~private_menu ~(handler : Handler.t) =
     let module Builder = V.Builder in
     let t : unit Builder.t = Builder.create () in
     List.iter Procedures.Builtin.declared_by_client ~f:(function
-      | Procedures.Builtin.Request decl -> Builder.declare_request t decl
-      | Procedures.Builtin.Notification decl -> Builder.declare_notification t decl);
-    Builder.implement_notification t Procedures.Server_side.abort (fun () ->
-      handler.abort);
-    Builder.implement_notification t Procedures.Server_side.log (fun () -> handler.log);
+      | Procedures.Builtin.Request proc ->
+        Builder.declare_request t (Decl.Both.Request.caller proc)
+      | Procedures.Builtin.Notification proc ->
+        Builder.declare_notification t (Decl.Both.Notification.caller proc));
+    Builder.implement_notification
+      t
+      (Decl.Both.Notification.callee Procedures.Server_side.abort)
+      (fun () -> handler.abort);
+    Builder.implement_notification
+      t
+      (Decl.Both.Notification.callee Procedures.Server_side.log)
+      (fun () -> handler.log);
     List.iter private_menu ~f:(function
       | Handle_request (r, h) -> Builder.implement_request t r (fun () -> h)
+      | Handle_notification (n, h) -> Builder.implement_notification t n (fun () -> h)
       | Request r -> Builder.declare_request t r
       | Notification n -> Builder.declare_notification t n
       | Poll p ->
-        Builder.declare_request t (Procedures.Poll.poll p);
-        Builder.declare_notification t (Procedures.Poll.cancel p));
+        Builder.declare_request t (Decl.Caller.Poll.poll p);
+        Builder.declare_notification t (Decl.Caller.Poll.cancel p));
     t
   ;;
 

@@ -33,7 +33,10 @@ module List_methods : sig
   val sexp : (t, Conv.values) Conv.t
 end
 
-val status : (unit, Status.t) Decl.Request.t
-val pkg_enabled : (unit, bool) Decl.Request.t
-val simulate_file_watcher_queue_overflow : (unit, Queue_overflow.response) Decl.Request.t
-val list_methods : (unit, List_methods.t) Decl.Request.t
+val status : (unit, Status.t) Decl.Both.Request.t
+val pkg_enabled : (unit, bool) Decl.Both.Request.t
+
+val simulate_file_watcher_queue_overflow
+  : (unit, Queue_overflow.response) Decl.Both.Request.t
+
+val list_methods : (unit, List_methods.t) Decl.Both.Request.t

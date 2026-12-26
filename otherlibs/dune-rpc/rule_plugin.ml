@@ -381,22 +381,19 @@ let user_error_of_exn = function
 let user_message_to_string = Stdune.User_message.to_string
 
 let load_rules =
-  let generation =
-    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:5
-  in
-  Types.Decl.Request.make
+  Decl.Spec.Request.create
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/load-rules")
-    ~generations:[ generation ]
+    ~version:5
+    ~req:Request.sexp
+    ~resp:response
+  |> Decl.Both.Request.singleton
 ;;
 
 let query =
-  let generation =
-    Types.Decl.Request.make_current_gen
-      ~req:Query.Request.sexp
-      ~resp:(Conv.list Query.Response.sexp)
-      ~version:2
-  in
-  Types.Decl.Request.make
+  Decl.Spec.Request.create
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/query")
-    ~generations:[ generation ]
+    ~version:2
+    ~req:Query.Request.sexp
+    ~resp:(Conv.list Query.Response.sexp)
+  |> Decl.Both.Request.singleton
 ;;

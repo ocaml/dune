@@ -4,25 +4,31 @@ open Dune_rpc
 
 let () = Printexc.record_backtrace false
 
-let conv_to_digest conv =
-  let sexp_string = Sexp.to_string (Conv.sexp_for_digest conv) in
-  if String.length sexp_string < 32
-  then sexp_string
-  else Digest.to_hex (Digest.string sexp_string)
+let conv_to_digest_sexp sexp =
+  let s = Sexp.to_string sexp in
+  if String.length s < 32 then s else Stdlib.Digest.to_hex (Stdlib.Digest.string s)
 ;;
 
-let print_request_generations generations =
-  List.iter generations ~f:(fun (version, Decl.Generation.T conv) ->
-    Printf.printf
-      "  Version %d:\n    Request: %s\n    Response: %s\n"
-      version
-      (conv_to_digest conv.req)
-      (conv_to_digest conv.resp))
-;;
-
-let print_notification_generations generations =
-  List.iter generations ~f:(fun (version, Decl.Generation.T conv) ->
-    Printf.printf "  Version %d:\n    Payload: %s\n" version (conv_to_digest conv.req))
+let print_shapes shapes =
+  let current_method = ref None in
+  List.iter shapes ~f:(fun ({ Decl.Description.method_; version }, shape) ->
+    (match !current_method with
+     | Some prev when Method.Name.equal prev method_ -> ()
+     | _ ->
+       current_method := Some method_;
+       Printf.printf "%s\n" (Method.Name.to_string method_));
+    match shape with
+    | Decl.Shape.Request { req; resp } ->
+      Printf.printf
+        "  Version %d:\n    Request: %s\n    Response: %s\n"
+        version
+        (conv_to_digest_sexp req)
+        (conv_to_digest_sexp resp)
+    | Decl.Shape.Notification { payload } ->
+      Printf.printf
+        "  Version %d:\n    Payload: %s\n"
+        version
+        (conv_to_digest_sexp payload))
 ;;
 
 let%expect_test "sexp_for_digest" =
@@ -78,12 +84,12 @@ let%expect_test "sexp_for_digest" =
 let%expect_test "print digests for all declared RPCs" =
   List.iter Procedures.Builtin.all ~f:(fun proc ->
     match proc with
-    | Procedures.Builtin.Request decl ->
-      Printf.printf "%s\n" (Method.Name.to_string decl.decl.method_);
-      print_request_generations decl.generations
-    | Procedures.Builtin.Notification decl ->
-      Printf.printf "%s\n" (Method.Name.to_string decl.decl.method_);
-      print_notification_generations decl.generations);
+    | Procedures.Builtin.Request proc ->
+      Decl.Both.Request.callee proc |> Decl.Callee.Request.shapes_exn |> print_shapes
+    | Procedures.Builtin.Notification proc ->
+      Decl.Both.Notification.callee proc
+      |> Decl.Callee.Notification.shapes_exn
+      |> print_shapes);
   [%expect
     {|
     ping

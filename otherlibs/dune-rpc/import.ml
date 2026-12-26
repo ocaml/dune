@@ -3,6 +3,7 @@ include struct
   module Sexp = Sexp
   module String = String
   module List = List
+  module Nonempty_list = Nonempty_list
   module Either = Either (* Needed for backwards compat *)
   module Int = Int
   module Poly = Poly

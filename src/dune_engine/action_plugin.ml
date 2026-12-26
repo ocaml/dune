@@ -167,8 +167,14 @@ module Server = struct
   ;;
 
   let implement_handler handler =
-    Handler.implement_request handler Rpc.initialize initialize;
-    Handler.implement_request handler Rpc.build_deps build_deps
+    Handler.implement_request
+      handler
+      (Dune_rpc.Decl.Both.Request.callee Rpc.initialize)
+      initialize;
+    Handler.implement_request
+      handler
+      (Dune_rpc.Decl.Both.Request.callee Rpc.build_deps)
+      build_deps
   ;;
 end
 

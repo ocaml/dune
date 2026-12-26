@@ -239,8 +239,9 @@ struct
         invalid_arg "Dune_rules_plugin: Fiber.collect_errors returned no exceptions"
     in
     let private_menu =
-      [ Client.Handle_request (Protocol.load_rules, handle_request)
-      ; Client.Request Protocol.query
+      [ Client.Handle_request
+          (Rpc.Decl.Both.Request.callee Protocol.load_rules, handle_request)
+      ; Client.Request (Rpc.Decl.Both.Request.caller Protocol.query)
       ]
     in
     Client.connect_with_menu ~private_menu chan initialize ~f:(fun client ->
@@ -249,7 +250,7 @@ struct
         let+ prepared =
           Client.Versioned.prepare_request
             client
-            (Rpc.Decl.Request.witness Protocol.query)
+            (Rpc.Decl.Both.Request.caller Protocol.query)
         in
         match prepared with
         | Ok req -> Some req

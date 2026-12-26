@@ -113,6 +113,6 @@ val user_error_of_exn : exn -> Stdune.User_message.t option
 val user_message_to_string : Stdune.User_message.t -> string
 
 val load_rules
-  : (Request.t, (Sexp.t list, Stdune.User_message.t) result) Types.Decl.Request.t
+  : (Request.t, (Sexp.t list, Stdune.User_message.t) result) Decl.Both.Request.t
 
-val query : (Query.Request.t, Query.Response.t list) Types.Decl.Request.t
+val query : (Query.Request.t, Query.Response.t list) Decl.Both.Request.t

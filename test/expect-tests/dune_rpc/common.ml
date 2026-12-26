@@ -130,8 +130,10 @@ let setup_direct_client_server () =
 let test ?(private_menu = []) ?(real_methods = true) ~client ~handler ~init () =
   if real_methods
   then
-    Handler.implement_notification handler Procedures.Public.shutdown (fun _ _ ->
-      failwith "shutdown called");
+    Handler.implement_notification
+      handler
+      (Decl.Both.Notification.callee Procedures.Public.shutdown)
+      (fun _ _ -> failwith "shutdown called");
   let run =
     let client_chan, sessions, connect = setup_client_server () in
     let client () =
@@ -155,12 +157,11 @@ let simple_request
       (req : (a, Conv.values) Conv.t)
       (resp : (b, Conv.values) Conv.t)
   =
-  let v = Decl.Request.make_current_gen ~req ~resp ~version in
-  Decl.Request.make ~method_ ~generations:[ v ]
+  Decl.Spec.Request.create ~method_ ~version ~req ~resp |> Decl.Both.Request.singleton
 ;;
 
-let request_exn client witness n =
-  let* staged = Drpc.Client.Versioned.prepare_request client witness in
+let request_exn client caller n =
+  let* staged = Drpc.Client.Versioned.prepare_request client caller in
   let staged =
     match staged with
     | Ok s -> s

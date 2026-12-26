@@ -14,15 +14,9 @@ let init ?(id = Id.make (Csexp.Atom "test-client")) ?(version = 1, 1) () =
   }
 ;;
 
-let v1 =
-  Decl.Request.make_current_gen ~req:Id.sexp ~resp:(Conv.option Conv.int) ~version:1
-;;
-
-let sub_proc =
-  Dune_rpc.Procedures.Poll.make (Dune_rpc.Procedures.Poll.Name.make "pulse") [ v1 ]
-;;
-
+let sub_proc = Decl.Both.Poll.singleton ~name:"pulse" ~version:1 ~resp:Conv.int
 let sub_decl = Sub.of_procedure sub_proc
+let sub_callee = Decl.Both.Poll.callee sub_proc
 let version = 3, 0
 let init = init ~version ()
 let rpc () = Rpc.Server.Handler.create ~on_init ()
@@ -35,7 +29,7 @@ let server f =
       printfn "server: polling cancelled";
       Fiber.return ()
     in
-    Rpc.Server.Handler.For_tests.implement_poll rpc sub_proc ~on_poll ~on_cancel
+    Rpc.Server.Handler.For_tests.implement_poll rpc sub_callee ~on_poll ~on_cancel
   in
   rpc
 ;;
@@ -45,7 +39,7 @@ let server_long_poll svar =
   let () =
     Rpc.Server.Handler.implement_long_poll
       rpc
-      sub_proc
+      sub_callee
       (Rpc.Long_poll.Source.Svar svar)
       ~equal:Int.equal
       ~diff:(fun ~last ~now ->
@@ -74,10 +68,13 @@ let ping_decl =
   simple_request ~method_:(Method.Name.of_string "test-ping") Conv.unit Conv.int
 ;;
 
-let ping_witness = Decl.Request.witness ping_decl
+let ping_witness = Decl.Both.Request.caller ping_decl
 
 let add_ping rpc =
-  Rpc.Server.Handler.implement_request rpc ping_decl (fun _ () -> Fiber.return 42)
+  Rpc.Server.Handler.implement_request
+    rpc
+    (Decl.Both.Request.callee ping_decl)
+    (fun _ () -> Fiber.return 42)
 ;;
 
 let%expect_test "long polling - client side termination" =
@@ -104,7 +101,7 @@ let%expect_test "long polling - client side termination" =
       incr state;
       Fiber.return (Some !state))
   in
-  test ~init ~client ~handler ~private_menu:[ Poll sub_proc ] ();
+  test ~init ~client ~handler ~private_menu:[ Poll sub_decl ] ();
   [%expect
     {|
     client: received 1
@@ -121,7 +118,7 @@ let server_long_poll_computed r =
   let () =
     Rpc.Server.Handler.implement_long_poll
       rpc
-      sub_proc
+      sub_callee
       (Rpc.Long_poll.Source.Computed
          { get = (fun () -> !r); poll_every = Time.Span.of_secs 0.01 })
       ~equal:Int.equal
@@ -144,7 +141,7 @@ let%expect_test "long polling - computed (poll/ref) source" =
     let* () = print_next "second" poller in
     Client.Stream.cancel poller
   in
-  test ~init ~client ~handler ~private_menu:[ Poll sub_proc ] ();
+  test ~init ~client ~handler ~private_menu:[ Poll sub_decl ] ();
   [%expect
     {|
     client: first received 1
@@ -178,7 +175,7 @@ let%expect_test "long polling - server side termination" =
       incr state;
       Fiber.return (if !state = 3 then None else Some !state))
   in
-  test ~init ~client ~handler ~private_menu:[ Poll sub_proc ] ();
+  test ~init ~client ~handler ~private_menu:[ Poll sub_decl ] ();
   [%expect
     {|
     client: long polling
@@ -217,7 +214,7 @@ let%expect_test "long polling - client cancels while request is in-flight" =
          let+ () = Fiber.fork_and_join_unit req (Fiber.Ivar.fill ready_to_cancel) in
          printfn "client: finishing session")
   in
-  test ~init ~client ~handler ~private_menu:[ Poll sub_proc ] ();
+  test ~init ~client ~handler ~private_menu:[ Poll sub_decl ] ();
   [%expect
     {|
     client: received 1
@@ -261,7 +258,7 @@ let%expect_test "long polling - connection remains usable after in-flight cancel
     | Ok n -> printfn "client: ping %d" n
     | Error error -> printfn "%s" (Dyn.to_string (Response.Error.to_dyn error))
   in
-  test ~init ~client ~handler ~private_menu:[ Poll sub_proc; Request ping_decl ] ();
+  test ~init ~client ~handler ~private_menu:[ Poll sub_decl; Request ping_witness ] ();
   [%expect
     {|
     client: poll received 1
@@ -302,7 +299,7 @@ let%expect_test "long polling - cancelled explicit poll id can be reused" =
     let* () = Fiber.Svar.write svar 2 in
     print_next "second poll" poller
   in
-  test ~init ~client ~handler ~private_menu:[ Poll sub_proc ] ();
+  test ~init ~client ~handler ~private_menu:[ Poll sub_decl ] ();
   [%expect
     {|
     client: first poll received 1
@@ -330,7 +327,7 @@ let%expect_test "long polling - late response after cancel is ignored" =
       printfn "server: polling cancelled";
       Fiber.Ivar.fill release_response ()
     in
-    Rpc.Server.Handler.For_tests.implement_poll rpc sub_proc ~on_poll ~on_cancel;
+    Rpc.Server.Handler.For_tests.implement_poll rpc sub_callee ~on_poll ~on_cancel;
     add_ping rpc;
     rpc
   in
@@ -349,7 +346,7 @@ let%expect_test "long polling - late response after cancel is ignored" =
     | Ok n -> printfn "client: ping %d" n
     | Error error -> printfn "%s" (Dyn.to_string (Response.Error.to_dyn error))
   in
-  test ~init ~client ~handler ~private_menu:[ Poll sub_proc; Request ping_decl ] ();
+  test ~init ~client ~handler ~private_menu:[ Poll sub_decl; Request ping_witness ] ();
   [%expect
     {|
     client: cancelling
@@ -370,7 +367,7 @@ let%expect_test "long polling - session close cancels in-flight poll" =
       Client.connect_with_menu
         client_chan
         init
-        ~private_menu:[ Poll sub_proc ]
+        ~private_menu:[ Poll sub_decl ]
         ~f:(fun client ->
           let* poller = poll_exn client in
           let* () = Fiber.Svar.write svar 1 in
@@ -415,7 +412,7 @@ let%expect_test "long polling - session close retains idle poller state" =
     let rpc = rpc () in
     Rpc.Server.Handler.implement_long_poll
       rpc
-      sub_proc
+      sub_callee
       (Rpc.Long_poll.Source.Computed
          { get = read_current; poll_every = Time.Span.of_secs 0.01 })
       ~equal:( == )
@@ -428,7 +425,7 @@ let%expect_test "long polling - session close retains idle poller state" =
       Client.connect_with_menu
         client_chan
         init
-        ~private_menu:[ Poll sub_proc ]
+        ~private_menu:[ Poll sub_decl ]
         ~f:(fun client ->
           set_initial_state ();
           let* poller = poll_exn client in
@@ -462,7 +459,7 @@ let%expect_test "long polling - session close retains in-flight poller state" =
     let rpc = rpc () in
     Rpc.Server.Handler.implement_long_poll
       rpc
-      sub_proc
+      sub_callee
       (Rpc.Long_poll.Source.Svar svar)
       ~equal:( == )
       ~diff:(fun ~last:_ ~now:_ -> 0);
@@ -474,7 +471,7 @@ let%expect_test "long polling - session close retains in-flight poller state" =
       Client.connect_with_menu
         client_chan
         init
-        ~private_menu:[ Poll sub_proc ]
+        ~private_menu:[ Poll sub_decl ]
         ~f:(fun client ->
           let* poller = poll_exn client in
           let* (_ : int option) = Client.Stream.next poller in
@@ -554,7 +551,7 @@ let%expect_test "long polling - cancelling one poller does not stop another" =
     in
     Fiber.return ()
   in
-  test ~init ~client ~handler ~private_menu:[ Poll sub_proc ] ();
+  test ~init ~client ~handler ~private_menu:[ Poll sub_decl ] ();
   [%expect
     {|
     client: first poll received 1
@@ -585,7 +582,7 @@ let%expect_test "long polling - Stream.cancel does not leak cancelled entries in
         pending_cancel := None;
         Fiber.Ivar.fill ivar ()
     in
-    Rpc.Server.Handler.For_tests.implement_poll rpc sub_proc ~on_poll ~on_cancel;
+    Rpc.Server.Handler.For_tests.implement_poll rpc sub_callee ~on_poll ~on_cancel;
     rpc
   in
   let rec cancel_n client n =
@@ -618,7 +615,7 @@ let%expect_test "long polling - Stream.cancel does not leak cancelled entries in
     printfn "live_words growth bounded: %b" (after - before < 5000);
     Fiber.return ()
   in
-  test ~init ~client ~handler ~private_menu:[ Poll sub_proc ] ();
+  test ~init ~client ~handler ~private_menu:[ Poll sub_decl ] ();
   [%expect
     {|
     live_words growth bounded: false
@@ -743,7 +740,7 @@ let%expect_test "long polling - wire-level late response after cancel is ignored
     Mock_client.connect_with_menu
       chan
       init
-      ~private_menu:[ Poll sub_proc; Request ping_decl ]
+      ~private_menu:[ Poll sub_decl; Request ping_witness ]
       ~f:(fun client ->
         let* poller =
           Mock_client.poll client sub_decl
@@ -787,7 +784,7 @@ let%expect_test "long polling - Stream.next after disconnect returns None" =
     let rpc = rpc () in
     Rpc.Server.Handler.implement_long_poll
       rpc
-      sub_proc
+      sub_callee
       (Rpc.Long_poll.Source.Svar svar)
       ~equal:Int.equal
       ~diff:(fun ~last:_ ~now -> now);
@@ -799,7 +796,7 @@ let%expect_test "long polling - Stream.next after disconnect returns None" =
       Client.connect_with_menu
         client_chan
         init
-        ~private_menu:[ Poll sub_proc ]
+        ~private_menu:[ Poll sub_decl ]
         ~f:(fun client ->
           let* poller = poll_exn client in
           let* first = Client.Stream.next poller in

@@ -4,6 +4,7 @@ open Types
 type t = Method.Version.t Method.Name.Map.t
 
 let find = Method.Name.Map.find
+let filter_methods t ~f = Method.Name.Map.filteri t ~f:(fun k _ -> f k)
 
 let select_common ~local_versions ~remote_versions =
   match Method.Name.Map.of_list remote_versions with

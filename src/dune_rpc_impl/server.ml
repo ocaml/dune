@@ -381,6 +381,10 @@ let handler (t : t) : unit Handler.t =
     cancel_build_requests_for_session t session
   in
   let rpc = Handler.create ~on_terminate ~on_init ~on_upgrade:Rule_plugin.on_upgrade () in
+  let req_callee = Dune_rpc.Decl.Both.Request.callee in
+  let req_caller = Dune_rpc.Decl.Both.Request.caller in
+  let notif_callee = Dune_rpc.Decl.Both.Notification.callee in
+  let notif_caller = Dune_rpc.Decl.Both.Notification.caller in
   let () =
     let module Error = Build_system_error in
     let diff ~last ~(now : Error.Set.t) =
@@ -406,7 +410,7 @@ let handler (t : t) : unit Handler.t =
     in
     Handler.implement_long_poll
       rpc
-      Procedures.Poll.diagnostic
+      (Dune_rpc.Decl.Both.Poll.callee Procedures.Poll.diagnostic)
       (Source.Svar Build_system.errors)
       ~equal:Error.Set.equal
       ~diff
@@ -441,7 +445,7 @@ let handler (t : t) : unit Handler.t =
     in
     Handler.implement_long_poll
       rpc
-      Procedures.Poll.running_jobs
+      (Dune_rpc.Decl.Both.Poll.callee Procedures.Poll.running_jobs)
       (Source.Svar Running_jobs.jobs)
       ~equal:Running_jobs.equal
       ~diff
@@ -506,16 +510,19 @@ let handler (t : t) : unit Handler.t =
     in
     Handler.implement_long_poll
       rpc
-      Procedures.Poll.progress
+      (Dune_rpc.Decl.Both.Poll.callee Procedures.Poll.progress)
       (Source.Computed { get; poll_every = Time.Span.of_secs 0.2 })
       ~equal
       ~diff
   in
   let () =
-    Handler.declare_notification rpc Procedures.Server_side.abort;
-    Handler.declare_notification rpc Procedures.Server_side.log
+    Handler.declare_notification rpc (notif_caller Procedures.Server_side.abort);
+    Handler.declare_notification rpc (notif_caller Procedures.Server_side.log)
   in
-  let () = Handler.implement_request rpc Procedures.Public.ping (fun _ -> Fiber.return) in
+  let () =
+    Handler.implement_request rpc (req_callee Procedures.Public.ping) (fun _ ->
+      Fiber.return)
+  in
   let diagnostics_of_errors errors =
     List.map errors ~f:(fun error ->
       match Build_system_error.description error with
@@ -533,7 +540,7 @@ let handler (t : t) : unit Handler.t =
       | Failure errors ->
         Dune_rpc.Build_outcome_with_diagnostics.Failure (diagnostics_of_errors errors)
     in
-    Handler.implement_request_with_id rpc decl handler
+    Handler.implement_request_with_id rpc (req_callee decl) handler
   in
   let () =
     (* Hardcoding the version is sufficient because this command is unstable and
@@ -558,7 +565,7 @@ let handler (t : t) : unit Handler.t =
   let () =
     Handler.implement_notification
       rpc
-      Procedures.Public.cancel_request
+      (notif_callee Procedures.Public.cancel_request)
       (fun session request_id -> cancel_build_request t session request_id)
   in
   let () =
@@ -601,7 +608,7 @@ let handler (t : t) : unit Handler.t =
             Dune_rpc.Build_outcome_with_diagnostics.Failure
               (diagnostics_of_errors other_errors))
     in
-    Handler.implement_request_with_id rpc Procedures.Public.format f
+    Handler.implement_request_with_id rpc (req_callee Procedures.Public.format) f
   in
   let () =
     let f _ () =
@@ -615,7 +622,7 @@ let handler (t : t) : unit Handler.t =
         in
         `Ok
     in
-    Handler.implement_request rpc Procedures.Public.flush_file_watcher f
+    Handler.implement_request rpc (req_callee Procedures.Public.flush_file_watcher) f
   in
   let () =
     let f session request_id () =
@@ -629,7 +636,10 @@ let handler (t : t) : unit Handler.t =
          | Success -> Ok
          | Failure _ -> Build_failed)
     in
-    Handler.implement_request_with_id rpc Decl.simulate_file_watcher_queue_overflow f
+    Handler.implement_request_with_id
+      rpc
+      (req_callee Decl.simulate_file_watcher_queue_overflow)
+      f
   in
   let () =
     let shutdown _ () =
@@ -644,7 +654,7 @@ let handler (t : t) : unit Handler.t =
       in
       Scheduler.shutdown `Ok
     in
-    Handler.implement_notification rpc Procedures.Public.shutdown shutdown
+    Handler.implement_notification rpc (notif_callee Procedures.Public.shutdown) shutdown
   in
   let () =
     let f _ () =
@@ -657,27 +667,27 @@ let handler (t : t) : unit Handler.t =
       in
       Fiber.return { Status.clients }
     in
-    Handler.implement_request rpc Decl.status f
+    Handler.implement_request rpc (req_callee Decl.status) f
   in
   let () =
     let f _ () =
       let { Handler.requests; notifications } = Handler.registered_procedures rpc in
       Fiber.return { Decl.List_methods.requests; notifications }
     in
-    Handler.implement_request rpc Decl.list_methods f
+    Handler.implement_request rpc (req_callee Decl.list_methods) f
   in
   let () =
     let f _ () =
       let+ workspace = Memo.run (Workspace.workspace ()) in
       Workspace.pkg_enabled workspace
     in
-    Handler.implement_request rpc Decl.pkg_enabled f
+    Handler.implement_request rpc (req_callee Decl.pkg_enabled) f
   in
   let () =
     let f _ () =
       current_errors () |> List.map ~f:Diagnostics.diagnostic_of_error |> Fiber.return
     in
-    Handler.implement_request rpc Procedures.Public.diagnostics f
+    Handler.implement_request rpc (req_callee Procedures.Public.diagnostics) f
   in
   let () =
     let f _ { Dune_rpc.Promote_targets.files; matching } =
@@ -698,7 +708,7 @@ let handler (t : t) : unit Handler.t =
         in
         Fiber.return (Dune_rpc.Build_outcome_with_diagnostics.Failure warnings)
     in
-    Handler.implement_request rpc Procedures.Public.promote_many f
+    Handler.implement_request rpc (req_callee Procedures.Public.promote_many) f
   in
   let () =
     let f _ path =
@@ -710,7 +720,7 @@ let handler (t : t) : unit Handler.t =
       in
       Fiber.return ()
     in
-    Handler.implement_request rpc Procedures.Public.promote f
+    Handler.implement_request rpc (req_callee Procedures.Public.promote) f
   in
   let () =
     let f _ () =
@@ -738,11 +748,11 @@ let handler (t : t) : unit Handler.t =
           })
       |> Fiber.return
     in
-    Handler.implement_request rpc Procedures.Public.pending_promotions f
+    Handler.implement_request rpc (req_callee Procedures.Public.pending_promotions) f
   in
   let () =
     let f _ () = Fiber.return Path.Build.(to_string root) in
-    Handler.implement_request rpc Procedures.Public.build_dir f
+    Handler.implement_request rpc (req_callee Procedures.Public.build_dir) f
   in
   let () =
     let f _ () =
@@ -785,11 +795,11 @@ let handler (t : t) : unit Handler.t =
       ; clients
       }
     in
-    Handler.implement_request rpc Procedures.Public.server_info f
+    Handler.implement_request rpc (req_callee Procedures.Public.server_info) f
   in
   let () =
     let f _ () = Fiber.return (Scheduler.concurrency ()) in
-    Handler.implement_request rpc Procedures.Public.get_concurrency f
+    Handler.implement_request rpc (req_callee Procedures.Public.get_concurrency) f
   in
   let () =
     let f _ n =
@@ -800,7 +810,7 @@ let handler (t : t) : unit Handler.t =
       let+ () = Scheduler.set_concurrency n in
       Scheduler.concurrency ()
     in
-    Handler.implement_request rpc Procedures.Public.set_concurrency f
+    Handler.implement_request rpc (req_callee Procedures.Public.set_concurrency) f
   in
   let () =
     let f _ (path, `Contents contents) =
@@ -814,17 +824,17 @@ let handler (t : t) : unit Handler.t =
       in
       Dune_lang.Format.format_string ~version contents
     in
-    Handler.implement_request rpc Procedures.Public.format_dune_file f
+    Handler.implement_request rpc (req_callee Procedures.Public.format_dune_file) f
   in
   let () =
     let f _ req = Fiber.return (read_job_output req) in
-    Handler.implement_request rpc Procedures.Public.job_output f
+    Handler.implement_request rpc (req_callee Procedures.Public.job_output) f
   in
   Action_plugin.Server.implement_handler rpc;
-  Handler.declare_request rpc Dune_rpc.Rule_plugin.load_rules;
+  Handler.declare_request rpc (req_caller Dune_rpc.Rule_plugin.load_rules);
   Handler.implement_request
     rpc
-    Dune_rpc.Rule_plugin.query
+    (req_callee Dune_rpc.Rule_plugin.query)
     Rule_plugin.Invocation.handle_query;
   rpc
 ;;

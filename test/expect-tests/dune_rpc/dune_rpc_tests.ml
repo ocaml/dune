@@ -102,11 +102,11 @@ let%expect_test "call method with matching versions" =
                (Response.Error.create ~kind:Invalid_request ~message:"0 not allowed" ()))
         else Fiber.return (x + x)
       in
-      Handler.implement_request rpc decl cb
+      Handler.implement_request rpc (Decl.Both.Request.callee decl) cb
     in
     rpc
   in
-  let witness = Decl.Request.witness decl in
+  let witness = Decl.Both.Request.caller decl in
   let client client =
     printfn "client: sending request";
     let* resp = request_exn client witness 5 in
@@ -126,7 +126,7 @@ let%expect_test "call method with matching versions" =
     ; id = Id.make (Atom "test-client")
     }
   in
-  test ~init ~client ~handler ~private_menu:[ Request decl ] ();
+  test ~init ~client ~handler ~private_menu:[ Request witness ] ();
   [%expect
     {|
     client: sending request
@@ -142,13 +142,13 @@ let%expect_test "call method with no matching versions" =
     let rpc = Handler.create ~on_init () in
     let () =
       let cb _ x = Fiber.return (x + x) in
-      Handler.implement_request rpc decl cb
+      Handler.implement_request rpc (Decl.Both.Request.callee decl) cb
     in
     rpc
   in
   let client client =
     printfn "client: preparing request";
-    let* resp = Client.Versioned.prepare_request client (Decl.Request.witness decl) in
+    let* resp = Client.Versioned.prepare_request client (Decl.Both.Request.caller decl) in
     (match resp with
      | Error e -> printfn "client: error %s" (Dune_rpc.Version_error.message e)
      | Ok _ -> assert false);
@@ -163,11 +163,16 @@ let%expect_test "call method with no matching versions" =
   let decl' =
     simple_request ~method_:(Method.Name.of_string "double") ~version:2 Conv.int Conv.int
   in
-  test ~init ~client ~handler ~private_menu:[ Request decl' ] ();
+  test
+    ~init
+    ~client
+    ~handler
+    ~private_menu:[ Request (Decl.Both.Request.caller decl') ]
+    ();
   [%expect
     {|
     client: preparing request
-    client: error invalid method
+    client: error remote and local have no common version for method
     server: finished. |}]
 ;;
 
@@ -185,32 +190,17 @@ module Add = struct
         ; all : int
         }
 
-  let v1_only =
-    Decl.Request.make_current_gen
+  let method_ = Method.Name.of_string "add"
+
+  let v1_rpc =
+    Decl.Spec.Request.create
+      ~method_
+      ~version:1
       ~req:(Conv.pair Conv.int Conv.int)
       ~resp:Conv.int
-      ~version:1
   ;;
 
-  let v1 =
-    let upgrade_req (x, y) = { x; y; others = [] } in
-    let downgrade_req { x; y; others = _ } = x, y in
-    let upgrade_resp x = No_others x in
-    let downgrade_resp = function
-      | No_others x -> x
-      | With_others { xy; all = _ } -> xy
-    in
-    Decl.Request.make_gen
-      ~req:(Conv.pair Conv.int Conv.int)
-      ~resp:Conv.int
-      ~upgrade_req
-      ~downgrade_req
-      ~upgrade_resp
-      ~downgrade_resp
-      ~version:1
-  ;;
-
-  let v2 =
+  let v2_rpc =
     let req =
       let open Conv in
       record
@@ -232,16 +222,23 @@ module Add = struct
           | No_others x -> case x no_others
           | With_others { xy; all } -> case (xy, all) with_others)
     in
-    Decl.Request.make_current_gen ~req ~resp ~version:2
+    Decl.Spec.Request.create ~method_ ~version:2 ~req ~resp
   ;;
 end
 
-let add_v1_only =
-  Decl.Request.make ~method_:(Method.Name.of_string "add") ~generations:[ Add.v1_only ]
-;;
+let add_v1_only = Decl.Both.Request.singleton Add.v1_rpc
 
 let add_v1_v2 =
-  Decl.Request.make ~method_:(Method.Name.of_string "add") ~generations:[ Add.v1; Add.v2 ]
+  Decl.Both.Request.singleton Add.v1_rpc
+  |> Decl.Both.Request.map_req
+       ~upgrade:(fun (x, y) -> { Add.x; y; others = [] })
+       ~downgrade:(fun { Add.x; y; others = _ } -> x, y)
+  |> Decl.Both.Request.map_resp
+       ~upgrade:(fun x -> Add.No_others x)
+       ~downgrade:(function
+         | Add.No_others x -> x
+         | With_others { xy; all = _ } -> xy)
+  |> Decl.Both.Request.add Add.v2_rpc
 ;;
 
 let%expect_test "client is newer than server" =
@@ -249,7 +246,7 @@ let%expect_test "client is newer than server" =
     let rpc = Handler.create ~on_init () in
     let () =
       let cb _ (x, y) = Fiber.return (x + y) in
-      Handler.implement_request rpc add_v1_only cb
+      Handler.implement_request rpc (Decl.Both.Request.callee add_v1_only) cb
     in
     rpc
   in
@@ -258,7 +255,7 @@ let%expect_test "client is newer than server" =
     let+ resp =
       request_exn
         client
-        (Decl.Request.witness add_v1_v2)
+        (Decl.Both.Request.caller add_v1_v2)
         { x = 10; y = 15; others = [ -25 ] }
     in
     match resp with
@@ -272,7 +269,12 @@ let%expect_test "client is newer than server" =
     ; id = Id.make (Atom "test-client")
     }
   in
-  test ~private_menu:[ Request add_v1_v2 ] ~init ~client ~handler ();
+  test
+    ~private_menu:[ Request (Decl.Both.Request.caller add_v1_v2) ]
+    ~init
+    ~client
+    ~handler
+    ();
   [%expect
     {|
     client: sending request
@@ -289,13 +291,13 @@ let%expect_test "client is older than server" =
         | [] -> Fiber.return (Add.No_others (x + y))
         | _ :: _ -> assert false
       in
-      Handler.implement_request rpc add_v1_v2 cb
+      Handler.implement_request rpc (Decl.Both.Request.callee add_v1_v2) cb
     in
     rpc
   in
   let client client =
     printfn "client: sending request";
-    let+ resp = request_exn client (Decl.Request.witness add_v1_only) (20, 30) in
+    let+ resp = request_exn client (Decl.Both.Request.caller add_v1_only) (20, 30) in
     match resp with
     | Error _ -> assert false
     | Ok x -> printfn "client: %d" x
@@ -306,7 +308,12 @@ let%expect_test "client is older than server" =
     ; id = Id.make (Atom "test-client")
     }
   in
-  test ~private_menu:[ Request add_v1_only ] ~init ~client ~handler ();
+  test
+    ~private_menu:[ Request (Decl.Both.Request.caller add_v1_only) ]
+    ~init
+    ~client
+    ~handler
+    ();
   [%expect
     {|
     client: sending request
@@ -319,7 +326,7 @@ let%expect_test "server to client request" =
   let client_finish = Fiber.Ivar.create () in
   let pool = Fiber.Pool.create () in
   let on_upgrade session _menu =
-    let witness = Decl.Request.witness decl in
+    let witness = Decl.Both.Request.caller decl in
     let* () =
       Fiber.Pool.task pool ~f:(fun () ->
         let* () = Fiber.Pool.close pool in
@@ -332,7 +339,7 @@ let%expect_test "server to client request" =
     Fiber.Ivar.fill client_finish ()
   in
   let handler = Handler.create ~on_init ~on_upgrade () in
-  Handler.declare_request handler decl;
+  Handler.declare_request handler (Decl.Both.Request.caller decl);
   let client _ =
     Fiber.fork_and_join_unit
       (fun () -> Fiber.Ivar.read client_finish)
@@ -350,7 +357,7 @@ let%expect_test "server to client request" =
     ~handler
     ~private_menu:
       [ Handle_request
-          ( decl
+          ( Decl.Both.Request.callee decl
           , let doubler x =
               print_endline "client: received request from server";
               Fiber.return (x * 2)
@@ -618,19 +625,47 @@ let%expect_test "Registry.Dune.of_file returns Error on invalid where address" =
 ;;
 
 let%expect_test "format and add request wire formats" =
-  let check (_, Decl.Generation.T { req; upgrade_req; downgrade_req; _ }) value =
-    let sexp = Conv.to_sexp req (downgrade_req value) in
+  let check_req proc ~version value =
+    let caller = Decl.Both.Request.caller proc in
+    let callee = Decl.Both.Request.callee proc in
+    let { Decl.Description.method_; _ } =
+      Nonempty_list.hd (Decl.Caller.Request.descriptions caller)
+    in
+    let menu =
+      match Menu.of_list [ method_, version ] with
+      | Ok m -> m
+      | Error _ -> Code_error.raise "unexpected duplicate" []
+    in
+    let staged =
+      match Decl.Caller.Request.prepare caller menu with
+      | Ok s -> s
+      | Error e -> raise (Version_error.E e)
+    in
+    let module V = Versioned.Make (Fiber) in
+    let received = ref None in
+    let exception Stop in
+    let b = V.Builder.create () in
+    V.Builder.implement_request b callee (fun () req ->
+      received := Some req;
+      raise Stop);
+    let handler = V.Builder.to_handler b ~menu in
+    let ({ Call.params = sexp; _ } as call) = staged.encode_req value in
     print_endline (Sexp.to_string sexp);
-    let decoded = Conv.of_sexp req sexp |> Result.map ~f:upgrade_req in
-    printfn "round trip: %b" (Poly.equal decoded (Ok value))
+    (match
+       Scheduler.run
+         (Scheduler.create ())
+         (V.Handler.handle_request handler () (Id.make (Atom "1"), call))
+     with
+     | (_ : Response.t) -> ()
+     | exception Stop -> ());
+    printfn "round trip: %b" (Poly.equal !received (Some value))
   in
-  List.iter Procedures.Public.format_dune_file.generations ~f:(fun gen ->
-    check gen ("dune", `Contents "contents"));
+  check_req Procedures.Public.format_dune_file ~version:1 ("dune", `Contents "contents");
   [%expect
     {|
     ((contents contents) (path dune))
     round trip: true |}];
-  check Add.v2 { Add.x = 2; y = 7; others = [ -1; 3 ] };
+  check_req add_v1_v2 ~version:2 { Add.x = 2; y = 7; others = [ -1; 3 ] };
   [%expect
     {|
     ((others (-1 3)) (x 2) (y 7))
@@ -662,17 +697,45 @@ let%expect_test "V1 diagnostic record wire format" =
     ; related = [ { Diagnostic.Related.loc; message } ]
     }
   in
-  List.iter
-    Procedures.Public.diagnostics.generations
-    ~f:(fun (version, Decl.Generation.T { resp; upgrade_resp; downgrade_resp; _ }) ->
-      if version = 1
-      then
-        List.iter [ minimal; full ] ~f:(fun diagnostic ->
-          let value = [ diagnostic ] in
-          let sexp = Conv.to_sexp resp (downgrade_resp value) in
-          print_endline (Sexp.to_string sexp);
-          let decoded = Conv.of_sexp resp sexp |> Result.map ~f:upgrade_resp in
-          printfn "round trip: %b" (Poly.equal decoded (Ok value))));
+  let menu =
+    match Menu.of_list [ Method.Name.of_string "diagnostics", 1 ] with
+    | Ok m -> m
+    | Error _ -> Code_error.raise "unexpected duplicate" []
+  in
+  let staged =
+    match
+      Decl.Caller.Request.prepare
+        (Decl.Both.Request.caller Procedures.Public.diagnostics)
+        menu
+    with
+    | Ok s -> s
+    | Error e -> raise (Version_error.E e)
+  in
+  let module V = Versioned.Make (Fiber) in
+  List.iter [ minimal; full ] ~f:(fun diagnostic ->
+    let value = [ diagnostic ] in
+    let b = V.Builder.create () in
+    V.Builder.implement_request
+      b
+      (Decl.Both.Request.callee Procedures.Public.diagnostics)
+      (fun () () -> Fiber.return value);
+    let handler = V.Builder.to_handler b ~menu in
+    let sexp =
+      match
+        Scheduler.run
+          (Scheduler.create ())
+          (V.Handler.handle_request
+             handler
+             ()
+             ( Id.make (Atom "1")
+             , { Call.method_ = Method.Name.of_string "diagnostics"; params = List [] } ))
+      with
+      | Ok s -> s
+      | Error e -> raise (Response.Error.E e)
+    in
+    print_endline (Sexp.to_string sexp);
+    let decoded = staged.decode_resp sexp in
+    printfn "round trip: %b" (Poly.equal decoded (Ok value)));
   [%expect
     {|
     (((id 7) (message (Tag (Verbatim message))) (promotion ()) (related ()) (targets ())))
@@ -699,19 +762,46 @@ let%expect_test "V1 diagnostic upgrade preserves untagged style without dimming"
   let print_pp pp =
     Pp.to_dyn Stdune.User_message.Style.to_dyn pp |> Dyn.to_string |> print_endline
   in
-  List.iter
-    Procedures.Public.diagnostics.generations
-    ~f:(fun (version, Decl.Generation.T { resp; upgrade_resp; downgrade_resp; _ }) ->
-      if version = 1
-      then (
-        let sexp = Conv.to_sexp resp (downgrade_resp [ diag ]) in
-        match Conv.of_sexp resp sexp |> Result.map ~f:upgrade_resp with
-        | Error _ -> print_endline "error"
-        | Ok [ upgraded ] ->
-          print_pp upgraded.message;
-          List.iter upgraded.related ~f:(fun (r : Diagnostic.Related.t) ->
-            print_pp r.message)
-        | Ok _ -> print_endline "unexpected"));
+  let menu =
+    match Menu.of_list [ Method.Name.of_string "diagnostics", 1 ] with
+    | Ok m -> m
+    | Error _ -> Code_error.raise "unexpected duplicate" []
+  in
+  let staged =
+    match
+      Decl.Caller.Request.prepare
+        (Decl.Both.Request.caller Procedures.Public.diagnostics)
+        menu
+    with
+    | Ok s -> s
+    | Error e -> raise (Version_error.E e)
+  in
+  let module V = Versioned.Make (Fiber) in
+  let b = V.Builder.create () in
+  V.Builder.implement_request
+    b
+    (Decl.Both.Request.callee Procedures.Public.diagnostics)
+    (fun () () -> Fiber.return [ diag ]);
+  let handler = V.Builder.to_handler b ~menu in
+  let sexp =
+    match
+      Scheduler.run
+        (Scheduler.create ())
+        (V.Handler.handle_request
+           handler
+           ()
+           ( Id.make (Atom "1")
+           , { Call.method_ = Method.Name.of_string "diagnostics"; params = List [] } ))
+    with
+    | Ok s -> s
+    | Error e -> raise (Response.Error.E e)
+  in
+  (match staged.decode_resp sexp with
+   | Error _ -> print_endline "error"
+   | Ok [ upgraded ] ->
+     print_pp upgraded.message;
+     List.iter upgraded.related ~f:(fun (r : Diagnostic.Related.t) -> print_pp r.message)
+   | Ok _ -> print_endline "unexpected");
   [%expect
     {|
     Tag (Ansi_styles [], Verbatim "boom")
@@ -722,16 +812,19 @@ let%expect_test "V1 diagnostic upgrade preserves untagged style without dimming"
 let%expect_test "public client can invoke build request without private menu" =
   let handler =
     let rpc = Handler.create ~on_init () in
-    Handler.implement_request rpc Procedures.Public.build (fun _ targets ->
-      match targets with
-      | [ "ok" ] -> Fiber.return Build_outcome_with_diagnostics.Success
-      | _ ->
-        let err =
-          Compound_user_error.make
-            ~main:(Stdune.User_message.make [ Pp.text "failed" ])
-            ~related:[]
-        in
-        Fiber.return (Build_outcome_with_diagnostics.Failure [ err ]));
+    Handler.implement_request
+      rpc
+      (Decl.Both.Request.callee Procedures.Public.build)
+      (fun _ targets ->
+         match targets with
+         | [ "ok" ] -> Fiber.return Build_outcome_with_diagnostics.Success
+         | _ ->
+           let err =
+             Compound_user_error.make
+               ~main:(Stdune.User_message.make [ Pp.text "failed" ])
+               ~related:[]
+           in
+           Fiber.return (Build_outcome_with_diagnostics.Failure [ err ]));
     rpc
   in
   let client client =
@@ -776,7 +869,10 @@ let%expect_test "Rpc.Client reports Connection_dead when writing to a closed ses
       in
       let handler =
         let rpc = Handler.create ~on_init () in
-        Handler.implement_request rpc Procedures.Public.ping (fun _ () -> Fiber.return ());
+        Handler.implement_request
+          rpc
+          (Decl.Both.Request.callee Procedures.Public.ping)
+          (fun _ () -> Fiber.return ());
         rpc
       in
       let sessions = Fiber.Stream.In.of_list [ server_session ] in
@@ -856,7 +952,7 @@ let%expect_test "server request handler raising Connection_dead" =
   let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.int Conv.int in
   let handler =
     let rpc = Handler.create ~on_init () in
-    Handler.implement_request rpc decl (fun _ x ->
+    Handler.implement_request rpc (Decl.Both.Request.callee decl) (fun _ x ->
       if x = 0
       then
         raise
@@ -868,7 +964,7 @@ let%expect_test "server request handler raising Connection_dead" =
       else Fiber.return (x + x));
     rpc
   in
-  let witness = Decl.Request.witness decl in
+  let witness = Decl.Both.Request.caller decl in
   let client client =
     let call n =
       let+ resp = Fiber.collect_errors (fun () -> request_exn client witness n) in
@@ -888,7 +984,7 @@ let%expect_test "server request handler raising Connection_dead" =
     call 5
   in
   let init = init () in
-  test ~init ~client ~handler ~private_menu:[ Request decl ] ();
+  test ~init ~client ~handler ~private_menu:[ Request witness ] ();
   [%expect
     {|
     client: call 0 -> Error { payload = None; message = "upstream connection dead"; kind = Code_error }
@@ -902,7 +998,7 @@ let%expect_test "client request handler raising Connection_dead" =
   let client_finish = Fiber.Ivar.create () in
   let pool = Fiber.Pool.create () in
   let on_upgrade session _menu =
-    let witness = Decl.Request.witness decl in
+    let witness = Decl.Both.Request.caller decl in
     let* () =
       Fiber.Pool.task pool ~f:(fun () ->
         let* () = Fiber.Pool.close pool in
@@ -930,7 +1026,7 @@ let%expect_test "client request handler raising Connection_dead" =
     Fiber.Ivar.fill client_finish ()
   in
   let handler = Handler.create ~on_init ~on_upgrade () in
-  Handler.declare_request handler decl;
+  Handler.declare_request handler (Decl.Both.Request.caller decl);
   let client _ =
     Fiber.fork_and_join_unit
       (fun () -> Fiber.Ivar.read client_finish)
@@ -943,7 +1039,7 @@ let%expect_test "client request handler raising Connection_dead" =
     ~handler
     ~private_menu:
       [ Handle_request
-          ( decl
+          ( Decl.Both.Request.callee decl
           , fun x ->
               if x = 0
               then
@@ -967,9 +1063,11 @@ let%expect_test "client request handler raising Connection_dead" =
 let%expect_test "Versioned prepare_request and prepare_notification with multiple decls" =
   let module V = Dune_rpc.Versioned.Make (Rpc.Private.Fiber) in
   let make_notif ~method_ ~version =
-    Decl.Notification.make
+    Decl.Spec.Notification.create
       ~method_:(Method.Name.of_string method_)
-      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version ]
+      ~version
+      ~payload:Conv.unit
+    |> Decl.Caller.Notification.singleton
   in
   let req_v1 =
     simple_request
@@ -977,6 +1075,7 @@ let%expect_test "Versioned prepare_request and prepare_notification with multipl
       ~version:1
       Conv.int
       Conv.int
+    |> Decl.Both.Request.caller
   in
   let req_v2 =
     simple_request
@@ -984,6 +1083,7 @@ let%expect_test "Versioned prepare_request and prepare_notification with multipl
       ~version:2
       Conv.int
       Conv.int
+    |> Decl.Both.Request.caller
   in
   let notif_v1 = make_notif ~method_:"multi-notif" ~version:1 in
   let notif_v2 = make_notif ~method_:"multi-notif" ~version:2 in
@@ -1010,22 +1110,19 @@ let%expect_test "Versioned prepare_request and prepare_notification with multipl
     | Error _ -> Code_error.raise "unexpected duplicate" []
   in
   let handler = V.Builder.to_handler builder ~menu in
-  show_prepare "req v1 (menu=2)" (fun () ->
-    V.Handler.prepare_request handler (Decl.Request.witness req_v1));
-  show_prepare "req v2 (menu=2)" (fun () ->
-    V.Handler.prepare_request handler (Decl.Request.witness req_v2));
+  show_prepare "req v1 (menu=2)" (fun () -> V.Handler.prepare_request handler req_v1);
+  show_prepare "req v2 (menu=2)" (fun () -> V.Handler.prepare_request handler req_v2);
   show_prepare "notif v1 (menu=2)" (fun () ->
-    V.Handler.prepare_notification handler (Decl.Notification.witness notif_v1));
+    V.Handler.prepare_notification handler notif_v1);
   show_prepare "notif v2 (menu=2)" (fun () ->
-    V.Handler.prepare_notification handler (Decl.Notification.witness notif_v2));
+    V.Handler.prepare_notification handler notif_v2);
   let bad_menu =
     match Menu.of_list [ Method.Name.of_string "multi-req", 99 ] with
     | Ok m -> m
     | Error _ -> Code_error.raise "unexpected duplicate" []
   in
   let bad_handler = V.Builder.to_handler builder ~menu:bad_menu in
-  show_prepare "req v1 (menu=99)" (fun () ->
-    V.Handler.prepare_request bad_handler (Decl.Request.witness req_v1));
+  show_prepare "req v1 (menu=99)" (fun () -> V.Handler.prepare_request bad_handler req_v1);
   [%expect
     {|
     req v1 (menu=2): Error: remote and local have no common version for method
@@ -1038,10 +1135,12 @@ let%expect_test "Versioned prepare_request and prepare_notification with multipl
 
 let%expect_test "Versioned.Builder registration invariants" =
   let module V = Dune_rpc.Versioned.Make (Rpc.Private.Fiber) in
-  let make_notif ~method_ ~version =
-    Decl.Notification.make
+  let make_notif ~method_ ~version ~payload =
+    Decl.Spec.Notification.create
       ~method_:(Method.Name.of_string method_)
-      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version ]
+      ~version
+      ~payload
+    |> Decl.Both.Notification.singleton
   in
   let check label f =
     let result =
@@ -1059,34 +1158,37 @@ let%expect_test "Versioned.Builder registration invariants" =
     let d2 =
       simple_request ~method_:(Method.Name.of_string "m") ~version:2 Conv.unit Conv.unit
     in
-    V.Builder.declare_request b d1;
-    V.Builder.implement_request b d2 (fun () () -> Fiber.return ());
+    V.Builder.declare_request b (Decl.Both.Request.caller d1);
+    V.Builder.implement_request b (Decl.Both.Request.callee d2) (fun () () ->
+      Fiber.return ());
     printfn "  registered count=%d" (List.length (V.Builder.registered_procedures b)));
   check "declare then implement notification (distinct decls)" (fun () ->
     let b = V.Builder.create () in
-    let d1 = make_notif ~method_:"m" ~version:1 in
-    let d2 = make_notif ~method_:"m" ~version:2 in
-    V.Builder.declare_notification b d1;
-    V.Builder.implement_notification b d2 (fun () () -> Fiber.return ());
+    let d1 = make_notif ~method_:"m" ~version:1 ~payload:Conv.unit in
+    let d2 = make_notif ~method_:"m" ~version:2 ~payload:Conv.unit in
+    V.Builder.declare_notification b (Decl.Both.Notification.caller d1);
+    V.Builder.implement_notification b (Decl.Both.Notification.callee d2) (fun () () ->
+      Fiber.return ());
     printfn "  registered count=%d" (List.length (V.Builder.registered_procedures b)));
   check "declare request then declare notification (same name)" (fun () ->
     let b = V.Builder.create () in
     let r =
       simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
     in
-    let n = make_notif ~method_:"m" ~version:1 in
-    V.Builder.declare_request b r;
-    V.Builder.declare_notification b n;
+    let n = make_notif ~method_:"m" ~version:1 ~payload:Conv.unit in
+    V.Builder.declare_request b (Decl.Both.Request.caller r);
+    V.Builder.declare_notification b (Decl.Both.Notification.caller n);
     printfn "  registered count=%d" (List.length (V.Builder.registered_procedures b)));
   check "implement notification then declare request (same name)" (fun () ->
     let b = V.Builder.create () in
-    let n = make_notif ~method_:"m" ~version:1 in
+    let n = make_notif ~method_:"m" ~version:1 ~payload:Conv.unit in
     let r =
       simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
     in
-    V.Builder.implement_notification b n (fun () () -> Fiber.return ());
-    V.Builder.declare_request b r);
-  check "duplicate declared request generation (distinct decls)" (fun () ->
+    V.Builder.implement_notification b (Decl.Both.Notification.callee n) (fun () () ->
+      Fiber.return ());
+    V.Builder.declare_request b (Decl.Both.Request.caller r));
+  check "conflicting declared request shape (distinct decls)" (fun () ->
     let b = V.Builder.create () in
     let d1 =
       simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
@@ -1094,22 +1196,32 @@ let%expect_test "Versioned.Builder registration invariants" =
     let d2 =
       simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.int
     in
-    V.Builder.declare_request b d1;
-    V.Builder.declare_request b d2);
-  check "duplicate declared notification generation (distinct decls)" (fun () ->
+    V.Builder.declare_request b (Decl.Both.Request.caller d1);
+    V.Builder.declare_request b (Decl.Both.Request.caller d2));
+  check "conflicting declared notification shape (distinct decls)" (fun () ->
     let b = V.Builder.create () in
-    let d1 = make_notif ~method_:"m" ~version:1 in
-    let d2 = make_notif ~method_:"m" ~version:1 in
-    V.Builder.declare_notification b d1;
-    V.Builder.declare_notification b d2);
+    let d1 = make_notif ~method_:"m" ~version:1 ~payload:Conv.unit in
+    let d2 = make_notif ~method_:"m" ~version:1 ~payload:Conv.int in
+    V.Builder.declare_notification b (Decl.Both.Notification.caller d1);
+    V.Builder.declare_notification b (Decl.Both.Notification.caller d2));
+  check "duplicate implemented request generation" (fun () ->
+    let b = V.Builder.create () in
+    let d1 =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
+    in
+    V.Builder.implement_request b (Decl.Both.Request.callee d1) (fun () () ->
+      Fiber.return ());
+    V.Builder.implement_request b (Decl.Both.Request.callee d1) (fun () () ->
+      Fiber.return ()));
   [%expect
     {|
     declare then implement request (distinct decls): Code_error: attempted to implement and declare method
     declare then implement notification (distinct decls): Code_error: attempted to implement and declare method
     declare request then declare notification (same name): Code_error: attempted to register method as both request and notification
     implement notification then declare request (same name): Code_error: attempted to register method as both request and notification
-    duplicate declared request generation (distinct decls): Code_error: attempted to register duplicate generations for RPC method
-    duplicate declared notification generation (distinct decls): Code_error: attempted to register duplicate generations for RPC method
+    conflicting declared request shape (distinct decls): Code_error: conflicting wire shapes for declared RPC method
+    conflicting declared notification shape (distinct decls): Code_error: conflicting wire shapes for declared RPC method
+    duplicate implemented request generation: Code_error: attempted to register duplicate generations for RPC method
     |}]
 ;;
 
@@ -1124,7 +1236,8 @@ let%expect_test "Builder.to_handler isolates handler from subsequent Builder mut
     | Error _ -> Code_error.raise "duplicate menu entry" []
   in
   let handler = V.Builder.to_handler b ~menu in
-  V.Builder.implement_request b decl (fun () () -> Fiber.return 42);
+  V.Builder.implement_request b (Decl.Both.Request.callee decl) (fun () () ->
+    Fiber.return 42);
   let resp =
     Scheduler.run
       (Scheduler.create ())
@@ -1150,10 +1263,9 @@ let%expect_test
     "Handler.handle_request catches Conv.to_sexp and preserves Response.Error.E"
   =
   let module V = Versioned.Make (Fiber) in
-  let run_req decl =
-    let method_ = decl.Decl.Request.decl.method_ in
+  let run_req ~method_ callee =
     let b = V.Builder.create () in
-    V.Builder.implement_request b decl (fun () x -> Fiber.return x);
+    V.Builder.implement_request b callee (fun () x -> Fiber.return x);
     let menu =
       match Menu.of_list [ method_, 1 ] with
       | Ok menu -> menu
@@ -1180,30 +1292,28 @@ let%expect_test
     | exception exn -> printfn "raised: %s" (Printexc.to_string exn)
   in
   let boom_conv = Conv.iso Conv.int Fun.id (fun _ -> failwith "conv to_sexp boom") in
-  let decl_to_sexp =
-    simple_request
-      ~method_:(Method.Name.of_string "to-sexp-boom")
+  let to_sexp_method = Method.Name.of_string "to-sexp-boom" in
+  let callee_to_sexp =
+    Decl.Spec.Request.create
+      ~method_:to_sexp_method
       ~version:1
-      Conv.int
-      boom_conv
+      ~req:Conv.int
+      ~resp:boom_conv
+    |> Decl.Callee.Request.singleton
   in
-  run_req decl_to_sexp;
+  run_req ~method_:to_sexp_method callee_to_sexp;
   let invalid_err = Response.Error.create ~kind:Invalid_request ~message:"bad input" () in
-  let decl_resp_err =
-    Decl.Request.make
-      ~method_:(Method.Name.of_string "resp-err")
-      ~generations:
-        [ Decl.Request.make_gen
-            ~req:Conv.int
-            ~resp:Conv.int
-            ~upgrade_req:(fun _ -> raise (Response.Error.E invalid_err))
-            ~downgrade_req:Fun.id
-            ~upgrade_resp:Fun.id
-            ~downgrade_resp:Fun.id
-            ~version:1
-        ]
+  let resp_err_method = Method.Name.of_string "resp-err" in
+  let callee_resp_err =
+    Decl.Spec.Request.create
+      ~method_:resp_err_method
+      ~version:1
+      ~req:Conv.int
+      ~resp:Conv.int
+    |> Decl.Callee.Request.singleton
+    |> Decl.Callee.Request.map_req ~f:(fun _ -> raise (Response.Error.E invalid_err))
   in
-  run_req decl_resp_err;
+  run_req ~method_:resp_err_method callee_resp_err;
   [%expect
     {|
     error (Code_error): Unable to encode response
@@ -1216,17 +1326,14 @@ let%expect_test
   =
   let handler = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) () in
   let cancel_conflict =
-    Decl.Notification.make
+    Decl.Spec.Notification.create
       ~method_:(Method.Name.of_string "cancel-poll/dup")
-      ~generations:[ Decl.Notification.make_current_gen ~conv:Id.sexp ~version:1 ]
+      ~version:1
+      ~payload:Id.sexp
+    |> Decl.Callee.Notification.singleton
   in
   Handler.implement_notification handler cancel_conflict (fun _ _ -> Fiber.return ());
-  let poll =
-    Procedures.Poll.make
-      (Procedures.Poll.Name.make "dup")
-      [ Decl.Request.make_current_gen ~req:Id.sexp ~resp:(Conv.option Conv.int) ~version:1
-      ]
-  in
+  let poll = Decl.Callee.Poll.singleton ~name:"dup" ~version:1 ~resp:Conv.int in
   (match
      Handler.For_tests.implement_poll
        handler

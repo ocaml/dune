@@ -166,16 +166,15 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     sum.total_events
     hits
     misses
-    (Option.map sum.last_heap ~f:Bytes_unit.pp |> Option.value ~default:"none")
-    (Option.map sum.trace_path ~f:Path.External.to_string |> Option.value ~default:"none");
+    (Option.value_map sum.last_heap ~default:"none" ~f:Bytes_unit.pp)
+    (Option.value_map sum.trace_path ~default:"none" ~f:Path.External.to_string);
   Monitor_state.reset_trace state;
   let sum_after = Lwd.quick_sample sum_root in
   printfn
     "after reset: retained=%d total=%d path=%s"
     (List.length (Lwd.quick_sample evs_root))
     sum_after.total_events
-    (Option.map sum_after.trace_path ~f:Path.External.to_string
-     |> Option.value ~default:"none");
+    (Option.value_map sum_after.trace_path ~default:"none" ~f:Path.External.to_string);
   Lwd.quick_release evs_root;
   Lwd.quick_release sum_root;
   [%expect
@@ -376,8 +375,10 @@ let%expect_test "repeated build-start with same run_id after finish starts new r
           | Running -> "running"
           | Finished f ->
             let out =
-              Option.map f.stats.outcome ~f:Trace_event.Build_outcome.to_string
-              |> Option.value ~default:"none"
+              Option.value_map
+                f.stats.outcome
+                ~default:"none"
+                ~f:Trace_event.Build_outcome.to_string
             in
             "finished(" ^ out ^ ")"
         in

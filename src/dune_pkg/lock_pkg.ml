@@ -626,8 +626,10 @@ let opam_package_to_lock_file_pkg_single
     Lock_dir.Conditional_choice.singleton_multi [ Solver_env.variables solver_env ] value
   in
   let build_command =
-    Option.map build_command ~f:lockfile_field_choice
-    |> Option.value ~default:Lock_dir.Conditional_choice.empty
+    Option.value_map
+      build_command
+      ~default:Lock_dir.Conditional_choice.empty
+      ~f:lockfile_field_choice
   in
   let depexts =
     if portable_lock_dir
@@ -654,8 +656,8 @@ let opam_package_to_lock_file_pkg_single
     OpamFile.OPAM.install opam_file
     |> opam_commands_to_actions ~packages_in_solution filter_env loc opam_package
     |> make_action
-    |> Option.map ~f:(fun action -> lockfile_field_choice (build_env action))
-    |> Option.value ~default:Lock_dir.Conditional_choice.empty
+    |> Option.value_map ~default:Lock_dir.Conditional_choice.empty ~f:(fun action ->
+      lockfile_field_choice (build_env action))
   in
   let exported_env =
     OpamFile.OPAM.env opam_file |> List.map ~f:opam_env_update_to_env_update

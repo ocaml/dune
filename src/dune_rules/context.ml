@@ -416,8 +416,7 @@ let make_installed_env env name findlib env_nodes profile =
       (Execution_env.Inside_dune.value (In_context (Context_name.build_dir name)))
   in
   Env.extend env ~vars
-  |> Env.extend_env
-       (Option.value ~default:Env.empty (Option.map findlib ~f:Findlib_config.env))
+  |> Env.extend_env (Option.value_map findlib ~default:Env.empty ~f:Findlib_config.env)
   |> Env.extend_env (Env_nodes.extra_env env_nodes profile)
 ;;
 

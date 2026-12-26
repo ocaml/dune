@@ -38,6 +38,12 @@ let value t ~default =
   | None -> default
 ;;
 
+let value_map t ~default ~f =
+  match t with
+  | Some x -> f x
+  | None -> default
+;;
+
 let value_exn = function
   | Some x -> x
   | None -> Code_error.raise "Option.value_exn" []

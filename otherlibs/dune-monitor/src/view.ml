@@ -1126,8 +1126,7 @@ module Trace_view = struct
       and+ { Drawing.Size.width = w; _ } = term_size in
       let pstate = effective_pause_state ~generation:summary.generation pstate in
       let path_str =
-        Option.map summary.trace_path ~f:Path.External.to_string
-        |> Option.value ~default:"<none>"
+        Option.value_map summary.trace_path ~default:"<none>" ~f:Path.External.to_string
         |> Drawing.sanitize_string
       in
       let cache_str =

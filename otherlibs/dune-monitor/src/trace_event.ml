@@ -411,7 +411,7 @@ let summary { cat; name; dur; kind } =
       pid_str ^ format_cmd prog args
     | Sandbox { loc; dir } -> join_opt [ Some name; loc; dir ]
     | Build_start { run_id; _ } ->
-      Option.map run_id ~f:format_run_id |> Option.value ~default:"started"
+      Option.value_map run_id ~default:"started" ~f:format_run_id
     | Build_restart { run_id; reasons } ->
       let reason_part =
         match reasons with

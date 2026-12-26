@@ -437,8 +437,8 @@ let compute_promote_in_source ~promote_in_source ~project ~dir ~mode ~output ~sr
            let into_dir =
              let into_dir =
                (* interpret `(into ...)` relative to the dune file, not the `target_dir` *)
-               Option.map p.into ~f:(fun into -> Path.relative dir into.dir)
-               |> Option.value ~default:dir
+               Option.value_map p.into ~default:dir ~f:(fun into ->
+                 Path.relative dir into.dir)
              in
              let segment =
                Path.descendant src_dir ~of_:dir
@@ -459,9 +459,7 @@ let compute_promote_in_source ~promote_in_source ~project ~dir ~mode ~output ~sr
            Path.reach ~from (Path.source into_dir)
        in
        let into =
-         let loc =
-           Option.map p.into ~f:(fun x -> x.loc) |> Option.value ~default:Loc.none
-         in
+         let loc = Option.value_map p.into ~default:Loc.none ~f:(fun x -> x.loc) in
          Some { Rule.Promote.Into.loc; dir = new_into_dir }
        in
        Promote { p with into })

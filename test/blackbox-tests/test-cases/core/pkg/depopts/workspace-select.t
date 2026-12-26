@@ -120,16 +120,25 @@ A constraint alone does not select foo:
   Solution for dune.lock:
   (no dependencies to lock)
 
-BUG: selecting foo ignores the constraint, even when no version satisfies it:
+Selecting foo applies the constraint, even when no version satisfies it:
 
   $ workspace '(depopts foo) (constraints (foo (= 0.0.1)))'
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
-  - foo.2
+  - foo.0.0.1
   $ workspace '(depopts foo) (constraints (foo (= 3)))'
   $ dune_pkg_lock_normalized
-  Solution for dune.lock:
-  - foo.2
+  Error:
+  Unable to solve dependencies while generating lock directory: dune.lock
+  
+  Couldn't solve the package dependency formula.
+  Selected candidates: app.dev app&foo
+  - foo -> (problem)
+      Lock directory requires = 3
+      Rejected candidates:
+        foo.2: Incompatible with restriction: = 3
+        foo.0.0.1: Incompatible with restriction: = 3
+  [1]
 
 An inactive constraint must not prevent selection:
 
@@ -150,7 +159,7 @@ The same constraint should select the older version only on Linux:
   - foo.2
   $ platform linux
   Solution for dune.lock:
-  - foo.2
+  - foo.0.0.1
 
 Remove the local package and solve for one platform so that foo is the only
 solver root. No local package needs foo, so it is dropped from the lockdir
@@ -160,5 +169,14 @@ after solving. The impossible constraint should still prevent a solution:
   $ workspace '(solve_for_platforms ((os linux) (arch x86_64)))
   >            (depopts foo) (constraints (foo (= 3)))'
   $ dune_pkg_lock_normalized
-  Solution for dune.lock:
-  (no dependencies to lock)
+  Error:
+  Unable to solve dependencies while generating lock directory: dune.lock
+  
+  Couldn't solve the package dependency formula.
+  Selected candidates: foo
+  - foo -> (problem)
+      Lock directory requires = 3
+      Rejected candidates:
+        foo.2: Incompatible with restriction: = 3
+        foo.0.0.1: Incompatible with restriction: = 3
+  [1]

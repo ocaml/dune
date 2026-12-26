@@ -74,6 +74,6 @@ let stdlib_deps sctx ~loc ~dir ~cm_kind =
   let* dirs = where sctx ~loc ~dir in
   let+ dirs = Memo.List.map dirs ~f:Ocaml_toolchain.localize_stdlib_dir in
   let glob = stdlib_glob cm_kind in
-  List.map dirs ~f:(fun dir -> File_selector.of_glob ~dir glob |> Dep.file_selector)
-  |> Dep.Set.of_list
+  Dep.Set.of_list_map dirs ~f:(fun dir ->
+    File_selector.of_glob ~dir glob |> Dep.file_selector)
 ;;

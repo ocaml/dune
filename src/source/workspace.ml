@@ -272,8 +272,7 @@ module Lock_dir = struct
                        (Package_variable_name.to_string variable)
                    ])));
       let unset_solver_vars =
-        Option.map unset_solver_vars ~f:(fun x ->
-          List.map x ~f:snd |> Package_variable_name.Set.of_list)
+        Option.map unset_solver_vars ~f:(Package_variable_name.Set.of_list_map ~f:snd)
       in
       { loc
       ; path

@@ -54,8 +54,7 @@ module Make (Key : Map.Key) : Per_item_intf.S with type key = Key.t = struct
   struct
     let map { map; values } ~f =
       let open M.O in
-      let l = Array.Immutable.to_list values in
-      let+ new_values = List.map l ~f |> M.all in
+      let+ new_values = Array.Immutable.to_list_map values ~f |> M.all in
       { map; values = Array.Immutable.of_list new_values }
     ;;
 

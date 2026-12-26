@@ -988,9 +988,8 @@ let setup_rocqdoc_rules ~sctx ~dir ~theories_deps (s : Rocq_stanza.Theory.t) roc
            ; Deps (List.map ~f:Rocq_module.source rocq_modules)
            ; Dyn globs
            ; Hidden_deps
-               (Dep.Set.of_files
-                @@ List.map ~f:Path.build
-                @@ List.map ~f:(Rocq_module.glob_file ~obj_dir:dir) rocq_modules)
+               (Dep.Set.of_list_map rocq_modules ~f:(fun m ->
+                  Rocq_module.glob_file ~obj_dir:dir m |> Path.build |> Dep.file))
            ]
          in
          Command.run

@@ -324,11 +324,7 @@ let do_promote_by_prefix by_targets files =
           remaining, matched))
   in
   let remaining = List.rev remaining |> List.concat in
-  let missing =
-    Path.Source.Set.filter files ~f:(fun requested ->
-      not (Path.Source.Set.mem matched requested))
-    |> Path.Source.Set.to_list
-  in
+  let missing = Path.Source.Set.diff files matched |> Path.Source.Set.to_list in
   remaining, missing
 ;;
 

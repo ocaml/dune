@@ -218,9 +218,9 @@ module Trace = struct
     let rec loop i remaining acc =
       if i = length || remaining = 0
       then (
-        match List.rev acc with
+        match acc with
         | [] -> Unknown
-        | slots -> Trace (Array.of_list slots))
+        | slots -> Trace (Array.of_rev_list slots))
       else (
         let acc, remaining =
           add_inlined (Printexc.get_raw_backtrace_slot callstack i) remaining acc

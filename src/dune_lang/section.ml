@@ -41,7 +41,7 @@ let encode v =
   string (to_string v)
 ;;
 
-let all = Set.of_list (List.map ~f:fst Dune_section.all)
+let all = Set.of_list_map ~f:fst Dune_section.all
 
 let should_set_executable_bit = function
   | Lib | Lib_root | Toplevel | Share | Share_root | Etc | Doc | Man | Misc -> false

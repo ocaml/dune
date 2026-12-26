@@ -124,18 +124,16 @@ module Lock_dirs_arg = struct
   let lock_dirs_of_workspace t (workspace : Workspace.t) =
     let module Set = Path.Source.Set in
     let default_path = Dune_rules.Lock_dir.default_source_path in
-    let workspace_lock_dirs =
-      default_path
-      :: List.map workspace.lock_dirs ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
-        lock_dir.path)
-      |> Set.of_list
-      |> Set.to_list
+    let workspace_lock_dirs_set =
+      Set.add
+        (Set.of_list_map workspace.lock_dirs ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
+           lock_dir.path))
+        default_path
     in
     match t with
-    | All -> workspace_lock_dirs
+    | All -> Set.to_list workspace_lock_dirs_set
     | Selected [] -> [ default_path ]
     | Selected chosen_lock_dirs ->
-      let workspace_lock_dirs_set = Set.of_list workspace_lock_dirs in
       let chosen_lock_dirs_set = Set.of_list chosen_lock_dirs in
       if Set.is_subset chosen_lock_dirs_set ~of_:workspace_lock_dirs_set
       then chosen_lock_dirs
@@ -149,7 +147,7 @@ module Lock_dirs_arg = struct
               "The following directories are not lock directories in this workspace:"
           ; Pp.enumerate unknown_lock_dirs ~f
           ; Pp.text "This workspace contains the following lock directories:"
-          ; Pp.enumerate workspace_lock_dirs ~f
+          ; Pp.enumerate (Set.to_list workspace_lock_dirs_set) ~f
           ])
   ;;
 

@@ -152,8 +152,7 @@ let setup_source_files
       source_dir
   =
   Source_tree.Dir.filenames source_dir
-  |> Filename.Array.Set.to_list
-  |> List.map ~f:(fun file ->
+  |> Filename.Array.Set.to_list_map ~f:(fun file ->
     Path.Source.relative_fname (Source_tree.Dir.path source_dir) file
     |> setup_source_file sctx config ~dialects ~ocamlformat_is_locked ~expander ~dir alias)
   |> Action_builder.all_unit

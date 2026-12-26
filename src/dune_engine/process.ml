@@ -633,11 +633,10 @@ module Short_display = struct
         split_paths [] Context_name.Set.empty targets
       in
       let targets =
-        List.map target_names ~f:(fun fn ->
+        String.Map.of_list_multi_map target_names ~f:(fun fn ->
           match Stdlib.Filename.extension fn with
           | "" -> fn, ""
           | s -> String.split_n fn (String.length fn - String.length s + 1))
-        |> String.Map.of_list_multi
         |> String.Map.to_list_map ~f:(fun prefix suffixes ->
           match suffixes with
           | [] -> assert false

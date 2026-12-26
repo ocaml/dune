@@ -855,14 +855,13 @@ end = struct
     let+ files =
       let+ map = Stanzas_to_entries.stanzas_to_entries sctx in
       Package.Name.Map.Multi.find map pkg_name
-      |> List.map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
+      |> Section.Map.of_list_multi_map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
         let kind =
           match e.entry.kind with
           | File -> Install.Entry.Expanded.File
           | Directory | Source_tree -> Directory
         in
         e.entry.section, { Dune_package.kind; dst = e.entry.dst })
-      |> Section.Map.of_list_multi
       |> Section.Map.to_list
     in
     let sections = sections (Context.name ctx) files pkg in

@@ -43,17 +43,20 @@ let runtest_modes modes jsoo_enabled_modes project =
   if Dune_project.dune_version project < (3, 0)
   then [ `exe ]
   else
-    Executables.Link_mode.Map.to_list modes
-    |> List.filter_map ~f:(fun ((mode : Executables.Link_mode.t), _) ->
-      match mode with
-      | Byte_complete -> Some `exe
-      | Other { kind = Exe; mode = Native | Best } -> Some `exe
-      | Other { kind = Exe; mode = Byte } -> Some `bc
-      | Other { kind = C | Object | Shared_object | Plugin; _ } ->
-        (* We don't know how to run tests in these cases *)
-        None
-      | Jsoo mode ->
-        Option.some_if (Js_of_ocaml.Mode.Pair.select ~mode jsoo_enabled_modes) (`js mode))
+    Executables.Link_mode.Map.to_list_filter_map
+      modes
+      ~f:(fun (mode : Executables.Link_mode.t) _ ->
+        match mode with
+        | Byte_complete -> Some `exe
+        | Other { kind = Exe; mode = Native | Best } -> Some `exe
+        | Other { kind = Exe; mode = Byte } -> Some `bc
+        | Other { kind = C | Object | Shared_object | Plugin; _ } ->
+          (* We don't know how to run tests in these cases *)
+          None
+        | Jsoo mode ->
+          Option.some_if
+            (Js_of_ocaml.Mode.Pair.select ~mode jsoo_enabled_modes)
+            (`js mode))
     |> List.sort_uniq ~compare:(fun a b ->
       match a, b with
       | `bc, `bc | `exe, `exe -> Ordering.Eq

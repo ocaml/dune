@@ -122,12 +122,11 @@ module Context = struct
     =
     let candidates_cache = Fiber.Cache.create (module Package_name) in
     let constraints =
-      List.map constraints ~f:(fun (constraint_ : Package_dependency.t) ->
-        constraint_.name, constraint_)
-      |> Package_name.Map.of_list_multi
-      |> Package_name.Map.map ~f:(fun formulae ->
-        List.map formulae ~f:Package_dependency.to_opam_filtered_formula
-        |> OpamFormula.ands)
+      Package_name.Map.of_list_multi_map
+        constraints
+        ~f:(fun (constraint_ : Package_dependency.t) ->
+          constraint_.name, Package_dependency.to_opam_filtered_formula constraint_)
+      |> Package_name.Map.map ~f:OpamFormula.ands
     in
     let module Opam_package_key = struct
       include OpamPackage
@@ -2454,16 +2453,17 @@ let solve_lock_dir
             (* This doesn't allow the compiler to live in the source tree. Oh
          well, it's not possible now anyway. *)
             match
-              Package_name.Map.filter_map pkgs_by_name ~f:(fun (pkg : Lock_dir.Pkg.t) ->
-                match
-                  let version =
-                    Package_version.to_opam_package_version pkg.info.version
-                  in
-                  resolve_package pkg.info.name version |> package_kind
-                with
-                | `Compiler -> Some pkg.info.name
-                | `Non_compiler -> None)
-              |> Package_name.Map.values
+              Package_name.Map.to_list_filter_map
+                pkgs_by_name
+                ~f:(fun _ (pkg : Lock_dir.Pkg.t) ->
+                  match
+                    let version =
+                      Package_version.to_opam_package_version pkg.info.version
+                    in
+                    resolve_package pkg.info.name version |> package_kind
+                  with
+                  | `Compiler -> Some pkg.info.name
+                  | `Non_compiler -> None)
             with
             | [] -> Ok None
             | [ x ] -> Ok (Some (Loc.none, x))

@@ -74,9 +74,8 @@ let summary_message
   then (
     let pkgs_by_platforms =
       Lock_dir.Packages.to_pkg_list lock_dir.packages
-      |> List.map ~f:(fun (pkg : Lock_dir.Pkg.t) ->
+      |> Platforms_map.of_list_multi_map ~f:(fun (pkg : Lock_dir.Pkg.t) ->
         Solver_env.Variables.Set.of_list pkg.enabled_on_platforms, pkg)
-      |> Platforms_map.of_list_multi
     in
     let all_platforms =
       let _, solved_for_platforms = lock_dir.solved_for_platforms in

@@ -60,10 +60,11 @@ let rocq_scopes_by_dir
 ;;
 
 let rocq_stanzas_by_project_dir rocq_stanzas =
-  List.map rocq_stanzas ~f:(fun (dir, (stanza : Rocq_stanza.Theory.t)) ->
-    let project = stanza.project in
-    Dune_project.root project, (dir, stanza))
-  |> Path.Source.Map.of_list_multi
+  Path.Source.Map.of_list_multi_map
+    rocq_stanzas
+    ~f:(fun (dir, (stanza : Rocq_stanza.Theory.t)) ->
+      let project = stanza.project in
+      Dune_project.root project, (dir, stanza))
 ;;
 
 let make context ~public_libs ~db_by_project_dir ~projects_by_root rocq_stanzas =

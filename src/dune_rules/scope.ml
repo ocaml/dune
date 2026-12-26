@@ -319,7 +319,7 @@ module DB = struct
         rocq_stanzas
     =
     let stanzas_by_project_dir =
-      List.map stanzas ~f:(fun (dir, stanza) ->
+      Path.Source.Map.of_list_multi_map stanzas ~f:(fun (dir, stanza) ->
         let project =
           match (stanza : Library_related_stanza.t) with
           | Library lib -> lib.project
@@ -327,7 +327,6 @@ module DB = struct
           | Deprecated_library_name x -> x.project
         in
         Dune_project.root project, (dir, stanza))
-      |> Path.Source.Map.of_list_multi
     in
     let db_by_project_dir =
       Path.Source.Map.merge

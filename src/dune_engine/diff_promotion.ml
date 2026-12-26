@@ -210,12 +210,11 @@ let compare_op a b =
 ;;
 
 let group_by_targets db =
-  List.map db ~f:(fun op ->
+  Path.Source.Map.of_list_multi_map db ~f:(fun op ->
     match op with
     | Create_directory p -> p, op
     | Delete (_, f) -> f, op
     | File { File.src = _; staging = _; dst } -> dst, op)
-  |> Path.Source.Map.of_list_multi
   (* Sort the list of possible sources for deterministic behavior *)
   |> Path.Source.Map.map ~f:(List.sort ~compare:compare_op)
 ;;

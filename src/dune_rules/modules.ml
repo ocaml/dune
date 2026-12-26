@@ -110,10 +110,9 @@ module Stdlib = struct
   ;;
 
   let impl_only t =
-    Module_name.Map.values t.modules
-    |> List.filter ~f:(fun m ->
+    Module_name.Map.to_list_filter_map t.modules ~f:(fun _ m ->
       (* TODO what about checking for implementations? *)
-      Some (Module.name m) <> t.exit_module)
+      Option.some_if (Some (Module.name m) <> t.exit_module) m)
   ;;
 
   let find t = Module_name.Map.find t.modules

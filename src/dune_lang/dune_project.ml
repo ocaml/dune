@@ -579,8 +579,7 @@ let default_name ~dir ~(packages : Package.t Package.Name.Map.t) =
 
 let make_exclusive_dir_packages packages =
   match
-    Package.Name.Map.values packages
-    |> List.filter_map ~f:(fun package ->
+    Package.Name.Map.to_list_filter_map packages ~f:(fun _ package ->
       Package.exclusive_dir package
       |> Option.map ~f:(fun (loc, dir) -> loc, dir, Package.id package))
     |> Path.Source.Map.of_list_map ~f:(fun (_loc, dir, id) -> dir, id)

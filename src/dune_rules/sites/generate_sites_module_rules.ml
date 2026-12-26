@@ -148,7 +148,7 @@ let setup_rules sctx ~dir (def : Generate_sites_module_stanza.t) =
       pr buf "module Sites = struct";
       List.iter sites ~f:(sites_code packages buf);
       pr buf "end");
-    let plugins = Package.Name.Map.of_list_multi (List.map ~f:snd def.plugins) in
+    let plugins = Package.Name.Map.of_list_multi_map def.plugins ~f:snd in
     if not (Package.Name.Map.is_empty plugins)
     then (
       pr buf "module Plugins = struct";

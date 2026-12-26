@@ -135,14 +135,12 @@ let get_opam_package_files resolved_packages =
     then Fiber.return []
     else (
       let files_with_idx =
-        Int.Map.to_list from_git
-        |> List.concat_map ~f:(fun (idx, (files_dir, rev)) ->
+        Int.Map.to_list_concat_map from_git ~f:(fun idx (files_dir, rev) ->
           match files_dir with
           | None -> []
           | Some files_dir ->
             Rev_store.At_rev.directory_entries rev ~recursive:true files_dir
-            |> Rev_store.File.Set.to_list
-            |> List.map ~f:(fun file -> idx, files_dir, file))
+            |> Rev_store.File.Set.to_list_map ~f:(fun file -> idx, files_dir, file))
       in
       let* rev_store = Rev_store.get in
       List.map files_with_idx ~f:(fun (_, _, file) -> file)

@@ -180,27 +180,9 @@ available (on `OCAMLPATH` and built beforehand) without pulling in
   > EOF
 
   $ dune build _build/_private/default/.pkg/base/target 2>&1 | censor
-  File "dune.lock/base.pkg", line 4, characters 12-16:
-  4 | (build (run dune build -p base))
-                  ^^^^
-  Error: Logs for package base
-  File "$PWD/_build/_private/default/.packages/$DIGEST/lib/ws_mid/dune-package", line 10, characters 11-16:
-  10 |  (requires csexp)
-                  ^^^^^
-  Error: Library "csexp" not found.
-  -> required by library "ws_mid" in
-     $PWD/_build/_private/default/.packages/$DIGEST/lib/ws_mid
-  -> required by executable base_tool in dune:2
-  -> required by _build/default/.base_tool.eobjs/byte/dune__exe__Base_tool.cmo
-  -> required by _build/default/base_tool.bc
-  -> required by _build/install/default/bin/base-tool
-  -> required by _build/default/base.install
-  -> required by alias install
   
-  [1]
   $ _build/_private/default/.pkg/base/target/bin/base-tool
-  _build/_private/default/.pkg/base/target/bin/base-tool: No such file or directory
-  [127]
+  (ok)
 
 Case 4: alternating chain `l_top` (locked) -> `ws_1` (workspace) -> `l_mid`
 (locked) -> `ws_0` (workspace). Building `l_top` must transitively make
@@ -279,25 +261,6 @@ Case 4: alternating chain `l_top` (locked) -> `ws_1` (workspace) -> `l_mid`
   > EOF
 
   $ dune build _build/_private/default/.pkg/l_top/target 2>&1 | censor
-  File "dune.lock/l_top.pkg", line 4, characters 12-16:
-  4 | (build (run dune build -p l_top))
-                  ^^^^
-  Error: Logs for package l_top
-  File "$PWD/_build/_private/default/.packages/$DIGEST/lib/ws_1/dune-package", line 10, characters 11-16:
-  10 |  (requires l_mid)
-                  ^^^^^
-  Error: Library "l_mid" not found.
-  -> required by library "ws_1" in
-     $PWD/_build/_private/default/.packages/$DIGEST/lib/ws_1
-  -> required by executable l_top_tool in dune:2
-  -> required by
-     _build/default/.l_top_tool.eobjs/byte/dune__exe__L_top_tool.cmo
-  -> required by _build/default/l_top_tool.bc
-  -> required by _build/install/default/bin/l-top-tool
-  -> required by _build/default/l_top.install
-  -> required by alias install
   
-  [1]
   $ _build/_private/default/.pkg/l_top/target/bin/l-top-tool
-  _build/_private/default/.pkg/l_top/target/bin/l-top-tool: No such file or directory
-  [127]
+  ws0+lmid+ws1+ltop

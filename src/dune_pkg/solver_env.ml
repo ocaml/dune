@@ -87,50 +87,61 @@ end
 
 module Variables = struct
   module T = struct
-    type t = Variable_value.t Package_variable_name.Map.t
+    type t =
+      { map : Variable_value.t Package_variable_name.Map.t
+      ; hash : int
+      }
 
-    let to_dyn = Package_variable_name.Map.to_dyn Variable_value.to_dyn
+    let to_dyn t = Package_variable_name.Map.to_dyn Variable_value.to_dyn t.map
 
     let equal a b =
-      phys_equal a b || Package_variable_name.Map.equal ~equal:Variable_value.equal a b
+      phys_equal a b
+      || (Int.equal a.hash b.hash
+          && Package_variable_name.Map.equal ~equal:Variable_value.equal a.map b.map)
     ;;
 
     let compare a b =
       if phys_equal a b
       then Eq
-      else Package_variable_name.Map.compare ~compare:Variable_value.compare a b
+      else Package_variable_name.Map.compare ~compare:Variable_value.compare a.map b.map
     ;;
   end
 
   include T
   include Comparable.Make (T)
 
+  let of_map map =
+    let hash =
+      Package_variable_name.Map.foldi map ~init:0 ~f:(fun key value running_hash ->
+        Tuple.T3.hash
+          Package_variable_name.hash
+          Variable_value.hash
+          Int.hash
+          (key, value, running_hash))
+    in
+    { map; hash }
+  ;;
+
   let repr =
     Repr.view
       (Repr.list (Repr.pair Package_variable_name.repr Variable_value.repr))
-      ~to_:Package_variable_name.Map.to_list
+      ~to_:(fun t -> Package_variable_name.Map.to_list t.map)
   ;;
 
-  let hash t =
-    Package_variable_name.Map.foldi t ~init:0 ~f:(fun key value running_hash ->
-      Tuple.T3.hash
-        Package_variable_name.hash
-        Variable_value.hash
-        Int.hash
-        (key, value, running_hash))
-  ;;
+  let hash t = t.hash
+  let empty = of_map Package_variable_name.Map.empty
+  let is_empty t = Package_variable_name.Map.is_empty t.map
 
-  let empty = Package_variable_name.Map.empty
-  let is_empty = Package_variable_name.Map.is_empty
-
-  let is_subset =
-    Package_variable_name.Map.is_subset ~f:(fun value ~of_ ->
-      Variable_value.equal value of_)
+  let is_subset t ~of_ =
+    Package_variable_name.Map.is_subset
+      ~f:(fun value ~of_ -> Variable_value.equal value of_)
+      t.map
+      ~of_:of_.map
   ;;
 
   let encode t =
     let open Encoder in
-    Package_variable_name.Map.to_list t
+    Package_variable_name.Map.to_list t.map
     |> list (pair Package_variable_name.encode Variable_value.encode)
   ;;
 
@@ -140,7 +151,7 @@ module Variables = struct
       located (repeat (pair Package_variable_name.decode Variable_value.decode))
     in
     match Package_variable_name.Map.of_list bindings with
-    | Ok t -> t
+    | Ok map -> of_map map
     | Error (duplicate_key, a, b) ->
       User_error.raise
         ~loc
@@ -152,16 +163,16 @@ module Variables = struct
         ]
   ;;
 
-  let set = Package_variable_name.Map.set
-  let get = Package_variable_name.Map.find
-  let mem = Package_variable_name.Map.mem
-  let extend a b = Package_variable_name.Map.superpose b a
+  let set t k v = of_map (Package_variable_name.Map.set t.map k v)
+  let get t k = Package_variable_name.Map.find t.map k
+  let mem t k = Package_variable_name.Map.mem t.map k
+  let extend a b = of_map (Package_variable_name.Map.superpose b.map a.map)
 
   let pp t =
-    if Package_variable_name.Map.is_empty t
+    if Package_variable_name.Map.is_empty t.map
     then Pp.text "(empty)"
     else
-      Pp.enumerate (Package_variable_name.Map.to_list t) ~f:(fun (variable, value) ->
+      Pp.enumerate (Package_variable_name.Map.to_list t.map) ~f:(fun (variable, value) ->
         Pp.textf
           "%s = %s"
           (Package_variable_name.to_string variable)
@@ -169,28 +180,30 @@ module Variables = struct
   ;;
 
   let pp_oneline t =
-    if Package_variable_name.Map.is_empty t
+    if Package_variable_name.Map.is_empty t.map
     then Pp.text "(empty)"
     else
       Pp.concat
         ~sep:(Pp.text "; ")
-        (Package_variable_name.Map.to_list_map t ~f:(fun variable value ->
+        (Package_variable_name.Map.to_list_map t.map ~f:(fun variable value ->
            Pp.textf
              "%s = %s"
              (Package_variable_name.to_string variable)
              (String.maybe_quoted (Variable_value.to_string value))))
   ;;
 
-  let unset = Package_variable_name.Map.remove
+  let unset t k = of_map (Package_variable_name.Map.remove t.map k)
 
   let unset_multi t variable_names =
-    Package_variable_name.Set.fold variable_names ~init:t ~f:(fun variable_name t ->
-      unset t variable_name)
+    Package_variable_name.Set.fold variable_names ~init:t.map ~f:(fun variable_name map ->
+      Package_variable_name.Map.remove map variable_name)
+    |> of_map
   ;;
 
   let remove_all_except t variable_names =
-    Package_variable_name.Map.filteri t ~f:(fun variable_name _value ->
+    Package_variable_name.Map.filteri t.map ~f:(fun variable_name _value ->
       Package_variable_name.Set.mem variable_names variable_name)
+    |> of_map
   ;;
 
   let remove_all_except_platform_specific t =
@@ -247,11 +260,16 @@ module Variables = struct
   let add_sentinel_values_for_unset_platform_vars t =
     Package_variable_name.Set.fold
       Package_variable_name.platform_specific
-      ~init:t
+      ~init:t.map
       ~f:(fun name acc ->
-        if mem acc name
+        if Package_variable_name.Map.mem acc name
         then acc
-        else set acc name (Variable_value.sentinel_value_of_variable_name name))
+        else
+          Package_variable_name.Map.set
+            acc
+            name
+            (Variable_value.sentinel_value_of_variable_name name))
+    |> of_map
   ;;
 end
 

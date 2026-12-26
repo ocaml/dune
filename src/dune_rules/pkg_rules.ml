@@ -1834,37 +1834,34 @@ let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
   source_deps, Memo.parallel_iter copy_rules ~f:(fun (loc, copy) -> rule ~loc copy)
 ;;
 
-let rec scan_contents p =
-  let module P = Path.Build in
-  let dir_contents =
-    match Readdir.read_directory_with_kinds (P.to_string p) with
-    | Error (Unix.ENOENT, _, _) ->
-      (* Directory doesn't exist - package has no extra files *)
-      []
-    | Ok dir_contents -> dir_contents
-    | Error e ->
-      Code_error.raise
-        "Failure to enumerate files"
-        [ "error", Unix_error.Detailed.to_dyn e ]
+let scan_contents root =
+  let root = Path.build root in
+  let unsupported ~dir fname kind _acc =
+    let path = Path.relative_fname (Path.relative root dir) fname in
+    Code_error.raise
+      "Unsupported directory content"
+      [ "path", Path.to_dyn path; "file_kind", File_kind.to_dyn kind ]
   in
-  List.fold_left
-    dir_contents
-    ~init:(P.Set.empty, P.Set.empty)
-    ~f:(fun (files, empty_directories) (file_name, file_kind) ->
-      let p = P.relative_fname p file_name in
-      match (file_kind : Unix.file_kind) with
-      | S_REG -> P.Set.add files p, empty_directories
-      | S_DIR ->
-        let recursive_files, recursive_empty_dir = scan_contents p in
-        (match P.Set.is_empty recursive_files, P.Set.is_empty recursive_empty_dir with
-         | true, true -> files, P.Set.add empty_directories p
-         | false, _ | true, false ->
-           ( P.Set.union files recursive_files
-           , P.Set.union empty_directories recursive_empty_dir ))
-      | otherwise ->
-        Code_error.raise
-          "Unsupported directory content"
-          [ "path", P.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
+  Fpath.traverse
+    ~dir:(Path.to_string root)
+    ~init:Path.Set.empty
+    ~on_file:(fun ~dir fname acc ->
+      let path = Path.relative_fname (Path.relative root dir) fname in
+      Path.Set.add acc path)
+    ~on_other:(`Call unsupported)
+    ~on_symlink:(`Call (fun ~dir fname acc -> unsupported ~dir fname Unix.S_LNK acc))
+    ~on_error:
+      (`Call
+          (fun ~dir:_ err acc ->
+            match err with
+            | Unix.ENOENT, _, _ ->
+              (* Directory doesn't exist - package has no extra files *)
+              acc
+            | e ->
+              Code_error.raise
+                "Failure to enumerate files"
+                [ "error", Unix_error.Detailed.to_dyn e ]))
+    ()
 ;;
 
 let rec scan_external dir =
@@ -1903,17 +1900,8 @@ let files (path : Path.t) =
     let+ files = scan_external ext_dir in
     (Path.external_ ext_dir, files), Dep.Set.of_files_set files
   | In_build_dir build_dir ->
-    let files, empty_directories = scan_contents build_dir in
-    let to_path_set set =
-      Path.Build.Set.fold
-        set
-        ~f:(fun e acc -> Path.Set.add acc (Path.build e))
-        ~init:Path.Set.empty
-    in
-    let files = to_path_set files in
-    let empty_directories = to_path_set empty_directories in
-    Memo.return
-      ((Path.build build_dir, files), Dep.Set.of_source_files ~files ~empty_directories)
+    let files = scan_contents build_dir in
+    Memo.return ((Path.build build_dir, files), Dep.Set.of_files_set files)
 ;;
 
 module Prepare_source = struct

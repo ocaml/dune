@@ -9,13 +9,52 @@
 (*                                                                        *)
 (**************************************************************************)
 
-open OpamTypes
-open OpamTypesBase
+open OpamFormula
+open OpamVariable
 module OpamPrinter = OpamPrinter.FullPos
 module OpamVersionCompare = Dune_lang.OpamVersionCompare
 
-type env = full_variable -> variable_contents option
-type fident = name option list * variable * (string * string) option
+type env = OpamVariable.Full.t -> OpamVariable.variable_contents option
+type fident = OpamPackage.Name.t option list * OpamVariable.t * (string * string) option
+
+type t =
+  | FBool of bool
+  | FString of string
+  | FIdent of fident
+  | FOp of t * OpamFormula.relop * t
+  | FAnd of t * t
+  | FOr of t * t
+  | FNot of t
+  | FDefined of t
+  | FUndef of t
+
+type 'a filter_or_constraint =
+  | Filter of t
+  | Constraint of (OpamFormula.relop * 'a)
+
+type condition = t filter_or_constraint OpamFormula.formula
+type filtered_formula = (OpamPackage.Name.t * condition) OpamFormula.formula
+
+let filter_ident_of_string s =
+  match Stdune.String.rsplit2 s ~on:':' with
+  | None -> [], OpamVariable.of_string s, None
+  | Some (p, last) ->
+    let get_names s =
+      Stdune.String.split s ~on:'+'
+      |> List.filter (fun x -> not (Stdune.String.is_empty x))
+      |> List.map (function
+        | "_" -> None
+        | s -> Some (OpamPackage.Name.of_string s))
+    in
+    (match Stdune.String.rsplit2 p ~on:'?' with
+     | None -> get_names p, OpamVariable.of_string last, None
+     | Some (p, val_if_true) ->
+       let converter = Some (val_if_true, last) in
+       (match Stdune.String.rsplit2 p ~on:':' with
+        | None -> [], OpamVariable.of_string p, converter
+        | Some (packages, var) ->
+          get_names packages, OpamVariable.of_string var, converter))
+;;
 
 let to_string ?custom t =
   let custom ~context ~paren t =

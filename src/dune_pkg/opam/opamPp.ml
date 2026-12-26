@@ -10,7 +10,6 @@
 (**************************************************************************)
 
 open OpamParserTypes.FullPos
-open OpamTypesBase
 
 type bad_format = pos option * string
 

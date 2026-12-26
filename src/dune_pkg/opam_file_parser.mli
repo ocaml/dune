@@ -29,4 +29,4 @@ val parse_opam_file : contents:string -> filename:string -> OpamFile.OPAM.t
 val parse_dot_config
   :  contents:string
   -> filename:string
-  -> (OpamVariable.t * OpamTypes.variable_contents) list
+  -> (OpamVariable.t * OpamVariable.variable_contents) list

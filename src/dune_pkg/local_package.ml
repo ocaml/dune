@@ -20,8 +20,8 @@ type pins = pin Package_name.Map.t
 type command_source =
   | Assume_defaults
   | Opam_file of
-      { build : OpamTypes.command list
-      ; install : OpamTypes.command list
+      { build : OpamFile.command list
+      ; install : OpamFile.command list
       }
 
 type t =

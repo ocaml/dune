@@ -3,8 +3,8 @@ open Stdune
 (** Add values for expanding [%{name}] for a package *)
 val add_self_to_filter_env
   :  OpamPackage.t
-  -> (OpamTypes.full_variable -> OpamVariable.variable_contents option)
-  -> OpamTypes.full_variable
+  -> (OpamVariable.Full.t -> OpamVariable.variable_contents option)
+  -> OpamVariable.Full.t
   -> OpamVariable.variable_contents option
 
 (** Evaluate a local package's dependency formula. This is the single

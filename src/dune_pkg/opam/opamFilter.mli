@@ -11,24 +11,41 @@
 
 (** Formulas on variables, as used in opam files build scripts *)
 
-open OpamTypes
+type env = OpamVariable.Full.t -> OpamVariable.variable_contents option
+type fident = OpamPackage.Name.t option list * OpamVariable.t * (string * string) option
+
+type t =
+  | FBool of bool
+  | FString of string
+  | FIdent of fident
+  | FOp of t * OpamFormula.relop * t
+  | FAnd of t * t
+  | FOr of t * t
+  | FNot of t
+  | FDefined of t
+  | FUndef of t
+
+type 'a filter_or_constraint =
+  | Filter of t
+  | Constraint of (OpamFormula.relop * 'a)
+
+type condition = t filter_or_constraint OpamFormula.formula
+type filtered_formula = (OpamPackage.Name.t * condition) OpamFormula.formula
+
+val filter_ident_of_string : string -> fident
 
 val to_string
   :  ?custom:
        (context:[> `And | `Defined | `Not | `Or | `Relop ]
         -> paren:(?cond:bool -> string -> string)
-        -> filter
+        -> t
         -> string option)
-  -> filter
+  -> t
   -> string
 
-val fold_down_left : ('a -> filter -> 'a) -> 'a -> filter -> 'a
-val map_up : (filter -> filter) -> filter -> filter
+val fold_down_left : ('a -> t -> 'a) -> 'a -> t -> 'a
+val map_up : (t -> t) -> t -> t
 val string_interp_regex : Re.re
-
-type env = full_variable -> variable_contents option
-type fident = name option list * variable * (string * string) option
-
 val desugar_fident : fident -> fident
 
 val expand_string
@@ -38,14 +55,14 @@ val expand_string
   -> string
   -> string
 
-val eval_to_bool : ?default:bool -> env -> filter -> bool
-val partial_eval : env -> filter -> filter
-val of_formula : ('a -> filter) -> 'a generic_formula -> filter
+val eval_to_bool : ?default:bool -> env -> t -> bool
+val partial_eval : env -> t -> t
+val of_formula : ('a -> t) -> 'a OpamFormula.formula -> t
 
 val gen_filter_formula
-  :  ('a -> [< `True | `False | `Formula of 'b OpamTypes.generic_formula ])
+  :  ('a -> [< `True | `False | `Formula of 'b OpamFormula.formula ])
   -> ('c * 'a) OpamFormula.formula
-  -> ('c * 'b OpamTypes.generic_formula) OpamFormula.formula
+  -> ('c * 'b OpamFormula.formula) OpamFormula.formula
 
 val string_of_filtered_formula : filtered_formula -> string
 
@@ -56,10 +73,10 @@ val filter_deps
   -> ?doc:bool
   -> ?dev_setup:bool
   -> ?dev:bool
-  -> ?default_version:version
+  -> ?default_version:OpamPackage.Version.t
   -> ?default:bool
   -> filtered_formula
-  -> formula
+  -> OpamFormula.t
 
 val escape_value : string -> string
 
@@ -67,6 +84,6 @@ val expand_string_aux
   :  ?partial:bool
   -> ?escape_value:(string -> string)
   -> ?default:(string -> string)
-  -> (full_variable -> variable_contents option)
+  -> env
   -> string
   -> string

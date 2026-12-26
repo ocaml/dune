@@ -38,7 +38,7 @@ let[@inline] start_lc (t : Lexer.t) =
 
 let[@inline] pos_to_curr (t : Lexer.t) sl sc : pos =
   if t.null_pos
-  then OpamTypesBase.pos_null
+  then pos_null
   else
     { filename = t.filename
     ; start = sl, sc
@@ -421,12 +421,12 @@ let ver_char_set =
     | _ -> false)
 ;;
 
-let[@inline] filter_of_ident_slice (t : Lexer.t) : OpamTypes.filter =
+let[@inline] filter_of_ident_slice (t : Lexer.t) : OpamFilter.t =
   let s = Lexer.lexeme t in
   if t.kind == Ident
-  then OpamTypes.FIdent ([], OpamVariable.of_string s, None)
+  then OpamFilter.FIdent ([], OpamVariable.of_string s, None)
   else (
-    try OpamTypes.FIdent (OpamTypesBase.filter_ident_of_string s) with
+    try OpamFilter.FIdent (OpamFilter.filter_ident_of_string s) with
     | Failure msg -> field_error t msg)
 ;;
 
@@ -564,13 +564,13 @@ let[@inline never] validate_ext_version_slow (t : Lexer.t) s =
   (try
      let expanded =
        if String.contains s '%'
-       then OpamFilter.expand_string (fun _ -> Some (OpamTypes.S "-")) s
+       then OpamFilter.expand_string (fun _ -> Some (OpamVariable.S "-")) s
        else s
      in
      ignore (OpamPackage.Version.of_string expanded)
    with
    | Failure msg -> field_error t (Printf.sprintf "Invalid version string %S: %s" s msg));
-  OpamTypes.FString s
+  OpamFilter.FString s
 ;;
 
 let[@inline] expect_string (t : Lexer.t) =
@@ -637,7 +637,7 @@ let[@inline] parse_pkg_name_current (t : Lexer.t) =
 ;;
 
 (* Filter parsing directly from token stream *)
-let filter_of_atom (t : Lexer.t) : OpamTypes.filter =
+let filter_of_atom (t : Lexer.t) : OpamFilter.t =
   match t.kind with
   | Bool_true ->
     Lexer.next t;
@@ -646,7 +646,7 @@ let filter_of_atom (t : Lexer.t) : OpamTypes.filter =
     Lexer.next t;
     FBool false
   | String | String_triple | String_slow ->
-    let f = OpamTypes.FString (Lexer.str_val t) in
+    let f = OpamFilter.FString (Lexer.str_val t) in
     Lexer.next t;
     f
   | Int ->
@@ -660,7 +660,7 @@ let filter_of_atom (t : Lexer.t) : OpamTypes.filter =
   | _ -> field_error t "expected filter-expression"
 ;;
 
-let[@inline] parse_filter_atom_or_relop (t : Lexer.t) msg : OpamTypes.filter =
+let[@inline] parse_filter_atom_or_relop (t : Lexer.t) msg : OpamFilter.t =
   let a = filter_of_atom t in
   if is_relop t.kind
   then (
@@ -672,23 +672,23 @@ let[@inline] parse_filter_atom_or_relop (t : Lexer.t) msg : OpamTypes.filter =
   else a
 ;;
 
-let rec parse_filter_expr (t : Lexer.t) : OpamTypes.filter =
+let rec parse_filter_expr (t : Lexer.t) : OpamFilter.t =
   let acc = ref (parse_filter_and t) in
   while t.kind == Or do
     Lexer.next t;
-    acc := OpamTypes.FOr (!acc, parse_filter_and t)
+    acc := OpamFilter.FOr (!acc, parse_filter_and t)
   done;
   !acc
 
-and parse_filter_and (t : Lexer.t) : OpamTypes.filter =
+and parse_filter_and (t : Lexer.t) : OpamFilter.t =
   let acc = ref (parse_filter_pfx t) in
   while t.kind == And do
     Lexer.next t;
-    acc := OpamTypes.FAnd (!acc, parse_filter_pfx t)
+    acc := OpamFilter.FAnd (!acc, parse_filter_pfx t)
   done;
   !acc
 
-and parse_filter_pfx (t : Lexer.t) : OpamTypes.filter =
+and parse_filter_pfx (t : Lexer.t) : OpamFilter.t =
   match t.kind with
   | Pfxop_not ->
     Lexer.next t;
@@ -717,13 +717,13 @@ and parse_filter_pfx (t : Lexer.t) : OpamTypes.filter =
     if t.kind == Lbrace then field_error t "expected filter-expression";
     f
 
-and parse_single_filter (t : Lexer.t) (stop_kind : Kind.t) : OpamTypes.filter =
+and parse_single_filter (t : Lexer.t) (stop_kind : Kind.t) : OpamFilter.t =
   let f = parse_filter_expr t in
   if t.kind <> stop_kind then field_error t "expected a single filter expression";
   f
 ;;
 
-let parse_opt_filter_brace (t : Lexer.t) : OpamTypes.filter option =
+let parse_opt_filter_brace (t : Lexer.t) : OpamFilter.t option =
   let res =
     if t.kind == Lbrace
     then (
@@ -739,11 +739,11 @@ let parse_opt_filter_brace (t : Lexer.t) : OpamTypes.filter option =
 
 (* Filtered constraints for depends/depopts/conflicts *)
 let negate_filtered_constraint = function
-  | OpamTypes.Constraint (op, v) -> OpamTypes.Constraint (OpamFormula.neg_relop op, v)
+  | OpamFilter.Constraint (op, v) -> OpamFilter.Constraint (OpamFormula.neg_relop op, v)
   | Filter f -> Filter (FNot f)
 ;;
 
-let[@inline] parse_version_expr_current (t : Lexer.t) : OpamTypes.filter =
+let[@inline] parse_version_expr_current (t : Lexer.t) : OpamFilter.t =
   match t.kind with
   | String ->
     let off = t.start_pos + 1 in
@@ -752,7 +752,7 @@ let[@inline] parse_version_expr_current (t : Lexer.t) : OpamTypes.filter =
       Bytes.sub_string_if_ascii_set_unchecked t.raw_buf ~pos:off ~len ver_char_set
     in
     if String.length s <> 0
-    then OpamTypes.FString s
+    then OpamFilter.FString s
     else
       validate_ext_version_slow
         t
@@ -788,7 +788,7 @@ and parse_fc_and (t : Lexer.t) =
   done;
   !acc
 
-and parse_fc_pfx (t : Lexer.t) : OpamTypes.condition =
+and parse_fc_pfx (t : Lexer.t) : OpamFilter.condition =
   match t.kind with
   | Pfxop_not ->
     Lexer.next t;
@@ -797,7 +797,7 @@ and parse_fc_pfx (t : Lexer.t) : OpamTypes.condition =
     Lexer.next t;
     Atom (Filter (FDefined (parse_filter_pfx t)))
   | _ ->
-    let c : OpamTypes.condition =
+    let c : OpamFilter.condition =
       match t.kind with
       | Relop_eq | Relop_neq | Relop_geq | Relop_gt | Relop_leq | Relop_lt ->
         let op = relop_of_kind t.kind in
@@ -825,7 +825,7 @@ and parse_fc_pfx (t : Lexer.t) : OpamTypes.condition =
     c
 ;;
 
-(* Package formula parsing directly into OpamTypes.filtered_formula *)
+(* Package formula parsing directly into OpamFilter.filtered_formula *)
 let rec parse_pkg_formula_items ~conj (t : Lexer.t) (stop_kind : Kind.t) =
   if t.kind == stop_kind
   then OpamFormula.Empty
@@ -853,7 +853,7 @@ and parse_pkg_and ~conj (t : Lexer.t) =
   done;
   !acc
 
-and parse_pkg_primary ~conj (t : Lexer.t) : OpamTypes.filtered_formula =
+and parse_pkg_primary ~conj (t : Lexer.t) : OpamFilter.filtered_formula =
   match t.kind with
   | String | String_triple | String_slow ->
     let name = parse_pkg_name_current t in
@@ -917,11 +917,11 @@ let[@inline] parse_list_depth1 (t : Lexer.t) parse_elem =
 let parse_url_elem t = parse_url_tok None t
 
 (* Command parsing *)
-let parse_arg (t : Lexer.t) : OpamTypes.arg =
-  let simple : OpamTypes.simple_arg =
+let parse_arg (t : Lexer.t) : OpamFile.arg =
+  let simple : OpamFile.simple_arg =
     match t.kind with
-    | String | String_triple | String_slow -> OpamTypes.CString (Lexer.str_val t)
-    | Ident | Ident_scoped -> OpamTypes.CIdent (Lexer.lexeme t)
+    | String | String_triple | String_slow -> OpamFile.CString (Lexer.str_val t)
+    | Ident | Ident_scoped -> OpamFile.CIdent (Lexer.lexeme t)
     | _ -> field_error t "expected ident-or-string"
   in
   Lexer.next t;
@@ -929,7 +929,7 @@ let parse_arg (t : Lexer.t) : OpamTypes.arg =
   simple, parse_opt_filter_brace t
 ;;
 
-let parse_command_list_inner (t : Lexer.t) : OpamTypes.command =
+let parse_command_list_inner (t : Lexer.t) : OpamFile.command =
   let args = parse_list_loop t parse_arg in
   Lexer.next t;
   args, parse_opt_filter_brace t
@@ -941,7 +941,7 @@ let parse_command_elem (t : Lexer.t) =
   parse_command_list_inner t
 ;;
 
-let parse_commands (t : Lexer.t) : OpamTypes.command list =
+let parse_commands (t : Lexer.t) : OpamFile.command list =
   if t.kind == Lbracket
   then (
     Lexer.next t;
@@ -1155,12 +1155,7 @@ let ast_unwrap_list_depth expected_depth (v : value) =
   let rec wrap n (v : value) : value =
     if n <= 0
     then v
-    else
-      wrap
-        (n - 1)
-        { pos = OpamTypesBase.pos_null
-        ; pelem = List { pos = OpamTypesBase.pos_null; pelem = [ v ] }
-        }
+    else wrap (n - 1) { pos = pos_null; pelem = List { pos = pos_null; pelem = [ v ] } }
   in
   wrap (expected_depth - depth v) v
 ;;
@@ -1218,13 +1213,13 @@ let ast_hash t v =
   | None -> field_error t "invalid checksum"
 ;;
 
-let ast_filter (t : Lexer.t) (l : value list) : OpamTypes.filter =
-  let rec aux (v : value) : OpamTypes.filter =
+let ast_filter (t : Lexer.t) (l : value list) : OpamFilter.t =
+  let rec aux (v : value) : OpamFilter.t =
     match v.pelem with
     | Bool b -> FBool b
     | String s -> FString s
     | Int i -> FString (Int.to_string i)
-    | Ident s -> FIdent (ast_try t OpamTypesBase.filter_ident_of_string s)
+    | Ident s -> FIdent (ast_try t OpamFilter.filter_ident_of_string s)
     | Group { pelem = g; _ } -> parse_list g
     | Relop (op, a, b) -> FOp (aux a, op.pelem, aux b)
     | Pfxop ({ pelem = `Not; _ }, e) -> FNot (aux e)
@@ -1245,7 +1240,7 @@ let ast_opt_filter t = function
   | l -> Some (ast_filter t l)
 ;;
 
-let ast_env_binding (t : Lexer.t) (v : value) : OpamTypes.env_update =
+let ast_env_binding (t : Lexer.t) (v : value) : OpamFile.env_update =
   match ast_list_items v with
   | [ { pelem = Relop ({ pelem = `Eq; _ }, { pelem = Ident i; _ }, { pelem = String s; _ })
       ; _
@@ -1256,8 +1251,8 @@ let ast_env_binding (t : Lexer.t) (v : value) : OpamTypes.env_update =
   | _ -> field_error t "expected env-binding"
 ;;
 
-let ast_filtered_constraints (t : Lexer.t) (l : value list) : OpamTypes.condition =
-  let ast_ext_version (v : value) : OpamTypes.filter =
+let ast_filtered_constraints (t : Lexer.t) (l : value list) : OpamFilter.condition =
+  let ast_ext_version (v : value) : OpamFilter.t =
     match v.pelem with
     | String s ->
       let _ =
@@ -1267,11 +1262,11 @@ let ast_filtered_constraints (t : Lexer.t) (l : value list) : OpamTypes.conditio
           (OpamFilter.expand_string (fun _ -> Some (S "-")) s)
       in
       FString s
-    | Ident s -> FIdent (ast_try t OpamTypesBase.filter_ident_of_string s)
+    | Ident s -> FIdent (ast_try t OpamFilter.filter_ident_of_string s)
     | _ -> field_error t "expected version-expr"
   in
   let rec parse_list l =
-    let rec aux (v : value) : OpamTypes.condition =
+    let rec aux (v : value) : OpamFilter.condition =
       match v.pelem with
       | Prefix_relop (op, v) -> Atom (Constraint (op.pelem, ast_ext_version v))
       | Logop ({ pelem = `And; _ }, a, b) -> And (aux a, aux b)
@@ -1288,9 +1283,9 @@ let ast_filtered_constraints (t : Lexer.t) (l : value list) : OpamTypes.conditio
   parse_list l
 ;;
 
-let ast_pkg_formula_items (t : Lexer.t) (l : value list) : OpamTypes.filtered_formula =
+let ast_pkg_formula_items (t : Lexer.t) (l : value list) : OpamFilter.filtered_formula =
   let rec parse_list l =
-    let rec aux (v : value) : OpamTypes.filtered_formula =
+    let rec aux (v : value) : OpamFilter.filtered_formula =
       match v.pelem with
       | String _ | Option _ ->
         let a, cs = ast_option_pair v in
@@ -1315,11 +1310,7 @@ let ast_feature (t : Lexer.t) (v : value) =
     if n <= 0
     then v
     else
-      wrap
-        (n - 1)
-        { pos = OpamTypesBase.pos_null
-        ; pelem = Option (v, { pos = OpamTypesBase.pos_null; pelem = [] })
-        }
+      wrap (n - 1) { pos = pos_null; pelem = Option (v, { pos = pos_null; pelem = [] }) }
   in
   match (wrap (2 - depth v) v).pelem with
   | Option ({ pelem = Option (a, { pelem = b; _ }); _ }, { pelem = [ c ]; _ }) ->
@@ -1345,7 +1336,7 @@ let ast_depexts (t : Lexer.t) (v : value) =
       v
   with
   | Field_error _ ->
-    let rec filter_of_taglist : string list -> OpamTypes.filter = function
+    let rec filter_of_taglist : string list -> OpamFilter.t = function
       | [] -> FBool true
       | [ s ] -> FString s
       | s :: r -> FAnd (FString s, filter_of_taglist r)
@@ -1424,13 +1415,9 @@ let parse_rare_field (t : Lexer.t) key_id (opam : OpamFile.OPAM.t) : OpamFile.OP
      | 15 -> { opam with conflict_class = ast_map_list ~depth:1 t (ast_pkgname t) v }
      | 17 ->
        let flags =
-         ast_map_list
-           ~depth:1
-           t
-           (fun x -> OpamTypesBase.pkg_flag_of_string (ast_ident t x))
-           v
+         ast_map_list ~depth:1 t (fun x -> OpamFile.pkg_flag_of_string (ast_ident t x)) v
          |> List.filter ~f:(function
-           | OpamTypes.Pkgflag_Unknown _ -> false
+           | OpamFile.Pkgflag_Unknown _ -> false
            | _ -> true)
        in
        { opam with flags = Stdlib.List.sort_uniq Stdlib.compare (flags @ opam.flags) }
@@ -1549,7 +1536,8 @@ let parse_rare_field (t : Lexer.t) key_id (opam : OpamFile.OPAM.t) : OpamFile.OP
 
 let bad_format_file filename msg =
   raise
-    (OpamPp.Bad_format (Some (OpamTypesBase.pos_file (OpamFilename.raw filename)), msg))
+    (OpamPp.Bad_format
+       (Some (pos_file (OpamFilename.to_string (OpamFilename.raw filename))), msg))
 ;;
 
 type opam_state =
@@ -1568,12 +1556,12 @@ type opam_state =
   ; mutable homepage : string list
   ; mutable doc : string list
   ; mutable bug_reports : string list
-  ; mutable depends : OpamTypes.filtered_formula
-  ; mutable depopts : OpamTypes.filtered_formula
-  ; mutable conflicts : OpamTypes.filtered_formula
-  ; mutable available : OpamTypes.filter
-  ; mutable build : OpamTypes.command list
-  ; mutable install : OpamTypes.command list
+  ; mutable depends : OpamFilter.filtered_formula
+  ; mutable depopts : OpamFilter.filtered_formula
+  ; mutable conflicts : OpamFilter.filtered_formula
+  ; mutable available : OpamFilter.t
+  ; mutable build : OpamFile.command list
+  ; mutable install : OpamFile.command list
   ; mutable dev_repo : OpamUrl.t option
   ; mutable url : OpamFile.URL.t option
   ; mutable extensions : value String.Map.t
@@ -1744,7 +1732,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; depends = OpamFormula.Empty
     ; depopts = OpamFormula.Empty
     ; conflicts = OpamFormula.Empty
-    ; available = OpamTypes.FBool true
+    ; available = OpamFilter.FBool true
     ; build = []
     ; install = []
     ; dev_repo = None
@@ -1815,7 +1803,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                      Lexer.next t;
                      let f =
                        if t.kind == Rbracket
-                       then OpamTypes.FBool true
+                       then OpamFilter.FBool true
                        else parse_single_filter t Rbracket
                      in
                      Lexer.next t;
@@ -1857,7 +1845,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     | v_opt ->
       validate_opam_version
         ~format_version:OpamFile.OPAM.format_version
-        ~pos:(OpamTypesBase.pos_file (OpamFilename.raw filename))
+        ~pos:(pos_file (OpamFilename.to_string (OpamFilename.raw filename)))
         v_opt;
       Option.value v_opt ~default:OpamFile.OPAM.format_version
   in
@@ -1870,7 +1858,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
       else (
         st.format_errors
         <- ( "author"
-           , ( Some (OpamTypesBase.pos_file (OpamFilename.raw filename))
+           , ( Some (pos_file (OpamFilename.to_string (OpamFilename.raw filename)))
              , "multiple \"authors:\" fields" ) )
            :: st.format_errors;
         st.author)
@@ -1891,24 +1879,18 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
   let depopts =
     if not (is_seen st 13)
     then st.depopts
-    else OpamFile.OPAM.cleanup_depopts opam_version ~pos:OpamTypesBase.pos_null st.depopts
+    else OpamFile.OPAM.cleanup_depopts opam_version ~pos:pos_null st.depopts
   in
   let conflicts =
     if not (is_seen st 14)
     then st.conflicts
-    else
-      OpamFile.OPAM.cleanup_conflicts
-        opam_version
-        ~pos:OpamTypesBase.pos_null
-        st.conflicts
+    else OpamFile.OPAM.cleanup_conflicts opam_version ~pos:pos_null st.conflicts
   in
   let dev_repo =
     match st.dev_repo with
     | None -> None
     | Some u ->
-      let u' =
-        OpamFile.OPAM.cleanup_dev_repo opam_version ~pos:OpamTypesBase.pos_null u
-      in
+      let u' = OpamFile.OPAM.cleanup_dev_repo opam_version ~pos:pos_null u in
       if u' == u then st.dev_repo else Some u'
   in
   let extra_sources =
@@ -1950,13 +1932,13 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
 let v_1_3_dev3 = OpamVersion.of_string "1.3~dev3"
 
 let parse_dot_config ~contents ~filename
-  : (OpamVariable.t * OpamTypes.variable_contents) list
+  : (OpamVariable.t * OpamVariable.variable_contents) list
   =
   let file =
     try parse ~filename contents with
     | Parse_error (pos, msg) -> raise (OpamPp.Bad_format (Some pos, msg))
   in
-  let parse_var_contents (v : value) : OpamTypes.variable_contents =
+  let parse_var_contents (v : value) : OpamVariable.variable_contents =
     match v.pelem with
     | Bool b -> B b
     | String s -> S s
@@ -1984,7 +1966,7 @@ let parse_dot_config ~contents ~filename
     validate_opam_version
       ~optional:true
       ~format_version:OpamFile.OPAM.format_version
-      ~pos:(OpamTypesBase.pos_file (OpamFilename.raw filename))
+      ~pos:(pos_file (OpamFilename.to_string (OpamFilename.raw filename)))
       opam_version;
     List.find_map file.file_contents ~f:(function
       | { pelem =

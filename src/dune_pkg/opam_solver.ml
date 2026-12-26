@@ -44,7 +44,7 @@ module Priority = struct
   let make (package : OpamFile.OPAM.t) =
     let avoid =
       List.exists package.flags ~f:(function
-        | OpamTypes.Pkgflag_AvoidVersion -> true
+        | OpamFile.Pkgflag_AvoidVersion -> true
         | _ -> false)
     in
     let version = OpamFile.OPAM.package package |> OpamPackage.version in
@@ -83,10 +83,10 @@ module Context = struct
     { opam_file : OpamFile.OPAM.t
     ; name : Package_name.t
     ; version : OpamPackage.Version.t
-    ; depends : OpamTypes.filtered_formula
-    ; conflicts : OpamTypes.filtered_formula
+    ; depends : OpamFilter.filtered_formula
+    ; conflicts : OpamFilter.filtered_formula
     ; filtered_formulas_by_platform :
-        (Solver_env.Variables.t, OpamTypes.formula * OpamTypes.formula) Table.t
+        (Solver_env.Variables.t, OpamFormula.t * OpamFormula.t) Table.t
     }
 
   type t =
@@ -104,7 +104,7 @@ module Context = struct
     ; candidates_cache : (Package_name.t, candidates) Fiber.Cache.t
     ; platform_available_cache :
         (OpamPackage.t, (Solver_env.Variables.t, bool) Table.t) Table.t
-    ; constraints : OpamTypes.filtered_formula Package_name.Map.t
+    ; constraints : OpamFilter.filtered_formula Package_name.Map.t
     ; (* Number of versions of each package whose opam files were read from
          disk while solving. Used to report performance statistics. *)
       expanded_packages : (Package_name.t, int) Table.t
@@ -139,7 +139,7 @@ module Context = struct
     let local_constraints =
       lazy
         (let acc = Table.create (module Package_name) 20 in
-         let packages pkg (formula : OpamTypes.filtered_formula) =
+         let packages pkg (formula : OpamFilter.filtered_formula) =
            OpamFormula.iter
              (fun (name, _) ->
                 let name = Package_name.of_opam_package_name name in
@@ -180,7 +180,7 @@ module Context = struct
         (Package_name.to_string pkg)
   ;;
 
-  let eval_to_bool (filter : OpamTypes.filter) =
+  let eval_to_bool (filter : OpamFilter.t) =
     try OpamFilter.eval_to_bool ~default:false (Fun.const None) filter with
     | Invalid_argument _ -> false
   ;;
@@ -740,7 +740,7 @@ module Solver = struct
 
     (* Turn an opam dependency formula into a 0install list of dependencies. *)
     let list_deps ~importance ~rank ~platform deps =
-      let rec aux (formula : _ OpamTypes.generic_formula) =
+      let rec aux (formula : _ OpamFormula.formula) =
         match formula with
         | Empty -> []
         | Atom (name, restrictions) ->

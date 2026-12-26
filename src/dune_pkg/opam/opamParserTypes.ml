@@ -116,4 +116,18 @@ module FullPos = struct
       (** Name of the disk file this record was
                                            loaded from *)
     }
+
+  let pos_null = { filename = ""; start = -1, -1; stop = -1, -1 }
+  let pos_file filename = { filename; start = -1, -1; stop = -1, -1 }
+
+  let string_of_pos pos =
+    let check x = if x >= 0 then string_of_int x else "-" in
+    Printf.sprintf
+      "%s:%s:%s-%s:%s:"
+      pos.filename
+      (check (fst pos.start))
+      (check (snd pos.start))
+      (check (fst pos.stop))
+      (check (snd pos.stop))
+  ;;
 end

@@ -15,7 +15,11 @@ val create : unit -> t
 val run_apply : t -> f:('b -> 'a Fiber.t) -> 'b -> 'a Fiber.t
 
 (** The dependencies collected so far, as a series-parallel graph. *)
-val get : t -> Dep_node.packed Deps.t
+val get : t -> (Dep_node.packed, Custom_stack_frame.t) Deps.t
+
+(** Run [f ()] inside a lightweight stack frame, recording any discovered dependencies
+    annotated with [frame] in the active collector (if any). *)
+val with_frame : Custom_stack_frame.t -> (unit -> 'a Fiber.t) -> 'a Fiber.t
 
 (** Record a dependency on [dep_node] in the active collector, if there is one. *)
 val add_dep_from_caller : ('i, 'o) Dep_node.t -> unit Fiber.t

@@ -48,37 +48,19 @@ module Database = struct
         Path.Build.Table.remove t.digests path)
   ;;
 
-  let digest =
-    (* Take the maximum invalidation generation along the path to the root. *)
-    let invalidation_generation invalidated_subtrees path =
-      let rec loop path acc =
-        let acc =
-          match Path.Build.Table.find invalidated_subtrees path with
-          | None -> acc
-          | Some generation -> Int.max acc generation
-        in
-        match Path.Build.parent path with
-        | None -> acc
-        | Some path -> loop path acc
-      in
-      loop path 0
-    in
-    fun path ->
-      let t = Workspace_cache.rule_cache () in
-      match Path.Build.Table.find t.digests path with
-      | None -> None
-      | Some ({ generation; _ } as digest) ->
-        if
-          Path.Build.Table.length t.invalidated_subtrees = 0
-          || generation >= invalidation_generation t.invalidated_subtrees path
-        then Some digest
-        else (
-          remove_target path;
-          None)
+  let digest path =
+    let t = Workspace_cache.rule_cache () in
+    match Path.Build.Table.find t.digests path with
+    | None -> None
+    | Some ({ generation; _ } as digest) ->
+      if Workspace_cache.Rule_cache.is_generation_valid t path ~generation
+      then Some digest
+      else (
+        remove_target path;
+        None)
   ;;
 
   let remove_subtree root =
-    Fs_memo.Source_file_copy_cache.remove_subtree root;
     let t = Workspace_cache.rule_cache () in
     Workspace_cache.mark_dirty ();
     t.generation <- t.generation + 1;

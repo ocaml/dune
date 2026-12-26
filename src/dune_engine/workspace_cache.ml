@@ -161,6 +161,7 @@ module Source_file_copy = struct
     ; mutable src_stats : Fs_memo.Stats.t option
     ; dst_stats : Fs_memo.Stats.t
     ; dst_digest : Digest.t
+    ; generation : int
     }
 
   let repr =
@@ -171,6 +172,7 @@ module Source_file_copy = struct
           t.src_stats)
       ; Repr.field "dst_stats" Fs_memo.Stats.repr ~get:(fun t -> t.dst_stats)
       ; Repr.field "dst_digest" digest_repr ~get:(fun t -> t.dst_digest)
+      ; Repr.field "generation" Repr.int ~get:(fun t -> t.generation)
       ]
   ;;
 end
@@ -245,6 +247,25 @@ module Rule_cache = struct
     ; generation = 0
     }
   ;;
+
+  let invalidation_generation invalidated_subtrees path =
+    let rec loop path acc =
+      let acc =
+        match Path.Build.Table.find invalidated_subtrees path with
+        | None -> acc
+        | Some generation -> Int.max acc generation
+      in
+      match Path.Build.parent path with
+      | None -> acc
+      | Some path -> loop path acc
+    in
+    loop path 0
+  ;;
+
+  let is_generation_valid t path ~generation =
+    Path.Build.Table.length t.invalidated_subtrees = 0
+    || generation >= invalidation_generation t.invalidated_subtrees path
+  ;;
 end
 
 type t =
@@ -272,7 +293,7 @@ module P = Persistent.Make (struct
     type nonrec t = t
 
     let name = "WORKSPACE-CACHE"
-    let version = 7
+    let version = 8
     let sharing = true
     let repr = repr
   end)

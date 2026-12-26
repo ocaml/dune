@@ -95,9 +95,8 @@ let compute_missing_checksum
            ; Pp.text "Dune will compute its own checksum for this source archive."
            ]);
     fetch_and_hash_archive_cached (url_loc, url)
-    >>| Option.map ~f:(fun checksum ->
+    >>| Option.value_map ~default:fetch ~f:(fun checksum ->
       { fetch with checksum = Some (Loc.none, checksum) })
-    >>| Option.value ~default:fetch
 ;;
 
 module Fields = struct

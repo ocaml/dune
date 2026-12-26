@@ -1489,7 +1489,7 @@ let%expect_test "shutdown confirmation cancels on pane keys instead of staying a
     press_char renderer 'X';
     ignore (sample ());
     let pending =
-      try_next_action state |> Option.map ~f:show_action |> Option.value ~default:"none"
+      try_next_action state |> Option.value_map ~default:"none" ~f:show_action
     in
     printfn "action after second X: %s" pending);
   [%expect
@@ -1532,7 +1532,7 @@ let%expect_test
       ignore (sample ());
       press_char renderer 'p';
       let p_action =
-        try_next_action state |> Option.map ~f:show_action |> Option.value ~default:"none"
+        try_next_action state |> Option.value_map ~default:"none" ~f:show_action
       in
       printfn "action after p on Jobs tab: %s" p_action;
       (* Return to Diagnostics with d1 gone; stale Enter must not be handled *)
@@ -1853,7 +1853,7 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
 let%expect_test "live concurrency display and +/- keybindings" =
   with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
     let next_action_str () =
-      try_next_action state |> Option.map ~f:show_action |> Option.value ~default:"none"
+      try_next_action state |> Option.value_map ~default:"none" ~f:show_action
     in
     Monitor_state.set_connection state Connected;
     Monitor_state.set_progress state Success;

@@ -120,45 +120,32 @@ module Spec = struct
        In this setup, bar is actually ignored rather than being data only. Because
        it was excluded from the total set of directories. *)
     Filename.Array.Set.fold dirs ~init:Filename.Map.empty ~f:(fun dir acc ->
-      match
-        let name = Filename.to_string dir in
-        let normal_standard =
-          if Gitignore.Stack.is_ignored gitignore ~name ~is_dir:true
-          then Predicate_lang.false_
-          else standard_dirs
-        in
-        { Map.normal = Predicate_lang.Glob.test t.normal ~standard:normal_standard name
-        ; data_only =
-            Predicate_lang.Glob.test t.data_only ~standard:Predicate_lang.false_ name
-        ; vendored =
-            Predicate_lang.Glob.test t.vendored ~standard:Predicate_lang.false_ name
-        }
-        |> Set.to_list
-      with
-      | [] -> acc
-      | statuses ->
-        (* If a directory has a status other than [Normal], then the [Normal]
-           status is irrelevant so we just filter it out. *)
-        let status =
-          match
-            List.filter statuses ~f:(function
-              | Normal -> false
-              | _ -> true)
-          with
-          | [] -> Normal
-          | [ status ] -> status
-          | statuses ->
-            (* CR-rgrinberg: this error needs a location *)
-            User_error.raise
-              [ Pp.textf
-                  "Directory %s was marked as %s, it can't be marked as %s."
-                  (Filename.to_string dir)
-                  (String.enumerate_and (List.map statuses ~f:to_string))
-                  (match List.length statuses with
-                   | 2 -> "both"
-                   | _ -> "all these")
-              ]
-        in
-        Filename.Map.set acc dir status)
+      let name = Filename.to_string dir in
+      let normal_standard =
+        if Gitignore.Stack.is_ignored gitignore ~name ~is_dir:true
+        then Predicate_lang.false_
+        else standard_dirs
+      in
+      let normal = Predicate_lang.Glob.test t.normal ~standard:normal_standard name in
+      let data_only =
+        Predicate_lang.Glob.test t.data_only ~standard:Predicate_lang.false_ name
+      in
+      let vendored =
+        Predicate_lang.Glob.test t.vendored ~standard:Predicate_lang.false_ name
+      in
+      match normal, data_only, vendored with
+      | false, false, false -> acc
+      | true, false, false -> Filename.Map.set acc dir Normal
+      | _, true, false -> Filename.Map.set acc dir Data_only
+      | _, false, true -> Filename.Map.set acc dir Vendored
+      | _, true, true ->
+        (* CR-rgrinberg: this error needs a location *)
+        User_error.raise
+          [ Pp.textf
+              "Directory %s was marked as %s and %s, it can't be marked as both."
+              name
+              (to_string Data_only)
+              (to_string Vendored)
+          ])
   ;;
 end

@@ -690,10 +690,10 @@ let link_rule
            ])
     in
     let special_units =
-      List.concat_map to_link ~f:(function
-        | Lib_flags.Lib_and_module.Lib _lib -> []
+      List.filter_map to_link ~f:(function
+        | Lib_flags.Lib_and_module.Lib _lib -> None
         | Module (obj_dir, m) ->
-          [ in_obj_dir' ~obj_dir ~config:None [ cmo_js_of_module ~mode m ] ])
+          Some (in_obj_dir' ~obj_dir ~config:None [ cmo_js_of_module ~mode m ]))
     in
     let all_libs = List.concat_map libs ~f:(jsoo_archives ~mode ctx config) in
     let all_other_modules =

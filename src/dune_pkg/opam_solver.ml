@@ -1263,10 +1263,10 @@ module Solver = struct
       | true ->
         (* Build the results object *)
         Some
-          (Table.to_list impl_clauses
-           |> List.filter_map ~f:(fun (key, v) ->
-             Candidates.selected v |> Option.map ~f:(fun v -> key, v))
-           |> Input.Role.Map.of_list_exn)
+          (Table.foldi impl_clauses ~init:Input.Role.Map.empty ~f:(fun key v acc ->
+             match Candidates.selected v with
+             | None -> acc
+             | Some v -> Input.Role.Map.add_exn acc key v))
     ;;
 
     let do_solve context ~closest_match root_req =
@@ -2480,7 +2480,7 @@ let solve_lock_dir
             and* ocaml = ocaml in
             let+ () =
               Package_name.Map.values pkgs_by_name
-              |> Result.List.map
+              |> Result.List.iter
                    ~f:(fun { Lock_dir.Pkg.depends; info = { name; _ }; _ } ->
                      (* A repository package must not evade validation by
                         depending on a workspace package only on a
@@ -2488,7 +2488,7 @@ let solve_lock_dir
                         choices for every platform where the package is
                         selected. *)
                      let platform_envs = solver_envs_for_package name in
-                     Result.List.map platform_envs ~f:(fun (platform_env, _) ->
+                     Result.List.iter platform_envs ~f:(fun (platform_env, _) ->
                        match
                          Lock_dir.Conditional_choice.choose_for_platform
                            depends
@@ -2496,7 +2496,7 @@ let solve_lock_dir
                        with
                        | None -> Ok ()
                        | Some depends ->
-                         Result.List.map
+                         Result.List.iter
                            depends
                            ~f:(fun { Lock_dir.Dependency.name = dep_name; loc } ->
                              match
@@ -2516,10 +2516,7 @@ let solve_lock_dir
                                          which is in the workspace."
                                         (Package_name.to_string name)
                                         (Package_name.to_string dep_name)
-                                    ]))
-                         |> Result.map ~f:(fun (_ : unit list) -> ()))
-                     |> Result.map ~f:(fun (_ : unit list) -> ()))
-              |> Result.map ~f:(fun (_ : unit list) -> ())
+                                    ]))))
             in
             let expanded_solver_variable_bindings =
               let stats = Solver_stats.Updater.snapshot stats_updater in

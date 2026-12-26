@@ -10,13 +10,12 @@ let readdir =
     | Sys_error _ -> [||]
   in
   fun dirs ->
-    List.concat
-      (List.map
-         (fun dir ->
-            List.filter
-              (fun entry -> Sys.file_exists (dir / entry / meta_fn))
-              (Array.to_list (readdir_noexn dir)))
-         dirs)
+    List.concat_map
+      (fun dir ->
+         List.filter
+           (fun entry -> Sys.file_exists (dir / entry / meta_fn))
+           (Array.to_list (readdir_noexn dir)))
+      dirs
 ;;
 
 let rec lookup dirs file =
@@ -177,7 +176,7 @@ let extract_comma_space_separated_words s =
     | _ -> true)
 ;;
 
-let split_all l = List.concat (List.map extract_comma_space_separated_words l)
+let split_all l = List.concat_map extract_comma_space_separated_words l
 
 let find_plugin ~dirs ~dir ~suffix (meta : Meta_parser.t) =
   let directory, meta =

@@ -522,10 +522,9 @@ and named_paths_builder ~expander l =
                 | None -> envs)
             in
             (match
-               Option.List.all
-                 (List.map x ~f:(function
-                    | Simple x -> Some x
-                    | Other _ | Include_result _ -> None))
+               Option.List.traverse x ~f:(function
+                 | Simple x -> Some x
+                 | Other _ | Include_result _ -> None)
              with
              | Some x ->
                let open Memo.O in

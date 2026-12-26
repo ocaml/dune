@@ -762,7 +762,7 @@ module Processed = struct
     | `Text -> List.iter paths ~f:print_file
     | `Json ->
       (match
-         Result.List.map paths ~f:(fun path ->
+         Result.List.concat_map paths ~f:(fun path ->
            match load_file path with
            | Error msg -> Error msg
            | Ok configurations ->
@@ -770,7 +770,6 @@ module Processed = struct
        with
        | Error msg -> Printf.eprintf "%s\n" msg
        | Ok entries ->
-         let entries = List.concat entries in
          Json.list (List.map entries ~f:Dump_entry.to_json)
          |> Json.to_string
          |> print_endline)

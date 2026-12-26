@@ -51,13 +51,12 @@ let string_in_ocaml_syntax str =
      | None -> Pp.verbatim (Printf.sprintf "%S" first)
      | Some (middle, last) ->
        Pp.vbox
-         (Pp.concat
+         (Pp.concat_map
             ~sep:Pp.cut
-            (List.map
-               ~f:Pp.verbatim
-               ((("\"" ^ String.escaped first ^ "\\n\\")
-                 :: List.map middle ~f:(fun s -> escape_protect_first_space s ^ "\\n\\"))
-                @ [ escape_protect_first_space last ^ "\"" ]))))
+            ~f:Pp.verbatim
+            ((("\"" ^ String.escaped first ^ "\\n\\")
+              :: List.map middle ~f:(fun s -> escape_protect_first_space s ^ "\\n\\"))
+             @ [ escape_protect_first_space last ^ "\"" ])))
 ;;
 
 external format_float : string -> float -> string = "caml_format_float"

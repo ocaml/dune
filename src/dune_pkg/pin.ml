@@ -409,8 +409,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
     Scan_project.eval_url state
   in
   let rec loop (stack : Stack.t) t =
-    Package_name.Map.values t.map
-    |> List.filter_map ~f:(fun (package, _) ->
+    Package_name.Map.to_list_filter_map t.map ~f:(fun _ (package, _) ->
       match assign stack package with
       | `Skip -> None
       | `Continue -> Some package)

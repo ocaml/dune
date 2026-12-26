@@ -153,8 +153,7 @@ let load () =
       Memo.lazy_ ~name:"dune-files-eval" (fun () ->
         let (_ : Package.Name.t Path.Source.Map.t) =
           match
-            Package.Name.Map.values all_packages
-            |> List.filter_map ~f:(fun (pkg, _) ->
+            Package.Name.Map.to_list_filter_map all_packages ~f:(fun _ (pkg, _) ->
               match Package.exclusive_dir pkg with
               | None -> None
               | Some d -> Some (d, pkg))

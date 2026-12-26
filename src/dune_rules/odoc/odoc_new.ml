@@ -1285,11 +1285,10 @@ let pkg_artifacts sctx index pkg =
     Odoc.check_mlds_no_dupes ~pkg ~mlds ~path_to_string:Path.to_string_maybe_quoted
   in
   let artifacts =
-    let mlds_noindex =
-      String.Map.filteri ~f:(fun i _ -> not (String.equal i "index")) mlds_map
-    in
-    String.Map.values mlds_noindex
-    |> List.map ~f:(fun (path, name) -> Artifact.external_mld ctx index path ~name)
+    String.Map.to_list_filter_map mlds_map ~f:(fun i (path, name) ->
+      if String.equal i "index"
+      then None
+      else Some (Artifact.external_mld ctx index path ~name))
   in
   let index_file = String.Map.find mlds_map "index" in
   Option.map ~f:fst index_file, artifacts

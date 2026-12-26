@@ -216,8 +216,7 @@ let ooi_deps
 
 let make_melobjinfo_deps ~sctx ~dir ~sandbox ~vlib_obj_dir ~vlib_obj_map =
   let files =
-    Module_name.Unique.Map.values vlib_obj_map
-    |> List.filter_map ~f:(fun sourced_module ->
+    Module_name.Unique.Map.to_list_filter_map vlib_obj_map ~f:(fun _ sourced_module ->
       let m = Modules.Sourced_module.to_module sourced_module in
       Obj_dir.Module.cm_file vlib_obj_dir m ~kind:(Melange Cmj)
       |> Option.map ~f:(fun path -> m, path))

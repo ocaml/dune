@@ -48,9 +48,9 @@ let force { local_bins; _ } =
 
 let local_binaries { local_bins; _ } =
   let+ local_bins = Memo.Lazy.force local_bins in
-  List.filter_map (Filename.Map.to_list local_bins) ~f:(function
-    | _, Resolved p -> Some p.binding
-    | _, Origin _origins -> None)
+  Filename.Map.to_list_filter_map local_bins ~f:(fun _ -> function
+    | Resolved p -> Some p.binding
+    | Origin _origins -> None)
 ;;
 
 let origin_is_visible t (origin : origin) =

@@ -172,7 +172,7 @@ let rec simplify t =
 
 let rec complexify t =
   let rules =
-    List.concat_map (String.Map.values t.Simplified.vars) ~f:(fun rules ->
+    String.Map.to_list_concat_map t.Simplified.vars ~f:(fun _ rules ->
       let mk r = Rule r in
       List.map ~f:mk rules.set_rules @ List.map ~f:mk rules.add_rules)
   in

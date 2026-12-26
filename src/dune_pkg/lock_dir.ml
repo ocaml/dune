@@ -1002,12 +1002,12 @@ module Packages = struct
   let to_dyn = Package_name.Map.to_dyn (Package_version.Map.to_dyn Pkg.to_dyn)
 
   let to_pkg_list t =
-    Package_name.Map.values t |> List.concat_map ~f:Package_version.Map.values
+    Package_name.Map.to_list_concat_map t ~f:(fun _ v -> Package_version.Map.values v)
   ;;
 
   let of_pkg_list pkgs =
-    List.map pkgs ~f:(fun (pkg : Pkg.t) -> pkg.info.name, (pkg.info.version, pkg))
-    |> Package_name.Map.of_list_multi
+    Package_name.Map.of_list_multi_map pkgs ~f:(fun (pkg : Pkg.t) ->
+      pkg.info.name, (pkg.info.version, pkg))
     |> Package_name.Map.map ~f:Package_version.Map.of_list_exn
   ;;
 

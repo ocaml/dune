@@ -243,8 +243,7 @@ module Expanded = struct
   ;;
 
   let group entries =
-    List.map entries ~f:(fun (entry : _ t) -> entry.section, entry)
-    |> Section.Map.of_list_multi
+    Section.Map.of_list_multi_map entries ~f:(fun (entry : _ t) -> entry.section, entry)
   ;;
 
   let gen_install_file entries =

@@ -326,8 +326,7 @@ end = struct
       in
       Dune_sexp.Parser.parse_string ~fname:"<opam output>" ~mode:Single s
       |> Dune_sexp.Decoder.(parse (enter (repeat (pair string string))) Univ_map.empty)
-      |> List.map ~f:(fun (var, value) -> Env.Var.of_string var, value)
-      |> Env.Map.of_list_multi
+      |> Env.Map.of_list_multi_map ~f:(fun (var, value) -> Env.Var.of_string var, value)
       |> Env.Map.mapi ~f:(fun var values ->
         match List.rev values with
         | [] -> assert false

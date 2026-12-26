@@ -51,11 +51,14 @@ module type S = sig
   val cardinal : 'a t -> int
   val to_list : 'a t -> (key * 'a) list
   val to_list_map : 'a t -> f:(key -> 'a -> 'b) -> 'b list
+  val to_list_filter_map : 'a t -> f:(key -> 'a -> 'b option) -> 'b list
+  val to_list_concat_map : 'a t -> f:(key -> 'a -> 'b list) -> 'b list
   val of_list : (key * 'a) list -> ('a t, key * 'a * 'a) Result.t
   val of_list_map : 'a list -> f:('a -> key * 'b) -> ('b t, key * 'a * 'a) Result.t
   val of_list_map_exn : 'a list -> f:('a -> key * 'b) -> 'b t
   val of_list_exn : (key * 'a) list -> 'a t
   val of_list_multi : (key * 'a) list -> 'a list t
+  val of_list_multi_map : 'a list -> f:('a -> key * 'b) -> 'b list t
   val of_list_reduce : (key * 'a) list -> f:('a -> 'a -> 'a) -> 'a t
   val of_list_reducei : (key * 'a) list -> f:(key -> 'a -> 'a -> 'a) -> 'a t
   val of_list_unit : key list -> unit t

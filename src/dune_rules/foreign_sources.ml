@@ -111,11 +111,12 @@ module Unresolved = struct
 end
 
 let possible_sources ~language obj ~dune_version =
-  String.Map.to_list Foreign_language.source_extensions
-  |> List.filter_map ~f:(fun (ext, (lang, version)) ->
-    Option.some_if
-      (Foreign_language.equal lang language && dune_version >= version)
-      (obj ^ "." ^ ext))
+  String.Map.to_list_filter_map
+    Foreign_language.source_extensions
+    ~f:(fun ext (lang, version) ->
+      Option.some_if
+        (Foreign_language.equal lang language && dune_version >= version)
+        (obj ^ "." ^ ext))
 ;;
 
 let valid_name language ~loc s =

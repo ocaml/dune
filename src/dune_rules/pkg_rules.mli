@@ -84,5 +84,5 @@ val setup_pkg_install_alias
   -> Build_config.Gen_rules.t
 
 module For_tests : sig
-  val scan_contents : Path.Build.t -> Path.Build.Set.t * Path.Build.Set.t
+  val scan_contents : Path.Build.t -> Path.Set.t
 end

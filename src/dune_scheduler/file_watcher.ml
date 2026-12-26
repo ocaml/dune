@@ -836,6 +836,10 @@ let fsevents_standard_event_impl
     in
     match kind with
     | Dir_and_descendants -> Some (Filesystem_event Event.Queue_overflow)
+    | Symlink ->
+      (* A symlink may point to a directory whose cached descendants FSEvents
+         does not list when the symlink is created, retargeted, or removed. *)
+      Some (Filesystem_event Queue_overflow)
     | Dir ->
       (match action with
        | Remove | Rename | Unknown ->
@@ -873,11 +877,13 @@ let%expect_test "fsevents standard event handling" =
   print Remove Dir;
   print Unknown Dir;
   print Modify Dir_and_descendants;
+  print Rename Symlink;
   print Create File ~path:(Path.build (Path.Build.relative Path.Build.root "x"));
   print Create File ~should_exclude:(Fun.const true);
   [%expect
     {|
     { path = In_source_tree "x"; kind = File_changed }
+    Queue_overflow
     Queue_overflow
     Queue_overflow
     Queue_overflow
@@ -921,7 +927,7 @@ let create_fsevents ~sync_table ~event_channel ?latency ~should_exclude () =
       (fun event localized_path ->
          match Fsevents.Event.kind event with
          | Dir_and_descendants -> Some (Filesystem_event Event.Queue_overflow)
-         | Dir | File ->
+         | Dir | File | Symlink ->
            (match Sync.is_special_file_fsevents localized_path with
             | false -> None
             | true ->

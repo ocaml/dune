@@ -341,6 +341,7 @@ enum dune_fsevents_kind_tag {
   DUNE_FSEVENTS_KIND_DIR = 0,
   DUNE_FSEVENTS_KIND_FILE = 1,
   DUNE_FSEVENTS_KIND_DIR_AND_DESCENDANTS = 2,
+  DUNE_FSEVENTS_KIND_SYMLINK = 3,
 };
 
 static value dune_fsevents_kind_of_flags(FSEventStreamEventFlags flags) {
@@ -348,6 +349,8 @@ static value dune_fsevents_kind_of_flags(FSEventStreamEventFlags flags) {
     return Val_int(DUNE_FSEVENTS_KIND_DIR_AND_DESCENDANTS);
   } else if (flags & kFSEventStreamEventFlagItemIsDir) {
     return Val_int(DUNE_FSEVENTS_KIND_DIR);
+  } else if (flags & kFSEventStreamEventFlagItemIsSymlink) {
+    return Val_int(DUNE_FSEVENTS_KIND_SYMLINK);
   } else {
     return Val_int(DUNE_FSEVENTS_KIND_FILE);
   }
@@ -416,6 +419,8 @@ static const dune_fsevents_flag_example flag_examples[] = {
     {"removed_and_renamed", kFSEventStreamEventFlagItemRemoved |
                              kFSEventStreamEventFlagItemRenamed |
                              kFSEventStreamEventFlagItemIsFile},
+    {"renamed_symlink", kFSEventStreamEventFlagItemRenamed |
+                         kFSEventStreamEventFlagItemIsSymlink},
 };
 
 CAMLprim value dune_fsevents_flag_examples(value v_unit) {

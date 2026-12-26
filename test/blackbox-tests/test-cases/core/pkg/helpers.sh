@@ -1,5 +1,3 @@
-export XDG_CACHE_HOME="$PWD/.cache"
-
 # Set the default platform for the purposes of solving dependencies so that the
 # output of tests is platform-independent.
 export DUNE_CONFIG__OS=linux

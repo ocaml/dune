@@ -689,6 +689,32 @@ let%expect_test "copy_file structured errors" =
     |}]
 ;;
 
+let%expect_test "copy_file_exn ~overwrite:false raises EEXIST" =
+  let run impl_name impl =
+    Exn.protect
+      ~finally:(fun () -> Io.set_copy_impl `Best)
+      ~f:(fun () ->
+        Io.set_copy_impl impl;
+        let dir = temp_dir () in
+        let src = Path.relative dir "src" in
+        let dst = Path.relative dir "dst" in
+        Io.write_file_exn src "hello";
+        Io.write_file_exn dst "existing";
+        match Io.copy_file_exn ~overwrite:false ~src ~dst () with
+        | () -> Printf.printf "%s: unexpected ok\n" impl_name
+        | exception Unix.Unix_error (Unix.EEXIST, _, _) ->
+          Printf.printf "%s: EEXIST\n" impl_name
+        | exception exn -> Printf.printf "%s: %s\n" impl_name (Printexc.to_string exn))
+  in
+  run "best" `Best;
+  run "portable" `Portable;
+  [%expect
+    {|
+    best: EEXIST
+    portable: EEXIST
+    |}]
+;;
+
 let%expect_test "compare_files streams and matches String.compare" =
   let dir = temp_dir () in
   let file1 = Path.relative dir "a" in

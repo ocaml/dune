@@ -391,7 +391,7 @@ module Context = struct
     (* This isn't really needed because we already pin dune, but it seems to
        help the error messages *)
     if Package_name.equal Dune_dep.name (Package_name.of_opam_package_name pkg)
-    then Some (`Eq, t.dune_version)
+    then Some (Dune_lang.Relop.Eq, t.dune_version)
     else None
   ;;
 
@@ -446,14 +446,11 @@ module Solver = struct
         }
 
       let string_of_version_formula =
-        let string_of_op =
-          let pos =
-            { OpamParserTypes.FullPos.filename = ""; start = 0, 0; stop = 0, 0 }
-          in
-          fun pelem -> OpamPrinter.FullPos.relop { pelem; pos }
-        in
         OpamFormula.string_of_formula (fun (rel, v) ->
-          Printf.sprintf "%s %s" (string_of_op rel) (OpamPackage.Version.to_string v))
+          Printf.sprintf
+            "%s %s"
+            (OpamPrinter.FullPos.relop_kind rel)
+            (OpamPackage.Version.to_string v))
       ;;
 
       let to_string = function

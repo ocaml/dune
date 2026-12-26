@@ -166,8 +166,7 @@ let opam_filter_of_blang (blang : Blang.t) : OpamParserTypes.FullPos.value =
            [ "expr", String_with_vars.to_dyn sw ])
     | Not b -> nopos (Pfxop (nopos `Not, loop `Not b))
     | Compare (op, lhs, rhs) | Compare_versions (op, lhs, rhs) ->
-      let relop = Dune_pkg.Package_dependency.Constraint.Op.to_opam op in
-      nopos (Relop (nopos relop, opam_value_of_sw lhs, opam_value_of_sw rhs))
+      nopos (Relop (nopos op, opam_value_of_sw lhs, opam_value_of_sw rhs))
       |> group_if (context = `Not)
     | And [] -> nopos (Bool true)
     | And [ x ] -> loop context x

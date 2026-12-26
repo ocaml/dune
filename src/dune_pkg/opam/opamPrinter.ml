@@ -35,14 +35,13 @@ let nopatch v =
      | Scanf.Scan_failure _ | Failure _ | End_of_file -> 0, 0)
 ;;
 
-let relop = function
-  | `Eq -> "="
-  | `Neq -> "!="
-  | `Geq -> ">="
-  | `Gt -> ">"
-  | `Leq -> "<="
-  | `Lt -> "<"
-  | `Sem -> "~"
+let relop : Dune_lang.Relop.t -> string = function
+  | Eq -> "="
+  | Neq -> "!="
+  | Gte -> ">="
+  | Gt -> ">"
+  | Lte -> "<="
+  | Lt -> "<"
 ;;
 
 let logop = function

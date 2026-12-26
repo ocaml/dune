@@ -9,24 +9,7 @@
 (*                                                                        *)
 (**************************************************************************)
 
-type relop =
-  [ `Eq
-  | `Neq
-  | `Geq
-  | `Gt
-  | `Leq
-  | `Lt
-  ]
-
-let neg_relop = function
-  | `Eq -> `Neq
-  | `Neq -> `Eq
-  | `Geq -> `Lt
-  | `Gt -> `Leq
-  | `Leq -> `Gt
-  | `Lt -> `Geq
-;;
-
+type relop = Dune_lang.Relop.t
 type version_constraint = relop * OpamPackage.Version.t
 type atom = OpamPackage.Name.t * version_constraint option
 type 'a conjunction = 'a list
@@ -162,17 +145,10 @@ let rec partial_eval atom = function
   | Block x -> partial_eval atom x
 ;;
 
-let check_relop relop c =
-  match relop with
-  | `Eq -> c = 0
-  | `Neq -> c <> 0
-  | `Geq -> c >= 0
-  | `Gt -> c > 0
-  | `Leq -> c <= 0
-  | `Lt -> c < 0
+let eval_relop relop v1 v2 =
+  Dune_lang.Relop.eval relop (Stdune.Ordering.of_int (OpamPackage.Version.compare v1 v2))
 ;;
 
-let eval_relop relop v1 v2 = check_relop relop (OpamPackage.Version.compare v1 v2)
 let check_version_formula f v = eval (fun (relop, vref) -> eval_relop relop v vref) f
 
 let cnf_of_formula t =

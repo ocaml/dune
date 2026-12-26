@@ -18,8 +18,7 @@ module Version_constraint = struct
   type t = Relop.t * Package_version.t
 
   let of_opam ((relop, version) : OpamFormula.version_constraint) =
-    let package_version = Package_version.of_opam_package_version version in
-    Package_dependency.Constraint.Op.of_opam relop, package_version
+    relop, Package_version.of_opam_package_version version
   ;;
 
   let repr = Repr.(pair (abstract Relop.to_dyn) Package_version.repr)

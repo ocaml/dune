@@ -98,12 +98,12 @@ let[@inline] is_atom_value_cont (k : Kind.t) = is_value_cont k || is_relop k || 
 
 let[@inline] relop_of_kind (k : Kind.t) : relop_kind =
   match k with
-  | Relop_eq -> `Eq
-  | Relop_neq -> `Neq
-  | Relop_geq -> `Geq
-  | Relop_gt -> `Gt
-  | Relop_leq -> `Leq
-  | Relop_lt -> `Lt
+  | Relop_eq -> Dune_lang.Relop.Eq
+  | Relop_neq -> Neq
+  | Relop_geq -> Gte
+  | Relop_gt -> Gt
+  | Relop_leq -> Lte
+  | Relop_lt -> Lt
   | _ -> Code_error.raise "Opam_file_parser.relop_of_kind" []
 ;;
 
@@ -757,7 +757,7 @@ let parse_opt_filter_brace (t : Lexer.t) : OpamFilter.t option =
 
 (* Filtered constraints for depends/depopts/conflicts *)
 let negate_filtered_constraint = function
-  | OpamFilter.Constraint (op, v) -> OpamFilter.Constraint (OpamFormula.neg_relop op, v)
+  | OpamFilter.Constraint (op, v) -> OpamFilter.Constraint (Dune_lang.Relop.neg op, v)
   | Filter f -> Filter (FNot f)
 ;;
 
@@ -1257,7 +1257,11 @@ let ast_opt_filter t = function
 
 let ast_env_binding (t : Lexer.t) (v : value) : OpamFile.env_update =
   match ast_list_items v with
-  | [ { pelem = Relop ({ pelem = `Eq; _ }, { pelem = Ident i; _ }, { pelem = String s; _ })
+  | [ { pelem =
+          Relop
+            ( { pelem = Dune_lang.Relop.Eq; _ }
+            , { pelem = Ident i; _ }
+            , { pelem = String s; _ } )
       ; _
       }
     ] -> i, OpamParserTypes.Eq, s, None
@@ -1385,7 +1389,7 @@ let ast_ocaml_version (t : Lexer.t) (v : value) =
       | Logop ({ pelem = `And; _ }, a, b) -> And (aux a, aux b)
       | Logop ({ pelem = `Or; _ }, a, b) -> Or (aux a, aux b)
       | Pfxop ({ pelem = `Not; _ }, x) ->
-        OpamFormula.neg (fun (op, s) -> OpamFormula.neg_relop op, s) (aux x)
+        OpamFormula.neg (fun (op, s) -> Dune_lang.Relop.neg op, s) (aux x)
       | Group { pelem = g; _ } -> Block (parse_list g)
       | _ -> field_error t "expected constraint"
     in

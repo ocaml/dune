@@ -12,14 +12,7 @@
 (** Defines the types for the opam format lexer and parser *)
 
 (** Relational operators *)
-type relop =
-  [ `Eq (** [=] *)
-  | `Neq (** [!=] *)
-  | `Geq (** [>=] *)
-  | `Gt (** [>] *)
-  | `Leq (** [<=] *)
-  | `Lt (** [<] *)
-  ]
+type relop = Dune_lang.Relop.t
 
 (** Logical operators *)
 type logop =

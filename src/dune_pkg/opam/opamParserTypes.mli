@@ -11,14 +11,7 @@
 
 (** Defines the types for the opam format lexer and parser *)
 
-type relop =
-  [ `Eq
-  | `Neq
-  | `Geq
-  | `Gt
-  | `Leq
-  | `Lt
-  ]
+type relop = Dune_lang.Relop.t
 
 type logop =
   [ `And

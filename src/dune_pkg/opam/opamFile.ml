@@ -379,8 +379,9 @@ module OPAM = struct
                acc
                ||
                match filter with
-               | FOp (FIdent ([], var, None), (`Eq | `Geq), FString version)
-               | FOp (FString version, (`Eq | `Leq), FIdent ([], var, None)) ->
+               | FOp (FIdent ([], var, None), (Dune_lang.Relop.Eq | Gte), FString version)
+               | FOp (FString version, (Dune_lang.Relop.Eq | Lte), FIdent ([], var, None))
+                 ->
                  var = opam_version_var
                  && Version_compare.compare version min_version >= 0
                | _ -> false)
@@ -391,7 +392,10 @@ module OPAM = struct
         then t.available
         else (
           let opam_restriction =
-            FOp (FIdent ([], opam_version_var, None), `Geq, FString min_version)
+            FOp
+              ( FIdent ([], opam_version_var, None)
+              , Dune_lang.Relop.Gte
+              , FString min_version )
           in
           match t.available with
           | FBool true -> opam_restriction
@@ -491,7 +495,10 @@ module OPAM = struct
       | os ->
         let var = OpamVariable.of_string "os" in
         let mk_atom (eq, name) =
-          FOp (FIdent ([], var, None), (if eq then `Eq else `Neq), FString name)
+          FOp
+            ( FIdent ([], var, None)
+            , (if eq then Dune_lang.Relop.Eq else Neq)
+            , FString name )
         in
         let filter = OpamFilter.of_formula mk_atom os in
         add_available available filter

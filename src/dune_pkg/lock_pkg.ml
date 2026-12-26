@@ -296,7 +296,6 @@ let filter_to_blang ~packages_in_solution ~package ~loc filter =
       let slang = filter_to_slang slangable in
       Blang.Expr slang
     | FOp (lhs, op, rhs) ->
-      let op = Package_dependency.Constraint.Op.of_opam op in
       let lhs = filter_to_slang lhs
       and rhs = filter_to_slang rhs in
       Blang.Compare (op, lhs, rhs)

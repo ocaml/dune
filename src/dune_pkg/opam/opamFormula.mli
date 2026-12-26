@@ -34,9 +34,7 @@ val partial_eval
   -> 'a formula
   -> [ `Formula of 'b formula | `True | `False ]
 
-val check_relop : relop -> int -> bool
 val eval_relop : relop -> OpamPackage.Version.t -> OpamPackage.Version.t -> bool
-val neg_relop : relop -> relop
 val string_of_formula : ('a -> string) -> 'a formula -> string
 val ands : 'a formula list -> 'a formula
 val ors : 'a formula list -> 'a formula

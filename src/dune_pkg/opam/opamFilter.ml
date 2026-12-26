@@ -295,9 +295,10 @@ let rec reduce_aux ?no_undef_expand ~default_str env =
      | x, FUndef y -> FUndef (FOp (escape_strings x, relop, y))
      | e, f ->
        FBool
-         (OpamFormula.check_relop
+         (Dune_lang.Relop.eval
             relop
-            (OpamVersionCompare.compare (value_string e) (value_string f))))
+            (Stdune.Ordering.of_int
+               (OpamVersionCompare.compare (value_string e) (value_string f)))))
   | FAnd (e, f) -> logop2 (fun e f -> FAnd (e, f)) ( && ) false (reduce e) (reduce f)
   | FOr (e, f) -> logop2 (fun e f -> FOr (e, f)) ( || ) true (reduce e) (reduce f)
   | FNot e -> logop1 (fun e -> FNot e) not (reduce e)

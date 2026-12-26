@@ -162,6 +162,23 @@ build profile, combining queries into a single RPC request.
   >     let build_dir = Path.relative_exn Path.root "_build" in
   >     let* _ = Request.query req (Query.dir_exists build_dir) in
   >     Lwt.return []
+  >   | "toolchain" ->
+  >     let q =
+  >       let open Query.O in
+  >       let+ project_root = Query.project_root
+  >       and+ version = Query.ocaml_config "version"
+  >       and+ safe_string = Query.ocaml_config "safe_string"
+  >       and+ unknown = Query.ocaml_config "no_such_ocaml_config_key" in
+  >       String.concat
+  >         "\n"
+  >         [ "project_root=" ^ Path.to_string project_root
+  >         ; "has_version=" ^ string_of_bool (Option.is_some version)
+  >         ; "safe_string=" ^ Option.value safe_string ~default:"<none>"
+  >         ; "unknown=" ^ Option.value unknown ~default:"<none>"
+  >         ]
+  >     in
+  >     let+ report = Request.query req q in
+  >     write_rule "toolchain" report
   >   | other -> error ~loc:(Request.loc req) ("unknown mode: " ^ other)
   > ;;
   > 
@@ -331,3 +348,37 @@ Paths inside `_build` are rejected cleanly by Dune.
   Error: Rule plugin "inspect" failed:
   Invalid_argument("Dune_rules_plugin.Request.query: source path \"_build\" is in the build directory")
   [1]
+
+Project root and OCaml configuration can be queried together in a single RPC
+request.
+
+  $ echo '(plugin.inspect toolchain)' > dir_a/dune
+  $ DUNE_TRACE=rpc dune build dir_a/toolchain
+  $ cat _build/default/dir_a/toolchain
+  project_root=.
+  has_version=true
+  safe_string=true
+  unknown=<none>
+  $ query_count
+  1
+
+In a nested subproject, `Query.project_root` returns that subproject's root.
+
+  $ mkdir -p subproj/plugin subproj/nested
+  $ cat > subproj/dune-project <<'EOF'
+  > (lang dune 3.26)
+  > (using plugin 0.1)
+  > EOF
+  $ cat > subproj/plugin/dune <<'EOF'
+  > (executable
+  >  (name rules)
+  >  (libraries dune-rules-plugin-lwt lwt.unix))
+  > (plugin
+  >  (name sub_inspect)
+  >  (executable ./rules.exe))
+  > EOF
+  $ cp plugin/rules.ml subproj/plugin/rules.ml
+  $ echo '(plugin.sub_inspect toolchain)' > subproj/nested/dune
+  $ dune build subproj/nested/toolchain
+  $ head -n 1 _build/default/subproj/nested/toolchain
+  project_root=subproj

@@ -100,6 +100,14 @@ module Query : sig
   (** The build profile active for the invocation's context. *)
   val profile : string t
 
+  (** The root directory of the enclosing [dune-project]. *)
+  val project_root : Path.t t
+
+  (** Look up a variable from the target context's [ocamlc -config] output (for
+      example ["version"], ["os_type"], or ["system"]), or [None] if the
+      variable is unknown. *)
+  val ocaml_config : string -> string option t
+
   module Dir_contents : sig
     type t =
       { files : Path.Filename.t list

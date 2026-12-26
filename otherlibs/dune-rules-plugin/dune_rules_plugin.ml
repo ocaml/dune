@@ -81,6 +81,24 @@ module Query = struct
         | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for profile" )
   ;;
 
+  let project_root =
+    Leaf
+      ( Protocol.Query.Project_root
+      , function
+        | Protocol.Query.Response.Project_root root -> root
+        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for project_root"
+      )
+  ;;
+
+  let ocaml_config name =
+    Leaf
+      ( Protocol.Query.Ocaml_config name
+      , function
+        | Protocol.Query.Response.Ocaml_config value -> value
+        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for ocaml_config"
+      )
+  ;;
+
   module Dir_contents = Protocol.Query.Dir_contents
 
   let file_exists path =

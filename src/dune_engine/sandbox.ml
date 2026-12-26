@@ -51,6 +51,11 @@ let init =
 
 type snapshot = [ `Dir | `File of Stat.t ] Path.Map.t
 
+type state =
+  | Active
+  | Extracted
+  | Destroyed
+
 type real =
   { dir : Path.Build.t
   ; mutable snapshot : snapshot option
@@ -60,6 +65,7 @@ type real =
   ; unstaged_deps : Path.Set.t
   ; mutex : Fiber.Mutex.t
   ; loc : Loc.t
+  ; mutable state : state
   }
 
 type t =
@@ -75,7 +81,13 @@ let map_real_path t p = Path.Build.append t.dir p
 
 let map_path t p =
   match t with
-  | Sandboxed t -> map_real_path t p
+  | Sandboxed t ->
+    (match t.state with
+     | Active | Extracted -> map_real_path t p
+     | Destroyed ->
+       Code_error.raise
+         "Sandbox.map_path called on destroyed sandbox"
+         [ "dir", Path.Build.to_dyn t.dir ])
   | No_sandbox _ -> p
 ;;
 
@@ -183,13 +195,19 @@ let map_dep_path t p =
   match t with
   | No_sandbox _ -> p
   | Sandboxed t ->
-    let path = Path.build p in
-    if
-      (not (Path.Set.is_empty t.unstaged_deps))
-      && is_covered t.unstaged_deps path
-      && not (is_covered t.deps path)
-    then p
-    else map_real_path t p
+    (match t.state with
+     | Destroyed ->
+       Code_error.raise
+         "Sandbox.map_dep_path called on destroyed sandbox"
+         [ "dir", Path.Build.to_dyn t.dir ]
+     | Active | Extracted ->
+       let path = Path.build p in
+       if
+         (not (Path.Set.is_empty t.unstaged_deps))
+         && is_covered t.unstaged_deps path
+         && not (is_covered t.deps path)
+       then p
+       else map_real_path t p)
 ;;
 
 let link_deps t ~deps =
@@ -238,23 +256,29 @@ let add_deps t facts ~expand_aliases =
       Dep.Facts.for_sandboxing facts ~expand_aliases
     in
     Fiber.Mutex.with_lock t.mutex ~f:(fun () ->
-      let open Fiber.O in
-      let+ (_ : Time.t * Time.t * Time.Span.t option) =
-        maybe_async (fun () ->
-          create_dirs t dirs;
-          let unlinked = unlinked_deps t deps in
-          link_deps t ~deps:unlinked;
-          t.snapshot
-          <- Option.map t.snapshot ~f:(fun snapshot ->
-               Path.Set.fold unlinked ~init:snapshot ~f:(fun path snapshot ->
-                 match Path.as_in_build_dir path with
-                 | None -> snapshot
-                 | Some p ->
-                   let dst = Path.build (map_real_path t p) in
-                   Path.Map.set snapshot dst (`File (Stat.stat (Path.to_string dst)))));
-          t.deps <- Path.Set.union t.deps deps)
-      in
-      ())
+      match t.state with
+      | Extracted | Destroyed ->
+        Code_error.raise
+          "Sandbox.add_deps called on non-active sandbox"
+          [ "dir", Path.Build.to_dyn t.dir ]
+      | Active ->
+        let open Fiber.O in
+        let+ (_ : Time.t * Time.t * Time.Span.t option) =
+          maybe_async (fun () ->
+            create_dirs t dirs;
+            let unlinked = unlinked_deps t deps in
+            link_deps t ~deps:unlinked;
+            t.snapshot
+            <- Option.map t.snapshot ~f:(fun snapshot ->
+                 Path.Set.fold unlinked ~init:snapshot ~f:(fun path snapshot ->
+                   match Path.as_in_build_dir path with
+                   | None -> snapshot
+                   | Some p ->
+                     let dst = Path.build (map_real_path t p) in
+                     Path.Map.set snapshot dst (`File (Stat.stat (Path.to_string dst)))));
+            t.deps <- Path.Set.union t.deps deps)
+        in
+        ())
 ;;
 
 let snapshot t =
@@ -365,6 +389,7 @@ let create_real
     ; mode
     ; loc = rule_loc
     ; corrections
+    ; state = Active
     }
   in
   let open Fiber.O in
@@ -481,52 +506,59 @@ let hint_delete_dir =
 let move_real_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t)
   : unit Fiber.t
   =
-  let open Fiber.O in
-  let start = Time.now () in
-  let* () =
-    match t.corrections with
-    | Ignore -> Fiber.return ()
-    | Produce -> register_corrected_file_promotions t ~deps:t.deps
-  in
-  let+ () =
-    match t.snapshot with
-    | None -> Fiber.return ()
-    | Some old_snapshot -> register_snapshot_promotion t targets ~old_snapshot
-  in
-  let () =
-    Targets.Validated.iter
-      targets
-      ~file:(fun target ->
-        if not (Path.Build.Set.mem skip_files target)
-        then rename_optional_file ~src:(map_real_path t target) ~dst:target)
-      ~dir:(fun target ->
-        let src_dir = map_real_path t target in
-        (match Path.Untracked.stat (Path.build target) with
-         | Error (Unix.ENOENT, _, _) -> ()
-         | Error e ->
-           User_error.raise
-             ~hints:hint_delete_dir
-             [ Pp.textf "unable to stat %s" (Path.Build.to_string_maybe_quoted target)
-             ; Pp.text "reason:"
-             ; Pp.text (Unix_error.Detailed.to_string_hum e)
-             ]
-         | Ok { Unix.st_kind; _ } ->
-           (* We clean up all targets (including directory targets) before
-              running an action, so this branch should be unreachable unless
-              the rule somehow escaped the sandbox *)
-           User_error.raise
-             ~hints:hint_delete_dir
-             [ Pp.textf
-                 "Target %s of kind %S already exists in the build directory"
-                 (Path.Build.to_string_maybe_quoted target)
-                 (File_kind.to_string_hum st_kind)
-             ]);
-        if Fpath.exists (Path.Build.to_string src_dir)
-        then Unix.rename (Path.Build.to_string src_dir) (Path.Build.to_string target))
-  in
-  let stop = Time.now () in
-  Dune_trace.emit ~buffered:true Sandbox (fun () ->
-    Dune_trace.Event.sandbox `Extract ~start ~stop ~queued:None t.loc ~dir:t.dir)
+  match t.state with
+  | Extracted | Destroyed ->
+    Code_error.raise
+      "Sandbox.move_targets_to_build_dir called on non-active sandbox"
+      [ "dir", Path.Build.to_dyn t.dir ]
+  | Active ->
+    t.state <- Extracted;
+    let open Fiber.O in
+    let start = Time.now () in
+    let* () =
+      match t.corrections with
+      | Ignore -> Fiber.return ()
+      | Produce -> register_corrected_file_promotions t ~deps:t.deps
+    in
+    let+ () =
+      match t.snapshot with
+      | None -> Fiber.return ()
+      | Some old_snapshot -> register_snapshot_promotion t targets ~old_snapshot
+    in
+    let () =
+      Targets.Validated.iter
+        targets
+        ~file:(fun target ->
+          if not (Path.Build.Set.mem skip_files target)
+          then rename_optional_file ~src:(map_real_path t target) ~dst:target)
+        ~dir:(fun target ->
+          let src_dir = map_real_path t target in
+          (match Path.Untracked.stat (Path.build target) with
+           | Error (Unix.ENOENT, _, _) -> ()
+           | Error e ->
+             User_error.raise
+               ~hints:hint_delete_dir
+               [ Pp.textf "unable to stat %s" (Path.Build.to_string_maybe_quoted target)
+               ; Pp.text "reason:"
+               ; Pp.text (Unix_error.Detailed.to_string_hum e)
+               ]
+           | Ok { Unix.st_kind; _ } ->
+             (* We clean up all targets (including directory targets) before
+                running an action, so this branch should be unreachable unless
+                the rule somehow escaped the sandbox *)
+             User_error.raise
+               ~hints:hint_delete_dir
+               [ Pp.textf
+                   "Target %s of kind %S already exists in the build directory"
+                   (Path.Build.to_string_maybe_quoted target)
+                   (File_kind.to_string_hum st_kind)
+               ]);
+          if Fpath.exists (Path.Build.to_string src_dir)
+          then Unix.rename (Path.Build.to_string src_dir) (Path.Build.to_string target))
+    in
+    let stop = Time.now () in
+    Dune_trace.emit ~buffered:true Sandbox (fun () ->
+      Dune_trace.Event.sandbox `Extract ~start ~stop ~queued:None t.loc ~dir:t.dir)
 ;;
 
 let move_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t) =
@@ -550,18 +582,22 @@ let destroy = function
       ~dir:(fun path -> Path.rm_rf ~chmod:true (Path.build path));
     Fiber.return ()
   | Sandboxed t ->
-    let open Fiber.O in
-    let+ start, stop, queued =
-      maybe_async (fun () ->
-        try Path.rm_rf ~chmod:true (Path.build t.dir) with
-        | Sys_error e -> failed_to_delete_sandbox t.dir (Pp.verbatim e)
-        | Unix.Unix_error (error, syscall, arg) ->
-          failed_to_delete_sandbox
-            t.dir
-            (Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg)))
-    in
-    Dune_trace.emit ~buffered:true Sandbox (fun () ->
-      Dune_trace.Event.sandbox `Destroy ~start ~stop ~queued t.loc ~dir:t.dir)
+    (match t.state with
+     | Destroyed -> Fiber.return ()
+     | Active | Extracted ->
+       t.state <- Destroyed;
+       let open Fiber.O in
+       let+ start, stop, queued =
+         maybe_async (fun () ->
+           try Path.rm_rf ~chmod:true (Path.build t.dir) with
+           | Sys_error e -> failed_to_delete_sandbox t.dir (Pp.verbatim e)
+           | Unix.Unix_error (error, syscall, arg) ->
+             failed_to_delete_sandbox
+               t.dir
+               (Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg)))
+       in
+       Dune_trace.emit ~buffered:true Sandbox (fun () ->
+         Dune_trace.Event.sandbox `Destroy ~start ~stop ~queued t.loc ~dir:t.dir))
 ;;
 
 let with_

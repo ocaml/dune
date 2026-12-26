@@ -37,17 +37,10 @@ in a subsequent RPC build when no files changed in between.
   Error: Build failed with 1 error.
   [1]
   $ with_timeout dune build ./good
-  Error: Dependency cycle between:
-     _build/default/a
-  -> _build/default/b
-  -> _build/default/a
-  -> required by _build/default/right
-  -> required by _build/default/good
-  Error: Build failed with 1 error.
-  [1]
+  Success
   $ cat _build/default/good
-  cat: _build/default/good: No such file or directory
-  [1]
+  ok
+  ok
   $ stop_dune_quiet
   $ cd ..
 
@@ -90,9 +83,8 @@ files changed in between.
   Error: Build failed with 1 error.
   [1]
   $ with_timeout dune build ./good
-  [1]
+  Success
   $ cat _build/default/good
-  cat: _build/default/good: No such file or directory
-  [1]
+  ok
   $ stop_dune_quiet
   $ cd ..

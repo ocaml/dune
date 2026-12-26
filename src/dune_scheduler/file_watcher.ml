@@ -818,17 +818,7 @@ let fsevents_standard_event_impl
       ~(kind : Fsevents.Event.Kind.t)
       path
   =
-  if
-    let ignored_build_path =
-      match Path.as_in_build_dir path with
-      | None -> false
-      | Some path ->
-        (* Tool lock directories live in the build directory but are inputs. *)
-        (match Path.Build.explode path |> Filename.L.to_string with
-         | ".dev-tools.locks" :: _ -> false
-         | _ -> true)
-    in
-    ignored_build_path || should_exclude (Path.to_string path)
+  if Option.is_some (Path.as_in_build_dir path) || should_exclude (Path.to_string path)
   then None
   else (
     let fs_memo_event kind =
@@ -838,13 +828,9 @@ let fsevents_standard_event_impl
     | Dir_and_descendants -> Some (Filesystem_event Event.Queue_overflow)
     | Dir ->
       (match action with
-       | Remove | Rename | Unknown ->
-         (* FSEvents can report directory-wide or ambiguous changes without
-            listing all affected descendants. Until Fs_memo supports subtree
-            invalidation, over-invalidate by clearing the filesystem caches. *)
-         Some (Filesystem_event Queue_overflow)
+       | Remove -> fs_memo_event Deleted
        | Create -> fs_memo_event Created
-       | Modify -> fs_memo_event Unknown)
+       | Rename | Unknown | Modify -> fs_memo_event Unknown)
     | File ->
       (match action with
        | Rename | Unknown -> fs_memo_event Unknown
@@ -878,9 +864,9 @@ let%expect_test "fsevents standard event handling" =
   [%expect
     {|
     { path = In_source_tree "x"; kind = File_changed }
-    Queue_overflow
-    Queue_overflow
-    Queue_overflow
+    { path = In_source_tree "x"; kind = Unknown }
+    { path = In_source_tree "x"; kind = Deleted }
+    { path = In_source_tree "x"; kind = Unknown }
     Queue_overflow
     None
     None

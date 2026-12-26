@@ -1146,13 +1146,10 @@ let handle_fs_event ({ kind; path } : Dune_scheduler.Event.Fs_memo_event.t)
   : Memo.Invalidation.t
   =
   match Path.destruct_build_dir path with
-  | `Inside path ->
-    (* This can occur on MacOS, where fsevents reports absolute paths that we
-       localize. Some paths in the build directory are read as external inputs,
-       such as tool lock directories, so invalidate them as such. *)
+  | `Inside _ ->
+    (* This can occur on MacOS when [PATH=.:$PATH] for example *)
     Platform.assert_os Darwin;
-    invalidate_path_and_its_parent
-      (External (Path.External.of_string (Path.to_absolute_filename (Path.build path))))
+    Memo.Invalidation.empty
   | `Outside path ->
     (match kind with
      | File_changed -> Watcher.invalidate path

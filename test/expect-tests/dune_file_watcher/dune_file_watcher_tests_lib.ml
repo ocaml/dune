@@ -116,3 +116,76 @@ let print_events ~try_to_get_events ~expected =
       expected
       (List.length events)
 ;;
+
+let run_with_watcher ?fsevents_debounce ~watch_exclusions f =
+  let open Fiber.O in
+  let event_queue = Dune_scheduler.Event.Queue.create () in
+  let async_io = Dune_scheduler.Async_io.create event_queue in
+  let thread_pool =
+    lazy (Dune_scheduler.For_benchmarks.Thread_pool.create ~min_workers:0 ~max_workers:4)
+  in
+  let watcher =
+    Dune_scheduler.File_watcher.create
+      ?fsevents_debounce
+      ~watch_exclusions
+      ~event_queue
+      ()
+  in
+  let events_buffer = ref [] in
+  let drain_events () =
+    let events = !events_buffer in
+    events_buffer := [];
+    events
+  in
+  let flush () =
+    let sync = Dune_scheduler.File_watcher.start_sync watcher in
+    let timer = ref None in
+    let rec retry () =
+      Dune_scheduler.File_watcher.retry_sync watcher sync
+      >>= function
+      | `Finished -> Fiber.return ()
+      | `Wait_for delay ->
+        let sleep = Dune_scheduler.Async_io.sleep async_io delay in
+        timer := Some sleep;
+        Dune_scheduler.Async_io.Task.await sleep
+        >>= (function
+         | Ok () -> retry ()
+         | Error `Cancelled -> Fiber.return ())
+    in
+    let* () =
+      Fiber.fork_and_join_unit retry (fun () ->
+        Fiber.finalize
+          (fun () -> Dune_scheduler.File_watcher.Sync.await sync)
+          ~finally:(fun () ->
+            match !timer with
+            | None -> Fiber.return ()
+            | Some timer -> Dune_scheduler.Async_io.Task.cancel timer))
+    in
+    Dune_scheduler.File_watcher.flush_streams watcher ~thread_pool
+  in
+  let rec read_events () =
+    Dune_scheduler.File_watcher.read watcher
+    >>= function
+    | None -> Fiber.return ()
+    | Some events ->
+      events_buffer := !events_buffer @ events;
+      read_events ()
+  in
+  let iter () =
+    match Dune_scheduler.Event.Queue.next event_queue with
+    | Fiber_fill_ivar fill -> [ fill ]
+    | Shutdown _ | Job_complete_ready ->
+      Code_error.raise "unexpected scheduler event in file watcher test" []
+  in
+  Exn.protect
+    ~finally:(fun () -> Dune_scheduler.Async_io.shutdown async_io)
+    ~f:(fun () ->
+      Fiber.run
+        ~iter
+        (Fiber.fork_and_join_unit read_events (fun () ->
+           Fiber.finalize
+             (fun () -> f ~watcher ~flush ~drain_events)
+             ~finally:(fun () ->
+               Dune_scheduler.File_watcher.shutdown watcher;
+               Fiber.return ()))))
+;;

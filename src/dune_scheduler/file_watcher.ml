@@ -780,7 +780,46 @@ let create_inotifylib ~sync_table ~event_channel ~should_exclude =
   Inotify inotify
 ;;
 
-let fsevents_callback ~sync_table ?exclusion_paths event_channel ~f events =
+let remap_path_prefix ~from ~to_ path =
+  if String.equal from to_
+  then path
+  else if String.equal path from
+  then to_
+  else (
+    let prefix = if String.equal from "/" then "/" else from ^ "/" in
+    match String.drop_prefix path ~prefix with
+    | Some rest -> Filename.concat to_ rest
+    | None -> path)
+;;
+
+let%expect_test "remap_path_prefix" =
+  let test ~from ~to_ path =
+    Printf.printf "%s -> %s\n" path (remap_path_prefix ~from ~to_ path)
+  in
+  test ~from:"/private/tmp/real" ~to_:"/tmp/link" "/private/tmp/real";
+  test ~from:"/private/tmp/real" ~to_:"/tmp/link" "/private/tmp/real/tool";
+  test ~from:"/private/tmp/real" ~to_:"/tmp/link" "/private/tmp/real/sub/tool";
+  test ~from:"/private/tmp/real" ~to_:"/tmp/link" "/private/tmp/real2/tool";
+  test ~from:"/" ~to_:"/tmp/root" "/bin/sh";
+  test ~from:"/tmp/same" ~to_:"/tmp/same" "/tmp/same/tool";
+  [%expect
+    {|
+    /private/tmp/real -> /tmp/link
+    /private/tmp/real/tool -> /tmp/link/tool
+    /private/tmp/real/sub/tool -> /tmp/link/sub/tool
+    /private/tmp/real2/tool -> /private/tmp/real2/tool
+    /bin/sh -> /tmp/root/bin/sh
+    /tmp/same/tool -> /tmp/same/tool
+    |}]
+;;
+
+let canonical_remap ext =
+  let watched = Path.External.to_string ext in
+  let canonical = Path.External.normalize ext |> Path.External.to_string in
+  if String.equal canonical watched then None else Some (canonical, watched)
+;;
+
+let fsevents_callback ~sync_table ?exclusion_paths ~remap_prefix event_channel ~f events =
   let skip_path =
     (* excluding a [path] will exclude children under [path] but not [path]
        itself. Hence we need to skip [path] manually *)
@@ -790,21 +829,25 @@ let fsevents_callback ~sync_table ?exclusion_paths event_channel ~f events =
   in
   let events =
     List.filter_map events ~f:(fun event ->
-      let path =
-        Fsevents.Event.path event |> Path.of_string |> Path.Expert.try_localize_external
+      let raw_path =
+        let path = Fsevents.Event.path event in
+        match remap_prefix with
+        | None -> path
+        | Some (from, to_) -> remap_path_prefix ~from ~to_ path
       in
+      let path = raw_path |> Path.of_string |> Path.Expert.try_localize_external in
       if skip_path path then None else f event path)
   in
   dispatch_backend_events ~sync_table event_channel events
 ;;
 
-let fsevents ~sync_table ?exclusion_paths ~latency ~paths event_channel f =
+let fsevents ~sync_table ?exclusion_paths ~remap_prefix ~latency ~paths event_channel f =
   let fsevents =
     let paths = List.map paths ~f:Path.to_absolute_filename in
     Fsevents.create
       ~latency
       ~paths
-      ~f:(fsevents_callback ~sync_table ?exclusion_paths event_channel ~f)
+      ~f:(fsevents_callback ~sync_table ?exclusion_paths ~remap_prefix event_channel ~f)
   in
   Option.iter exclusion_paths ~f:(fun paths ->
     let paths = List.rev_map paths ~f:Path.to_absolute_filename in
@@ -915,6 +958,7 @@ let create_fsevents ~sync_table ~event_channel ?latency ~should_exclude () =
        localized path only to check whether the event is in the build directory. *)
     fsevents
       ~sync_table
+      ~remap_prefix:None
       ~latency:sync_latency
       ~paths:[ Path.build (Lazy.force Sync.special_dir_path) ]
       event_channel
@@ -946,7 +990,14 @@ let create_fsevents ~sync_table ~event_channel ?latency ~should_exclude () =
       :: ([ "_esy"; "_opam"; ".git"; ".hg" ]
           |> List.rev_map ~f:(Path.relative (Path.source Path.Source.root)))
     in
-    fsevents ~sync_table ~latency event_channel ~exclusion_paths ~paths on_event
+    fsevents
+      ~sync_table
+      ~remap_prefix:None
+      ~latency
+      event_channel
+      ~exclusion_paths
+      ~paths
+      on_event
   in
   let cv = Condition.create () in
   let dispatch_queue_ref = ref None in
@@ -1181,8 +1232,10 @@ let add_watch t path =
         | Some ext ->
           let watch =
             lazy
-              (fsevents
+              (let remap_prefix = canonical_remap ext in
+               fsevents
                  ~sync_table:t.sync_table
+                 ~remap_prefix
                  ~latency:f.latency
                  t.events
                  ~paths:[ Path.external_ ext ]

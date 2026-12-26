@@ -316,20 +316,21 @@ module Copyfile = struct
          let perm =
            src_stat.st_perm |> Permissions.Mode.of_int |> chmod |> Permissions.Mode.to_int
          in
-         let creation = if overwrite then Open_trunc else Open_excl in
-         (match
-            Stdlib.open_out_gen
-              [ Open_wronly; Open_creat; creation; Open_binary ]
-              perm
-              dst
-          with
+         let creation = if overwrite then Unix.O_TRUNC else Unix.O_EXCL in
+         (match Unix.openfile dst [ O_WRONLY; O_CREAT; creation; O_CLOEXEC ] perm with
           | exception exn ->
             let bt = Exn_with_backtrace.capture exn in
             close_in_noerr ic;
-            (match Unix.stat dst with
-             | { st_kind = S_DIR; _ } -> Error `Dst_is_a_dir
-             | _ | (exception Unix.Unix_error _) -> Error (`Other bt))
-          | oc ->
+            (match exn with
+             | Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Dst_is_a_dir
+             | Unix.Unix_error (Unix.EEXIST, _, _) -> Error (`Other bt)
+             | _ ->
+               (match Unix.stat dst with
+                | { st_kind = S_DIR; _ } -> Error `Dst_is_a_dir
+                | _ | (exception Unix.Unix_error _) -> Error (`Other bt)))
+          | fd ->
+            let oc = Unix.out_channel_of_descr fd in
+            Stdlib.set_binary_mode_out oc true;
             (try
                Exn.protectx (ic, oc) ~finally:close_both ~f:(fun (ic, oc) ->
                  copy_channels ic oc;

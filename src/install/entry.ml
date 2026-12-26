@@ -2,33 +2,15 @@ open Import
 
 (* The path after the man section mangling done by opam-installer. This roughly
    follows [add_man_section_dir] in [src/format/opamFile.ml] in opam. *)
-module Dst : sig
-  type t
-
-  val to_string : t -> string
-  val local : t -> Path.Local.t
-  val append_local : t -> Path.Local.t -> t
-  val prepend_local : Path.Local.t -> t -> t
-  val to_install_file : t -> src_basename:string -> section:Section.t -> string option
-  val of_install_file : string option -> src_basename:string -> section:Section.t -> t
-
-  (* CR-someday rgrinberg: get rid of this function *)
-  val explicit : string -> t
-  val maybe_add_exe : t -> t
-  val compare : t -> t -> Ordering.t
-  val infer : src_basename:string -> Section.t -> t
-
-  include Dune_lang.Conv.S with type t := t
-
-  val to_dyn : t -> Dyn.t
-  val install_path : Path.t Paths.t -> Section.t -> t -> Path.t
-end = struct
+module Dst = struct
   type t = string
 
   let to_string t = t
   let local t = Path.Local.of_string t
   let append_local t l = Filename.concat t (Path.Local.to_string l)
   let prepend_local l t = Path.Local.to_string (Path.Local.relative l t)
+
+  (* CR-someday rgrinberg: get rid of this function *)
   let explicit s = s
   let maybe_add_exe t = Bin.add_exe t
   let compare = String.compare
@@ -64,10 +46,8 @@ end = struct
   ;;
 
   let to_install_file t ~src_basename ~section =
-    match t with
-    | s ->
-      let s' = infer ~src_basename section in
-      if String.equal s s' then None else Some s
+    let s' = infer ~src_basename section in
+    if String.equal t s' then None else Some t
   ;;
 
   let decode = Dune_sexp.Decoder.string

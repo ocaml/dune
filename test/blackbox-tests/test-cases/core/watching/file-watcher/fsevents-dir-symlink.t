@@ -27,8 +27,8 @@ as File instead of triggering Queue_overflow.
   v1
 
 Atomically retarget [link] from [dir1] to [dir2] and flush the watcher.
-BUG: FSEvents reports the symlink as File rather than triggering subtree
-invalidation, so [link/a] stays stale:
+FSEvents emits Queue_overflow for symlink changes so cached descendants under
+[link/] are invalidated:
 
   $ ln -s dir2 link.tmp
   $ mv -f link.tmp link
@@ -36,6 +36,6 @@ invalidation, so [link/a] stays stale:
   $ build out
   Success
   $ cat _build/default/out
-  v1
+  v2
 
   $ stop_dune_quiet

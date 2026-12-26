@@ -438,8 +438,7 @@ let cram_tests dir =
     let path = Source_tree.Dir.path dir in
     let file_tests =
       Source_tree.Dir.filenames dir
-      |> Filename.Array.Set.to_list
-      |> List.filter_map ~f:(fun s ->
+      |> Filename.Array.Set.to_list_filter_map ~f:(fun s ->
         if Cram_test.is_cram_suffix s
         then Some (Ok (Cram_test.File (Path.Source.relative_fname path s)))
         else None)

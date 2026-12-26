@@ -214,8 +214,7 @@ let all_packages_versions_in_dir loc ~dir opam_package_name =
 
 let all_packages_versions_at_rev_at_path ~path rev =
   Rev_store.At_rev.directory_entries rev ~recursive:true path
-  |> Rev_store.File.Set.to_list
-  |> List.filter_map ~f:(fun file ->
+  |> Rev_store.File.Set.to_list_filter_map ~f:(fun file ->
     let path = Rev_store.File.path file in
     let open Option.O in
     Path.Local.basename_opt path

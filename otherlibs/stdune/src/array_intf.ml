@@ -22,6 +22,7 @@ module type S = sig
     val fold : t -> init:'a -> f:(elt -> 'a -> 'a) -> 'a
     val to_list : t -> elt list
     val to_list_map : t -> f:(elt -> 'a) -> 'a list
+    val to_list_filter_map : t -> f:(elt -> 'a option) -> 'a list
   end
 
   module Map : sig

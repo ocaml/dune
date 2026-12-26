@@ -105,8 +105,7 @@ let gen_rules sctx t ~dir ~scope =
   (* Files checked by cinaps *)
   let* cinapsed_files =
     Source_tree.files_of (Path.Build.drop_build_context_exn dir)
-    >>| Path.Source.Set.to_list
-    >>| List.filter_map ~f:(fun p ->
+    >>| Path.Source.Set.to_list_filter_map ~f:(fun p ->
       if
         Predicate_lang.Glob.test
           t.files

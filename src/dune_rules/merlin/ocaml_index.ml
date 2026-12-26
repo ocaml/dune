@@ -81,11 +81,10 @@ let cctx_rules cctx =
       let open Resolve.Memo.O in
       let+ deps =
         Compilation_context.requires_compile cctx
-        >>| List.filter_map ~f:(fun lib ->
+        >>| Dep.Set.of_list_filter_map ~f:(fun lib ->
           Lib.Local.of_lib lib
           |> Option.map ~f:(fun lib ->
-            Lib.Local.obj_dir lib |> index_path_in_obj_dir ~for_ |> Path.build))
-        >>| Dep.Set.of_files
+            Lib.Local.obj_dir lib |> index_path_in_obj_dir ~for_ |> Path.build |> Dep.file))
       in
       Command.Args.Hidden_deps deps
     in

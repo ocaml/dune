@@ -289,8 +289,8 @@ let expand_package_set context package_names =
             Memo.return []
         in
         Lib.descriptive_closure libs ~with_pps:false ~for_:Compilation_mode.Ocaml
-        |> List.filter_map ~f:(fun lib -> Lib_info.package (Lib.info lib))
-        |> Package.Name.Set.of_list)
+        |> Package.Name.Set.of_list_filter_map ~f:(fun lib ->
+          Lib_info.package (Lib.info lib)))
   in
   Package.Name.Set.union package_names expanded
 ;;
@@ -423,18 +423,16 @@ and combined_package_deps_builder expander pkgs =
       loc, package, found)
   in
   let local_package_names =
-    List.filter_map classified ~f:(fun (_, _, found) ->
+    Package.Name.Set.of_list_filter_map classified ~f:(fun (_, _, found) ->
       match found with
       | Some (Package_db.Local pkg) -> Some (Package.name pkg)
       | _ -> None)
-    |> Package.Name.Set.of_list
   in
   let lockdir_package_names =
-    List.filter_map classified ~f:(fun (_, pkg, found) ->
+    Package.Name.Set.of_list_filter_map classified ~f:(fun (_, pkg, found) ->
       match found with
       | Some (Package_db.Build _) -> Some pkg
       | _ -> None)
-    |> Package.Name.Set.of_list
   in
   let* env =
     let* local_env =

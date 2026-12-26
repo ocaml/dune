@@ -126,9 +126,7 @@ module Deferred_concat = struct
       List.map ts ~f:parts |> List.intersperse ~sep:[ String sep ] |> List.concat
   ;;
 
-  let force_string values ~dir =
-    List.map values ~f:(to_string ~dir) |> String.concat ~sep:""
-  ;;
+  let force_string values ~dir = String.concat_map values ~sep:"" ~f:(to_string ~dir)
 
   let force t ~dir =
     match t with

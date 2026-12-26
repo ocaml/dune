@@ -216,8 +216,7 @@ let archives ?(kind = [ Mode.Byte; Mode.Native ]) name =
 (* fake entry we use to pass down the list of toplevel modules for
    root_module *)
 let main_modules names =
-  List.map ~f:String.capitalize_ascii names
-  |> String.concat ~sep:" "
+  String.concat_map names ~sep:" " ~f:String.capitalize_ascii
   |> rule "main_modules" [] Set
 ;;
 

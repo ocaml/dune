@@ -66,9 +66,8 @@ let tool_group_of_executable exe =
       [ Pp.textf
           "Executable %S is provided by several tool groups: %s."
           exe
-          (List.map groups ~f:(fun group ->
-             Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
-           |> String.concat ~sep:", ")
+          (String.concat_map groups ~sep:", " ~f:(fun group ->
+             Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group)))
       ]
 ;;
 
@@ -310,8 +309,10 @@ let env_command =
     if fish
     then (
       let space_separated_paths =
-        List.map (dev_tool_bin_dirs @ lock_dir_bin_dirs) ~f:Path.to_string_maybe_quoted
-        |> String.concat ~sep:" "
+        String.concat_map
+          (dev_tool_bin_dirs @ lock_dir_bin_dirs)
+          ~sep:" "
+          ~f:Path.to_string_maybe_quoted
       in
       print_endline (sprintf "fish_add_path --prepend %s" space_separated_paths))
     else (

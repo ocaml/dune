@@ -680,7 +680,7 @@ let%expect_test "action keys enqueue RPC commands and shutdown requires confirma
            drain (n - 1) (a :: acc)
        in
        let+ actions = drain 6 [] in
-       printfn "actions: %s" (List.map actions ~f:show_action |> String.concat ~sep:", ")));
+       printfn "actions: %s" (String.concat_map actions ~sep:", " ~f:show_action)));
   [%expect
     {|
     shutdown prompt visible: true
@@ -2461,7 +2461,7 @@ let%expect_test "promotions modal shows badge, diffs, actions, clamping, and clo
         !quit_called;
       let show_promo_action = function
         | Monitor_state.Action.Promote_files fs ->
-          "promote:" ^ (List.map fs ~f:Filename.basename |> String.concat ~sep:",")
+          "promote:" ^ String.concat_map fs ~sep:"," ~f:Filename.basename
         | other -> show_action other
       in
       let rec drain acc =
@@ -2470,9 +2470,7 @@ let%expect_test "promotions modal shows badge, diffs, actions, clamping, and clo
         | Some a -> drain (a :: acc)
       in
       let actions = drain [] in
-      printfn
-        "actions: %s"
-        (List.map actions ~f:show_promo_action |> String.concat ~sep:", ")));
+      printfn "actions: %s" (String.concat_map actions ~sep:", " ~f:show_promo_action)));
   [%expect
     {|
     badge hidden when empty: true

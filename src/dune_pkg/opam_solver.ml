@@ -1343,7 +1343,7 @@ module Solver = struct
 
   module Diagnostics = struct
     let format_restrictions r =
-      String.concat ~sep:", " (List.map ~f:Input.Restriction.to_string r)
+      String.concat_map r ~sep:", " ~f:Input.Restriction.to_string
     ;;
 
     module Note = struct

@@ -769,7 +769,7 @@ let%expect_test "parallel_map preserves input order" =
           let+ () = Fiber.Ivar.read ivar in
           i)
     in
-    printfn "%s" (String.concat ~sep:"," (List.map result ~f:Int.to_string))
+    printfn "%s" (String.concat_map result ~sep:"," ~f:Int.to_string)
   in
   let fill () =
     let* () = Scheduler.yield () in
@@ -892,7 +892,7 @@ let%expect_test "parallel_iter and parallel_iter_seq with Return_t and errors" =
     printfn
       "%s mixed: %s"
       name
-      (List.rev !log |> List.map ~f:Int.to_string |> String.concat ~sep:",");
+      (List.rev !log |> String.concat_map ~sep:"," ~f:Int.to_string);
     let res =
       Scheduler.run
         (Fiber.collect_errors (fun () ->
@@ -926,7 +926,7 @@ let%expect_test "parallel_iter and parallel_iter_seq with Return_t and errors" =
 
 let%expect_test "parallel_map and Make_parallel_map Return_t fast paths and errors" =
   let module Int_map_parallel = Fiber.Make_parallel_map (Int.Map) in
-  let show_list l = List.map l ~f:Int.to_string |> String.concat ~sep:"," in
+  let show_list l = String.concat_map l ~sep:"," ~f:Int.to_string in
   let run_cases name map =
     printfn "%s empty: %s" name (show_list (Scheduler.run (map [] ~f:Fiber.return)));
     printfn
@@ -1050,7 +1050,7 @@ let%expect_test
     printfn
       "%s first-yield: %s"
       name
-      (List.rev !ran |> List.map ~f:Int.to_string |> String.concat ~sep:",");
+      (List.rev !ran |> String.concat_map ~sep:"," ~f:Int.to_string);
     let res =
       Scheduler.run
         (Fiber.collect_errors (fun () ->
@@ -1220,7 +1220,7 @@ let%expect_test "fork_and_join and fork_and_join_unit Return_t fast paths and er
 let%expect_test
     "sequential_map, sequential_iter, sequential_iter_seq fast paths and errors"
   =
-  let show_list l = List.map l ~f:Int.to_string |> String.concat ~sep:"," in
+  let show_list l = String.concat_map l ~sep:"," ~f:Int.to_string in
   printfn
     "is_return empty iter = %b"
     (Fiber.is_return (Fiber.sequential_iter [] ~f:Fiber.return));

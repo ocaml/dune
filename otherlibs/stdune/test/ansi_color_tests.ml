@@ -121,14 +121,13 @@ let%expect_test "Ansi_color.strip returns text without escapes unchanged" =
 
 let%expect_test "Ansi_color.strip" =
   print_string
-    (String.concat
+    (String.concat_map
        ~sep:"\n"
-       (List.map
-          ~f:Ansi_color.strip
-          [ "\027[34mthe lazy fox\027[39m jumps over the brown dog\027[0m"
-          ; "the lazy fox \027[34mjumps over\027[39m the brown dog\027[0m"
-          ; "\027[34mthe lazy fox\027[39m jumps over \027[0mthe brown dog"
-          ]));
+       ~f:Ansi_color.strip
+       [ "\027[34mthe lazy fox\027[39m jumps over the brown dog\027[0m"
+       ; "the lazy fox \027[34mjumps over\027[39m the brown dog\027[0m"
+       ; "\027[34mthe lazy fox\027[39m jumps over \027[0mthe brown dog"
+       ]);
   [%expect
     {|
 the lazy fox jumps over the brown dog
@@ -363,8 +362,7 @@ let%expect_test "supports_color" =
         Env.add env ~var:(Env.Var.of_string var) ~value)
     in
     let vars =
-      List.map vars ~f:(fun (var, value) -> sprintf "%s=%S" var value)
-      |> String.concat ~sep:" "
+      String.concat_map vars ~sep:" " ~f:(fun (var, value) -> sprintf "%s=%S" var value)
     in
     printfn
       "isatty=%-5b %-35s -> %b"

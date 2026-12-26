@@ -52,9 +52,7 @@ let archives ?(preds = []) lib =
   let archives = Lib_info.archives info in
   let plugins = Lib_info.plugins info in
   let make ps =
-    String.concat
-      ~sep:" "
-      (List.map ps ~f:(fun p -> Path.basename p |> Filename.to_string))
+    String.concat_map ps ~sep:" " ~f:(fun p -> Path.basename p |> Filename.to_string)
   in
   [ archive (preds @ [ Pos "byte" ]) (make archives.byte)
   ; archive (preds @ [ Pos "native" ]) (make archives.native)
@@ -163,13 +161,23 @@ let gen_lib pub_name lib ~version =
     ; (match Lib_info.jsoo_runtime info with
        | [] -> []
        | l ->
-         let l = List.map l ~f:(fun p -> Path.basename p |> Filename.to_string) in
-         [ rule "jsoo_runtime" [] Set (String.concat l ~sep:" ") ])
+         [ rule
+             "jsoo_runtime"
+             []
+             Set
+             (String.concat_map l ~sep:" " ~f:(fun p ->
+                Path.basename p |> Filename.to_string))
+         ])
     ; (match Lib_info.wasmoo_runtime info with
        | [] -> []
        | l ->
-         let l = List.map l ~f:(fun p -> Path.basename p |> Filename.to_string) in
-         [ rule "wasmoo_runtime" [] Set (String.concat l ~sep:" ") ])
+         [ rule
+             "wasmoo_runtime"
+             []
+             Set
+             (String.concat_map l ~sep:" " ~f:(fun p ->
+                Path.basename p |> Filename.to_string))
+         ])
     ]
 ;;
 

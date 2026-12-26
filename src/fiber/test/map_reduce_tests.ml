@@ -130,7 +130,7 @@ let%expect_test "map_reduce may combine in completion order" =
                ~empty:[]
                ~combine:List.append
            in
-           let res = List.map res ~f:string_of_int |> String.concat ~sep:"; " in
+           let res = String.concat_map res ~sep:"; " ~f:string_of_int in
            printfn "result: [%s]" res)
         (fun () ->
            let* () = Fiber.Ivar.fill iv3 () in

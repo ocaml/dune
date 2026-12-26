@@ -276,8 +276,8 @@ let cleanup_subreaper_child_processes_impl t =
             ; Pp.textf
                 "child processes still alive: %s"
                 (Pid.Set.to_list pids
-                 |> List.map ~f:(fun pid -> Pid.to_int pid |> Int.to_string)
-                 |> String.concat ~sep:", ")
+                 |> String.concat_map ~sep:", " ~f:(fun pid ->
+                   Pid.to_int pid |> Int.to_string))
             ]))
 ;;
 

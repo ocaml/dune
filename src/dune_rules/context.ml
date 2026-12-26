@@ -153,7 +153,7 @@ module Builder = struct
       let to_absolute_filename s = Path.of_string s |> Path.to_absolute_filename in
       let sep = String.make 1 Bin.path_sep in
       let env = Env.Map.of_list_exn t in
-      let f l = String.concat ~sep (List.map ~f:to_absolute_filename l) in
+      let f l = String.concat_map ~sep l ~f:to_absolute_filename in
       Env.Map.map ~f env
     in
     Env.extend ~vars env

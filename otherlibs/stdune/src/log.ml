@@ -46,8 +46,8 @@ let t = Fdecl.create Dyn.opaque
 let verbose = ref false
 
 let format_args args =
-  List.map args ~f:(fun (k, v) -> Printf.sprintf "%s: %s" k (Dyn.to_string v))
-  |> String.concat ~sep:" "
+  String.concat_map args ~sep:" " ~f:(fun (k, v) ->
+    Printf.sprintf "%s: %s" k (Dyn.to_string v))
 ;;
 
 let write_oc oc { Message.level; message; args } =

@@ -1374,9 +1374,8 @@ let make
              | Some (previous_path, previous_dir)
                when List.equal Module_name.Unchecked.equal path previous_path ->
                let path =
-                 List.map path ~f:(fun name ->
+                 String.concat_map path ~sep:"." ~f:(fun name ->
                    Module_name.Unchecked.allow_invalid name |> Module_name.to_string)
-                 |> String.concat ~sep:"."
                in
                User_error.raise
                  ~loc

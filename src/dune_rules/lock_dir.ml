@@ -288,8 +288,7 @@ let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_pac
           "The following shared packages are not in the lock directory of context %S: %s"
           (Context_name.to_string context)
           (Package_name.Set.to_list missing
-           |> List.map ~f:Package_name.to_string
-           |> String.concat ~sep:", ")
+           |> String.concat_map ~sep:", " ~f:Package_name.to_string)
       ]
   | Ok closure ->
     let packages = packages_on_platform lock_dir ~platform in

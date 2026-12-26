@@ -149,8 +149,7 @@ let findlib_conf sctx ~dir =
     let path = Path.Build.relative dir utop_findlib_conf in
     let contents =
       Memo.Lazy.force utop_ocamlpath
-      >>| List.map ~f:Path.to_absolute_filename
-      >>| String.concat ~sep:":"
+      >>| String.concat_map ~sep:":" ~f:Path.to_absolute_filename
       >>| sprintf "path=\"%s\""
       |> Action_builder.of_memo
     in

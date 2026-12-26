@@ -461,9 +461,7 @@ let summary { cat; name; dur; kind } =
         match List.truncate ~max_length:4 fields with
         | `Truncated fields | `Not_truncated fields -> fields
       in
-      fields
-      |> List.map ~f:(fun (k, v) -> Printf.sprintf "%s=%s" k v)
-      |> String.concat ~sep:" "
+      String.concat_map fields ~sep:" " ~f:(fun (k, v) -> Printf.sprintf "%s=%s" k v)
   in
   let header = Printf.sprintf "%s/%s%s" cat name dur_str in
   let line = if String.is_empty detail then header else header ^ " " ^ detail in

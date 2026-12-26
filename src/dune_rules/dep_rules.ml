@@ -95,8 +95,8 @@ end = struct
   let write path contents = Action_builder.write_file_dyn path contents
 
   let of_modules modules =
-    List.map modules ~f:(fun m -> Module.obj_name m |> Module_name.Unique.to_string)
-    |> String.concat ~sep:"\n"
+    String.concat_map modules ~sep:"\n" ~f:(fun m ->
+      Module.obj_name m |> Module_name.Unique.to_string)
   ;;
 
   let parse ~modules output =

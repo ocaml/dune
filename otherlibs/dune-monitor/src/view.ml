@@ -1910,11 +1910,11 @@ module Modal = struct
                match contexts with
                | [] -> "none"
                | ctxs ->
-                 List.map
+                 String.concat_map
                    ctxs
+                   ~sep:", "
                    ~f:(fun { Dune_rpc.Private.Server_info.Context.name; profile } ->
                      Printf.sprintf "%s (%s)" name profile)
-                 |> String.concat ~sep:", "
              in
              let flags_str =
                Printf.sprintf

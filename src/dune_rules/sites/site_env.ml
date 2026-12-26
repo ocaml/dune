@@ -8,8 +8,10 @@ let dune_dir_locations_env_var =
 let dune_sites_env ~default_ocamlpath ~stdlib =
   [ Dune_site_private.dune_ocaml_stdlib_env_var, Path.to_absolute_filename stdlib
   ; ( Dune_site_private.dune_ocaml_hardcoded_env_var
-    , List.map ~f:Path.to_absolute_filename default_ocamlpath
-      |> String.concat ~sep:(Char.escaped Findlib_config.ocamlpath_sep) )
+    , String.concat_map
+        default_ocamlpath
+        ~sep:(Char.escaped Findlib_config.ocamlpath_sep)
+        ~f:Path.to_absolute_filename )
   ; ( Dune_site_private.dune_sourceroot_env_var
     , Path.to_absolute_filename (Path.source Path.Source.root) )
   ]

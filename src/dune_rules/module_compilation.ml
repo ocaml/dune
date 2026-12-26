@@ -577,10 +577,9 @@ let build_inference_alias cctx ~name ~aliases =
   let source = file Filename.Extension.mli in
   let cmi = file (Lib_mode.Cm_kind.ext (Ocaml Cmi)) in
   let contents =
-    List.map aliases ~f:(fun m ->
+    String.concat_map aliases ~sep:"" ~f:(fun m ->
       let name = Module.obj_name m |> Module_name.Unique.to_name ~loc:Loc.none in
       sprintf "  include %s\n" (Module_name.to_string name))
-    |> String.concat ~sep:""
   in
   let* () =
     (* The structure preserves type equalities for instantiated libraries. *)

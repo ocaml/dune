@@ -26,5 +26,5 @@ let of_string s =
       (Printf.sprintf
          "invalid watch mode %S, should be one of: %s"
          s
-         (String.concat ~sep:", " (List.map ~f:to_string all)))
+         (String.concat_map all ~sep:", " ~f:to_string))
 ;;

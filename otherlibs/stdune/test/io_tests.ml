@@ -163,8 +163,7 @@ let%expect_test "file_line and file_lines return structured errors" =
   let print_lines label = function
     | Ok lines ->
       let formatted =
-        List.map lines ~f:(fun (n, s) -> Printf.sprintf "%s:%s" n s)
-        |> String.concat ~sep:"; "
+        String.concat_map lines ~sep:"; " ~f:(fun (n, s) -> Printf.sprintf "%s:%s" n s)
       in
       Printf.printf "%s: Ok [%s]\n" label formatted
     | Error `Not_found -> Printf.printf "%s: Not_found\n" label

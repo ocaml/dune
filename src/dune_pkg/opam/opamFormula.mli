@@ -14,7 +14,7 @@
 
 type relop = OpamParserTypes.FullPos.relop_kind
 type version_constraint = relop * OpamPackage.Version.t
-type atom = OpamPackage.Name.t * version_constraint option
+type atom = Dune_lang.Package_name.t * version_constraint option
 type 'a conjunction = 'a list
 type 'a disjunction = 'a list
 type 'a cnf = 'a disjunction conjunction
@@ -51,7 +51,7 @@ type version_formula = version_constraint formula
 
 val check_version_formula : version_formula -> OpamPackage.Version.t -> bool
 
-type t = (OpamPackage.Name.t * version_formula) formula
+type t = (Dune_lang.Package_name.t * version_formula) formula
 
 val atoms : t -> atom list
 val to_cnf : t -> atom cnf

@@ -355,7 +355,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
     Resolved_package.opam_file resolved_package
     |> OpamFile.OPAM.pin_depends
     |> List.filter_map ~f:(fun (pkg, url) ->
-      let name = Package_name.of_opam_package_name (OpamPackage.name pkg) in
+      let name = OpamPackage.name pkg in
       let package =
         let version =
           OpamPackage.version pkg |> Package_version.of_opam_package_version
@@ -394,7 +394,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
         in
         let opam_package =
           OpamPackage.create
-            (Package_name.to_opam_package_name package.name)
+            package.name
             (Package_version.to_opam_package_version package.version)
         in
         Resolved_package.local_package

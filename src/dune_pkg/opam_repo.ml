@@ -5,7 +5,7 @@ module Paths = struct
   let packages = Path.Local.of_string "packages"
 
   let package_root package_name =
-    OpamPackage.Name.to_string package_name |> Path.Local.relative packages
+    Package_name.to_string package_name |> Path.Local.relative packages
   ;;
 
   let package_dir package =
@@ -316,11 +316,11 @@ let packages_in_repo repo =
   | Git rev ->
     all_packages_versions_at_rev_at_path ~path rev
     |> List.map ~f:(fun (_opam_file, pkg) -> OpamPackage.name pkg)
-    |> OpamPackage.Name.Set.of_list
-    |> OpamPackage.Name.Set.elements
+    |> Package_name.Set.of_list
+    |> Package_name.Set.to_list
   | Path dir ->
     all_packages_in_dir_at_path ~path ~dir repo.loc
-    |> List.map ~f:(fun name -> OpamPackage.Name.of_string (Filename.to_string name))
+    |> List.map ~f:(fun name -> OpamPackage.name_of_opam_string (Filename.to_string name))
 ;;
 
 module Private = struct

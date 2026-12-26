@@ -85,9 +85,7 @@ let discover_layout loc name mount =
 
 let resolve_package { Local_package.loc; url = loc_url, url; name; version; origin = _ } =
   let package =
-    OpamPackage.create
-      (Package_name.to_opam_package_name name)
-      (Package_version.to_opam_package_version version)
+    OpamPackage.create name (Package_version.to_opam_package_version version)
   in
   let* mount = Mount.of_opam_url loc_url url in
   let* opam_file_path, files_dir = discover_layout loc name mount in

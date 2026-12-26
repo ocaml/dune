@@ -214,7 +214,7 @@ let load_releases repo ~package_globs ~gaps =
     | [] -> names
     | globs ->
       List.filter names ~f:(fun name ->
-        let name = OpamPackage.Name.to_string name in
+        let name = Package_name.to_string name in
         List.exists globs ~f:(fun glob -> Dune_lang.Glob.test glob name))
   in
   Fiber.sequential_map names ~f:(fun name ->
@@ -228,7 +228,7 @@ let load_releases repo ~package_globs ~gaps =
     match result with
     | Error errors ->
       List.iter errors ~f:(fun error ->
-        report_gap gaps (OpamPackage.Name.to_string name) (exception_message error));
+        report_gap gaps (Package_name.to_string name) (exception_message error));
       None
     | Ok None -> None
     | Ok (Some resolved) ->

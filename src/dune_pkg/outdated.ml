@@ -86,7 +86,7 @@ let better_candidate
       ~(local_packages : Local_package.t Package_name.Map.t)
       (pkg : Lock_dir.Pkg.t)
   =
-  let pkg_name = pkg.info.name |> Package_name.to_string |> OpamPackage.Name.of_string in
+  let pkg_name = pkg.info.name in
   let is_immediate_dep_of_local_package =
     Package_name.Map.exists local_packages ~f:(fun local_package ->
       local_package.dependencies
@@ -100,7 +100,7 @@ let better_candidate
            ~dev:false
            ~default:false
       |> OpamFormula.atoms
-      |> List.exists ~f:(fun (name', _) -> OpamPackage.Name.equal pkg_name name'))
+      |> List.exists ~f:(fun (name', _) -> Package_name.equal pkg_name name'))
   in
   let all_versions = Opam_repo.all_packages_versions_map repos pkg_name in
   match OpamPackage.Version.Map.max_binding_opt all_versions with

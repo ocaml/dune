@@ -76,7 +76,7 @@ url {
     "standard: synopsis=%S deps=%s avail=%s url=%s checksums=%d ext=%b\n"
     (Option.value (OpamFile.OPAM.synopsis opam) ~default:"")
     (OpamFormula.string_of_formula
-       (fun (n, _) -> OpamPackage.Name.to_string n)
+       (fun (n, _) -> Dune_lang.Package_name.to_string n)
        (OpamFile.OPAM.depends opam))
     (OpamFilter.to_string (OpamFile.OPAM.available opam))
     (OpamFile.OPAM.get_url opam

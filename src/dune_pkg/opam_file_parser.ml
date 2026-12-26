@@ -626,7 +626,7 @@ let[@inline] expect_stripped_string (t : Lexer.t) =
 ;;
 
 let[@inline never] parse_pkg_name_slow (t : Lexer.t) s =
-  try OpamPackage.Name.of_string s with
+  try OpamPackage.name_of_opam_string s with
   | Failure msg -> field_error t msg
 ;;
 
@@ -644,7 +644,7 @@ let[@inline] parse_pkg_name_current (t : Lexer.t) =
     then (
       let s = Bytes.sub_string_if_ascii_set_unchecked buf ~pos:off ~len pkg_name_set in
       if String.length s <> 0
-      then OpamPackage.Name.unsafe_of_string s
+      then Dune_lang.Package_name.of_string s
       else parse_pkg_name_slow t (Bytes.sub_string_unchecked buf ~pos:off ~len))
     else
       parse_pkg_name_slow
@@ -1218,7 +1218,7 @@ let ast_try (t : Lexer.t) f x =
   | Failure msg | Invalid_argument msg | OpamUrl.Parse_error msg -> field_error t msg
 ;;
 
-let ast_pkgname t v = ast_try t OpamPackage.Name.of_string (ast_string t v)
+let ast_pkgname t v = ast_try t OpamPackage.name_of_opam_string (ast_string t v)
 let ast_basename t v = ast_string t v
 let ast_url t v = ast_try t OpamUrl.of_string (ast_string t v)
 

@@ -1,4 +1,4 @@
-open Stdune
+open Import
 
 let name = Package_name.of_string "dune"
 
@@ -7,5 +7,5 @@ let version =
   OpamPackage.Version.of_string @@ sprintf "%d.%d" major minor
 ;;
 
-let package = OpamPackage.create (Package_name.to_opam_package_name name) version
+let package = OpamPackage.create name version
 let opam_file = OpamFile.OPAM.create package

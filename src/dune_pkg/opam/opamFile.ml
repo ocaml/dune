@@ -196,12 +196,12 @@ module OPAM = struct
 
   type t =
     { opam_version : string
-    ; name : OpamPackage.Name.t option
+    ; name : Dune_lang.Package_name.t option
     ; version : OpamPackage.Version.t option
     ; depends : OpamFilter.filtered_formula
     ; depopts : OpamFilter.filtered_formula
     ; conflicts : OpamFilter.filtered_formula
-    ; conflict_class : OpamPackage.Name.t list
+    ; conflict_class : Dune_lang.Package_name.t list
     ; available : OpamFilter.t
     ; flags : package_flag list
     ; env : env_update list
@@ -320,7 +320,10 @@ module OPAM = struct
       (fun env ->
          match t.name, env with
          | Some name, (var, op, value, None) ->
-           var, op, value, Some ("Updated by package " ^ OpamPackage.Name.to_string name)
+           ( var
+           , op
+           , value
+           , Some ("Updated by package " ^ Dune_lang.Package_name.to_string name) )
          | _, b -> b)
       t.env
   ;;

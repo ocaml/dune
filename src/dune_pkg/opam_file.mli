@@ -1,6 +1,6 @@
 (** Parsing and interpretation of opam files *)
 
-open Stdune
+open Import
 
 (** [opam_file_of_string_exn ~contents p] creates an [OpamFile.OPAM.t] from
     [content] and stores [p] as the location of the OPAM file. *)

@@ -6,7 +6,7 @@ let add_self_to_filter_env package env (variable : OpamFilter.Full_variable.t) =
   | Global ->
     let var_name = variable.variable in
     if Package_variable_name.(equal var_name name)
-    then Some (OpamFilter.S (OpamPackage.Name.to_string (OpamPackage.name package)))
+    then Some (OpamFilter.S (Package_name.to_string (OpamPackage.name package)))
     else if Package_variable_name.(equal var_name version)
     then Some (S (OpamPackage.Version.to_string (OpamPackage.version package)))
     else env variable
@@ -15,7 +15,7 @@ let add_self_to_filter_env package env (variable : OpamFilter.Full_variable.t) =
 let local_package_env (local_package : Local_package.t) ~solver_env =
   let opam_package =
     OpamPackage.create
-      (Package_name.to_opam_package_name local_package.name)
+      local_package.name
       (Package_version.to_opam_package_version local_package.version)
   in
   Solver_env.to_env solver_env ~local:true |> add_self_to_filter_env opam_package
@@ -33,9 +33,7 @@ let local_package_dependencies local_package ~solver_env ~packages ~dune_version
 ;;
 
 let filtered_names env formula =
-  Resolve_opam_formula.apply_filter env ~formula
-  |> OpamFormula.atoms
-  |> List.map ~f:(fun (name, _) -> Package_name.of_opam_package_name name)
+  Resolve_opam_formula.apply_filter env ~formula |> OpamFormula.atoms |> List.map ~f:fst
 ;;
 
 let filtered_depopt_names env (local_package : Local_package.t) =
@@ -105,8 +103,7 @@ let opam_variable_to_slang =
       | false -> invalid_variable_error ~loc variable_name
       | true ->
         (match package_name with
-         | Some p ->
-           let pkg_name = Package_name.of_opam_package_name p in
+         | Some pkg_name ->
            let pform = opam_var_to_pform variable_name (Package pkg_name) in
            if Package_name.Map.mem packages_in_solution pkg_name
            then pform
@@ -455,7 +452,7 @@ let opam_package_to_lock_file_pkg_single
       resolved_package
       ~portable_lock_dir
   =
-  let name = Package_name.of_opam_package_name (OpamPackage.name opam_package) in
+  let name = OpamPackage.name opam_package in
   let version =
     OpamPackage.version opam_package |> Package_version.of_opam_package_version
   in

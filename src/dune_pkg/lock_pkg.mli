@@ -1,4 +1,4 @@
-open Stdune
+open Import
 
 (** Add values for expanding [%{name}] for a package *)
 val add_self_to_filter_env : OpamPackage.t -> OpamFilter.env -> OpamFilter.env

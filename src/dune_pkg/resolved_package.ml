@@ -235,12 +235,12 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
     M.option h (OpamFile.URL.subpath u) ~f:M.string
   in
   M.string h opam.opam_version;
-  M.option h opam.name ~f:(fun h n -> M.string h (OpamPackage.Name.to_string n));
+  M.option h opam.name ~f:(fun h n -> M.string h (Package_name.to_string n));
   M.option h opam.version ~f:(fun h v -> M.string h (OpamPackage.Version.to_string v));
   filtered_formula h opam.depends;
   filtered_formula h opam.depopts;
   filtered_formula h opam.conflicts;
-  M.list h opam.conflict_class ~f:(fun h n -> M.string h (OpamPackage.Name.to_string n));
+  M.list h opam.conflict_class ~f:(fun h n -> M.string h (Package_name.to_string n));
   filter h opam.available;
   M.list h opam.flags ~f:(fun h fl -> M.string h (OpamFile.string_of_pkg_flag fl));
   M.list h ~f:env_update opam.env;
@@ -307,7 +307,7 @@ let digest res_pkg =
     ; ( "package"
       , let opam_pkg = package res_pkg in
         Sexp.record
-          [ "name", Atom (OpamPackage.name opam_pkg |> OpamPackage.Name.to_string)
+          [ "name", Atom (OpamPackage.name opam_pkg |> Package_name.to_string)
           ; "version", Atom (OpamPackage.version opam_pkg |> OpamPackage.Version.to_string)
           ] )
     ; "dune_build", Atom (dune_build res_pkg |> Bool.to_string)

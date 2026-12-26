@@ -17,6 +17,7 @@ include struct
   module Pform = Pform
   module Blang = Blang
   module Slang = Slang
+  module Package_name = Package_name
   module Package_variable_name = Package_variable_name
 end
 

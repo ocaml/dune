@@ -6,6 +6,8 @@ val map : 'a t -> f:('a -> 'b) -> 'b t
 val exists : 'a t -> f:('a -> bool) -> bool
 val fold_right : 'a t -> f:('a -> 'acc -> 'acc) -> init:'acc -> 'acc
 val swap : 'a t -> int -> int -> unit
+val to_list_map : 'a t -> f:('a -> 'b) -> 'b list
+val of_list_map : 'a list -> f:('a -> 'b) -> 'b t
 
 (** [of_rev_list l] creates an array containing the elements of [l] in reverse order. *)
 val of_rev_list : 'a list -> 'a t

@@ -191,7 +191,7 @@ let init ~version =
   let args =
     let args =
       [ "build_dir", Arg.build_path Path.Build.root
-      ; "argv", Arg.list (Array.to_list Sys.argv |> List.map ~f:Arg.string)
+      ; "argv", Arg.list (Array.to_list_map Sys.argv ~f:Arg.string)
       ; "env", Arg.list (Env.initial |> Env.to_unix |> List.map ~f:Arg.string)
       ; "root", Arg.string Path.(to_absolute_filename root)
       ; "pid", Arg.int (Unix.getpid ())

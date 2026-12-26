@@ -197,8 +197,8 @@ module Trace = struct
     match trace with
     | Unknown -> [ Frame.to_string Frame.Unknown ]
     | Trace slots ->
-      Array.to_list slots
-      |> List.map ~f:(fun slot -> Frame.of_slot frame_cache slot |> Frame.to_string)
+      Array.to_list_map slots ~f:(fun slot ->
+        Frame.of_slot frame_cache slot |> Frame.to_string)
   ;;
 
   let of_callstack callstack ~callstack_size =

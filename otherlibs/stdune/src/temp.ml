@@ -2,7 +2,12 @@ type what =
   | Dir
   | File
 
+let prng_mutex = Mutex0.create ()
 let prng = lazy (Random.State.make_self_init ())
+
+let next_rand () =
+  Mutex0.protect prng_mutex (fun () -> Random.State.bits (Lazy.force prng))
+;;
 
 let try_paths_gen n ~relative ~dir ~prefix ~suffix ~f =
   assert (n > 0);
@@ -10,7 +15,7 @@ let try_paths_gen n ~relative ~dir ~prefix ~suffix ~f =
   let suffix = if suffix = "" then "" else "_" ^ suffix in
   let rec loop n =
     let path =
-      let rnd = Random.State.bits (Lazy.force prng) land 0xFFFFFF in
+      let rnd = next_rand () land 0xFFFFFF in
       relative dir (Printf.sprintf "%s%06x%s" prefix rnd suffix)
     in
     match f path with

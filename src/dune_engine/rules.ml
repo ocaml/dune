@@ -107,27 +107,61 @@ module Dir_rules = struct
 end
 
 module T = struct
-  type t = Dir_rules.Nonempty.t Path.Build.Map.t
+  type t =
+    { by_dir : Dir_rules.Nonempty.t Path.Build.Map.t
+    ; directory_targets : Loc.t Path.Build.Map.t
+    }
 
-  let empty = Path.Build.Map.empty
+  let empty = { by_dir = Path.Build.Map.empty; directory_targets = Path.Build.Map.empty }
   let union_map a b ~f = Path.Build.Map.union a b ~f:(fun _key a b -> Some (f a b))
-  let union a b = if a == b then a else union_map a b ~f:Dir_rules.Nonempty.union
+
+  let union_directory_targets a b =
+    if Path.Build.Map.is_empty a
+    then b
+    else if Path.Build.Map.is_empty b
+    then a
+    else Path.Build.Map.union a b ~f:(fun _key loc _ -> Some loc)
+  ;;
+
+  let union a b =
+    if a == b
+    then a
+    else
+      { by_dir = union_map a.by_dir b.by_dir ~f:Dir_rules.Nonempty.union
+      ; directory_targets =
+          union_directory_targets a.directory_targets b.directory_targets
+      }
+  ;;
+
   let name = "Rules"
 end
 
 include T
 
-let to_dyn = Path.Build.Map.to_dyn Dir_rules.Nonempty.to_dyn
+let to_dyn t = Path.Build.Map.to_dyn Dir_rules.Nonempty.to_dyn t.by_dir
+
+let add_rule_directory_targets (rule : Rule.t) acc =
+  if Filename.Set.is_empty rule.targets.dirs
+  then acc
+  else
+    Filename.Set.fold ~init:acc rule.targets.dirs ~f:(fun target acc ->
+      let target = Path.Build.relative_fname rule.targets.root target in
+      Path.Build.Map.update acc target ~f:(function
+        | None -> Some (Rule.loc rule)
+        | Some loc -> Some loc))
+;;
 
 let singleton_rule (rule : Rule.t) =
   let dir = rule.targets.root in
-  Path.Build.Map.singleton dir (Dir_rules.Nonempty.singleton (Rule rule))
+  { by_dir = Path.Build.Map.singleton dir (Dir_rules.Nonempty.singleton (Rule rule))
+  ; directory_targets = add_rule_directory_targets rule Path.Build.Map.empty
+  }
 ;;
 
 let implicit_output = Memo.Implicit_output.add (module T)
 
 let produce rules =
-  if Path.Build.Map.is_empty rules
+  if Path.Build.Map.is_empty rules.by_dir
   then Memo.return ()
   else Memo.Implicit_output.produce implicit_output rules
 ;;
@@ -142,9 +176,12 @@ module Produce = struct
       produce
         (let dir = Alias.dir t in
          let name = Alias.name t in
-         Path.Build.Map.singleton
-           dir
-           (Dir_rules.Nonempty.singleton (Alias { name; spec })))
+         { by_dir =
+             Path.Build.Map.singleton
+               dir
+               (Dir_rules.Nonempty.singleton (Alias { name; spec }))
+         ; directory_targets = Path.Build.Map.empty
+         })
     ;;
 
     let add_deps t ?(loc = Loc.none) expansion =
@@ -168,33 +205,32 @@ end
 
 let of_dir_rules ~dir rules =
   match Dir_rules.Nonempty.create rules with
-  | None -> Path.Build.Map.empty
-  | Some rules -> Path.Build.Map.singleton dir rules
+  | None -> empty
+  | Some rules ->
+    let directory_targets =
+      Id.Map.fold
+        (rules :> Dir_rules.t)
+        ~init:Path.Build.Map.empty
+        ~f:(fun data acc ->
+          match data with
+          | Alias _ -> acc
+          | Rule rule -> add_rule_directory_targets rule acc)
+    in
+    { by_dir = Path.Build.Map.singleton dir rules; directory_targets }
 ;;
 
 let of_rules rules =
-  List.fold_left rules ~init:Path.Build.Map.empty ~f:(fun acc rule ->
-    Path.Build.Map.update acc rule.Rule.targets.root ~f:(function
-      | None -> Some (Dir_rules.Nonempty.singleton (Rule rule))
-      | Some acc -> Some (Dir_rules.Nonempty.add acc (Rule rule))))
+  List.fold_left rules ~init:empty ~f:(fun { by_dir; directory_targets } rule ->
+    let by_dir =
+      Path.Build.Map.update by_dir rule.Rule.targets.root ~f:(function
+        | None -> Some (Dir_rules.Nonempty.singleton (Rule rule))
+        | Some acc -> Some (Dir_rules.Nonempty.add acc (Rule rule)))
+    in
+    let directory_targets = add_rule_directory_targets rule directory_targets in
+    { by_dir; directory_targets })
 ;;
 
-let directory_targets (rules : t) =
-  Path.Build.Map.fold
-    ~init:Path.Build.Map.empty
-    rules
-    ~f:(fun (dir_rules : Dir_rules.Nonempty.t) acc ->
-      (dir_rules :> Dir_rules.t)
-      |> Id.Map.fold ~init:acc ~f:(fun (data : Dir_rules.data) acc ->
-        match data with
-        | Alias _ -> acc
-        | Rule rule ->
-          Filename.Set.fold ~init:acc rule.targets.dirs ~f:(fun target acc ->
-            let target = Path.Build.relative_fname rule.targets.root target in
-            Path.Build.Map.update acc target ~f:(function
-              | None -> Some (Rule.loc rule)
-              | Some loc -> Some loc))))
-;;
+let directory_targets (rules : t) = rules.directory_targets
 
 let collect f =
   let open Memo.O in
@@ -208,10 +244,12 @@ let collect_unit f =
   rules
 ;;
 
-let to_map x = (x : t :> Dir_rules.t Path.Build.Map.t)
+let to_map x =
+  (x.by_dir : Dir_rules.Nonempty.t Path.Build.Map.t :> Dir_rules.t Path.Build.Map.t)
+;;
 
 let find t p =
-  match Path.Build.Map.find t p with
+  match Path.Build.Map.find t.by_dir p with
   | Some dir_rules -> (dir_rules : Dir_rules.Nonempty.t :> Dir_rules.t)
   | None -> Dir_rules.empty
 ;;
@@ -219,8 +257,8 @@ let find t p =
 let prefix_rules prefix ~f =
   let open Memo.O in
   let* res, rules = collect f in
-  let rules =
-    Path.Build.Map.map rules ~f:(fun dir_rules ->
+  let by_dir =
+    Path.Build.Map.map rules.by_dir ~f:(fun dir_rules ->
       Id.Map.to_list (dir_rules : Dir_rules.Nonempty.t :> Dir_rules.t)
       |> Id.Map.of_list_map_exn ~f:(fun (id, data) ->
         match (data : Dir_rules.data) with
@@ -234,6 +272,6 @@ let prefix_rules prefix ~f =
       |> Dir_rules.Nonempty.create
       |> Option.value_exn)
   in
-  let+ () = produce rules in
+  let+ () = produce { rules with by_dir } in
   res
 ;;

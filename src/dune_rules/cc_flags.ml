@@ -222,7 +222,7 @@ let probe_action (ctx : Build_context.t) probe =
         | Cxx_stdlib -> default_cxx_flags ocaml_config, cxx_header_search_env_vars
       in
       let+ () = Action_builder.path c_compiler
-      and+ () = Action_builder.all_unit (List.map env_vars ~f:Action_builder.env_var)
+      and+ () = Action_builder.deps (Dep.Set.of_list_map env_vars ~f:Dep.env)
       and+ env = Action_builder.of_memo (Context.installed_env context) in
       Detect.action
         { c_compiler; ccomp_type = Ocaml_config.ccomp_type ocaml_config; flags; probe }

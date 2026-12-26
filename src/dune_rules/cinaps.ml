@@ -258,13 +258,12 @@ let gen_rules sctx t ~dir ~scope =
         Dep_conf_eval.unnamed sandbox ~expander t.runtime_deps
       in
       let checks =
-        List.map cinapsed_files ~f:(fun source ->
+        Action_builder.List.map cinapsed_files ~f:(fun source ->
           let target =
             Path.Build.extend_basename source ~suffix:Filename.cinaps_corrected
           in
           let diff = Action.diff ~optional:true (Path.build source) target in
           Format_generated.format_diff sctx ~dir ~source ~target ~diff)
-        |> Action_builder.all
       in
       let+ () =
         cinaps_exe :: List.rev_map cinapsed_files ~f:Path.build

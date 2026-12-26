@@ -68,14 +68,11 @@ let dep_on_alias_rec_multi_contexts ~dir:src_dir ~name ~contexts =
   let open Action_builder.O in
   let* dir = Action_builder.of_memo (find_dir_specified_on_command_line ~dir:src_dir) in
   let* alias_statuses =
-    Action_builder.all
-      (List.map contexts ~f:(fun ctx ->
-         let dir =
-           Path.Build.append_source
-             (Context_name.build_dir ctx)
-             (Source_tree.Dir.path dir)
-         in
-         Dune_rules.Alias_rec.dep_on_alias_rec name dir))
+    Action_builder.List.map contexts ~f:(fun ctx ->
+      let dir =
+        Path.Build.append_source (Context_name.build_dir ctx) (Source_tree.Dir.path dir)
+      in
+      Dune_rules.Alias_rec.dep_on_alias_rec name dir)
   in
   match
     Alias0.is_standard name

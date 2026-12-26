@@ -50,7 +50,7 @@ type dep_evaluation_result =
 let to_action_builder = function
   | Simple paths ->
     let* paths = Action_builder.of_memo paths in
-    let+ () = Action_builder.all_unit (List.map ~f:Action_builder.path paths) in
+    let+ () = Action_builder.paths paths in
     paths
   | Other x -> x
   | Include_result pair -> Action_builder.map pair ~f:fst
@@ -333,7 +333,7 @@ let rec dep expander : Dep_conf.t -> _ = function
         | With paths ->
           Other
             (let* paths = paths in
-             let+ () = Action_builder.all_unit (List.map ~f:Action_builder.path paths) in
+             let+ () = Action_builder.paths paths in
              paths)))
   | Alias s ->
     Other
@@ -639,12 +639,9 @@ let unnamed sandbox ~expander l =
 let unnamed_get_paths ~expander l =
   let expander = prepare_expander expander in
   ( (let+ paths =
-       List.fold_left l ~init:(Action_builder.return []) ~f:(fun acc x ->
-         let+ acc = acc
-         and+ paths = to_action_builder (dep expander x) in
-         paths :: acc)
+       Action_builder.List.map l ~f:(fun x -> to_action_builder (dep expander x))
      in
-     Path.Set.of_list (List.concat paths))
+     Path.Set.union_map paths ~f:Path.Set.of_list)
   , List.fold_left l ~init:None ~f:(fun acc (config : Dep_conf.t) ->
       match acc, config with
       | None, Sandbox_config _ ->

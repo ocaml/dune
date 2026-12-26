@@ -147,12 +147,9 @@ let flags ~(info : Info.t) ~expander ~backends ~lib_name ~partition =
     in
     Expander.add_bindings expander ~bindings
   in
-  let open Action_builder.O in
   List.map backends ~f:(fun (backend : Backend.t) -> backend.info.flags) @ [ info.flags ]
-  |> List.map
+  |> Action_builder.List.concat_map
        ~f:(Expander.expand_and_eval_set expander ~standard:(Action_builder.return []))
-  |> Action_builder.all
-  >>| List.concat
 ;;
 
 let partition_flags ~expander ~lib_name ~(backends : Backend.t list) =
@@ -162,15 +159,12 @@ let partition_flags ~expander ~lib_name ~(backends : Backend.t list) =
   | [] -> None
   | flags ->
     let flags =
-      let open Action_builder.O in
       let expander =
         Expander.add_bindings expander ~bindings:(library_name_binding lib_name)
       in
-      List.map
+      Action_builder.List.concat_map
         flags
         ~f:(Expander.expand_and_eval_set expander ~standard:(Action_builder.return []))
-      |> Action_builder.all
-      >>| List.concat
     in
     Some flags
 ;;
@@ -456,14 +450,13 @@ include Sub_system.Register_end_point (struct
            | [] -> Action_builder.return Action.Full.empty
            | _ :: _ ->
              let+ diffs =
-               List.map promotion_targets ~f:(fun source ->
+               Action_builder.List.map promotion_targets ~f:(fun source ->
                  let source = Path.as_in_build_dir_exn source in
                  let target =
                    Path.Build.extend_basename source ~suffix:Filename.corrected
                  in
                  let diff = Action.diff ~optional:true (Path.build source) target in
                  Format_generated.format_diff sctx ~dir ~source ~target ~diff)
-               |> Action_builder.all
              in
              let run_tests =
                Action.concurrent actions

@@ -665,14 +665,13 @@ module Action_expander = struct
     ;;
 
     let filtered_depexts t =
-      Memo.List.filter_map t.depexts ~f:(fun (depexts : Depexts.t) ->
+      Memo.List.concat_map t.depexts ~f:(fun (depexts : Depexts.t) ->
         let+ enabled =
           match depexts.enabled_if with
           | `Always -> Memo.return true
           | `Conditional condition -> eval_blang t condition
         in
-        if enabled then Some depexts.external_package_names else None)
-      >>| List.concat
+        if enabled then depexts.external_package_names else [])
       >>| List.sort_uniq ~compare:String.compare
     ;;
 

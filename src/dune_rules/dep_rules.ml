@@ -582,7 +582,7 @@ let make_imported_vlib_deps ~obj_dir ~vimpl ~dir ~sctx ~sandbox ~for_ : imported
                      ~cm_kind:(Melange Cmj))
                in
                let* cmts_exist =
-                 List.map cmts ~f:Action_builder.file_exists |> Action_builder.all
+                 Action_builder.List.map cmts ~f:Action_builder.file_exists
                in
                if List.for_all cmts_exist ~f:Fun.id
                then Action_builder.return ()

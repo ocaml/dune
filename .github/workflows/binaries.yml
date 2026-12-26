@@ -3,6 +3,11 @@ name: Binaries
 on:
   schedule:
     - cron: '17 7 * * *'
+  push:
+    branches:
+      - '*-rc'
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       upload:
@@ -15,7 +20,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  UPLOAD: ${{ github.event_name == 'schedule' || inputs.upload }}
+  UPLOAD: ${{ github.event_name == 'schedule' || github.event_name == 'release' || inputs.upload }}
 
 jobs:
   binary:
@@ -67,11 +72,13 @@ jobs:
       - uses: cachix/install-nix-action@v32
         with:
           install_url: ${{ matrix.nix }}
-      # The VS Code extension reads the date in this version.
+      # The VS Code extension reads the date in the version of a nightly build.
       - run: >-
           TZ=UTC git show --no-patch --date=format-local:%Y-%m-%dT%H:%M:%SZ
-          --format='(version "Nightly build %cd, git revision %H")'
+          --format="tformat:(version ${TAG:-\"Nightly build %cd, git revision %H\"})"
           >> dune-project
+        env:
+          TAG: ${{ github.event.release.tag_name }}
       - run: nix build ${{ matrix.installable }}
       - run: ci/check-binary.sh result/bin/${{ matrix.binary || matrix.package || 'dune' }} ${{ matrix.name }}
       - if: ${{ env.UPLOAD == 'true' }}
@@ -91,6 +98,26 @@ jobs:
           path: artifact
           name: ${{ matrix.package || 'dune' }}-${{ matrix.name }}
           retention-days: 7
+
+  release:
+    name: Attach the binaries to the release
+    needs: binary
+    # The binaries that were built, even if others failed.
+    if: ${{ !cancelled() && github.event_name == 'release' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ci
+      - uses: actions/download-artifact@v8
+        with:
+          path: binaries
+      - run: ci/release-binaries.sh "$TAG" binaries
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
 
   report:
     name: Report the failure

@@ -34,9 +34,18 @@ let split_eq_options argv =
 ;;
 
 let version () =
-  match Build_info.V1.version () with
-  | None -> "n/a"
-  | Some version -> Build_info.V1.Version.to_string version
+  let module B = Build_info.V1 in
+  let to_string = function
+    | None -> "n/a"
+    | Some version -> B.Version.to_string version
+  in
+  let dune_rpc =
+    B.Statically_linked_libraries.to_list ()
+    |> List.find ~f:(fun lib ->
+      String.equal (B.Statically_linked_library.name lib) "dune-rpc")
+    |> Option.bind ~f:B.Statically_linked_library.version
+  in
+  Printf.sprintf "%s (dune-rpc %s)" (to_string (B.version ())) (to_string dune_rpc)
 ;;
 
 let parse_argv argv =

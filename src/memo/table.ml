@@ -4,5 +4,5 @@ open! Import
     store mapping inputs to their dependency nodes. *)
 type ('input, 'output) t =
   { spec : ('input, 'output) Spec.t
-  ; cache : ('input, ('input, 'output) Node.Dep_node.t) Store.t
+  ; cache : ('input, ('input, 'output) Node.Dep_node.t) Stdune.Table.t
   }

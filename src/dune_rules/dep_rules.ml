@@ -568,8 +568,8 @@ let make_imported_vlib_deps ~obj_dir ~vimpl ~dir ~sctx ~sandbox ~for_ : imported
              | Some _ -> Action_builder.return ()
              | None ->
                let modules =
-                 Module_name.Unique.Map.values vlib_obj_map
-                 |> List.map ~f:Modules.Sourced_module.to_module
+                 Module_name.Unique.Map.to_list_map vlib_obj_map ~f:(fun _ ->
+                   Modules.Sourced_module.to_module)
                in
                (* Without CMTs, stage every copied vlib object directly. Adding them as
                   module-graph edges could introduce cycles that aren't in the source. *)

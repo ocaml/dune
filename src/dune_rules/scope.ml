@@ -335,12 +335,10 @@ module DB = struct
         ~f:(fun _dir project stanzas ->
           let project = Option.value_exn project in
           let stanzas = Option.value stanzas ~default:[] in
-          Some (project, stanzas))
-      |> Path.Source.Map.map ~f:(fun (project, stanzas) ->
-        let db =
-          create_db_from_stanzas stanzas ~instrument_with ~public_libs ~lib_config
-        in
-        project, db)
+          let db =
+            create_db_from_stanzas stanzas ~instrument_with ~public_libs ~lib_config
+          in
+          Some (project, db))
     in
     let rocq_scopes =
       Rocq_scope.make

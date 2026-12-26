@@ -920,11 +920,10 @@ module Context = struct
       and+ paths =
         let f l =
           match
-            Env.Map.of_list
-              (List.map ~f:(fun ((loc, s), _) -> Env.Var.of_string s, loc) l)
+            Env.Map.of_list_map l ~f:(fun ((loc, s), _) -> Env.Var.of_string s, loc)
           with
           | Ok _ -> List.map ~f:(fun ((_, s), x) -> s, x) l
-          | Error (var, _, loc) ->
+          | Error (var, _, ((loc, _), _)) ->
             User_error.raise
               ~loc
               [ Pp.textf

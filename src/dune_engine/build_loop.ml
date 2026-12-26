@@ -328,8 +328,7 @@ let reset_wakeup t =
 ;;
 
 let all_rpc_requests_finished t =
-  Rpc_request_id.Map.to_list t.rpc_requests
-  |> List.for_all ~f:(fun (_, request) -> Build_system.Request.Goal.is_finished request)
+  Rpc_request_id.Map.for_all t.rpc_requests ~f:Build_system.Request.Goal.is_finished
 ;;
 
 let run_current_build
@@ -413,25 +412,19 @@ let rec wait_for_wakeup_after t wakeup_generation =
 
 let cancel_rpc_requests t ~f =
   let* () = Fiber.return () in
+  let to_cancel, remaining = Rpc_request_id.Map.partitioni t.rpc_requests ~f in
+  t.rpc_requests <- remaining;
   match
-    Rpc_request_id.Map.to_list t.rpc_requests
-    |> List.filter ~f:(fun (id, request) -> f id request)
+    Rpc_request_id.Map.to_list_filter_map to_cancel ~f:(fun _ request ->
+      Option.some_if (not (Build_system.Request.Goal.is_finished request)) request)
   with
   | [] -> Fiber.return ()
-  | to_cancel ->
-    List.iter to_cancel ~f:(fun (id, _) ->
-      t.rpc_requests <- Rpc_request_id.Map.remove t.rpc_requests id);
-    let to_cancel_unfinished =
-      List.filter to_cancel ~f:(fun (_, request) ->
-        not (Build_system.Request.Goal.is_finished request))
-    in
+  | to_cancel_unfinished ->
     let* () =
-      Fiber.parallel_iter to_cancel_unfinished ~f:(fun (_, request) ->
+      Fiber.parallel_iter to_cancel_unfinished ~f:(fun request ->
         Build_system.Request.Goal.complete request (Failure []))
     in
-    if List.is_empty to_cancel_unfinished
-    then Fiber.return ()
-    else request_rebuild_due_to_rpc_request t
+    request_rebuild_due_to_rpc_request t
 ;;
 
 let cancel_rpc_request t ~session_id ~request_id =
@@ -485,10 +478,9 @@ type rpc_poll_iter_result =
 
 let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
   let rec loop ~sticky_built_at =
-    Rpc_request_id.Map.to_list t.rpc_requests
-    |> List.iter ~f:(fun (id, request) ->
-      if Build_system.Request.Goal.is_finished request
-      then t.rpc_requests <- Rpc_request_id.Map.remove t.rpc_requests id);
+    t.rpc_requests
+    <- Rpc_request_id.Map.filter t.rpc_requests ~f:(fun request ->
+         not (Build_system.Request.Goal.is_finished request));
     let rpc_requests = Rpc_request_id.Map.to_list t.rpc_requests in
     let sticky_goal_to_build =
       match sticky_goal with

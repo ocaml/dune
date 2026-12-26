@@ -145,8 +145,7 @@ let resolve_libs db dir libraries preprocess names public_names package kind ext
 ;;
 
 let exes_extensions (lib_config : Dune_rules.Lib_config.t) modes =
-  Dune_rules.Executables.Link_mode.Map.to_list modes
-  |> List.map ~f:(fun (m, loc) ->
+  Dune_rules.Executables.Link_mode.Map.to_list_map modes ~f:(fun m loc ->
     Dune_rules.Executables.Link_mode.extension
       m
       ~loc

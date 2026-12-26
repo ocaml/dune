@@ -1198,15 +1198,9 @@ let gen_rules sctx ~dir rest =
   | [ "_markdown" ] ->
     let* packages = Dune_load.packages () in
     let ctx = Super_context.context sctx in
-    let all_package_dirs =
-      Package.Name.Map.to_list packages
-      |> List.map ~f:(fun (_, (pkg : Package.t)) ->
-        let pkg_name = Package.name pkg in
-        Paths.markdown ctx (Pkg pkg_name))
-    in
     let directory_targets =
-      List.fold_left all_package_dirs ~init:Path.Build.Map.empty ~f:(fun acc dir ->
-        Path.Build.Map.set acc dir Loc.none)
+      Package.Name.Map.foldi packages ~init:Path.Build.Map.empty ~f:(fun pkg_name _ acc ->
+        Path.Build.Map.set acc (Paths.markdown ctx (Pkg pkg_name)) Loc.none)
     in
     has_rules
       ~directory_targets

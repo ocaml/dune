@@ -77,10 +77,10 @@ let compute_entries context_name root packages =
             (Path.build entry.src)
         in
         Some (dst, (pkg, expanded))))
-  >>| Path.Build.Map.of_list
+  >>| Path.Build.Map.of_list_map ~f:(fun (dst, (_, expanded)) -> dst, expanded)
   >>| function
-  | Ok m -> Path.Build.Map.map m ~f:snd
-  | Error (_, (pkg_a, entry_a), (pkg_b, _)) ->
+  | Ok m -> m
+  | Error (_, (_, (pkg_a, entry_a)), (_, (pkg_b, _))) ->
     User_error.raise
       ~hints:[ Pp.text "Rename one of the install entries." ]
       [ Pp.textf
@@ -169,7 +169,7 @@ let entries =
 let files context_name packages =
   let open Memo.O in
   let+ entries, _ = entries context_name packages in
-  Path.Build.Map.keys entries |> List.map ~f:Path.build
+  Path.Build.Map.to_list_map entries ~f:(fun p _ -> Path.build p)
 ;;
 
 let deps context_name packages =

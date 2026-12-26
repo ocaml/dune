@@ -176,25 +176,39 @@ let compute_digests_in ~temp_dir ~targets : Digest.t Targets.Produced.t Or_exn.t
 ;;
 
 (* Deduplicate [path_in_build_dir] against an existing [path_in_cache] by
-   staging a hard link at [temp_file] and renaming it over [path_in_build_dir]. *)
-let deduplicate_target ~temp_file ~path_in_cache ~path_in_build_dir =
+   staging a hard link in [temp_dir] and renaming it over [path_in_build_dir]. *)
+let deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir =
   match
-    Fpath.unlink_no_err (Path.to_string temp_file);
-    (* At first, we deduplicate the temporary file. Doing this intermediate step
-       allows us to keep the original target in case the below link step fails.
-       This might happen if the trimmer has just deleted [path_in_cache]. In
-       this rare case, this function fails with an [Error], and so we might end
-       up with some duplicates in the workspace. *)
-    link_even_if_there_are_too_many_links_already ~src:path_in_cache ~dst:temp_file;
+    (* At first, we create a link in [temp_dir]. Doing this intermediate step
+       allows us to keep the original target in case the link step fails. This
+       might happen if the trimmer has just deleted [path_in_cache]. In this
+       rare case, this function fails with an [Error], and so we might end up
+       with some duplicates in the workspace. *)
+    let temp_file =
+      Temp.String_path.try_paths
+        ~dir:(Path.to_string temp_dir)
+        ~prefix:"dune"
+        ~suffix:"dedup"
+        ~f:(fun dst ->
+          match
+            link_even_if_there_are_too_many_links_already
+              ~src:path_in_cache
+              ~dst:(Path.of_string dst)
+          with
+          | () -> Ok dst
+          | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Retry)
+    in
     (* Now we can simply rename the temporary file into the target, knowing that
        the original target remains in place if the renaming fails.
 
        One curious case to think about is if the file in the cache happens to
        have the same inode as the file in the workspace. In that case this
        deduplication should be a no-op, but the [rename] operation has a quirk
-       where [temp_file] can remain on disk. This is not a problem because the
-       caller cleans up [temp_file] afterward. *)
-    Fpath.rename_exn (Path.to_string temp_file) (Path.to_string path_in_build_dir)
+       where [temp_file] can remain on disk. Cleaning up [temp_file] in
+       [finally] handles both that case and rename failures. *)
+    Exn.protect
+      ~f:(fun () -> Fpath.rename_exn temp_file (Path.to_string path_in_build_dir))
+      ~finally:(fun () -> Fpath.unlink_no_err temp_file)
   with
   | exception e -> Store_result.Error e
   | () -> Already_present
@@ -225,10 +239,7 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
             let path_in_build_dir =
               Path.build (Path.Build.append_local artifacts.root target)
             in
-            deduplicate_target
-              ~temp_file:path_in_temp_dir
-              ~path_in_cache
-              ~path_in_build_dir
+            deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir
           | _, Error e -> Error e
           | _, Ok -> Stored
           | Copy, Already_present -> Already_present

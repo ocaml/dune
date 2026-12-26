@@ -227,69 +227,80 @@ let cram_windows tests =
   ]
 ;;
 
-let cram_c_library ~name ~source ~header ~macos_rpath =
+let cram_c_library req ~name ~source ~header ~macos_rpath =
+  let open Fiber.O in
+  let+ is_macos =
+    if macos_rpath
+    then
+      let+ system = Request.query req (Query.ocaml_config "system") in
+      Option.equal String.equal system (Some "macosx")
+    else Fiber.return false
+  in
   let open Sexp in
   let obj = Stdlib.Filename.remove_extension source ^ ".o" in
-  let lib_a = Printf.sprintf "lib%s.a" name in
-  let lib_so = Printf.sprintf "lib%s.so" name in
-  let rule ~deps ~target ~extra_fields action =
+  let lib_a = sprintf "lib%s.a" name in
+  let lib_so = sprintf "lib%s.so" name in
+  let rule ~deps ~target action =
     list
-      ((atom "rule"
-        :: list (atom "deps" :: deps)
-        :: list [ atom "target"; atom target ]
-        :: extra_fields)
-       @ [ list [ atom "action"; list (atom "run" :: action) ] ])
+      [ atom "rule"
+      ; list (atom "deps" :: deps)
+      ; list [ atom "target"; atom_or_quoted_string target ]
+      ; list [ atom "action"; list (atom "run" :: action) ]
+      ]
   in
   let compile =
     rule
-      ~deps:[ list [ atom ":c"; atom source ]; atom header ]
+      ~deps:
+        [ list [ atom ":c"; atom_or_quoted_string source ]; atom_or_quoted_string header ]
       ~target:obj
-      ~extra_fields:[]
       [ var "cc"; atom "-c"; atom "-fPIC"; atom "-o"; var "target"; var "c" ]
   in
   let archive =
     rule
-      ~deps:[ atom obj ]
+      ~deps:[ atom_or_quoted_string obj ]
       ~target:lib_a
-      ~extra_fields:[]
       [ atom "ar"; atom "rcs"; var "target"; var "deps" ]
   in
   let shared =
-    let shared_action extra_args =
-      [ var "cc"; atom "-shared"; atom "-o"; var "target" ] @ extra_args @ [ var "deps" ]
+    let extra_args =
+      if is_macos
+      then [ atom_or_quoted_string (sprintf "-Wl,-install_name,@rpath/%s" lib_so) ]
+      else []
     in
-    if macos_rpath
-    then
-      [ rule
-          ~deps:[ atom obj ]
-          ~target:lib_so
-          ~extra_fields:
-            [ list [ atom "enabled_if"; list [ atom "="; var "system"; atom "macosx" ] ] ]
-          (shared_action [ atom (Printf.sprintf "-Wl,-install_name,@rpath/%s" lib_so) ])
-      ; rule
-          ~deps:[ atom obj ]
-          ~target:lib_so
-          ~extra_fields:
-            [ list [ atom "enabled_if"; list [ atom "<>"; var "system"; atom "macosx" ] ]
-            ]
-          (shared_action [])
-      ]
-    else [ rule ~deps:[ atom obj ] ~target:lib_so ~extra_fields:[] (shared_action []) ]
+    rule
+      ~deps:[ atom_or_quoted_string obj ]
+      ~target:lib_so
+      ([ var "cc"; atom "-shared"; atom "-o"; var "target" ] @ extra_args @ [ var "deps" ])
   in
-  compile :: archive :: shared
+  [ compile; archive; shared ]
 ;;
 
-let bench_mains libs =
-  let open Sexp in
-  List.map libs ~f:(fun lib ->
-    let name = lib ^ "_main" in
-    list
-      [ atom "executable"
-      ; list [ atom "name"; atom name ]
-      ; list [ atom "allow_overlapping_dependencies" ]
-      ; list [ atom "modules"; atom name ]
-      ; list [ atom "libraries"; atom lib; atom "core_bench.inline_benchmarks" ]
-      ])
+let bench_mains req =
+  let open Fiber.O in
+  let+ files = Request.query req (dir_files req) in
+  let prefixes =
+    List.filter_map files ~f:(fun file ->
+      match String.drop_suffix file ~suffix:"_bench_main.ml" with
+      | Some "" | None -> None
+      | Some prefix -> Some prefix)
+  in
+  match prefixes with
+  | [] ->
+    Dune_rules_plugin.error
+      ~loc:(Request.loc req)
+      (sprintf "No *_bench_main.ml files found in %s" (Path.to_string (Request.dir req)))
+  | _ :: _ ->
+    let open Sexp in
+    List.map prefixes ~f:(fun prefix ->
+      let lib = prefix ^ "_bench" in
+      let name = lib ^ "_main" in
+      list
+        [ atom "executable"
+        ; list [ atom "name"; atom name ]
+        ; list [ atom "allow_overlapping_dependencies" ]
+        ; list [ atom "modules"; atom name ]
+        ; list [ atom "libraries"; atom lib; atom "core_bench.inline_benchmarks" ]
+        ])
 ;;
 
 let decode_raw_list =
@@ -315,7 +326,7 @@ module Command = struct
         ; header : string
         ; macos_rpath : bool
         }
-    | Bench_mains of string list
+    | Bench_mains
 end
 
 let decode_command =
@@ -357,9 +368,7 @@ let decode_command =
              and+ header = field "header" string
              and+ macos_rpath = field_b "macos_rpath" in
              Command.Cram_c_library { name; source; header; macos_rpath }) )
-      ; ( "bench-mains"
-        , let+ libs = repeat1 string in
-          Command.Bench_mains (Nonempty_list.to_list libs) )
+      ; "bench-mains", return Command.Bench_mains
       ]
   in
   cmd
@@ -375,8 +384,8 @@ let rules req =
     cram_packages req ~applies_to ~extra_deps ~packages
   | Cram_windows tests -> Fiber.return (cram_windows tests)
   | Cram_c_library { name; source; header; macos_rpath } ->
-    Fiber.return (cram_c_library ~name ~source ~header ~macos_rpath)
-  | Bench_mains libs -> Fiber.return (bench_mains libs)
+    cram_c_library req ~name ~source ~header ~macos_rpath
+  | Bench_mains -> bench_mains req
 ;;
 
 let () =

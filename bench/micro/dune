@@ -44,10 +44,4 @@
  (or
   (= %{profile} dev)
   (= %{profile} bench))
- (plugin.dune_rules
-  bench-mains
-  memo_bench
-  thread_pool_bench
-  digest_bench
-  fiber_bench
-  path_bench))
+ (plugin.dune_rules bench-mains))

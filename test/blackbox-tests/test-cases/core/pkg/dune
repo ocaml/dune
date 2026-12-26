@@ -35,6 +35,7 @@
  (applies_to sites-plugin.t)
  (deps
   %{bin:curl}
+  %{bin:ocamlfind}
   (package dune-site)
   (package dune-private-libs)))
 

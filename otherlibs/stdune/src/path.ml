@@ -938,10 +938,10 @@ let is_path_separator =
 
 let rec drop_path_separators p i =
   if Int.equal i (String.length p)
-  then Local.root
+  then Ok Local.root
   else if is_path_separator p.[i]
   then drop_path_separators p (i + 1)
-  else Local.of_string (String.drop p i)
+  else Local.parse_string_result (String.drop p i)
 ;;
 
 let drop_prefix path ~prefix =
@@ -962,6 +962,7 @@ let drop_prefix path ~prefix =
     in
     let+ suffix = String.drop_prefix path_s ~prefix in
     drop_path_separators suffix 0
+    |> inside_workspace_exn ~path:suffix ~from:(Local.to_string Local.root)
 ;;
 
 let drop_prefix_exn t ~prefix =
@@ -980,6 +981,8 @@ let is_broken_symlink = function
 ;;
 
 module Expert = struct
+  (* [None] if [p] doesn't start with [prefix], and an error if it does but then
+     leaves it through [..] *)
   let drop_absolute_prefix ~prefix p =
     let prefix = External.to_string prefix in
     if not (String.starts_with ~prefix p)
@@ -988,7 +991,7 @@ module Expert = struct
       let prefix_len = String.length prefix in
       let len = String.length p in
       if Int.equal prefix_len len
-      then Some Local.root
+      then Some (Ok Local.root)
       else if
         is_path_separator p.[prefix_len]
         || ((not (Int.equal prefix_len 0)) && is_path_separator prefix.[prefix_len - 1])
@@ -1001,12 +1004,19 @@ module Expert = struct
     match Fdecl.get Build.build_dir with
     | External s ->
       (match drop_absolute_prefix ~prefix:s p with
-       | Some s -> Some (in_build_dir (Build.of_local s))
+       | Some (Ok s) -> Some (in_build_dir (Build.of_local s))
+       | Some (Error `Outside_the_workspace) ->
+         (* Don't fall back to a source path: [p] can lead back into the build
+            directory, which can be inside the workspace *)
+         None
        | None ->
          drop_absolute_prefix ~prefix:(Fdecl.get abs_root) p
+         |> Option.bind ~f:Result.to_option
          |> Option.map ~f:(fun s -> in_source_tree (Source0.of_local s)))
     | In_source_dir _ ->
-      drop_absolute_prefix ~prefix:(Fdecl.get abs_root) p |> Option.map ~f:make_local_path
+      drop_absolute_prefix ~prefix:(Fdecl.get abs_root) p
+      |> Option.bind ~f:Result.to_option
+      |> Option.map ~f:make_local_path
   ;;
 
   let try_localize_external t =

@@ -214,6 +214,7 @@ module Request = struct
   type t =
     { id : Invocation_id.t
     ; dir : Path.t
+    ; project_root : Path.t
     ; loc : Loc.t
     ; arguments : Sexp.Ast.t list
     }
@@ -228,9 +229,14 @@ module Request = struct
   let sexp =
     let open Conv in
     record
-      (Record.make (fun id dir loc arguments -> { id; dir; loc; arguments })
+      (Record.make (fun id dir project_root loc arguments ->
+         { id; dir; project_root; loc; arguments })
        |> Record.field "id" (required Invocation_id.sexp) ~get:(fun { id; _ } -> id)
        |> Record.field "dir" (required Path.sexp) ~get:(fun { dir; _ } -> dir)
+       |> Record.field
+            "project_root"
+            (required Path.sexp)
+            ~get:(fun { project_root; _ } -> project_root)
        |> Record.field "loc" (required loc) ~get:(fun { loc; _ } -> loc)
        |> Record.field
             "arguments"
@@ -400,7 +406,7 @@ let user_message_to_string = Stdune.User_message.to_string
 
 let load_rules =
   let generation =
-    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:5
+    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:6
   in
   Types.Decl.Request.make
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/load-rules")

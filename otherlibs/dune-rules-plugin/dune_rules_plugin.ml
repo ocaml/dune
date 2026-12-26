@@ -178,6 +178,7 @@ struct
     type t =
       { id : Protocol.Invocation_id.t
       ; dir : Path.t
+      ; project_root : Path.t
       ; loc : Loc.t
       ; arguments : Sexp.Ast.t list
       ; client : Client.t
@@ -190,6 +191,7 @@ struct
 
     let loc { loc; _ } = loc
     let dir { dir; _ } = dir
+    let project_root { project_root; _ } = project_root
     let arguments { arguments; _ } = arguments
 
     let decode decoder { loc; arguments; _ } =
@@ -241,10 +243,12 @@ struct
     in
     let initialize = Rpc.Initialize.Request.create ~id in
     let ready = Fiber.Ivar.create () in
-    let handle_request { Protocol.Request.id; dir; loc; arguments } =
+    let handle_request { Protocol.Request.id; dir; project_root; loc; arguments } =
       let open Fiber.O in
       let* client, query_request = Fiber.Ivar.read ready in
-      let req = { Request.id; dir; loc; arguments; client; query_request } in
+      let req =
+        { Request.id; dir; project_root; loc; arguments; client; query_request }
+      in
       let+ result = Fiber.collect_errors (fun () -> f req) in
       match result with
       | Ok sexps -> Ok sexps

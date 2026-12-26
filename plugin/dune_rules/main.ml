@@ -94,10 +94,10 @@ let parse_dune_project contents =
   |> String.Map.of_list_reduce ~f:( @ )
 ;;
 
-let read_dune_project req ~root =
-  let open Fiber.O in
-  let dune_project = Path.relative_exn root "dune-project" in
-  let+ contents = Request.query req (Query.file_contents dune_project) in
+let read_dune_project req =
+  let dune_project = Path.relative_exn (Request.project_root req) "dune-project" in
+  let open Query.O in
+  let+ contents = Query.file_contents dune_project in
   match contents with
   | None -> error ~loc:(Request.loc req) "Missing %s" (Path.to_string dune_project)
   | Some contents -> parse_dune_project contents
@@ -105,16 +105,15 @@ let read_dune_project req ~root =
 
 let opam_templates req ~from =
   let open Fiber.O in
-  let* root, files =
+  let+ packages, files =
     Request.query
       req
       (let open Query.O in
-       let+ root = Query.project_root
+       let+ packages = read_dune_project req
        and+ files = dir_files req in
-       root, files)
+       packages, files)
   in
   let existing_files = String.Set.of_list files in
-  let+ packages = read_dune_project req ~root in
   let from = s from in
   String.Map.to_list_filter_map packages ~f:(fun pkg _deps ->
     let target = pkg ^ ".opam.template" in
@@ -167,8 +166,7 @@ let transitive_packages workspace_deps pkgs =
 
 let cram_packages req ~applies_to ~packages =
   let open Fiber.O in
-  let* root = Request.query req Query.project_root in
-  let+ workspace_deps = read_dune_project req ~root in
+  let+ workspace_deps = Request.query req (read_dune_project req) in
   let packages =
     List.map packages ~f:(fun (loc, pkg) ->
       if not (String.Map.mem workspace_deps pkg)

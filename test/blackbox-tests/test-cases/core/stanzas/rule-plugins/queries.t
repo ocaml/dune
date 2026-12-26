@@ -163,15 +163,19 @@ build profile, combining queries into a single RPC request.
   >     let* _ = Request.query req (Query.dir_exists build_dir) in
   >     Lwt.return []
   >   | "toolchain" ->
+  >     let dune_project = Path.relative_exn (Request.project_root req) "dune-project" in
   >     let q =
   >       let open Query.O in
   >       let+ project_root = Query.project_root
+  >       and+ has_dune_project = Query.file_exists dune_project
   >       and+ version = Query.ocaml_config "version"
   >       and+ safe_string = Query.ocaml_config "safe_string"
   >       and+ unknown = Query.ocaml_config "no_such_ocaml_config_key" in
   >       String.concat
   >         "\n"
-  >         [ "project_root=" ^ Path.to_string project_root
+  >         [ "req_project_root=" ^ Path.to_string (Request.project_root req)
+  >         ; "project_root=" ^ Path.to_string project_root
+  >         ; "has_dune_project=" ^ string_of_bool has_dune_project
   >         ; "has_version=" ^ string_of_bool (Option.is_some version)
   >         ; "safe_string=" ^ Option.value safe_string ~default:"<none>"
   >         ; "unknown=" ^ Option.value unknown ~default:"<none>"
@@ -355,14 +359,17 @@ request.
   $ echo '(plugin.inspect toolchain)' > dir_a/dune
   $ DUNE_TRACE=rpc dune build dir_a/toolchain
   $ cat _build/default/dir_a/toolchain
+  req_project_root=.
   project_root=.
+  has_dune_project=true
   has_version=true
   safe_string=true
   unknown=<none>
   $ query_count
   1
 
-In a nested subproject, `Query.project_root` returns that subproject's root.
+In a nested subproject, `Request.project_root` and `Query.project_root` return
+that subproject's root.
 
   $ mkdir -p subproj/plugin subproj/nested
   $ cat > subproj/dune-project <<'EOF'
@@ -380,5 +387,7 @@ In a nested subproject, `Query.project_root` returns that subproject's root.
   $ cp plugin/rules.ml subproj/plugin/rules.ml
   $ echo '(plugin.sub_inspect toolchain)' > subproj/nested/dune
   $ dune build subproj/nested/toolchain
-  $ head -n 1 _build/default/subproj/nested/toolchain
+  $ head -n 3 _build/default/subproj/nested/toolchain
+  req_project_root=subproj
   project_root=subproj
+  has_dune_project=true

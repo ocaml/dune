@@ -11,6 +11,7 @@ module Request : sig
 
   val loc : t -> Loc.t
   val dir : t -> Path.t
+  val project_root : t -> Path.t
   val arguments : t -> Sexp.Ast.t list
   val decode : 'a Sexp.Decoder.t -> t -> 'a
 

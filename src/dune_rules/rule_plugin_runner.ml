@@ -659,7 +659,12 @@ module Registry = struct
     let inv = Rpc_plugin.Invocation.create () in
     let response_ivar = Fiber.Ivar.create () in
     let request =
-      { Protocol.Request.id = Rpc_plugin.Invocation.id inv; dir; loc; arguments }
+      { Protocol.Request.id = Rpc_plugin.Invocation.id inv
+      ; dir
+      ; project_root = Dune_project.root project
+      ; loc
+      ; arguments
+      }
     in
     let* () =
       Fiber.Pool.task pool ~f:(fun () ->

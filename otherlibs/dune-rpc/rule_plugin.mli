@@ -55,6 +55,7 @@ module Request : sig
   type t =
     { id : Invocation_id.t
     ; dir : Path.t
+    ; project_root : Path.t
     ; loc : Loc.t
     ; arguments : Sexp.Ast.t list
     }

@@ -154,6 +154,9 @@ module Make
     (** The source directory containing the invocation. *)
     val dir : t -> Path.t
 
+    (** The root directory of the enclosing [dune-project]. *)
+    val project_root : t -> Path.t
+
     val arguments : t -> Sexp.Ast.t list
 
     (** [decode decoder request] decodes [arguments request] as a sequence of

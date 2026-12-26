@@ -54,8 +54,8 @@ and RPC client implementations and has no Lwt dependency. Both libraries require
 OCaml 5.4 or later.
 
 Callbacks receive a ``Request.t`` carrying the invocation's source location,
-directory (``Request.dir`` as an abstract ``Path.t``), and located
-``Sexp.Ast.t`` arguments, and return stanzas using ``Stdune.Dune_sexp.t``
+directory (``Request.dir`` as an abstract ``Path.t``), project root
+(``Request.project_root``), and located ``Sexp.Ast.t`` arguments, and return stanzas using ``Stdune.Dune_sexp.t``
 (re-exported as ``Dune_rules_plugin.Sexp``). Use ``Path`` and ``Path.Filename``
 to construct and format workspace-relative source paths (``Path.to_string`` for
 paths relative to the workspace root, ``Path.reach ~from`` for paths relative

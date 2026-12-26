@@ -212,8 +212,7 @@ module Options_implied_by_dash_p = struct
         | None -> ksprintf (fun s -> Error (`Msg s)) "Invalid package name: %S" s
       in
       String.split s ~on:','
-      |> List.map ~f:parse_one
-      |> Result.List.all
+      |> Result.List.map ~f:parse_one
       |> Result.map ~f:Package.Name.Set.of_list
     in
     let printer ppf set =

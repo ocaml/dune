@@ -1014,9 +1014,9 @@ let fswatch_win_event ~sync_table ~should_exclude event =
     else None
   | path ->
     let normalized_filename =
-      String.concat
-        ~sep:"/"
-        (String.split_on_char ~sep:'\\' (String.lowercase_ascii filename))
+      String.map filename ~f:(function
+        | '\\' -> '/'
+        | c -> Char.lowercase_ascii c)
     in
     if should_exclude normalized_filename
     then None

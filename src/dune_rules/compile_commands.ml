@@ -91,7 +91,7 @@ let collect_from_foreign_sources
           ~src
       in
       Some (build_c_command ~sctx ~dir ~expander ~include_flags ~loc src ~ext_obj))
-  |> List.filter_map ~f:Fun.id
+  |> List.filter_opt
   |> Action_builder.all
 ;;
 

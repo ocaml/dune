@@ -99,7 +99,7 @@ module Backend = struct
                        (desc ~plural:false)
                    ])
             | Some t -> Resolve.Memo.return t))
-        >>| Resolve.List.map ~f:Fun.id
+        >>| Resolve.all
       in
       { info
       ; lib

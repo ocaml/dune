@@ -335,13 +335,10 @@ end = struct
         ~plugin_contents
     =
     let ocamlc_config =
-      let vars =
-        Ocaml_config.to_list ocaml_config
-        |> List.map ~f:(fun (k, v) -> k, Ocaml_config.Value.to_string v)
-      in
+      let vars = Ocaml_config.to_list ocaml_config in
       let longest = String.longest_map vars ~f:fst in
       String.concat_map vars ~sep:"\n      ; " ~f:(fun (k, v) ->
-        sprintf "%-*S , %S" (longest + 2) k v)
+        sprintf "%-*S , %S" (longest + 2) k (Ocaml_config.Value.to_string v))
     in
     let vars =
       Printf.sprintf

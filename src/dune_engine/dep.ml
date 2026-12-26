@@ -201,10 +201,7 @@ module Fact = struct
         ; empty_dirs = Path.Build.Set.union_map ts ~f:(fun t -> t.empty_dirs)
         ; digest =
             (let d = Digest.Manual.create () in
-             Digest.Manual.list
-               d
-               (List.map ts ~f:(fun t -> t.digest))
-               ~f:Digest.Manual.digest;
+             Digest.Manual.list d ts ~f:(fun d t -> Digest.Manual.digest d t.digest);
              Digest.Manual.get d)
         }
     ;;

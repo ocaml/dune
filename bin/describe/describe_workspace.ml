@@ -182,7 +182,7 @@ module Descr = struct
                 "expanded_deps", list dyn_path expanded_deps)
             ]
           in
-          variant "dune" [ record (List.filter_map ~f:Fun.id fields) ]
+          variant "dune" [ record (List.filter_opt fields) ]
         | Ocamllex p -> variant "ocamllex" [ dyn_path p ]
         | Ocamlyacc p -> variant "ocamlyacc" [ dyn_path p ]
         | Menhir p -> variant "menhir" [ dyn_path p ]

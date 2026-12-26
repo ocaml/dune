@@ -1543,8 +1543,8 @@ let run_build_requests ?restart_started_at ~build_started_at ~build (request : R
     | Error exns ->
       let errors =
         Memo.Exn_set.to_list exns
-        |> List.filter ~f:(fun exn -> not (caused_by_cancellation exn))
-        |> List.concat_map ~f:Error.of_exn
+        |> List.concat_map ~f:(fun exn ->
+          if caused_by_cancellation exn then [] else Error.of_exn exn)
       in
       let+ () = finish_request goal (Failure errors) in
       Error exns

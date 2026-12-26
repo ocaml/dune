@@ -1252,11 +1252,9 @@ let pkg_enabled { config; lock_dirs; _ } =
   | Unset ->
     (* CR-someday Alizter: Use the active lock directory instead of detecting lock
        directories in the source tree. *)
-    let lock_dir_paths =
-      Path.Source.(relative root "dune.lock")
-      :: List.map lock_dirs ~f:(fun (lock_dir : Lock_dir.t) -> lock_dir.path)
-    in
-    List.exists lock_dir_paths ~f:(fun path -> Fpath.exists (Path.Source.to_string path))
+    let exists path = Fpath.exists (Path.Source.to_string path) in
+    exists Path.Source.(relative root "dune.lock")
+    || List.exists lock_dirs ~f:(fun (lock_dir : Lock_dir.t) -> exists lock_dir.path)
 ;;
 
 let source_path_of_lock_dir_path path =

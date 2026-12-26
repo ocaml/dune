@@ -30,6 +30,7 @@ module Event : sig
       | Dir_and_descendants
       (** non-specific directory event. all descendants of this directory are
           invalidated *)
+      | Symlink (** symbolic link event *)
 
     val to_dyn : t -> Dyn.t
   end

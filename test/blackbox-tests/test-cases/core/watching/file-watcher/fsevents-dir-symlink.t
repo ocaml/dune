@@ -26,14 +26,14 @@ Retargeting a symlink to a directory in watch mode on macOS.
   link/sub/f1
 
 Retarget [link] from [dir1] to [dir2] and flush the watcher.
-BUG: FSEvents reports the symlink as File rather than triggering subtree
-invalidation, so cached directory listings under [link/sub/] stay stale:
+FSEvents emits Queue_overflow for symlink changes so cached directory listings
+under [link/sub/] are invalidated:
 
   $ ln -sfn dir2 link
   $ with_timeout dune rpc flush-file-watcher --wait
   $ build out
   Success
   $ cat _build/default/out
-  link/sub/f1
+  link/sub/f1 link/sub/f2
 
   $ stop_dune_quiet

@@ -120,10 +120,10 @@ let%expect_test "retargeting a directory symlink" =
        in
        let covers_link = covers_path events (Path.of_string "sym-link") in
        Printf.printf "has-queue-overflow: %b covers-link: %b\n" has_overflow covers_link;
-       if has_overflow || not covers_link
+       if (not has_overflow) || not covers_link
        then Printf.printf "  events: %s\n" (Dyn.list event_to_dyn events |> Dyn.to_string);
        Fiber.return ());
-  [%expect {| has-queue-overflow: false covers-link: true |}]
+  [%expect {| has-queue-overflow: true covers-link: true |}]
 ;;
 
 let%expect_test "watching a symlinked external directory" =

@@ -34,7 +34,7 @@ Make a mock repo tarball that will get used by dune to download the package
 Our cache folder should be populated with a revision store:
 
   $ find $XDG_CACHE_HOME | grep HEAD | sort
-  $TESTCASE_ROOT/.cache/dune/git-repo/HEAD
+  $XDG_CACHE_HOME/dune/git-repo/HEAD
 
 Make sure lock.dune contains the repo hash:
 

@@ -475,9 +475,8 @@ let timeformat =
   lazy
     (let format =
        let precision = 3 in
-       [ 'R'; 'S'; 'U' ]
-       |> List.map ~f:(fun what -> sprintf "%%%d%c" precision what)
-       |> String.concat ~sep:"|"
+       String.concat_map [ 'R'; 'S'; 'U' ] ~sep:"|" ~f:(fun what ->
+         sprintf "%%%d%c" precision what)
      in
      sprintf {|TIMEFORMAT="%s"|} format)
 ;;

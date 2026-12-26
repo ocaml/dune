@@ -232,8 +232,7 @@ let eval t ~(conf : Conf.t) =
     >>| (function
      | Relocatable _ -> "relocatable"
      | Hardcoded l ->
-       let l = List.map l ~f:Path.to_absolute_filename in
-       "hardcoded\000" ^ String.concat ~sep:"\000" l)
+       "hardcoded\000" ^ String.concat_map l ~sep:"\000" ~f:Path.to_absolute_filename)
     |> Memo.run
 ;;
 

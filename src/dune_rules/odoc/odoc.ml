@@ -609,7 +609,7 @@ module Toplevel_index = struct
   ;;
 
   let html_list_items t =
-    List.map t ~f:(fun { name; version; link } ->
+    String.concat_map t ~sep:"\n      " ~f:(fun { name; version; link } ->
       let link = sp {|<a href="%s">%s</a>|} link name in
       let version_suffix =
         match version with
@@ -617,7 +617,6 @@ module Toplevel_index = struct
         | Some v -> sp {| <span class="version">%s</span>|} (Package_version.to_string v)
       in
       sp "<li>%s%s</li>" link version_suffix)
-    |> String.concat ~sep:"\n      "
   ;;
 
   let html t =

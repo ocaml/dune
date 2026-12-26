@@ -643,8 +643,9 @@ module Action_expander = struct
     let expand_pform_str t sw =
       let+ parts = expand_pform_deferred_concat t sw in
       Value.Deferred_concat.parts parts
-      |> List.map ~f:(value_to_string ~paths:t.paths ~dir:t.paths.source_dir)
-      |> String.concat ~sep:""
+      |> String.concat_map
+           ~sep:""
+           ~f:(value_to_string ~paths:t.paths ~dir:t.paths.source_dir)
     ;;
 
     let slang_expander t sw =
@@ -2309,8 +2310,7 @@ let describe_packages : Package.Name.Selection.t -> string = function
   | All -> "all packages"
   | Only packages ->
     Package.Name.Set.to_list packages
-    |> List.map ~f:Package.Name.to_string
-    |> String.concat ~sep:", "
+    |> String.concat_map ~sep:", " ~f:Package.Name.to_string
 ;;
 
 module Context_and_packages = struct

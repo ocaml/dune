@@ -1739,8 +1739,8 @@ let%expect_test "run_session refreshes pending promotions via RPC" =
      in
      let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
      let format_items items =
-       List.map items ~f:(fun (p : Priv.Pending_promotion.t) -> p.source)
-       |> String.concat ~sep:", "
+       String.concat_map items ~sep:", " ~f:(fun (p : Priv.Pending_promotion.t) ->
+         p.source)
      in
      let* initial =
        wait_lwd_until (Monitor_state.pending_promotions state) (fun xs ->

@@ -857,7 +857,7 @@ let unit_number_generic ~of_string ~mul name suffixes =
     | _ ->
       let possible_suffixes () =
         (* We take the first suffix in the list to be the suggestion *)
-        String.concat ~sep:", " (List.map ~f:(fun x -> List.hd @@ fst x) suffixes)
+        String.concat_map ~sep:", " suffixes ~f:(fun x -> List.hd @@ fst x)
       in
       let n, suffix =
         let f c = not (Char.is_digit c) in

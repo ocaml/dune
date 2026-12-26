@@ -340,8 +340,8 @@ end = struct
         |> List.map ~f:(fun (k, v) -> k, Ocaml_config.Value.to_string v)
       in
       let longest = String.longest_map vars ~f:fst in
-      List.map vars ~f:(fun (k, v) -> sprintf "%-*S , %S" (longest + 2) k v)
-      |> String.concat ~sep:"\n      ; "
+      String.concat_map vars ~sep:"\n      ; " ~f:(fun (k, v) ->
+        sprintf "%-*S , %S" (longest + 2) k v)
     in
     let vars =
       Printf.sprintf

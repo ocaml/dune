@@ -95,9 +95,7 @@ let process_raw_events t events =
               [ Pp.verbatimf
                   "Events for an unknown watch (%d) [%s]\n"
                   (Inotify.int_of_watch watch)
-                  (String.concat
-                     ~sep:", "
-                     (List.map ev_kinds ~f:Inotify.string_of_event_kind))
+                  (String.concat_map ev_kinds ~sep:", " ~f:Inotify.string_of_event_kind)
               ];
             []
           | Some path ->

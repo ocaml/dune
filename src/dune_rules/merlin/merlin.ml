@@ -928,9 +928,10 @@ module Unprocessed = struct
   let encode_command =
     let quote_if_needed s = if String.need_quoting s then Filename.quote s else s in
     fun ~bin ~args ->
-      Path.to_absolute_filename bin :: args
-      |> List.map ~f:quote_if_needed
-      |> String.concat ~sep:" "
+      String.concat_map
+        (Path.to_absolute_filename bin :: args)
+        ~sep:" "
+        ~f:quote_if_needed
   ;;
 
   let pp_flag_of_action ~expander ~loc ~action : Processed.pp_flag option Action_builder.t

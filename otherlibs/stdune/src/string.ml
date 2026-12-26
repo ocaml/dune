@@ -379,4 +379,22 @@ let replace_char s ~from ~to_ =
   String.map (fun c -> if Char.equal c from then to_ else c) s
 ;;
 
+let concat_map ~sep l ~f =
+  match l with
+  | [] -> ""
+  | [ x ] -> f x
+  | [ x; y ] ->
+    let sx = f x in
+    let sy = f y in
+    let lx = String.length sx in
+    let lsep = String.length sep in
+    let ly = String.length sy in
+    let b = Bytes.create (lx + lsep + ly) in
+    Stdlib.Bytes.blit_string sx 0 b 0 lx;
+    Stdlib.Bytes.blit_string sep 0 b lx lsep;
+    Stdlib.Bytes.blit_string sy 0 b (lx + lsep) ly;
+    Bytes.unsafe_to_string b
+  | _ -> concat ~sep (List.map l ~f)
+;;
+
 let to_string x = x

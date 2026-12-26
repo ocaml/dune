@@ -115,8 +115,7 @@ let create ~from ~default_is_cwd ~specified_by_user () =
       { kind
       ; dir
       ; to_cwd
-      ; reach_from_root_prefix =
-          String.concat ~sep:"" (List.map to_cwd ~f:(sprintf "%s/"))
+      ; reach_from_root_prefix = String.concat_map to_cwd ~sep:"" ~f:(sprintf "%s/")
       }
 ;;
 

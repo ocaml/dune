@@ -31,8 +31,7 @@ let%expect_test "split_eq_options splits known options and stops after --" =
   let show argv =
     Cli.split_eq_options (Array.of_list argv)
     |> Array.to_list
-    |> List.map ~f:(Printf.sprintf "%S")
-    |> String.concat ~sep:", "
+    |> String.concat_map ~sep:", " ~f:(Printf.sprintf "%S")
     |> printfn "[%s]"
   in
   show [ "dune-monitor"; "--root=/tmp/ws"; "--build-dir=" ];
@@ -216,9 +215,11 @@ let%expect_test "workspace registry handles pid <= 0 and non-regular entries" =
         printfn
           "ok count=%d roots=%s"
           (List.length instances)
-          (List.map instances ~f:(fun (i : Workspace_registry.Instance.t) ->
-             Path.External.to_string i.root)
-           |> String.concat ~sep:",")
+          (String.concat_map
+             instances
+             ~sep:","
+             ~f:(fun (i : Workspace_registry.Instance.t) ->
+               Path.External.to_string i.root))
       | exception Assert_failure _ -> printfn "raised Assert_failure"));
   [%expect {| ok count=1 roots=/ws/good |}]
 ;;
@@ -266,9 +267,10 @@ let%expect_test "workspace registry verifies Unix socket kind when PID is alive"
       let discovered = Workspace_registry.discover ~env in
       printfn
         "roots: %s"
-        (List.map discovered ~f:(fun (i : Workspace_registry.Instance.t) ->
-           Path.External.to_string i.root)
-         |> String.concat ~sep:", ")));
+        (String.concat_map
+           discovered
+           ~sep:", "
+           ~f:(fun (i : Workspace_registry.Instance.t) -> Path.External.to_string i.root))));
   [%expect {| roots: /ws/ip, /ws/live |}]
 ;;
 

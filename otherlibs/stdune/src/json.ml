@@ -121,7 +121,7 @@ let rec of_dyn : Dyn.t -> t = function
   | Option None -> `Null
   | Option (Some value) -> of_dyn value
   | List values -> list (List.map values ~f:of_dyn)
-  | Array values -> list (List.map (Array.to_list values) ~f:of_dyn)
+  | Array values -> list (Array.to_list_map values ~f:of_dyn)
   | Tuple values -> list (List.map values ~f:of_dyn)
   | Record fields -> assoc (List.map fields ~f:(fun (name, value) -> name, of_dyn value))
   | Variant (name, []) -> string name

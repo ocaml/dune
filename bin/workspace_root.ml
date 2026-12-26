@@ -68,7 +68,7 @@ let find from =
       candidate
     | files ->
       let files =
-        Array.to_list files |> List.map ~f:Filename.of_string_exn |> Filename.Set.of_list
+        Array.to_list_map files ~f:Filename.of_string_exn |> Filename.Set.of_list
       in
       let candidate =
         let candidate_priority =

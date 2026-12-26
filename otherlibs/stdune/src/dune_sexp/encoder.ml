@@ -11,7 +11,7 @@ let bool b = Atom (Atom.of_bool b)
 let pair fa fb (a, b) = List [ fa a; fb b ]
 let triple fa fb fc (a, b, c) = List [ fa a; fb b; fc c ]
 let list f l = List (List.map l ~f)
-let array f a = list f (Array.to_list a)
+let array f a = List (Array.to_list_map a ~f)
 let sexp x = x
 let constr s f x = pair string f (s, x)
 

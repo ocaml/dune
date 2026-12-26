@@ -385,7 +385,7 @@ module Make (User : USER) = struct
     (* Why are we causing a conflict?
        @return a list of literals which caused the problem by all being True. *)
     let calc_reason = function
-      | Union lits -> List.map ~f:neg (Array.to_list lits)
+      | Union lits -> Array.to_list_map lits ~f:neg
       | At_most (nb, _, lits) ->
         (* If we caused a conflict, it's because nb+1 of our literals became true. *)
         (* Find the nb+1 True literals *)

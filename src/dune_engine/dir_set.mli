@@ -40,6 +40,9 @@ val default : 'w t -> bool
 (** [singleton p] is the set containing only [p] *)
 val singleton : 'w Path.Local_gen.t -> 'w t
 
+(** [add t p] is [union t (singleton p)]. *)
+val add : 'w t -> 'w Path.Local_gen.t -> 'w t
+
 (** [subtree p] is the set of all directories that are descendant of [p]. *)
 val subtree : 'w Path.Local_gen.t -> 'w t
 

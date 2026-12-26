@@ -58,10 +58,93 @@ let check_sh req =
     bash_rules @ [ shellcheck_rule ]
 ;;
 
-let opam_templates ~from ~packages =
+let rec sexp_contains_atom target = function
+  | Sexp.Atom a -> String.equal (Sexp.Atom.to_string a) target
+  | Sexp.List xs -> List.exists xs ~f:(sexp_contains_atom target)
+  | Sexp.Quoted_string _ | Sexp.Template _ -> false
+;;
+
+let is_non_runtime_dep sexp =
+  sexp_contains_atom ":with-test" sexp
+  || sexp_contains_atom ":with-doc" sexp
+  || sexp_contains_atom ":with-dev-setup" sexp
+;;
+
+let parse_dep = function
+  | Sexp.Atom a -> Some (Sexp.Atom.to_string a)
+  | Sexp.List (Sexp.Atom a :: rest) ->
+    if List.exists rest ~f:is_non_runtime_dep then None else Some (Sexp.Atom.to_string a)
+  | _ -> None
+;;
+
+let parse_package_stanza fields =
+  let name =
+    List.find_map fields ~f:(function
+      | Sexp.List [ Sexp.Atom head; Sexp.Atom pkg ]
+        when String.equal (Sexp.Atom.to_string head) "name" ->
+        Some (Sexp.Atom.to_string pkg)
+      | _ -> None)
+  in
+  let deps =
+    List.find_map fields ~f:(function
+      | Sexp.List (Sexp.Atom head :: deps)
+        when String.equal (Sexp.Atom.to_string head) "depends" ->
+        Some (List.filter_map deps ~f:parse_dep)
+      | _ -> None)
+    |> Option.value ~default:[]
+  in
+  Option.map name ~f:(fun name -> name, deps)
+;;
+
+let parse_dune_project contents =
+  let packages =
+    Sexp.parse_many contents
+    |> List.filter_map ~f:(function
+      | Sexp.List (Sexp.Atom head :: fields)
+        when String.equal (Sexp.Atom.to_string head) "package" ->
+        parse_package_stanza fields
+      | _ -> None)
+  in
+  let workspace_packages = List.map packages ~f:fst |> String.Set.of_list in
+  List.map packages ~f:(fun (name, deps) ->
+    name, List.filter deps ~f:(String.Set.mem workspace_packages))
+;;
+
+let read_dune_project req ~root =
+  let open Fiber.O in
+  let dune_project = Path.relative_exn root "dune-project" in
+  let+ contents = Request.query req (Query.file_contents dune_project) in
+  match contents with
+  | None ->
+    Dune_rules_plugin.error
+      ~loc:(Request.loc req)
+      (Printf.sprintf "Missing %s" (Path.to_string dune_project))
+  | Some contents -> parse_dune_project contents
+;;
+
+let opam_templates req ~from =
+  let open Fiber.O in
+  let* root, dir_contents =
+    Request.query
+      req
+      (let open Query.O in
+       let+ root = Query.project_root
+       and+ dir_contents = Query.read_dir (Request.dir req) in
+       root, dir_contents)
+  in
+  let existing_files =
+    match dir_contents with
+    | None -> String.Set.empty
+    | Some { Query.Dir_contents.files; sub_dirs = _ } ->
+      List.map files ~f:Path.Filename.to_string |> String.Set.of_list
+  in
+  let+ packages = read_dune_project req ~root in
   let open Sexp in
-  List.map packages ~f:(fun pkg ->
-    list [ atom "rule"; list [ atom "copy"; atom from; atom (pkg ^ ".opam.template") ] ])
+  List.filter_map packages ~f:(fun (pkg, _) ->
+    let target = pkg ^ ".opam.template" in
+    if String.Set.mem existing_files target
+    then None
+    else Some (list [ atom "rule"; list [ atom "copy"; atom from; atom target ] ]))
 ;;
 
 let github_workflows entries =
@@ -96,36 +179,26 @@ let empty_mli modules =
       ])
 ;;
 
-let workspace_package_deps =
-  [ "stdune", [ "dyn"; "ordering"; "top-closure"; "fs-io" ]
-  ; "dyn", [ "ordering" ]
-  ; "ocamlc-loc", [ "dyn" ]
-  ; "dune-rpc", [ "stdune"; "ocamlc-loc"; "xdg" ]
-  ; "dune-rpc-lwt", [ "dune-rpc" ]
-  ; "dune-monitor", [ "dune-rpc"; "dune-rpc-lwt"; "stdune"; "xdg" ]
-  ; "dune-rules-plugin", [ "dune-rpc" ]
-  ; "dune-rules-plugin-lwt", [ "dune-rules-plugin"; "dune-rpc-lwt" ]
-  ; "dune-site", [ "dune-private-libs" ]
-  ]
-;;
-
-let transitive_packages pkgs =
+let transitive_packages workspace_deps pkgs =
   let rec visit acc pkg =
     if String.Set.mem acc pkg
     then acc
     else (
       let acc = String.Set.add acc pkg in
-      match List.assoc workspace_package_deps pkg with
+      match List.assoc workspace_deps pkg with
       | None -> acc
       | Some deps -> List.fold_left deps ~init:acc ~f:visit)
   in
   List.fold_left pkgs ~init:String.Set.empty ~f:visit |> String.Set.to_list
 ;;
 
-let cram_packages ~applies_to ~extra_deps ~packages =
+let cram_packages req ~applies_to ~extra_deps ~packages =
+  let open Fiber.O in
+  let* root = Request.query req Query.project_root in
+  let+ workspace_deps = read_dune_project req ~root in
   let open Sexp in
   let pkg_deps =
-    transitive_packages packages
+    transitive_packages workspace_deps packages
     |> List.map ~f:(fun pkg -> list [ atom "package"; atom pkg ])
   in
   let fields =
@@ -227,10 +300,7 @@ let decode_raw_list =
 module Command = struct
   type t =
     | Check_sh
-    | Opam_templates of
-        { from : string
-        ; packages : string list
-        }
+    | Opam_templates of { from : string }
     | Github_workflows of (string * string * string list) list
     | Empty_mli of string list
     | Cram_packages of
@@ -255,9 +325,8 @@ let decode_command =
       [ "check-sh", return Command.Check_sh
       ; ( "opam-templates"
         , fields
-            (let+ from = field "from" string
-             and+ packages = field "packages" (repeat1 string) in
-             Command.Opam_templates { from; packages = Nonempty_list.to_list packages }) )
+            (let+ from = field "from" string in
+             Command.Opam_templates { from }) )
       ; ( "github-workflows"
         , let+ entries =
             repeat1
@@ -299,11 +368,11 @@ let decode_command =
 let rules req =
   match Request.decode decode_command req with
   | Command.Check_sh -> check_sh req
-  | Opam_templates { from; packages } -> Fiber.return (opam_templates ~from ~packages)
+  | Opam_templates { from } -> opam_templates req ~from
   | Github_workflows entries -> Fiber.return (github_workflows entries)
   | Empty_mli modules -> Fiber.return (empty_mli modules)
   | Cram_packages { applies_to; extra_deps; packages } ->
-    Fiber.return (cram_packages ~applies_to ~extra_deps ~packages)
+    cram_packages req ~applies_to ~extra_deps ~packages
   | Cram_windows tests -> Fiber.return (cram_windows tests)
   | Cram_c_library { name; source; header; macos_rpath } ->
     Fiber.return (cram_c_library ~name ~source ~header ~macos_rpath)

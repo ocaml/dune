@@ -138,12 +138,18 @@ module Version = struct
   module O = struct
     type t = version
 
-    let to_string = to_string
     let compare = compare
   end
 
-  module Set = OpamStd.Set.Make (O)
-  module Map = OpamStd.Map.Make (O)
+  module Set = Set.Make (O)
+
+  module Map = struct
+    include Map.Make (O)
+
+    let keys map = List.rev (fold (fun k _ acc -> k :: acc) map [])
+    let values map = List.rev (fold (fun _ v acc -> v :: acc) map [])
+    let of_list l = List.fold_left (fun map (k, v) -> add k v map) empty l
+  end
 end
 
 module Name = struct
@@ -169,18 +175,46 @@ module Name = struct
   ;;
 
   let unsafe_of_string x = x
-  let compare = OpamStd.String.compare_case
+
+  let compare s1 s2 =
+    let l1 = String.length s1
+    and l2 = String.length s2 in
+    let len = min l1 l2 in
+    let rec aux i =
+      if i < len
+      then (
+        let c1 = s1.[i]
+        and c2 = s2.[i] in
+        match Char.compare (Char.lowercase_ascii c1) (Char.lowercase_ascii c2) with
+        | 0 ->
+          (match Char.compare c1 c2 with
+           | 0 -> aux (i + 1)
+           | c -> c)
+        | c -> c)
+      else if l1 < l2
+      then -1
+      else if l1 > l2
+      then 1
+      else 0
+    in
+    aux 0
+  ;;
+
   let equal n1 n2 = compare n1 n2 = 0
 
   module O = struct
     type t = string
 
-    let to_string = to_string
     let compare = compare
   end
 
-  module Set = OpamStd.Set.Make (O)
-  module Map = OpamStd.Map.Make (O)
+  module Set = Set.Make (O)
+
+  module Map = struct
+    include Map.Make (O)
+
+    let values map = List.rev (fold (fun _ v acc -> v :: acc) map [])
+  end
 end
 
 type t =
@@ -196,10 +230,10 @@ let version_to_string t = Version.to_string t.version
 let sep = '.'
 
 let of_string_opt s =
-  if OpamStd.String.contains_char s ' ' || OpamStd.String.contains_char s '\n'
+  if Stdune.String.contains s ' ' || Stdune.String.contains s '\n'
   then None
   else (
-    match OpamStd.String.cut_at s sep with
+    match Stdune.String.lsplit2 s ~on:sep with
     | None -> None
     | Some (n, v) ->
       (try Some { name = Name.of_string n; version = Version.of_string v } with
@@ -235,9 +269,12 @@ module O = struct
     let r = Name.compare p1.name p2.name in
     if r = 0 then Version.compare p1.version p2.version else r
   ;;
-
-  let to_string = to_string
 end
 
-module Set = OpamStd.Set.Make (O)
-module Map = OpamStd.Map.Make (O)
+module Set = Set.Make (O)
+
+module Map = struct
+  include Map.Make (O)
+
+  let values map = List.rev (fold (fun _ v acc -> v :: acc) map [])
+end

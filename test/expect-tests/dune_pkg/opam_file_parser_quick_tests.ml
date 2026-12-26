@@ -5,7 +5,6 @@ module OpamFile = Dune_pkg.OpamFile
 module OpamParserTypes = Dune_pkg.OpamParserTypes
 module OpamPp = Dune_pkg.OpamPp
 module OpamPrinter = Dune_pkg.OpamPrinter
-module OpamStd = Dune_pkg.OpamStd
 module OpamTypesBase = Dune_pkg.OpamTypesBase
 
 let quick_test_config =
@@ -492,7 +491,7 @@ let file_has_newline (f : OpamParserTypes.FullPos.opamfile) =
 ;;
 
 let normalize_opam opam =
-  let extensions = OpamStd.String.Map.map strip_pos (OpamFile.OPAM.extensions opam) in
+  let extensions = Stdune.String.Map.map (OpamFile.OPAM.extensions opam) ~f:strip_pos in
   opam |> OpamFile.OPAM.with_format_errors [] |> OpamFile.OPAM.with_extensions extensions
 ;;
 

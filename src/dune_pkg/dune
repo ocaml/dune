@@ -24,7 +24,7 @@
  (modules_without_implementation opamTypes)
  (foreign_stubs
   (language c)
-  (names custom_opamStubs))
+  (names sys_poll_stubs))
  (inline_tests)
  (preprocess
   (pps ppx_expect -- %{read-lines:ppx-extra-flags}))

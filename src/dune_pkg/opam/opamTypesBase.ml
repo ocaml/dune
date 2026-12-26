@@ -42,14 +42,17 @@ let string_of_pos pos =
 ;;
 
 let string_of_filter_ident (pkgs, var, converter) =
-  OpamStd.List.concat_map
-    ~nil:""
-    "+"
-    ~right:":"
-    (function
-      | None -> "_"
-      | Some n -> OpamPackage.Name.to_string n)
-    pkgs
+  (match pkgs with
+   | [] -> ""
+   | pkgs ->
+     String.concat
+       "+"
+       (List.map
+          (function
+            | None -> "_"
+            | Some n -> OpamPackage.Name.to_string n)
+          pkgs)
+     ^ ":")
   ^ OpamVariable.to_string var
   ^
   match converter with
@@ -58,21 +61,21 @@ let string_of_filter_ident (pkgs, var, converter) =
 ;;
 
 let filter_ident_of_string s =
-  match OpamStd.String.rcut_at s ':' with
+  match Stdune.String.rsplit2 s ~on:':' with
   | None -> [], OpamVariable.of_string s, None
   | Some (p, last) ->
     let get_names s =
-      List.map
-        (function
-          | "_" -> None
-          | s -> Some (OpamPackage.Name.of_string s))
-        (OpamStd.String.split s '+')
+      Stdune.String.split s ~on:'+'
+      |> List.filter (fun x -> not (Stdune.String.is_empty x))
+      |> List.map (function
+        | "_" -> None
+        | s -> Some (OpamPackage.Name.of_string s))
     in
-    (match OpamStd.String.rcut_at p '?' with
+    (match Stdune.String.rsplit2 p ~on:'?' with
      | None -> get_names p, OpamVariable.of_string last, None
      | Some (p, val_if_true) ->
        let converter = Some (val_if_true, last) in
-       (match OpamStd.String.rcut_at p ':' with
+       (match Stdune.String.rsplit2 p ~on:':' with
         | None -> [], OpamVariable.of_string p, converter
         | Some (packages, var) ->
           get_names packages, OpamVariable.of_string var, converter))

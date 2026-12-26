@@ -9,7 +9,12 @@
 (*                                                                        *)
 (**************************************************************************)
 
-include OpamStd.AbstractString
+type t = string
+
+let compare = String.compare
+let equal = String.equal
+let of_string x = x
+let to_string x = x
 
 type variable = t
 
@@ -56,7 +61,7 @@ module Full = struct
   let self variable = { scope = Self; variable }
 
   let of_string s =
-    match OpamStd.String.rcut_at s ':' with
+    match Stdune.String.rsplit2 s ~on:':' with
     | None -> global (of_string s)
     | Some ("_", v) -> { scope = Self; variable = of_string v }
     | Some (p, v) -> create (OpamPackage.Name.of_string p) (of_string v)
@@ -85,13 +90,20 @@ module Full = struct
   let equal f g = compare f g = 0
 
   module O = struct
-    type tmp = t
-    type t = tmp
+    type nonrec t = t
 
     let compare = compare
-    let to_string = to_string
   end
 
-  module Set = OpamStd.Set.Make (O)
-  module Map = OpamStd.Map.Make (O)
+  module Set = struct
+    include Set.Make (O)
+
+    let to_list_map f set = fold (fun x acc -> f x :: acc) set []
+  end
+
+  module Map = struct
+    include Map.Make (O)
+
+    let of_list l = List.fold_left (fun map (k, v) -> add k v map) empty l
+  end
 end

@@ -83,7 +83,7 @@ module OPAM : sig
     ; homepage : string list
     ; doc : string list
     ; bug_reports : string list
-    ; extensions : value OpamStd.String.Map.t
+    ; extensions : value Stdune.String.Map.t
     ; url : URL.t option
     ; descr : Descr.t option
     ; extra_files : (OpamFilename.Base.t * OpamHash.t) list option
@@ -110,7 +110,7 @@ module OPAM : sig
   val depopts : t -> filtered_formula
   val depexts : t -> (OpamSysPkg.Set.t * filter) list
   val extra_sources : t -> (basename * URL.t) list
-  val extensions : t -> value OpamStd.String.Map.t
+  val extensions : t -> value Stdune.String.Map.t
   val conflicts : t -> filtered_formula
   val conflict_class : t -> name list
   val patches : t -> (basename * filter option) list
@@ -133,7 +133,7 @@ module OPAM : sig
   val with_conflict_class : name list -> t -> t
   val with_build : command list -> t -> t
   val with_install : command list -> t -> t
-  val with_extensions : value OpamStd.String.Map.t -> t -> t
+  val with_extensions : value Stdune.String.Map.t -> t -> t
   val with_url : URL.t -> t -> t
   val with_format_errors : (string * OpamPp.bad_format) list -> t -> t
   val flags_of_tags : init:package_flag list -> string list -> package_flag list

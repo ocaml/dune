@@ -15,8 +15,15 @@
 module Version : sig
   type t
 
-  module Set : OpamStd.SET with type elt = t
-  module Map : OpamStd.MAP with type key = t
+  module Set : Set.S with type elt = t
+
+  module Map : sig
+    include Map.S with type key = t
+
+    val keys : 'a t -> key list
+    val values : 'a t -> 'a list
+    val of_list : (key * 'a) list -> 'a t
+  end
 
   val compare : t -> t -> int
   val equal : t -> t -> bool
@@ -25,11 +32,21 @@ module Version : sig
 end
 
 module Name : sig
-  include OpamStd.ABSTRACT
+  type t
 
+  val of_string : string -> t
+  val to_string : t -> string
   val unsafe_of_string : string -> t
   val compare : t -> t -> int
   val equal : t -> t -> bool
+
+  module Set : Set.S with type elt = t
+
+  module Map : sig
+    include Map.S with type key = t
+
+    val values : 'a t -> 'a list
+  end
 end
 
 type t = private
@@ -37,8 +54,8 @@ type t = private
   ; version : Version.t
   }
 
-include OpamStd.ABSTRACT with type t := t
-
+val of_string : string -> t
+val to_string : t -> string
 val name : t -> Name.t
 val name_to_string : t -> string
 val version : t -> Version.t
@@ -47,3 +64,11 @@ val create : Name.t -> Version.t -> t
 val compare : t -> t -> int
 val equal : t -> t -> bool
 val hash : t -> int
+
+module Set : Set.S with type elt = t
+
+module Map : sig
+  include Map.S with type key = t
+
+  val values : 'a t -> 'a list
+end

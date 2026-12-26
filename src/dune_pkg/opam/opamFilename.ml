@@ -28,8 +28,10 @@ let back_to_forward =
 ;;
 
 module Base = struct
-  include OpamStd.AbstractString
+  type t = string
 
+  let of_string x = x
+  let to_string x = x
   let compare = String.compare
   let equal = String.equal
 end
@@ -41,11 +43,7 @@ module Dir = struct
 end
 
 let raw_dir s = s
-
-let ( / ) d1 s2 =
-  let s1 = Dir.to_string d1 in
-  raw_dir (Filename.concat s1 s2)
-;;
+let ( / ) d1 s2 = raw_dir (Filename.concat (Dir.to_string d1) s2)
 
 type t =
   { dirname : Dir.t
@@ -72,7 +70,11 @@ let to_string t = Filename.concat (Dir.to_string t.dirname) (Base.to_string t.ba
 module SubPath = struct
   type t = string
 
-  let of_string s = back_to_forward s |> OpamStd.String.remove_prefix ~prefix:"./"
+  let of_string s =
+    let s = back_to_forward s in
+    Option.value (Stdune.String.drop_prefix ~prefix:"./" s) ~default:s
+  ;;
+
   let to_string = forward_to_back
   let normalised_string s = s
 end

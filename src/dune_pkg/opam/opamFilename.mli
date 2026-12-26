@@ -12,7 +12,12 @@
 (** Typed filename manipulation: [Base], [Dir], [SubPath], and [t] *)
 
 module Base : sig
-  include OpamStd.ABSTRACT
+  type t
+
+  val compare : t -> t -> int
+  val equal : t -> t -> bool
+  val of_string : string -> t
+  val to_string : t -> string
 end
 
 module Dir : sig

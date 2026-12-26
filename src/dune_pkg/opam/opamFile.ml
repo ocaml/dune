@@ -27,11 +27,11 @@ module Descr = struct
 
   let create str =
     let head, tail =
-      match OpamStd.String.cut_at str '\n' with
+      match Stdune.String.lsplit2 str ~on:'\n' with
       | None -> str, ""
       | Some (h, t) -> h, t
     in
-    OpamStd.String.strip head, OpamStd.String.strip tail
+    Stdune.String.trim head, Stdune.String.trim tail
   ;;
 
   let make ~synopsis ~body = synopsis, body
@@ -95,7 +95,7 @@ module OPAM = struct
     ; homepage : string list
     ; doc : string list
     ; bug_reports : string list
-    ; extensions : value OpamStd.String.Map.t
+    ; extensions : value Stdune.String.Map.t
     ; url : URL.t option
     ; descr : Descr.t option
     ; extra_files : (OpamFilename.Base.t * OpamHash.t) list option
@@ -141,7 +141,7 @@ module OPAM = struct
     ; homepage = []
     ; doc = []
     ; bug_reports = []
-    ; extensions = OpamStd.String.Map.empty
+    ; extensions = Stdune.String.Map.empty
     ; url = None
     ; descr = None
     ; extra_files = None
@@ -166,7 +166,7 @@ module OPAM = struct
   ;;
 
   let ext_field_prefix = "x-"
-  let is_ext_field = OpamStd.String.starts_with ~prefix:ext_field_prefix
+  let is_ext_field = Stdune.String.starts_with ~prefix:ext_field_prefix
 
   (* Getters *)
 
@@ -203,7 +203,7 @@ module OPAM = struct
   let author t = t.author
   let extensions t = t.extensions
   let url t = t.url
-  let synopsis t = OpamStd.Option.map Descr.synopsis t.descr
+  let synopsis t = Option.map Descr.synopsis t.descr
 
   let get_url t =
     match url t with
@@ -226,7 +226,7 @@ module OPAM = struct
   let with_install install t = { t with install }
 
   let with_extensions extensions t =
-    if not (OpamStd.String.Map.for_all (fun k _ -> is_ext_field k) extensions)
+    if not (Stdune.String.Map.for_alli extensions ~f:(fun k _ -> is_ext_field k))
     then invalid_arg "OpamFile.OPAM.with_extensions";
     { t with extensions }
   ;;
@@ -271,10 +271,9 @@ module OPAM = struct
   ;;
 
   let flag_of_tag tag =
-    let prefix = "flags:" in
-    if OpamStd.String.starts_with ~prefix tag
-    then Some (pkg_flag_of_string (OpamStd.String.remove_prefix ~prefix tag))
-    else None
+    match Stdune.String.drop_prefix ~prefix:"flags:" tag with
+    | Some s -> Some (pkg_flag_of_string s)
+    | None -> None
   ;;
 
   let v_1_2 = OpamVersion.of_string "1.2"
@@ -377,7 +376,7 @@ module OPAM = struct
       && OpamVersion.compare t.opam_version format_version > 0
     then t
     else (
-      match OpamStd.String.Map.find_opt subpath_xfield t.extensions with
+      match Stdune.String.Map.find t.extensions subpath_xfield with
       | Some { pelem = String subpath; _ } ->
         let url =
           match t.url with
@@ -397,7 +396,7 @@ module OPAM = struct
       && OpamVersion.compare t.opam_version format_version > 0
     then t
     else (
-      match OpamStd.String.Map.find_opt locked_xfield t.extensions with
+      match Stdune.String.Map.find t.extensions locked_xfield with
       | Some { pelem = String locked; _ } ->
         add_minimal_opam_version v_2_1 { t with locked = Some locked }
       | Some { pos; _ } -> OpamPp.bad_format ~pos "Field %s must be a bool" locked_xfield
@@ -427,7 +426,7 @@ module OPAM = struct
         ~pos:(pos_file (OpamFilename.raw filename))
         "%s"
         url_subpath_errmsg;
-    if OpamStd.String.Map.is_empty t.extensions
+    if Stdune.String.Map.is_empty t.extensions
     then t
     else if
       t.opam_version != format_version
@@ -435,11 +434,11 @@ module OPAM = struct
     then t
     else (
       let t =
-        match OpamStd.String.Map.find_opt "x-subpath" t.extensions with
+        match Stdune.String.Map.find t.extensions "x-subpath" with
         | None -> t
         | Some _ -> handle_subpath_2_0 t
       in
-      match OpamStd.String.Map.find_opt "x-locked" t.extensions with
+      match Stdune.String.Map.find t.extensions "x-locked" with
       | None -> t
       | Some _ -> handle_locked t)
   ;;

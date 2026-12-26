@@ -106,7 +106,7 @@ let unsafe_of_lowercase_hex kind s = kind, s
 let of_string_opt s =
   try
     let kind, s =
-      match OpamStd.String.cut_at s pfx_sep_char with
+      match Stdune.String.lsplit2 s ~on:pfx_sep_char with
       | None -> `MD5, s
       | Some (skind, s) -> kind_of_string skind, s
     in

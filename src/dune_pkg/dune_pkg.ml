@@ -39,7 +39,6 @@ module OpamPackage = OpamPackage
 module OpamParserTypes = OpamParserTypes
 module OpamPp = OpamPp
 module OpamPrinter = OpamPrinter
-module OpamStd = OpamStd
 module OpamTypes = OpamTypes
 module OpamTypesBase = OpamTypesBase
 module OpamVariable = OpamVariable

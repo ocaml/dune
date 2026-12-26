@@ -9,6 +9,16 @@
 (**************************************************************************)
 
 (** System package *)
+
 type t
 
-include OpamStd.ABSTRACT with type t := t
+val compare : t -> t -> int
+val equal : t -> t -> bool
+val of_string : string -> t
+val to_string : t -> string
+
+module Set : sig
+  include Set.S with type elt = t
+
+  val to_list_map : (elt -> 'b) -> t -> 'b list
+end

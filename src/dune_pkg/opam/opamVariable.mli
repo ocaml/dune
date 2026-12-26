@@ -12,7 +12,12 @@
 (** OPAM variables with scope (global or module), used in "opam" package
     definition files in "filters" *)
 
-include OpamStd.ABSTRACT
+type t
+
+val compare : t -> t -> int
+val equal : t -> t -> bool
+val of_string : string -> t
+val to_string : t -> string
 
 type variable = t
 
@@ -24,7 +29,24 @@ type variable_contents =
 val string_of_variable_contents : variable_contents -> string
 
 module Full : sig
-  include OpamStd.ABSTRACT
+  type t
+
+  val compare : t -> t -> int
+  val equal : t -> t -> bool
+  val of_string : string -> t
+  val to_string : t -> string
+
+  module Set : sig
+    include Set.S with type elt = t
+
+    val to_list_map : (elt -> 'b) -> t -> 'b list
+  end
+
+  module Map : sig
+    include Map.S with type key = t
+
+    val of_list : (key * 'a) list -> 'a t
+  end
 
   type scope =
     | Global

@@ -11,7 +11,6 @@
 
 open OpamTypes
 open OpamTypesBase
-open OpamStd.Op
 module OpamPrinter = OpamPrinter.FullPos
 module OpamVersionCompare = Dune_lang.OpamVersionCompare
 
@@ -33,12 +32,13 @@ let to_string ?custom t =
        | FBool b -> string_of_bool b
        | FString s -> Printf.sprintf "%S" s
        | FIdent (pkgs, var, converter) ->
-         OpamStd.List.concat_map
+         String.concat
            "+"
-           (function
-             | None -> "_"
-             | Some p -> OpamPackage.Name.to_string p)
-           pkgs
+           (List.map
+              (function
+                | None -> "_"
+                | Some p -> OpamPackage.Name.to_string p)
+              pkgs)
          ^ (if pkgs <> [] then ":" else "")
          ^ OpamVariable.to_string var
          ^
@@ -141,7 +141,7 @@ let desugar_fident ((packages, var, converter) as fident) =
 ;;
 
 let resolve_ident_raw ?(no_undef_expand = false) env fident =
-  let open OpamStd.Option.Op in
+  let open Stdune.Option.O in
   let packages, var, converter = desugar_fident fident in
   let bool_of_value = function
     | B b -> Some b
@@ -212,7 +212,7 @@ let expand_string_aux ?(partial = false) ?(escape_value = fun x -> x) ?default e
     let str = Re.Group.get g 0 in
     if str = "%%"
     then if partial then "%%" else "%"
-    else if not (OpamStd.String.ends_with ~suffix:"}%" str)
+    else if not (Stdune.String.ends_with ~suffix:"}%" str)
     then str
     else (
       let fident = String.sub str 2 (String.length str - 4) in

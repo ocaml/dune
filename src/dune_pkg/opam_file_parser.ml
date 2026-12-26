@@ -1182,7 +1182,7 @@ let ast_string (t : Lexer.t) (v : value) =
   | _ -> field_error t "expected string"
 ;;
 
-let ast_string_tr t v = OpamStd.String.strip (ast_string t v)
+let ast_string_tr t v = String.trim (ast_string t v)
 
 let ast_ident (t : Lexer.t) (v : value) =
   match v.pelem with
@@ -1427,7 +1427,7 @@ let parse_rare_field (t : Lexer.t) key_id (opam : OpamFile.OPAM.t) : OpamFile.OP
            | OpamTypes.Pkgflag_Unknown _ -> false
            | _ -> true)
        in
-       { opam with flags = OpamStd.List.sort_nodup Stdlib.compare (flags @ opam.flags) }
+       { opam with flags = Stdlib.List.sort_uniq Stdlib.compare (flags @ opam.flags) }
      | 18 -> { opam with env = ast_map_list ~depth:2 t (ast_env_binding t) v }
      | 23 -> { opam with substs = ast_map_list ~depth:1 t (ast_basename t) v }
      | 24 ->
@@ -1570,7 +1570,7 @@ type opam_state =
   ; mutable install : OpamTypes.command list
   ; mutable dev_repo : OpamUrl.t option
   ; mutable url : OpamFile.URL.t option
-  ; mutable extensions : value OpamStd.String.Map.t
+  ; mutable extensions : value String.Map.t
   ; mutable extra_sources : (OpamFilename.Base.t * OpamFile.URL.t) list
   ; mutable format_errors : (string * OpamPp.bad_format) list
   ; mutable trap_exceptions : bool
@@ -1743,7 +1743,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; install = []
     ; dev_repo = None
     ; url = None
-    ; extensions = OpamStd.String.Map.empty
+    ; extensions = String.Map.empty
     ; extra_sources = []
     ; format_errors = []
     ; trap_exceptions = false
@@ -1771,7 +1771,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
              if key_id = 45
              then (
                let k = Bytes.sub_string_unchecked buf ~pos:item_start ~len:item_len in
-               st.extensions <- OpamStd.String.Map.add k (parse_value_ast t) st.extensions)
+               st.extensions <- String.Map.set st.extensions k (parse_value_ast t))
              else if key_id = 42
              then parse_opam_version_field t st ~is_first ~item_start ~val_start
              else if key_id < 0 || key_id >= 42 || is_seen st key_id

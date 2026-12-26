@@ -285,7 +285,7 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
   M.list h ~f:M.string opam.homepage;
   M.list h ~f:M.string opam.doc;
   M.list h ~f:M.string opam.bug_reports;
-  M.list h (OpamStd.String.Map.bindings opam.extensions) ~f:(fun h (k, v) ->
+  M.list h (String.Map.to_list opam.extensions) ~f:(fun h (k, v) ->
     M.string h k;
     M.string h (OpamPrinter.FullPos.value v));
   M.option h ~f:file_url opam.url;

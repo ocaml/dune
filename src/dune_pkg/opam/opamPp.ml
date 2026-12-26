@@ -33,10 +33,9 @@ let rec string_of_bad_format ?file e =
   | Bad_version (None, msg), None | Bad_format (None, msg), None ->
     Printf.sprintf "Input error:\n%s" msg
   | Bad_format_list bfl, _ ->
-    OpamStd.List.concat_map
+    String.concat
       "\n"
-      (fun bf -> string_of_bad_format ?file (Bad_format bf))
-      bfl
+      (List.map (fun bf -> string_of_bad_format ?file (Bad_format bf)) bfl)
   | _ -> Printexc.to_string e
 ;;
 

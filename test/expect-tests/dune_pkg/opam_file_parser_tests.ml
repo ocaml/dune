@@ -85,7 +85,7 @@ url {
     (OpamFile.OPAM.url opam
      |> Option.map ~f:(fun u -> List.length (OpamFile.URL.checksum u))
      |> Option.value ~default:0)
-    (OpamStd.String.Map.mem "x-maintenance-intent" (OpamFile.OPAM.extensions opam));
+    (String.Map.mem (OpamFile.OPAM.extensions opam) "x-maintenance-intent");
   (* 2. Multiple extra-source sections (sorted), patches, substs, depexts v2, setenv/build-env,
         pin-depends, extra-files, flags + flags in tags, features, messages, libraries/syntax *)
   let opam =

@@ -449,6 +449,7 @@ end = struct
   end
 end
 
+let initial_cwd = Sys.getcwd ()
 let ( ^/ ) = Filename.concat
 
 let fatal fmt =
@@ -1047,7 +1048,9 @@ module Config : sig
   val os_type : t -> Os_type.t
   val architecture : t -> Arch.t
   val system : t -> string
-  val c_compiler : t -> string
+  val ocamlc_cflags : t -> string list
+  val ocamlc_cppflags : t -> string list
+  val c_compiler : t -> string * string list
 end = struct
   let prog_not_found prog = fatal "Program %s not found in PATH" prog
 
@@ -1107,9 +1110,14 @@ end = struct
     Process.run_and_capture ocamlc [ "-config" ]
     >>| String.split_lines
     >>| List.fold_left ~init:String.Map.empty ~f:(fun acc line ->
-      match Scanf.sscanf line "%[^:]: %s" (fun k v -> k, v) with
-      | key, data -> String.Map.add ~key ~data acc
-      | exception _ ->
+      match String.index_opt line ':' with
+      | Some i ->
+        let key = String.sub line ~pos:0 ~len:i in
+        let data =
+          String.sub line ~pos:(i + 1) ~len:(String.length line - i - 1) |> String.trim
+        in
+        String.Map.add ~key ~data acc
+      | None ->
         fatal "invalid line in output of 'ocamlc -config': %s" (String.escaped line))
   ;;
 
@@ -1134,7 +1142,25 @@ end = struct
   let os_type t = String.Map.find "os_type" t |> Os_type.of_string
   let architecture t = String.Map.find "architecture" t |> Arch.of_string
   let system t = String.Map.find "system" t
-  let c_compiler t = String.Map.find "c_compiler" t
+  let split_words s = String.split_on_char s ~sep:' ' |> List.filter ~f:(fun s -> s <> "")
+
+  let ocamlc_cflags t =
+    String.Map.find_opt "ocamlc_cflags" t
+    |> Option.map ~f:split_words
+    |> Option.value ~default:[]
+  ;;
+
+  let ocamlc_cppflags t =
+    String.Map.find_opt "ocamlc_cppflags" t
+    |> Option.map ~f:split_words
+    |> Option.value ~default:[]
+  ;;
+
+  let c_compiler t =
+    match String.Map.find "c_compiler" t |> split_words with
+    | [] -> fatal "c_compiler is empty in ocamlc -config"
+    | prog :: args -> prog, args
+  ;;
 end
 
 let insert_header fn ~header =
@@ -1655,6 +1681,8 @@ module Library = struct
       | "mdb.c", `Other, `Win32, _ -> [ "-Wno-return-local-addr" ]
       | "ev.c", `Msvc, _, _ -> [ "/w" ]
       | "ev.c", _, _, _ -> [ "-w" ]
+      | "dune_git2_stubs.c", _, _, _ ->
+        [ "-I" ^ initial_cwd ^/ "vendor" ^/ "libgit2" ^/ "include" ]
       | _, _, _, _ -> []
     in
     { Source.flags; name = fn }
@@ -2160,14 +2188,12 @@ let build
               Fiber.parallel_map
                 asm_files
                 ~f:(fun { Source.assembler; flags; out_file } ->
-                  let+ () =
-                    Process.run
-                      ~cwd:build_dir
-                      (match assembler with
-                       | `C_comp -> c_compiler
-                       | `Msvc_asm -> "ml64.exe")
-                      flags
+                  let prog, extra_flags =
+                    match assembler with
+                    | `C_comp -> c_compiler
+                    | `Msvc_asm -> "ml64.exe", []
                   in
+                  let+ () = Process.run ~cwd:build_dir prog (extra_flags @ flags) in
                   out_file))
          >>| fun (x, y) -> x @ y)
   in
@@ -2199,9 +2225,10 @@ let build
       List.iter xs ~f:(fun m -> Format.eprintf "- %s@." m);
       failwith "unused modules found"
   in
+  let obj_args = write_args "obj_files" obj_files in
   List.concat
     [ common_build_args name ~external_includes ~external_libraries
-    ; obj_files
+    ; obj_args
     ; args
     ; link_flags
     ; (if static then ccopt "-static" else [])
@@ -2227,9 +2254,110 @@ let link_flags =
   [ ( [ "macosx" ]
     , List.concat_map ~f:cclib [ "-framework CoreFoundation"; "-framework CoreServices" ]
     )
-  ; windows_system_values, List.concat_map ~f:cclib [ "-lshell32"; "-lole32"; "-luuid" ]
+  ; ( windows_system_values
+    , List.concat_map
+        ~f:cclib
+        [ "-lshell32"; "-lole32"; "-luuid"; "-ladvapi32"; "-lws2_32" ] )
   ; [ "beos" ], cclib "-lbsd" (* flags for Haiku *)
   ]
+;;
+
+let vendor_libgit2_c_files ~ext_obj ~ccomp_type ~os_type ~ocamlc_cflags ~ocamlc_cppflags =
+  let root = initial_cwd ^/ "vendor" ^/ "libgit2" in
+  let cc_path path =
+    match ccomp_type with
+    | `Msvc -> path
+    | `Other ->
+      String.map path ~f:(function
+        | '\\' -> '/'
+        | c -> c)
+  in
+  let include_flags =
+    [ "-I"
+    ; cc_path (root ^/ "include")
+    ; "-I"
+    ; cc_path (root ^/ "src" ^/ "util")
+    ; "-I"
+    ; cc_path (root ^/ "src" ^/ "libgit2")
+    ; "-I"
+    ; cc_path (root ^/ "deps" ^/ "zlib")
+    ]
+  in
+  let common_c_flags =
+    match ccomp_type, os_type with
+    | `Msvc, _ ->
+      [ "/w"
+      ; "-DZ_PREFIX"
+      ; "-DWIN32"
+      ; "-D_WIN32_WINNT=0x0600"
+      ; "-D_CRT_SECURE_NO_DEPRECATE"
+      ; "-D_CRT_NONSTDC_NO_DEPRECATE"
+      ; "-D_SCL_SECURE_NO_WARNINGS"
+      ]
+    | `Other, `Win32 ->
+      [ "-w"
+      ; "-D_GNU_SOURCE"
+      ; "-DZ_PREFIX"
+      ; "-DWIN32"
+      ; "-D_WIN32_WINNT=0x0600"
+      ; "-D__USE_MINGW_ANSI_STDIO=1"
+      ]
+    | `Other, _ -> [ "-w"; "-D_GNU_SOURCE"; "-DZ_PREFIX" ]
+  in
+  let zlib_flags =
+    let base =
+      [ "-DZ_PREFIX"
+      ; "-DNO_VIZ"
+      ; "-DSTDC"
+      ; "-DNO_GZIP"
+      ; "-DHAVE_SYS_TYPES_H"
+      ; "-DHAVE_STDINT_H"
+      ; "-DHAVE_STDDEF_H"
+      ]
+    in
+    match ccomp_type, os_type with
+    | `Msvc, _ -> "/w" :: base
+    | `Other, `Win32 -> "-w" :: "-DZ_HAVE_UNISTD_H" :: base
+    | `Other, _ -> "-w" :: base
+  in
+  let platform_dir =
+    match os_type with
+    | `Win32 -> [ "src"; "util"; "win32" ]
+    | `Unix | `Cygwin -> [ "src"; "util"; "unix" ]
+  in
+  let groups =
+    [ [ "deps"; "zlib" ], zlib_flags
+    ; [ "src"; "util" ], common_c_flags
+    ; [ "src"; "util"; "allocators" ], common_c_flags
+    ; [ "src"; "util"; "hash" ], common_c_flags
+    ; [ "src"; "util"; "hash"; "sha1dc" ], common_c_flags
+    ; platform_dir, common_c_flags
+    ; [ "src"; "libgit2" ], common_c_flags
+    ]
+  in
+  let base_compiler_flags = ocamlc_cflags @ ocamlc_cppflags in
+  List.concat_map groups ~f:(fun (sub, group_flags) ->
+    let dir = List.fold_left ~f:( ^/ ) ~init:root sub in
+    let prefix = String.concat ~sep:"_" sub in
+    Io.readdir dir
+    |> List.filter_map ~f:(fun fn ->
+      if Filename.extension fn = ".c" && fn <> "empty.c"
+      then (
+        let src = cc_path (dir ^/ fn) in
+        let out_file =
+          "vendor_libgit2_" ^ prefix ^ "_" ^ Filename.chop_extension fn ^ ext_obj
+        in
+        let out_arg =
+          match ccomp_type with
+          | `Msvc -> [ "/Fo" ^ out_file; "/c"; src ]
+          | `Other -> [ "-o"; out_file; "-c"; src ]
+        in
+        Some
+          { Source.assembler = `C_comp
+          ; out_file
+          ; flags = base_compiler_flags @ group_flags @ include_flags @ out_arg
+          })
+      else None))
 ;;
 
 (** {2 Bootstrap process} *)
@@ -2241,15 +2369,29 @@ let main () =
   let* ocaml_config = Config.ocaml_config () in
   Config.set_child_runtime_defaults ocaml_config;
   let ext_obj = Config.ext_obj ocaml_config in
+  let ccomp_type = Config.ccomp_type ocaml_config in
+  let word_size = Config.word_size ocaml_config in
+  let os_type = Config.os_type ocaml_config in
+  let architecture = Config.architecture ocaml_config in
   let* libraries =
-    let ccomp_type = Config.ccomp_type ocaml_config in
-    let word_size = Config.word_size ocaml_config in
-    let os_type = Config.os_type ocaml_config in
-    let architecture = Config.architecture ocaml_config in
     assemble_libraries task ~ext_obj ~ccomp_type ~architecture ~word_size ~os_type
   in
   let c_files = List.concat_map ~f:(fun (lib : Library.t) -> lib.c_files) libraries in
-  let asm_files = List.concat_map ~f:(fun (lib : Library.t) -> lib.asm_files) libraries in
+  let asm_files =
+    List.concat_map ~f:(fun (lib : Library.t) -> lib.asm_files) libraries
+    @
+    if
+      List.exists task.local_libraries ~f:(fun (lib : _ library) ->
+        String.equal lib.path "vendor/libgit2")
+    then
+      vendor_libgit2_c_files
+        ~ext_obj
+        ~ccomp_type
+        ~os_type
+        ~ocamlc_cflags:(Config.ocamlc_cflags ocaml_config)
+        ~ocamlc_cppflags:(Config.ocamlc_cppflags ocaml_config)
+    else []
+  in
   let* dependencies = get_dependencies libraries in
   let ocaml_system = Config.system ocaml_config in
   let build_flags = get_flags ocaml_system build_flags in

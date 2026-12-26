@@ -22,7 +22,7 @@
   (pps ppx_expect -- %{read-lines:ppx-extra-flags}))
  (libraries
   stdune
-  lmdb
+  dune_git2
   fiber
   memo
   dune_scheduler

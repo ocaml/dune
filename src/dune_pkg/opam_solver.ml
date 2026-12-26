@@ -2199,11 +2199,13 @@ let resolve_url (file_url : OpamFile.URL.t) =
     match url.backend with
     | `git ->
       let* rev_store = Rev_store.get in
-      let+ at_rev =
-        OpamUrl.resolve_and_fetch_revision url ~loc:Loc.none rev_store
-        >>| User_error.ok_exn
+      let+ resolved = OpamUrl.resolve url ~loc:Loc.none rev_store >>| User_error.ok_exn in
+      let resolved_hash =
+        (match resolved with
+         | Resolved obj -> (obj :> Rev_store.Object.t)
+         | Unresolved obj -> obj)
+        |> Rev_store.Object.to_hex
       in
-      let resolved_hash = at_rev |> Rev_store.At_rev.rev |> Rev_store.Object.to_hex in
       (match !Clflags.display, url.hash with
        | Short, Some old_hash ->
          (match String.equal resolved_hash old_hash with

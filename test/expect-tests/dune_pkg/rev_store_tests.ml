@@ -71,8 +71,6 @@ let%expect_test "adding remotes" =
 ;;
 
 let%expect_test "fetching an object twice from the store" =
-  Rev_store.Debug.files_and_submodules_cache := true;
-  Rev_store.Debug.content_of_files_cache := true;
   let dir = Temp.create Dir ~prefix:"git-repo-" ~suffix:"" in
   let write dir file content = Io.write_lines (Path.relative dir file) content in
   (* Initialise revision store *)
@@ -111,11 +109,10 @@ let%expect_test "fetching an object twice from the store" =
       assert (
         String.equal
           (String.drop_suffix_if_exists ~suffix:"\n" expected_file_content)
-          (String.drop_suffix_if_exists ~suffix:"\n" content))
+          (String.drop_suffix_if_exists ~suffix:"\n" content));
+      printfn "read %s: ok" file
     | _ -> assert false
   in
-  (* Getting the file twice misses the cache on the first time, but hits on the
-     second in both caches. *)
   let file_A = "file_A" in
   let file_A_content = "this is file A" in
   run (fun () ->
@@ -125,19 +122,9 @@ let%expect_test "fetching an object twice from the store" =
     >>> get_file remote_revision file_A file_A_content);
   [%expect
     {|
-    ("files_and_submodules", [ ("cached", None) ])
-    ("contents_of_files",
-     [ ("files", [ Direct { path = "file_A"; size = 15; hash = Sha1 <opaque> } ])
-     ; ("cached", map {})
-     ])
-    ("files_and_submodules", [ ("cached", Some <opaque>) ])
-    ("contents_of_files",
-     [ ("files", [ Direct { path = "file_A"; size = 15; hash = Sha1 <opaque> } ])
-     ; ("cached", map { Sha1 <opaque> : "this is file A\n\
-                                         " })
-     ])
+    read file_A: ok
+    read file_A: ok
     |}];
-  (* Now we check that updating the repository doesn't invalidate our cache. *)
   let file_B = "file_B" in
   let file_B_content = "this is file B" in
   run (fun () ->
@@ -150,70 +137,13 @@ let%expect_test "fetching an object twice from the store" =
       ; get_file remote_revision file_B file_B_content
       ; get_file remote_revision file_B file_B_content
       ]);
-  (* Here we expect the following in each case:
-
-     1. file_A: The [files_and_submodules] cache will miss, since the contents
-        of the files have changed. The [contents_of_files] cache will however hit,
-        since the contents of file_A haven't changed.
-
-     2. file_A: Both the [files_and_submodules] and the [contents_of_files]
-        caches will hit.
-
-     3. file_B: The [files_and_submodules] cache will hit, however the
-        [contents_of_files] cache will miss since we haven't seen file_B before.
-
-     4. file_B: Both the [files_and_submodules] and the [contents_of_files]
-        caches will hit.
-  *)
   [%expect
     {|
-    ("files_and_submodules", [ ("cached", None) ])
-    ("contents_of_files",
-     [ ("files", [ Direct { path = "file_A"; size = 15; hash = Sha1 <opaque> } ])
-     ; ("cached", map { Sha1 <opaque> : "this is file A\n\
-                                         " })
-     ])
-    ("files_and_submodules", [ ("cached", Some <opaque>) ])
-    ("contents_of_files",
-     [ ("files", [ Direct { path = "file_A"; size = 15; hash = Sha1 <opaque> } ])
-     ; ("cached", map { Sha1 <opaque> : "this is file A\n\
-                                         " })
-     ])
-    ("files_and_submodules", [ ("cached", Some <opaque>) ])
-    ("contents_of_files",
-     [ ("files", [ Direct { path = "file_B"; size = 15; hash = Sha1 <opaque> } ])
-     ; ("cached", map {})
-     ])
-    ("files_and_submodules", [ ("cached", Some <opaque>) ])
-    ("contents_of_files",
-     [ ("files", [ Direct { path = "file_B"; size = 15; hash = Sha1 <opaque> } ])
-     ; ("cached", map { Sha1 <opaque> : "this is file B\n\
-                                         " })
-     ])
-    |}];
-  (* Cache lives under a version-named subdirectory; the lmdb database
-     files sit inside it. *)
-  let path = Path.External.cwd () |> Path.external_ in
-  Console.print
-    [ Path.L.relative path [ ".cache"; "dune"; "rev_store" ]
-      |> Path.to_string
-      |> Sys.readdir
-      |> Array.to_list
-      |> List.sort ~compare:String.compare
-      |> Dyn.list Dyn.string
-      |> Dyn.pp
-    ];
-  [%expect {| [ "v1" ] |}];
-  Console.print
-    [ Path.L.relative path [ ".cache"; "dune"; "rev_store"; "v1" ]
-      |> Path.to_string
-      |> Sys.readdir
-      |> Array.to_list
-      |> List.sort ~compare:String.compare
-      |> Dyn.list Dyn.string
-      |> Dyn.pp
-    ];
-  [%expect {| [ "data.mdb"; "lock.mdb" ] |}]
+    read file_A: ok
+    read file_A: ok
+    read file_B: ok
+    read file_B: ok
+    |}]
 ;;
 
 let run_in_build ~cancelled f =
@@ -319,5 +249,101 @@ let%expect_test "load_or_create cleans up directory on cancellation" =
     {|
     cancelled
     ok: loaded
+    |}]
+;;
+
+let%expect_test "annotated tags, stat, readdir, opam_package_versions, and check_out" =
+  let repo_dir = Temp.create Dir ~prefix:"git-repo-features-" ~suffix:"" in
+  let rev_store = run (fun () -> Rev_store.get) in
+  let remote =
+    Rev_store.remote
+      rev_store
+      ~loc:Loc.none
+      ~url:(Path.to_string repo_dir |> OpamUrl.parse |> OpamUrl.to_string)
+  in
+  run (fun () ->
+    let* _ = create_repo_at repo_dir in
+    Path.mkdir_p (Path.L.relative repo_dir [ "packages"; "foo"; "foo.1.0"; "files" ]);
+    Path.mkdir_p (Path.L.relative repo_dir [ "packages"; "foo"; "foo.2.0" ]);
+    Io.write_file_exn
+      (Path.L.relative repo_dir [ "packages"; "foo"; "foo.1.0"; "opam" ])
+      "opam-version: \"2.0\"\n";
+    Io.write_file_exn
+      (Path.L.relative repo_dir [ "packages"; "foo"; "foo.1.0"; "files"; "extra" ])
+      "extra-data\n";
+    Io.write_file_exn
+      (Path.L.relative repo_dir [ "packages"; "foo"; "foo.2.0"; "opam" ])
+      "opam-version: \"2.0\"\n";
+    let script = Path.relative repo_dir "run.sh" in
+    Io.write_file_exn script "#!/bin/sh\necho hi\n";
+    Unix.chmod (Path.to_string script) 0o755;
+    Unix.symlink "run.sh" (Path.relative repo_dir "run-link.sh" |> Path.to_string);
+    let* () = git ~dir:repo_dir [ "add"; "-A" ] in
+    let* () = git ~dir:repo_dir [ "commit"; "-m"; "add files" ] in
+    let* () = git ~dir:repo_dir [ "tag"; "-a"; "v1.0"; "-m"; "release v1.0" ] in
+    let* resolved = Rev_store.resolve_revision rev_store remote ~revision:"v1.0" in
+    let obj = Option.value_exn resolved in
+    let* at_rev = Rev_store.fetch_resolved rev_store remote obj in
+    (* stat *)
+    let print_stat p =
+      let s =
+        match Rev_store.At_rev.stat at_rev (Path.Local.of_string p) with
+        | Some `File -> "file"
+        | Some `Dir -> "dir"
+        | None -> "none"
+      in
+      printfn "stat %s = %s" p s
+    in
+    print_stat ".";
+    print_stat "packages";
+    print_stat "packages/foo/foo.1.0/opam";
+    print_stat "run-link.sh";
+    print_stat "does-not-exist";
+    (* readdir *)
+    let entries =
+      Rev_store.At_rev.readdir at_rev (Path.Local.of_string "packages/foo")
+      |> List.map ~f:(fun (name, kind) ->
+        ( Filename.to_string name
+        , match kind with
+          | `File -> "file"
+          | `Dir -> "dir" ))
+      |> List.sort ~compare:(Tuple.T2.compare String.compare String.compare)
+    in
+    List.iter entries ~f:(fun (n, k) -> printfn "readdir packages/foo: %s (%s)" n k);
+    (* opam_package_versions *)
+    let versions =
+      Rev_store.At_rev.opam_package_versions at_rev ~pkg_name:"foo"
+      |> List.map ~f:(fun (v, f) -> v, Path.Local.to_string (Rev_store.File.path f))
+      |> List.sort ~compare:(Tuple.T2.compare String.compare String.compare)
+    in
+    List.iter versions ~f:(fun (v, p) -> printfn "opam_ver: %s -> %s" v p);
+    (* check_out *)
+    let target = Temp.create Dir ~prefix:"git-checkout-" ~suffix:"" in
+    let* () = Rev_store.At_rev.check_out at_rev ~target in
+    let exec_perm =
+      (Unix.stat (Path.relative target "run.sh" |> Path.to_string)).st_perm land 0o111
+      <> 0
+    in
+    let link_target =
+      Unix.readlink (Path.relative target "run-link.sh" |> Path.to_string)
+    in
+    let extra =
+      Io.read_file_exn
+        (Path.L.relative target [ "packages"; "foo"; "foo.1.0"; "files"; "extra" ])
+    in
+    printfn "checkout exec=%b link=%s extra=%s" exec_perm link_target (String.trim extra);
+    Fiber.return ());
+  [%expect
+    {|
+    stat . = dir
+    stat packages = dir
+    stat packages/foo/foo.1.0/opam = file
+    stat run-link.sh = file
+    stat does-not-exist = none
+    readdir packages/foo: foo.1.0 (dir)
+    readdir packages/foo: foo.2.0 (dir)
+    opam_ver: foo.1.0 -> packages/foo/foo.1.0/opam
+    opam_ver: foo.2.0 -> packages/foo/foo.2.0/opam
+    checkout exec=true link=run.sh extra=extra-data
     |}]
 ;;

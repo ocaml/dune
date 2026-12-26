@@ -18,7 +18,9 @@ let local_package_env (local_package : Local_package.t) ~solver_env =
       (Package_name.to_opam_package_name local_package.name)
       (Package_version.to_opam_package_version local_package.version)
   in
-  Solver_env.to_env solver_env ~local:true |> add_self_to_filter_env opam_package
+  Solver_env.add_sentinel_values_for_unset_platform_vars solver_env
+  |> Solver_env.to_env ~local:true
+  |> add_self_to_filter_env opam_package
 ;;
 
 let local_package_dependencies local_package ~solver_env ~packages ~dune_version =

@@ -225,11 +225,18 @@ let%expect_test "parallel combinators collect all synchronous exceptions" =
        | (1 | 3) as i -> Memo.return i
        | i -> failwith (sprintf "map-%d" i))
      |> Memo.ignore);
+  collect
+    (Memo.List.filter_map [ 1; 2; 3; 4 ] ~f:(function
+       | 1 -> Memo.return None
+       | 3 -> Memo.return (Some 3)
+       | i -> failwith (sprintf "filter_map-%d" i))
+     |> Memo.ignore);
   [%expect
     {|
     Errors: iter-2, iter-4
     Errors: seq-2, seq-4
     Errors: map-2, map-4
+    Errors: filter_map-2, filter_map-4
     |}]
 ;;
 
@@ -242,5 +249,64 @@ let%expect_test "Memo.List.iter runs in parallel" =
   [%expect
     {|
     iter: Par [ Singleton ("a", ()); Singleton ("b", ()); Singleton ("c", ()) ]
+    |}]
+;;
+
+let%expect_test "Memo.List.filter_map runs in parallel and preserves order" =
+  let node name v = Memo.lazy_node ~name (fun () -> Memo.return v) in
+  let opt_a = node "oa" (Some 10) in
+  let opt_b = node "ob" None in
+  let opt_c = node "oc" (Some 30) in
+  print_deps
+    "filter_map_all_none"
+    (let+ xs = Memo.List.filter_map [ 1; 2; 3 ] ~f:(fun _ -> Memo.return None) in
+     printfn "filter_map_all_none result: %s" (Dyn.to_string (Dyn.list Dyn.int xs)));
+  print_deps
+    "filter_map_one_node"
+    (let+ xs =
+       Memo.List.filter_map
+         [ `Pure (Some 1); `Pure None; `Node opt_a; `Pure (Some 2) ]
+         ~f:(function
+           | `Pure v -> Memo.return v
+           | `Node n -> read n)
+     in
+     printfn "filter_map_one_node result: %s" (Dyn.to_string (Dyn.list Dyn.int xs)));
+  print_deps
+    "filter_map_one_node_none"
+    (let+ xs =
+       Memo.List.filter_map
+         [ `Pure (Some 1); `Node opt_b; `Pure (Some 2) ]
+         ~f:(function
+           | `Pure v -> Memo.return v
+           | `Node n -> read n)
+     in
+     printfn "filter_map_one_node_none result: %s" (Dyn.to_string (Dyn.list Dyn.int xs)));
+  print_deps
+    "filter_map_multi"
+    (let+ xs =
+       Memo.List.filter_map
+         [ `Pure None
+         ; `Pure (Some 1)
+         ; `Node opt_a
+         ; `Node opt_b
+         ; `Pure (Some 20)
+         ; `Node opt_c
+         ; `Pure None
+         ]
+         ~f:(function
+           | `Pure v -> Memo.return v
+           | `Node n -> read n)
+     in
+     printfn "filter_map_multi result: %s" (Dyn.to_string (Dyn.list Dyn.int xs)));
+  [%expect
+    {|
+    filter_map_all_none result: []
+    filter_map_all_none: Empty
+    filter_map_one_node result: [ 1; 10; 2 ]
+    filter_map_one_node: Singleton ("oa", ())
+    filter_map_one_node_none result: [ 1; 2 ]
+    filter_map_one_node_none: Singleton ("ob", ())
+    filter_map_multi result: [ 1; 10; 20; 30 ]
+    filter_map_multi: Par [ Singleton ("oa", ()); Singleton ("ob", ()); Singleton ("oc", ()) ]
     |}]
 ;;

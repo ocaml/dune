@@ -319,3 +319,34 @@ let%bench_fun ("List.iter 10pct nodes" [@indexed n = [ 10; 100; 1_000 ]]) =
       Memo.List.iter xs ~f:(fun i ->
         if i mod 10 = 0 then Memo.Lazy.force node else Memo.return ()))
 ;;
+
+let%bench_fun ("List.filter_map all return" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.List.filter_map xs ~f:(fun i ->
+        Memo.return (if i mod 2 = 0 then Some i else None)))
+;;
+
+let%bench_fun ("List.filter_map one node" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let mid = n / 2 in
+  let node = make_cached_node (Some 42) in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.List.filter_map xs ~f:(fun i ->
+        if i = mid
+        then Memo.Lazy.force node
+        else Memo.return (if i mod 2 = 0 then Some i else None)))
+;;
+
+let%bench_fun ("List.filter_map 10pct nodes" [@indexed n = [ 10; 100; 1_000 ]]) =
+  let xs = List.init n ~f:Fun.id in
+  let node = make_cached_node (Some 42) in
+  fun () ->
+    run_with_collector (fun () ->
+      Memo.List.filter_map xs ~f:(fun i ->
+        if i mod 10 = 0
+        then Memo.Lazy.force node
+        else Memo.return (if i mod 2 = 0 then Some i else None)))
+;;

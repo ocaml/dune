@@ -470,6 +470,8 @@ let check_dynamic_stanza =
     | Deprecated_library_name.T { Library_redirect.loc; _ }
     | Plugin.T { site = loc, (_, _); _ }
     | Rule_plugin.Definition.T { loc; _ } -> User_error.raise ~loc err
+    | Install_conf.T { section = loc, _; _ } ->
+      User_error.raise ~loc [ Pp.text "install stanzas cannot be generated dynamically" ]
     | _ -> ()
 ;;
 

@@ -324,23 +324,14 @@ module Produced = struct
     { root; contents = dir_contents_of_builder contents }
   ;;
 
-  (** The call sites ensure that [dir = Path.Build.append_local validated.root local].
-      No need for [local] actually... *)
-  let contents_of_dir ~file_f (dir : Path.Build.t) : ('a dir_contents, Error.t) result =
+  let contents_of_dir (dir : Path.Build.t) : (unit dir_contents, Error.t) result =
     let exception Traverse_error of Error.t in
     let root = dir in
     let on_file ~dir fname acc =
-      match
-        file_f
-          (let dir_build = Path.Build.relative root dir in
-           Path.Local.relative_fname (Path.Build.local dir_build) fname)
-      with
-      | None -> acc
-      | Some payload ->
-        let key =
-          Path.Local.relative_fname (Path.Local.relative Path.Local.root dir) fname
-        in
-        Path.Local.Map.set acc key (Some payload)
+      let key =
+        Path.Local.relative_fname (Path.Local.relative Path.Local.root dir) fname
+      in
+      Path.Local.Map.set acc key (Some ())
     in
     let on_dir ~dir fname acc =
       let key =
@@ -390,7 +381,7 @@ module Produced = struct
       Filename.Set.to_list validated.dirs
       |> Result.List.map ~f:(fun dir_name ->
         let dir = Path.Build.relative_fname validated.root dir_name in
-        let* contents = contents_of_dir ~file_f:(fun _ -> Some ()) dir in
+        let* contents = contents_of_dir dir in
         if is_empty_dir_conts contents
         then Error (Empty_dir dir)
         else Ok (dir_name, contents))

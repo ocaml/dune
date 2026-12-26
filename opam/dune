@@ -1,25 +1,8 @@
+; FIXME(shonfeder): workaround for broken `--with-test` installation
+; (including dune-action-trace); see https://github.com/ocaml/dune/issues/13732
+
 (enabled_if
  (= %{profile} dev)
  (plugin.dune_rules
   opam-templates
-  (from dune-private-libs.opam.template)
-  (packages
-   dune-configurator
-   dune-build-info
-   dune-site
-   dune-rpc
-   stdune
-   dyn
-   ordering
-   dune-rpc-lwt
-   dune-monitor
-   dune-rules-plugin
-   dune-rules-plugin-lwt
-   xdg
-   ocamlc-loc
-   chrome-trace
-   fs-io
-   top-closure
-   ; FIXME(shonfeder): workaround for broken `--with-test` installation
-   ; see https://github.com/ocaml/dune/issues/13732
-   dune-action-trace)))
+  (from dune-private-libs.opam.template)))

@@ -47,12 +47,22 @@ module DB = struct
     ; stdlib_dir : Path.t
     ; stdlib_package : Package.Name.t option
     ; paths : (Path.t * Package.Name.t option) list
+    ; workspace_dependent_packages : Package.Name.Set.t
     ; lock_dir_active : bool
     ; builtins : Meta.Simplified.t Package.Name.Map.t
     ; ext_lib : Filename.Extension.t
     }
 
-  let to_dyn { id; stdlib_dir; stdlib_package; paths; lock_dir_active; builtins; ext_lib }
+  let to_dyn
+        { id
+        ; stdlib_dir
+        ; stdlib_package
+        ; paths
+        ; workspace_dependent_packages
+        ; lock_dir_active
+        ; builtins
+        ; ext_lib
+        }
     =
     let open Dyn in
     record
@@ -60,6 +70,8 @@ module DB = struct
       ; "stdlib_dir", Path.to_dyn stdlib_dir
       ; "stdlib_package", option Package.Name.to_dyn stdlib_package
       ; "paths", list (pair Path.to_dyn (option Package.Name.to_dyn)) paths
+      ; ( "workspace_dependent_packages"
+        , Package.Name.Set.to_dyn workspace_dependent_packages )
       ; "lock_dir_active", bool lock_dir_active
       ; "builtins", Package.Name.Map.to_dyn Meta.Simplified.to_dyn builtins
       ; "ext_lib", Filename.Extension.to_dyn ext_lib
@@ -69,7 +81,13 @@ module DB = struct
   let equal x y = Id.equal x.id y.id
   let hash t = Id.hash t.id
 
-  let create ~paths ~stdlib_package ~lock_dir_active ~(lib_config : Lib_config.t) =
+  let create
+        ~paths
+        ~workspace_dependent_packages
+        ~stdlib_package
+        ~lock_dir_active
+        ~(lib_config : Lib_config.t)
+    =
     let stdlib_dir = lib_config.stdlib_dir in
     let ext_lib = lib_config.ext_lib in
     let+ builtins =
@@ -80,6 +98,7 @@ module DB = struct
     ; stdlib_dir
     ; stdlib_package
     ; paths
+    ; workspace_dependent_packages
     ; lock_dir_active
     ; builtins
     ; ext_lib
@@ -506,7 +525,17 @@ module Loader = struct
 
   let lookup_and_load (db : DB.t) name =
     let resolve_package package = if db.lock_dir_active then package else Some name in
-    Memo.List.find_map db.paths ~f:(fun (path, package) ->
+    let paths =
+      if Package.Name.Set.is_empty db.workspace_dependent_packages
+      then db.paths
+      else
+        List.filter db.paths ~f:(function
+          | _, None -> true
+          | _, Some pkg ->
+            (not (Package.Name.Set.mem db.workspace_dependent_packages pkg))
+            || Package.Name.equal pkg name)
+    in
+    Memo.List.find_map paths ~f:(fun (path, package) ->
       lookup db ~package:(resolve_package package) name path)
     >>= function
     | Some m -> Memo.return m
@@ -621,6 +650,7 @@ module For_tests = struct
   let create ~paths ~lib_config =
     DB.create
       ~paths:(List.map paths ~f:(fun path -> path, None))
+      ~workspace_dependent_packages:Package.Name.Set.empty
       ~stdlib_package:None
       ~lock_dir_active:false
       ~lib_config
@@ -641,6 +671,9 @@ let create_with_paths ~paths context_name =
      lock directories. *)
   let* lock_dir_active = Pkg_rules.lock_dir_active (Context.name context) in
   let* prefixes = Pkg_rules.package_prefixes (Context.name context) in
+  let* workspace_dependent_packages =
+    Pkg_rules.workspace_dependent_packages (Context.name context)
+  in
   let package_of_dir dir =
     List.find_map prefixes ~f:(fun (prefix, package) ->
       match Path.drop_prefix dir ~prefix:(Path.build prefix) with
@@ -649,7 +682,12 @@ let create_with_paths ~paths context_name =
   in
   let paths = List.map paths ~f:(fun path -> path, package_of_dir path) in
   let stdlib_package = package_of_dir lib_config.stdlib_dir in
-  DB.create ~paths ~stdlib_package ~lock_dir_active ~lib_config
+  DB.create
+    ~paths
+    ~workspace_dependent_packages
+    ~stdlib_package
+    ~lock_dir_active
+    ~lib_config
 ;;
 
 let create =

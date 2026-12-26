@@ -94,9 +94,9 @@ let%expect_test "watching a symlinked external directory" =
              "matches-symlink-path: %b matches-realpath: %b\n"
              matches_link
              matches_real;
-           if matches_link || not matches_real
+           if (not matches_link) || matches_real
            then
              Printf.printf "  events: %s\n" (Dyn.list event_to_dyn events |> Dyn.to_string);
            Fiber.return ()));
-  [%expect {| matches-symlink-path: false matches-realpath: true |}]
+  [%expect {| matches-symlink-path: true matches-realpath: false |}]
 ;;

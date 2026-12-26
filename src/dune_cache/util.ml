@@ -75,18 +75,22 @@ let add_atomically ~mode ~src ~dst : Write_result.t =
 
 let write_atomically ~mode ~content dst : Write_result.t =
   let perm = Permissions.Mode.create ~user:Permissions.read () in
-  Temp.with_temp_file_fd
-    ~perm
-    ~dir:(Lazy.force Layout.temp_dir)
-    ~prefix:"dune"
-    ~suffix:"write"
-    ~f:(function
-      | Error e -> Write_result.Error e
-      | Ok (temp_file, fd) ->
-        let write_res = Io.write_fd fd content in
-        let close_res = Result.try_with (fun () -> Fd.close fd) in
-        (match write_res, close_res with
-         | Error e, _ | Ok (), Error e -> Error e
-         | Ok (), Ok () -> add_atomically ~mode ~src:temp_file ~dst))
-    ()
+  let dir = Lazy.force Layout.temp_dir in
+  let run ~f = Temp.with_temp_file_fd ~perm ~dir ~prefix:"dune" ~suffix:"write" ~f () in
+  let write = function
+    | Error e -> Write_result.Error e
+    | Ok (temp_file, fd) ->
+      let write_res = Io.write_fd fd content in
+      let close_res = Result.try_with (fun () -> Fd.close fd) in
+      (match write_res, close_res with
+       | Error e, _ | Ok (), Error e -> Error e
+       | Ok (), Ok () -> add_atomically ~mode ~src:temp_file ~dst)
+  in
+  run ~f:(function
+    | Ok _ as ok -> write ok
+    | Error _ as err ->
+      (match Fpath.mkdir_p (Path.to_string dir) with
+       | `Created -> run ~f:write
+       | `Already_exists -> write err
+       | exception _ -> write err))
 ;;

@@ -18,6 +18,10 @@ end
     function returns [Ok] instead of [Already_present]. *)
 val write_atomically : mode:Mode.t -> content:string -> Path.t -> Write_result.t
 
+(** Atomically create a hard link from [src] to [dst], creating [dst]'s parent
+    directory if needed. Returns [Already_present] if [dst] already exists. *)
+val link_atomically : src:Path.t -> dst:Path.t -> Write_result.t
+
 (** Atomically add an existing file [src] (typically a temporary file in
     [Layout.temp_dir]) to the cache at [dst], creating [dst]'s parent directory
     if needed.

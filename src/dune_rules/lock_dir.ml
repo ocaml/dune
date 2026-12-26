@@ -273,14 +273,12 @@ let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_pac
   let+ lock_dir = get_exn context
   and+ platform = Sys_vars.solver_env in
   let roots =
-    let shared = List.map shared_packages ~f:snd in
+    let shared = Package_name.Set.of_list_map shared_packages ~f:snd in
     match lock_dir.ocaml with
     | None -> shared
-    | Some (_, compiler) -> compiler :: shared
+    | Some (_, compiler) -> Package_name.Set.add shared compiler
   in
-  match
-    transitive_dependency_closure lock_dir ~platform (Package_name.Set.of_list roots)
-  with
+  match transitive_dependency_closure lock_dir ~platform roots with
   | Error (`Missing_packages missing) ->
     User_error.raise
       ~loc:group.loc
@@ -466,10 +464,10 @@ let lock_dirs_of_workspace (workspace : Workspace.t) =
   | [], [] -> Set.singleton default_source_path
   | lock_dirs_from_ctx, lock_dirs_from_toplevel ->
     let lock_paths_from_toplevel =
-      List.map lock_dirs_from_toplevel ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
+      Set.of_list_map lock_dirs_from_toplevel ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
         lock_dir.path)
     in
-    Set.union (Set.of_list lock_paths_from_toplevel) (Set.of_list lock_dirs_from_ctx)
+    Set.union lock_paths_from_toplevel (Set.of_list lock_dirs_from_ctx)
 ;;
 
 let lock_dir_active ctx =

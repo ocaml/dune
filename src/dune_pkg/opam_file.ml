@@ -88,7 +88,7 @@ let get_field t name = get_field_with_pos t name |> Option.map ~f:fst
 let absolutify_positions ~file_contents t =
   let bols = ref [ 0 ] in
   String.iteri file_contents ~f:(fun i ch -> if ch = '\n' then bols := (i + 1) :: !bols);
-  let bols = Array.of_list (List.rev !bols) in
+  let bols = Array.of_rev_list !bols in
   let map_pos { filename; start = start_line, start_col; stop = stop_line, stop_col } =
     let start = start_line, bols.(start_line - 1) + start_col in
     let stop = stop_line, bols.(stop_line - 1) + stop_col in

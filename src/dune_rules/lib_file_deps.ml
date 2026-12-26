@@ -42,7 +42,7 @@ end
 
 let deps_of_lib (lib : Lib.t) ~groups =
   let obj_dir = Lib.info lib |> Lib_info.obj_dir in
-  List.concat_map groups ~f:(fun g ->
+  Dep.Set.union_map groups ~f:(fun g ->
     let dir = Group.obj_dir g obj_dir in
     let dirs =
       match g with
@@ -50,9 +50,9 @@ let deps_of_lib (lib : Lib.t) ~groups =
       | Melange Cmi -> dir :: Obj_dir.all_cmis obj_dir ~for_:Melange
       | Ocaml Cmx | Melange Cmj | Header -> [ dir ]
     in
-    List.map dirs ~f:(fun dir ->
-      Group.to_glob g |> File_selector.of_glob ~dir |> Dep.file_selector))
-  |> Dep.Set.of_list
+    let glob = Group.to_glob g in
+    Dep.Set.of_list_map dirs ~f:(fun dir ->
+      File_selector.of_glob glob ~dir |> Dep.file_selector))
 ;;
 
 let deps_with_exts = Dep.Set.union_map ~f:(fun (lib, groups) -> deps_of_lib lib ~groups)

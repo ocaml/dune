@@ -1035,15 +1035,14 @@ let setup_package_aliases_format sctx (pkg : Package.t) (output : Output_format.
     in
     Rules.Produce.Alias.add_deps alias deps
   | Html | Json ->
-    let libs =
-      Context.name ctx |> libs_of_pkg ~pkg:name >>| List.map ~f:(fun lib -> Lib lib)
-    in
+    let libs = Context.name ctx |> libs_of_pkg ~pkg:name in
     let deps =
       let open Action_builder.O in
       let* libs = Action_builder.of_memo libs in
-      Pkg name :: libs
-      |> List.map ~f:(Dep.format_alias output ctx)
-      |> Dune_engine.Dep.Set.of_list_map ~f:(fun f -> Dune_engine.Dep.alias f)
+      let dep t = Dep.format_alias output ctx t |> Dune_engine.Dep.alias in
+      Dune_engine.Dep.Set.add
+        (Dune_engine.Dep.Set.of_list_map libs ~f:(fun lib -> dep (Lib lib)))
+        (dep (Pkg name))
       |> Action_builder.deps
     in
     Rules.Produce.Alias.add_deps alias deps

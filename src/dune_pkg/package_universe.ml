@@ -137,10 +137,9 @@ let dependency_closure t ~seen start =
 let check_for_unnecessary_packages_in_lock_dir t =
   let all_dependencies_of_local_packages =
     Package_name.Map.keys t.local_packages
-    |> List.map ~f:(fun p ->
+    |> Package_name.Set.union_map ~f:(fun p ->
       concrete_dependencies_of_local_package ~with_test:true t p
       |> Package_name.Set.of_list)
-    |> Package_name.Set.union_all
   in
   let packages = t.lock_packages in
   let unneeded_packages_in_lock_dir =

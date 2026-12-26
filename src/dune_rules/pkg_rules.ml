@@ -1491,7 +1491,7 @@ module Install_action = struct
                   let bols = ref [ 0 ] in
                   String.iteri file_contents ~f:(fun i ch ->
                     if ch = '\n' then bols := (i + 1) :: !bols);
-                  let bols = Array.of_list (List.rev !bols) in
+                  let bols = Array.of_rev_list !bols in
                   let make_pos (line, column) =
                     let pos_bol = bols.(line - 1) in
                     { Lexing.pos_fname = filename

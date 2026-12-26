@@ -753,9 +753,8 @@ module Processed = struct
     match load_file path with
     | Error msg -> Printf.eprintf "%s\n" msg
     | Ok configurations ->
-      Nonempty_list.to_list_map configurations ~f:dump_entries
-      |> List.concat
-      |> List.iter ~f:print_entry
+      Nonempty_list.iter configurations ~f:(fun c ->
+        List.iter (dump_entries c) ~f:print_entry)
   ;;
 
   let print_files format paths =

@@ -26,9 +26,10 @@ let files_with_filter dir ~filter =
           let path = Path.append_source prefix_with @@ Source_tree.Dir.path dir in
           let files =
             Source_tree.Dir.filenames dir
-            |> Filename.Array.Set.to_list
-            |> Path.Set.of_list_map ~f:(fun fn -> Path.relative_fname path fn)
-            |> Path.Set.filter ~f:filter
+            |> Filename.Array.Set.to_list_filter_map ~f:(fun fn ->
+              let p = Path.relative_fname path fn in
+              Option.some_if (filter p) p)
+            |> Path.Set.of_list
           in
           let empty_directories =
             if Path.Set.is_empty files then Path.Set.singleton path else Path.Set.empty

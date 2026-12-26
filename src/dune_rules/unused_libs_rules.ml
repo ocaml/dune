@@ -9,9 +9,7 @@ let classify_libs sctx libs =
     match modules with
     | Some modules ->
       let module_set =
-        Modules.With_vlib.obj_map modules
-        |> Module_name.Unique.Map.keys
-        |> Module_name.Unique.Set.of_list
+        Module_name.Unique.Set.of_keys (Modules.With_vlib.obj_map modules)
       in
       Left (lib, (loc, module_set))
     | None ->

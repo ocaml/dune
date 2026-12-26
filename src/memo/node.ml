@@ -210,7 +210,7 @@ module Error = struct
   ;;
 
   let shorten_stack_leading_to_cycle ~rev_stack cycle =
-    let ids_in_cycle = List.map cycle ~f:Dep_node.Packed.id |> Id.Set.of_list in
+    let ids_in_cycle = Id.Set.of_list_map cycle ~f:Dep_node.Packed.id in
     match
       List.split_while
         ~f:(fun frame -> not (Id.Set.mem ids_in_cycle (Dep_node.Packed.id frame)))

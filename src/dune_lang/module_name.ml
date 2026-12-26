@@ -67,12 +67,7 @@ module Unchecked = struct
   end
 end
 
-module Set = struct
-  include String.Set
-
-  let to_dyn t = Dyn.Set (List.map ~f:(fun s -> Dyn.String s) (to_list t))
-end
-
+module Set = String.Set
 module Map = String.Map
 module Infix = Comparator.Operators (String)
 

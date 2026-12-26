@@ -13,6 +13,7 @@
   git_test_utils
   stdune
   dune_pkg
+  dune_digest
   dune_engine
   dune_scheduler
   dune_util

@@ -17,4 +17,4 @@ waiting rules do not hold live sandbox slots or create idle sandboxes on disk.
 
   $ DUNE_CONFIG__BACKGROUND_SANDBOXES=disabled DUNE_TRACE=sandbox dune build -j 1 a b
   $ dune trace cat | jq -cs '[.[] | select(.cat == "sandbox") | .name]'
-  ["create","create","extract","destroy","extract","destroy"]
+  ["create","extract","destroy","create","extract","destroy"]

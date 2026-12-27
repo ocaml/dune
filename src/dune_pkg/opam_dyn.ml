@@ -7,13 +7,13 @@ let rec formula atom_to_dyn (formula_ : _ OpamFormula.formula) =
   | Or (lhs, rhs) -> Dyn.variant "Or" [ Dyn.list (formula atom_to_dyn) [ lhs; rhs ] ]
 ;;
 
-let relop = function
-  | `Eq -> Dyn.variant "Eq" []
-  | `Neq -> Dyn.variant "Neq" []
-  | `Geq -> Dyn.variant "Geq" []
-  | `Gt -> Dyn.variant "Gt" []
-  | `Leq -> Dyn.variant "Leq" []
-  | `Lt -> Dyn.variant "Lt" []
+let relop : Dune_lang.Relop.t -> Dyn.t = function
+  | Eq -> Dyn.variant "Eq" []
+  | Neq -> Dyn.variant "Neq" []
+  | Gte -> Dyn.variant "Geq" []
+  | Gt -> Dyn.variant "Gt" []
+  | Lte -> Dyn.variant "Leq" []
+  | Lt -> Dyn.variant "Lt" []
 ;;
 
 let variable variable_ = Dyn.string (OpamVariable.to_string variable_)

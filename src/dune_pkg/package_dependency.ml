@@ -14,33 +14,6 @@ end
 module Constraint = struct
   include Dune_lang.Package_constraint
 
-  module Op = struct
-    include Dune_lang.Relop
-
-    let to_opam : t -> OpamParserTypes.relop = function
-      | Eq -> `Eq
-      | Gte -> `Geq
-      | Lte -> `Leq
-      | Gt -> `Gt
-      | Lt -> `Lt
-      | Neq -> `Neq
-    ;;
-
-    let of_opam = function
-      | `Eq -> Eq
-      | `Geq -> Gte
-      | `Leq -> Lte
-      | `Gt -> Gt
-      | `Lt -> Lt
-      | `Neq -> Neq
-    ;;
-
-    let to_relop_pelem op =
-      let ({ pelem; _ } : OpamParserTypes.FullPos.relop) = nopos (to_opam op) in
-      pelem
-    ;;
-  end
-
   module Variable = struct
     include Package_variable_name
 
@@ -79,19 +52,17 @@ module Constraint = struct
     | Bvar variable ->
       OpamFormula.Atom (OpamFilter.Filter (Variable.to_opam_filter variable))
     | Uop (op, value) ->
-      OpamFormula.Atom
-        (OpamFilter.Constraint (Op.to_relop_pelem op, Value.to_opam_filter value))
+      OpamFormula.Atom (OpamFilter.Constraint (op, Value.to_opam_filter value))
     | Bop (op, lhs, rhs) ->
       OpamFormula.Atom
         (OpamFilter.Filter
-           (OpamFilter.FOp
-              (Value.to_opam_filter lhs, Op.to_relop_pelem op, Value.to_opam_filter rhs)))
+           (OpamFilter.FOp (Value.to_opam_filter lhs, op, Value.to_opam_filter rhs)))
     | And conjunction -> OpamFormula.ands (List.map conjunction ~f:to_opam_condition)
     | Or disjunction -> OpamFormula.ors (List.map disjunction ~f:to_opam_condition)
     | Not constraint_ ->
       OpamFormula.neg
         (function
-          | OpamFilter.Constraint (op, v) -> Constraint (OpamFormula.neg_relop op, v)
+          | OpamFilter.Constraint (op, v) -> Constraint (Dune_lang.Relop.neg op, v)
           | Filter f -> Filter (FNot f))
         (to_opam_condition constraint_)
   ;;
@@ -101,8 +72,7 @@ module Constraint = struct
     match filter with
     | FIdent ([], name, None) ->
       Ok (Bvar (Variable.of_string (OpamVariable.to_string name)))
-    | FOp (lhs, relop, rhs) ->
-      let op = Op.of_opam relop in
+    | FOp (lhs, op, rhs) ->
       let+ lhs = Value.of_opam_filter lhs
       and+ rhs = Value.of_opam_filter rhs in
       Bop (op, lhs, rhs)
@@ -125,8 +95,7 @@ module Constraint = struct
     match condition with
     | Empty -> Ok None
     | Atom (Filter filter) -> of_opam_filter filter >>| Option.some
-    | Atom (Constraint (relop, filter)) ->
-      let op = Op.of_opam relop in
+    | Atom (Constraint (op, filter)) ->
       let+ value = Value.of_opam_filter filter in
       Some (Uop (op, value))
     | Block formula -> opt_of_opam_condition formula
@@ -167,14 +136,9 @@ let opam_constraint t : OpamParserTypes.FullPos.value =
   let open OpamParserTypes.FullPos in
   let rec opam_constraint context = function
     | Constraint.Bvar v -> Constraint.Variable.to_opam v
-    | Uop (op, x) ->
-      nopos (Prefix_relop (nopos @@ Constraint.Op.to_opam op, Constraint.Value.to_opam x))
+    | Uop (op, x) -> nopos (Prefix_relop (nopos op, Constraint.Value.to_opam x))
     | Bop (op, x, y) ->
-      nopos
-        (Relop
-           ( nopos @@ Constraint.Op.to_opam op
-           , Constraint.Value.to_opam x
-           , Constraint.Value.to_opam y ))
+      nopos (Relop (nopos op, Constraint.Value.to_opam x, Constraint.Value.to_opam y))
     | And cs ->
       let group_needed =
         match context with

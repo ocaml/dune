@@ -57,3 +57,12 @@ let eval t (x : Ordering.t) =
   | (Eq | Gte | Lte), Eq | (Neq | Lt | Lte), Lt | (Neq | Gt | Gte), Gt -> true
   | _, _ -> false
 ;;
+
+let neg = function
+  | Eq -> Neq
+  | Neq -> Eq
+  | Gte -> Lt
+  | Gt -> Lte
+  | Lte -> Gt
+  | Lt -> Gte
+;;

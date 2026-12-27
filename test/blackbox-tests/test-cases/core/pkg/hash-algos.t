@@ -7,7 +7,7 @@ Test that dune supports lockfiles with md5, sha256 and sha512 hashes.
   > url {
   >  src: "file://with-md5"
   >  checksum: [
-  >   "sha512=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  >   "md5=ffffffffffffffffffffffffffffffff"
   >  ]
   > }
   > EOF
@@ -99,8 +99,7 @@ strongest checksum to the lockfile for this package.
   (source
    (fetch
     (url file://with-md5)
-    (checksum
-     sha512=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)))
+    (checksum md5=ffffffffffffffffffffffffffffffff)))
   (version 0.0.1)
   
   (source

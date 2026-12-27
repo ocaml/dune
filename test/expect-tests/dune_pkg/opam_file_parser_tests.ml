@@ -298,3 +298,631 @@ url {
     url.subpath 2.0: The url.subpath field is not allowed in files with `opam-version` <= 2.0
     |}]
 ;;
+
+let%expect_test "bug: lexer int rule steals _ and raises uncaught Failure" =
+  let show_value label s =
+    match Parser.parse_value ~filename:"<val>" s with
+    | v -> Printf.printf "%s: OK %s\n" label (OpamPrinter.value v)
+    | exception Parser.Parse_error (_, msg) ->
+      Printf.printf "%s: Parse_error %s\n" label msg
+    | exception exn -> Printf.printf "%s: EXN %s\n" label (Printexc.to_string exn)
+  in
+  show_value "underscore" "_";
+  show_value "underscore-zero" "_0";
+  show_value "underscore-one" "_1";
+  show_value "double-underscore" "__";
+  show_value "minus-underscore" "-_";
+  show_value "int-overflow" "99999999999999999999";
+  (match Parser.parse ~filename:"a.opam" "x: _" with
+   | f -> Printf.printf "parse x: _: OK %s\n" (OpamPrinter.opamfile f)
+   | exception Parser.Parse_error (_, msg) ->
+     Printf.printf "parse x: _: Parse_error %s\n" msg
+   | exception exn -> Printf.printf "parse x: _: EXN %s\n" (Printexc.to_string exn));
+  [%expect
+    {|
+    underscore: EXN Failure("int_of_string")
+    underscore-zero: EXN Failure("int_of_string")
+    underscore-one: EXN Failure("int_of_string")
+    double-underscore: EXN Failure("int_of_string")
+    minus-underscore: EXN Failure("int_of_string")
+    int-overflow: EXN Failure("int_of_string")
+    parse x: _: EXN Failure("int_of_string")
+    |}]
+;;
+
+let%expect_test "bug: Path.Local absolute, root, and backslash paths in opam fields" =
+  let test label contents =
+    match Parser.parse_opam_file ~contents ~filename:"/paths.opam" with
+    | opam ->
+      let errs =
+        OpamFile.OPAM.format_errors opam |> List.map ~f:(fun (k, (_, m)) -> k ^ ": " ^ m)
+      in
+      let substs = OpamFile.OPAM.substs opam |> List.map ~f:Path.Local.to_string in
+      let patches =
+        OpamFile.OPAM.patches opam |> List.map ~f:(fun (p, _) -> Path.Local.to_string p)
+      in
+      let extra_sources =
+        OpamFile.OPAM.extra_sources opam
+        |> List.map ~f:(fun (p, _) -> Path.Local.to_string p)
+      in
+      Printf.printf
+        "%s: OK substs=[%s] patches=[%s] extra=[%s] errs=[%s]\n"
+        label
+        (String.concat ~sep:"," substs)
+        (String.concat ~sep:"," patches)
+        (String.concat ~sep:"," extra_sources)
+        (String.concat ~sep:"; " errs)
+    | exception Code_error.E e ->
+      Printf.printf "%s: Code_error %s\n" label (Dyn.to_string (Code_error.to_dyn e))
+    | exception exn -> Printf.printf "%s: EXN %s\n" label (Printexc.to_string exn)
+  in
+  test
+    "abs-patch"
+    {|opam-version: "2.0"
+patches: ["/etc/passwd"]|};
+  test
+    "abs-subst"
+    {|opam-version: "2.0"
+substs: ["/foo"]|};
+  test
+    "abs-extra-source"
+    {|opam-version: "2.0"
+extra-source "/foo" { src: "https://example.com/a" }|};
+  test
+    "root-subst"
+    {|opam-version: "2.0"
+substs: [""]|};
+  test
+    "root-patch"
+    {|opam-version: "2.0"
+patches: ["."]|};
+  test
+    "root-extra-source"
+    {|opam-version: "2.0"
+extra-source "" { src: "https://example.com/a" }|};
+  test
+    "v1-empty-basename"
+    {|opam-version: "2.0"
+extra-sources: [["https:///" "md5=d41d8cd98f00b204e9800998ecf8427e"]]|};
+  test
+    "backslash-patch"
+    {|opam-version: "2.0"
+patches: ["dir\\foo.patch"]|};
+  test
+    "backslash-escape"
+    {|opam-version: "2.0"
+patches: ["..\\escape.patch"]|};
+  [%expect
+    {|
+    abs-patch: Code_error ("Local.relative: received absolute path", { t = "."; path = "/etc/passwd" })
+    abs-subst: Code_error ("Local.relative: received absolute path", { t = "."; path = "/foo" })
+    abs-extra-source: Code_error ("Local.relative: received absolute path", { t = "."; path = "/foo" })
+    root-subst: OK substs=[.] patches=[] extra=[] errs=[]
+    root-patch: OK substs=[] patches=[.] extra=[] errs=[]
+    root-extra-source: OK substs=[] patches=[] extra=[.] errs=[]
+    v1-empty-basename: OK substs=[] patches=[] extra=[.] errs=[]
+    backslash-patch: OK substs=[] patches=[dir\foo.patch] extra=[] errs=[]
+    backslash-escape: OK substs=[] patches=[..\escape.patch] extra=[] errs=[]
+    |}]
+;;
+
+let%expect_test
+    "bug: OpamFilter interpolation, resolve_ident_raw, and Package_variable_name.decode"
+  =
+  let catch label f =
+    match f () with
+    | s -> Printf.printf "%s: OK %s\n" label s
+    | exception Code_error.E e ->
+      Printf.printf "%s: Code_error %s\n" label (Dyn.to_string (Code_error.to_dyn e))
+    | exception User_error.E msg ->
+      Printf.printf "%s: User_error %s\n" label (User_message.to_string msg)
+    | exception exn -> Printf.printf "%s: EXN %s\n" label (Printexc.to_string exn)
+  in
+  let empty_env _ = None in
+  catch "eval_to_bool-empty-var" (fun () ->
+    string_of_bool
+      (OpamFilter.eval_to_bool
+         ~default:false
+         empty_env
+         (FOp (FString "%{}%", Eq, FString "x"))));
+  catch "partial_eval-empty-var" (fun () ->
+    OpamFilter.to_string (OpamFilter.partial_eval empty_env (FString "%{foo:}%")));
+  catch "expand_string-empty-var" (fun () ->
+    OpamFilter.expand_string empty_env "%{?yes:no}%");
+  let show_fident label s =
+    catch label (fun () ->
+      let pkgs, var, conv = OpamFilter.filter_ident_of_string s in
+      let pkgs =
+        List.map pkgs ~f:(function
+          | None -> "_"
+          | Some p -> Dune_lang.Package_name.to_string p)
+        |> String.concat ~sep:"+"
+      in
+      let conv =
+        match conv with
+        | None -> "None"
+        | Some (t, f) -> Printf.sprintf "Some(%S,%S)" t f
+      in
+      Printf.sprintf
+        "pkgs=[%s] var=%S conv=%s"
+        pkgs
+        (Dune_lang.Package_variable_name.to_string var)
+        conv)
+  in
+  show_fident "opam22-converter" "?conf-g++:installed?yes:no:";
+  show_fident "opam22-extra-colon" "?foo:bar:baz:";
+  let env_b_true
+        ({ OpamFilter.Full_variable.scope; variable } : OpamFilter.Full_variable.t)
+    =
+    match scope, Dune_lang.Package_variable_name.to_string variable with
+    | Package p, "flag" when String.equal (Dune_lang.Package_name.to_string p) "b" ->
+      Some (OpamFilter.S "true")
+    | _ -> None
+  in
+  catch "resolve-a+b" (fun () ->
+    OpamFilter.expand_string env_b_true "%{a+b:flag?yes:no}%");
+  catch "resolve-b+a" (fun () ->
+    OpamFilter.expand_string env_b_true "%{b+a:flag?yes:no}%");
+  catch "var-decode-empty" (fun () ->
+    let ast = Dune_sexp.Parser.parse_string ~fname:"<test>" ~mode:Single {|""|} in
+    let v =
+      Dune_sexp.Decoder.parse Dune_lang.Package_variable_name.decode Univ_map.empty ast
+    in
+    Dune_lang.Package_variable_name.to_string v);
+  [%expect
+    {|
+    eval_to_bool-empty-var: EXN Failure("Variable name can't be empty")
+    partial_eval-empty-var: EXN Failure("Variable name can't be empty")
+    expand_string-empty-var: EXN Failure("Variable name can't be empty")
+    opam22-converter: OK pkgs=[conf-g++] var="installed?yes:no" conv=None
+    opam22-extra-colon: OK pkgs=[foo] var="bar:baz" conv=None
+    resolve-a+b: OK yes
+    resolve-b+a: OK no
+    var-decode-empty: Code_error ("Invalid Variable_name.t", { s = "" })
+    |}]
+;;
+
+let%expect_test "bug: Dune_lang.Url.split_url and Source.kind URL handling" =
+  let wayback = "https://web.archive.org/web/20230101/https://example.com/a.tar.gz" in
+  (match OpamUrl.of_string wayback with
+   | u -> Printf.printf "Url.of_string wayback: OK %s\n" (OpamUrl.to_string u)
+   | exception OpamUrl.Parse_error msg ->
+     Printf.printf "Url.of_string wayback: Parse_error %s\n" msg);
+  let opam =
+    Parser.parse_opam_file
+      ~contents:(Printf.sprintf "opam-version: \"2.0\"\nurl { src: %S }\n" wayback)
+      ~filename:"/wayback.opam"
+  in
+  Printf.printf
+    "parse_opam_file wayback: OK %s\n"
+    (OpamFile.OPAM.url opam
+     |> Option.map ~f:(fun u -> OpamUrl.to_string (OpamFile.URL.url u))
+     |> Option.value ~default:"NONE");
+  let git_nested = OpamUrl.of_string "git://host/prefix/https://other" in
+  Printf.printf "git nested: transport=%S path=%S\n" git_nested.transport git_nested.path;
+  let rel_file_src =
+    { Source.url = Loc.none, OpamUrl.of_string "file://relative/path"
+    ; checksum = None
+    ; subpath = None
+    }
+  in
+  (match Source.kind rel_file_src with
+   | `Fetch -> Printf.printf "Source.kind relative file://: Fetch\n"
+   | `Directory_or_archive p ->
+     Printf.printf "Source.kind relative file://: Dir %s\n" (Path.External.to_string p)
+   | exception Code_error.E e ->
+     Printf.printf
+       "Source.kind relative file://: Code_error %s\n"
+       (Dyn.to_string (Code_error.to_dyn e)));
+  [%expect
+    {|
+    Url.of_string wayback: Parse_error unsupported version control system https
+    parse_opam_file wayback: OK https://web.archive.org/web/20230101/https://example.com/a.tar.gz
+    git nested: transport="host/prefix/https" path="other"
+    Source.kind relative file://: Code_error ("Path.External.of_string: relative path given", { t = "relative/path" })
+    |}]
+;;
+
+let%expect_test "bug: Opam_repo.all_packages_versions_map with non-opam package names" =
+  let dir = Path.of_string "opam_repo_invalid_pkg_name" in
+  Path.rm_rf dir;
+  let pkg_dir = Path.relative dir "packages/foo/foo.1.0" in
+  Path.mkdir_p pkg_dir;
+  Io.write_file_exn (Path.relative pkg_dir "opam") "opam-version: \"2.0\"\n";
+  let repo = Opam_repo.of_opam_repo_dir_path Loc.none dir in
+  let test name =
+    let pkg = Dune_lang.Package_name.of_string name in
+    match Opam_repo.all_packages_versions_map [ repo ] pkg with
+    | m -> Printf.printf "%S: OK count=%d\n" name (OpamPackage.Version.Map.cardinal m)
+    | exception Code_error.E e ->
+      Printf.printf "%S: Code_error %s\n" name (Dyn.to_string (Code_error.to_dyn e))
+    | exception exn -> Printf.printf "%S: EXN %s\n" name (Printexc.to_string exn)
+  in
+  test "foo";
+  test ".";
+  test "..";
+  test "../../x";
+  test "/abs";
+  Path.rm_rf dir;
+  [%expect
+    {|
+    "foo": OK count=1
+    ".": EXN Failure("OpamPackage.of_string")
+    "..": EXN Failure("OpamPackage.of_string")
+    "../../x": EXN Error: path outside the workspace: ../../x from packages
+
+    "/abs": Code_error ("Local.relative: received absolute path", { t = "packages"; path = "/abs" })
+    |}]
+;;
+
+let%expect_test
+    "bug: OPAM parser empty lists, depexts, commands, 2.0.x, flags, and x-fields"
+  =
+  let parse contents =
+    match Parser.parse_opam_file ~contents ~filename:"/fields.opam" with
+    | opam -> Ok opam
+    | exception OpamFile.Bad_format (_, msg) -> Error ("Bad_format: " ^ msg)
+    | exception OpamFile.Bad_version (_, msg) -> Error ("Bad_version: " ^ msg)
+  in
+  let show_errs opam =
+    OpamFile.OPAM.format_errors opam
+    |> List.map ~f:(fun (k, (_, m)) -> k ^ ": " ^ m)
+    |> String.concat ~sep:"; "
+  in
+  (* 1. ast_unwrap_list_depth on empty [] *)
+  (match
+     parse
+       {|opam-version: "2.0"
+depexts: []
+setenv: []
+build-env: []
+pin-depends: []
+extra-sources: []|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "empty-lists: depexts=%d errs=[%s]\n"
+       (List.length (OpamFile.OPAM.depexts opam))
+       (show_errs opam)
+   | Error e -> Printf.printf "empty-lists: %s\n" e);
+  (* 2. ast_depexts unbracketed single string *)
+  List.iter
+    [ ( "depexts-single"
+      , {|opam-version: "2.0"
+depexts: [ "git" {os = "linux"} ]|}
+      )
+    ; ( "depexts-mixed"
+      , {|opam-version: "2.0"
+depexts: [ ["foo"] {os = "linux"} "bar" {os = "macos"} ]|}
+      )
+    ; ( "depexts-v1-unbracketed"
+      , {|opam-version: "1.2"
+depexts: [ [ "ubuntu" ["libfoo"] ] ]|}
+      )
+    ]
+    ~f:(fun (label, contents) ->
+      match parse contents with
+      | Ok opam ->
+        Printf.printf
+          "%s: depexts=%d errs=[%s]\n"
+          label
+          (List.length (OpamFile.OPAM.depexts opam))
+          (show_errs opam)
+      | Error e -> Printf.printf "%s: %s\n" label e);
+  (* 3. parse_commands on empty [] *)
+  (match
+     parse
+       {|opam-version: "2.0"
+build: []
+install: []|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "empty-commands: build=%d install=%d\n"
+       (List.length (OpamFile.OPAM.build opam))
+       (List.length (OpamFile.OPAM.install opam))
+   | Error e -> Printf.printf "empty-commands: %s\n" e);
+  (* 4. opam-version 2.0.1 vs url.subpath and x-subpath *)
+  (match
+     parse
+       {|opam-version: "2.0.1"
+x-subpath: "pkg"
+url { src: "https://example.com/a.tar.gz" }|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "v2.0.1-x-subpath: subpath=%s avail=%s\n"
+       (OpamFile.OPAM.url opam
+        |> Option.bind ~f:OpamFile.URL.subpath
+        |> Option.value ~default:"None")
+       (OpamFilter.to_string (OpamFile.OPAM.available opam))
+   | Error e -> Printf.printf "v2.0.1-x-subpath: %s\n" e);
+  (match
+     parse
+       {|opam-version: "2.0.1"
+url {
+  src: "https://example.com/a.tar.gz"
+  subpath: "pkg"
+}|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "v2.0.1-url-subpath: OK subpath=%s\n"
+       (OpamFile.OPAM.url opam
+        |> Option.bind ~f:OpamFile.URL.subpath
+        |> Option.value ~default:"None")
+   | Error e -> Printf.printf "v2.0.1-url-subpath: %s\n" e);
+  (* 5. flags_of_tags leaks Pkgflag_Unknown and duplicates *)
+  (match
+     parse
+       {|opam-version: "2.0"
+flags: [avoid-version]
+tags: ["flags:avoid-version" "flags:unknown"]|}
+   with
+   | Ok opam ->
+     let flags =
+       OpamFile.OPAM.flags opam
+       |> List.map ~f:OpamFile.string_of_pkg_flag
+       |> String.concat ~sep:","
+     in
+     Printf.printf "flags-of-tags: [%s]\n" flags
+   | Error e -> Printf.printf "flags-of-tags: %s\n" e);
+  (* 6. duplicate x-subpath and x-locked error message *)
+  (match
+     parse
+       {|opam-version: "2.0"
+x-subpath: 123
+x-subpath: "ok"
+url { src: "https://example.com/a.tar.gz" }|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "dup-x-subpath: OK subpath=%s errs=[%s]\n"
+       (OpamFile.OPAM.url opam
+        |> Option.bind ~f:OpamFile.URL.subpath
+        |> Option.value ~default:"None")
+       (show_errs opam)
+   | Error e -> Printf.printf "dup-x-subpath: %s\n" e);
+  (match
+     parse
+       {|opam-version: "2.0"
+x-locked: true|}
+   with
+   | Ok _ -> Printf.printf "x-locked-bool: UNEXPECTED OK\n"
+   | Error e -> Printf.printf "x-locked-bool: %s\n" e);
+  [%expect
+    {|
+    empty-lists: depexts=1 errs=[extra-sources: expected pair; pin-depends: expected pair; build-env: expected env-binding; setenv: expected env-binding]
+    depexts-single: depexts=0 errs=[depexts: expected pair]
+    depexts-mixed: depexts=0 errs=[depexts: expected list]
+    depexts-v1-unbracketed: depexts=0 errs=[depexts: expected pair]
+    empty-commands: build=1 install=1
+    v2.0.1-x-subpath: subpath=None avail=true
+    v2.0.1-url-subpath: OK subpath=pkg
+    flags-of-tags: [unknown,avoid-version,avoid-version]
+    dup-x-subpath: OK subpath=ok errs=[]
+    x-locked-bool: Bad_format: Field x-locked must be a bool
+    |}]
+;;
+
+let%expect_test
+    "bug: parse_dot_config, OpamPrinter, Layer 1 opam-version, and error Loc.t spans"
+  =
+  let show_dot_config label contents =
+    match Parser.parse_dot_config ~contents ~filename:"/pkg.config" with
+    | vars ->
+      let s =
+        List.map vars ~f:(fun (k, v) ->
+          let v =
+            match v with
+            | OpamFilter.B b -> string_of_bool b
+            | S s -> Printf.sprintf "%S" s
+            | L l -> "[" ^ String.concat ~sep:"," l ^ "]"
+          in
+          Dune_lang.Package_variable_name.to_string k ^ "=" ^ v)
+        |> String.concat ~sep:", "
+      in
+      Printf.printf "%s: OK [%s]\n" label s
+    | exception OpamFile.Bad_format (_, msg) ->
+      Printf.printf "%s: Bad_format %s\n" label msg
+    | exception OpamFile.Bad_version (_, msg) ->
+      Printf.printf "%s: Bad_version %s\n" label msg
+  in
+  show_dot_config
+    "dot-config-1.2"
+    {|opam-version: "1.2"
+foo: "bar"|};
+  show_dot_config "dot-config-versionless-2.0" {|variables { foo: "bar" }|};
+  (* OpamPrinter.nopatch_version / nopatch on dotted prerelease *)
+  let maj, min = OpamPrinter.nopatch "2.1~rc.1" in
+  Printf.printf
+    "nopatch 2.1~rc.1: str=%S pair=(%d,%d)\n"
+    (OpamPrinter.nopatch_version "2.1~rc.1")
+    maj
+    min;
+  (match
+     Parser.parse
+       ~filename:"rc.opam"
+       {|name: "x"
+opam-version: "2.1~rc.1"|}
+   with
+   | _ -> Printf.printf "late-2.1~rc.1: OK (should reject)\n"
+   | exception Parser.Parse_error (_, msg) ->
+     Printf.printf "late-2.1~rc.1: Parse_error %s\n" msg);
+  (* OpamPrinter.format_items blank line on elided empty list *)
+  let elided =
+    OpamPrinter.opamfile
+      { file_name = "elide.opam"
+      ; file_contents =
+          [ { pos = Loc.none
+            ; pelem = Variable ("a", { pos = Loc.none; pelem = String "1" })
+            }
+          ; { pos = Loc.none
+            ; pelem = Variable ("b", { pos = Loc.none; pelem = List [] })
+            }
+          ; { pos = Loc.none
+            ; pelem = Variable ("c", { pos = Loc.none; pelem = String "2" })
+            }
+          ]
+      }
+  in
+  Printf.printf "elided-list: %S\n" elided;
+  (* OpamPrinter.escape_string drops \r on round-trip *)
+  let crlf_printed = OpamPrinter.value { pos = Loc.none; pelem = String "a\r\nb" } in
+  let crlf_reparsed =
+    match (Parser.parse_value ~filename:"<v>" crlf_printed).pelem with
+    | String s -> s
+    | _ -> "<non-string>"
+  in
+  Printf.printf "crlf-roundtrip: printed=%S reparsed=%S\n" crlf_printed crlf_reparsed;
+  (* Layer 1 opam-version vs OpamPrinter *)
+  (match
+     Parser.parse
+       ~filename:"v21.opam"
+       {|opam-version: "2.1"
+opam-version: 1|}
+   with
+   | ast ->
+     (match OpamPrinter.opamfile ast with
+      | _ -> Printf.printf "dup-nonstring-2.1: OK\n"
+      | exception exn ->
+        Printf.printf
+          "dup-nonstring-2.1: parse OK, printer EXN %s\n"
+          (Printexc.to_string exn))
+   | exception Parser.Parse_error (_, msg) ->
+     Printf.printf "dup-nonstring-2.1: Parse_error %s\n" msg);
+  (match
+     Parser.parse
+       ~filename:"v21opt.opam"
+       {|opam-version: "2.1" { foo }
+opam-version: "2.0"|}
+   with
+   | _ -> Printf.printf "opt-2.1: OK\n"
+   | exception Parser.Parse_error (_, msg) ->
+     Printf.printf "opt-2.1: Parse_error %s\n" msg);
+  (* Opam_file.opam_file_of_string_exn relative path becomes absolute in Loc.t *)
+  (match
+     Opam_file.opam_file_of_string_exn
+       ~contents:
+         {|opam-version: "2.0"
+name: |}
+       (Path.of_string "rel/foo.opam")
+   with
+   | _ -> Printf.printf "opam_file_loc: UNEXPECTED OK\n"
+   | exception User_error.E msg ->
+     let fname =
+       match msg.loc with
+       | None -> "<none>"
+       | Some loc -> (Loc.start loc).pos_fname
+     in
+     Printf.printf
+       "opam_file_loc: is_relative=%b suffix=%b\n"
+       (Filename.is_relative fname)
+       (String.ends_with ~suffix:"rel/foo.opam" fname));
+  (* Layer 2 off-by-one-token Loc.t spans *)
+  let show_loc = function
+    | None -> "<none>"
+    | Some loc ->
+      let s = Loc.start loc in
+      let e = Loc.stop loc in
+      Printf.sprintf
+        "%d:%d-%d:%d"
+        s.pos_lnum
+        (s.pos_cnum - s.pos_bol)
+        e.pos_lnum
+        (e.pos_cnum - e.pos_bol)
+  in
+  let opam_bad_name =
+    Parser.parse_opam_file
+      ~contents:
+        {|opam-version: "2.0"
+name: 123
+synopsis: "bar"|}
+      ~filename:"/span.opam"
+  in
+  List.iter (OpamFile.OPAM.format_errors opam_bad_name) ~f:(fun (k, (loc, m)) ->
+    Printf.printf "bad-name-span: %s @ %s (%s)\n" k (show_loc loc) m);
+  (match
+     Parser.parse_opam_file
+       ~contents:
+         {|name: "foo"
+opam-version: "2.1"
+synopsis: "bar"|}
+       ~filename:"/span2.opam"
+   with
+   | _ -> Printf.printf "late-v21-span: UNEXPECTED OK\n"
+   | exception OpamFile.Bad_format (loc, m) ->
+     Printf.printf "late-v21-span: Bad_format @ %s (%s)\n" (show_loc loc) m
+   | exception OpamFile.Bad_version (loc, m) ->
+     Printf.printf "late-v21-span: Bad_version @ %s (%s)\n" (show_loc loc) m);
+  [%expect
+    {|
+    dot-config-1.2: OK [opam-version="1.2", foo="bar"]
+    dot-config-versionless-2.0: Bad_format expected variable binding
+    nopatch 2.1~rc.1: str="2.1~rc" pair=(0,0)
+    late-2.1~rc.1: OK (should reject)
+    elided-list: "a: \"1\"\n\nc: \"2\""
+    crlf-roundtrip: printed="\"\"\"\na\r\nb\"\"\"" reparsed="\na\nb"
+    dup-nonstring-2.1: parse OK, printer EXN Invalid_argument("OpamPrinter.items")
+    opt-2.1: Parse_error opam-version cannot be repeated
+    opam_file_loc: is_relative=false suffix=true
+    bad-name-span: name @ 3:0-3:8 (expected string)
+    late-v21-span: Bad_format @ 2:0-3:8 (opam-version must be the first non-comment line)
+    |}]
+;;
+
+let%expect_test "bug: OpamFormula.map_up_formula and to_atom_formula" =
+  let opam =
+    Parser.parse_opam_file
+      ~contents:
+        {|opam-version: "2.0"
+depends: [ ("local_a" | "local_b") "ext" ]|}
+      ~filename:"/formula.opam"
+  in
+  let removed =
+    Dependency_formula.remove_packages
+      (Dependency_formula.of_filtered_formula (OpamFile.OPAM.depends opam))
+      (Dune_lang.Package_name.Set.of_list
+         [ Dune_lang.Package_name.of_string "local_a"
+         ; Dune_lang.Package_name.of_string "local_b"
+         ])
+  in
+  Printf.printf
+    "remove_packages: %s\n"
+    (Dyn.to_string (Dependency_formula.to_dyn removed));
+  let calls = ref 0 in
+  ignore
+    (OpamFormula.map_up_formula
+       (fun x ->
+          incr calls;
+          x)
+       (Atom "a"));
+  Printf.printf "map_up_formula calls on Atom: %d\n" !calls;
+  let opam_undef =
+    Parser.parse_opam_file
+      ~contents:
+        {|opam-version: "2.0"
+depends: [ "foo" { >= undef1 & < undef2 } ]|}
+      ~filename:"/undef.opam"
+  in
+  let filtered =
+    OpamFilter.filter_deps
+      ~build:true
+      ~post:false
+      ~dev:false
+      ~default:false
+      (OpamFile.OPAM.depends opam_undef)
+  in
+  let atom_names =
+    OpamFormula.atoms filtered
+    |> List.map ~f:(fun (n, _) -> Dune_lang.Package_name.to_string n)
+    |> String.concat ~sep:","
+  in
+  Printf.printf "undef-version-atoms: [%s]\n" atom_names;
+  [%expect
+    {|
+    remove_packages: And [ Block Empty; Atom ("ext", Empty) ]
+    map_up_formula calls on Atom: 2
+    undef-version-atoms: []
+    |}]
+;;

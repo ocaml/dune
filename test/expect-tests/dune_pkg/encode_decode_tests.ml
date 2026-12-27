@@ -587,3 +587,42 @@ let%expect_test "encode/decode round trip test with locked repo revision" =
     }
     |}]
 ;;
+
+let%expect_test
+    "bug: Lock_dir.Pkg.decode crashes on absolute and accepts root extra_sources"
+  =
+  let test label extra_path =
+    let dir = Path.of_string ("bad_extra_sources_" ^ label) in
+    Path.rm_rf dir;
+    Path.mkdir_p dir;
+    Io.write_file_exn
+      (Path.relative_fname dir Lock_dir.metadata_filename)
+      "(lang package 0.1)\n";
+    Io.write_file_exn
+      (Path.relative dir "foo.pkg")
+      (Printf.sprintf
+         "(version 1.0)\n(extra_sources (%S (fetch (url https://example.com/a))))\n"
+         extra_path);
+    (match Lock_dir.read_disk dir with
+     | Ok lock_dir ->
+       let pkgs = Lock_dir.Packages.to_pkg_list lock_dir.packages in
+       let extras =
+         List.concat_map pkgs ~f:(fun (p : Lock_dir.Pkg.t) ->
+           List.map p.info.extra_sources ~f:(fun (path, _) -> Path.Local.to_string path))
+       in
+       Printf.printf "%s: OK extras=[%s]\n" label (String.concat ~sep:"," extras)
+     | Error msg -> Printf.printf "%s: User_error %s\n" label (User_message.to_string msg)
+     | exception Code_error.E e ->
+       Printf.printf "%s: Code_error %s\n" label (Dyn.to_string (Code_error.to_dyn e)));
+    Path.rm_rf dir
+  in
+  test "abs" "/etc/passwd";
+  test "root-empty" "";
+  test "root-dot" ".";
+  [%expect
+    {|
+    abs: Code_error ("Local.relative: received absolute path", { t = "."; path = "/etc/passwd" })
+    root-empty: OK extras=[.]
+    root-dot: OK extras=[.]
+    |}]
+;;

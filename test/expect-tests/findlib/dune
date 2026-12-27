@@ -1,5 +1,6 @@
 (library
  (name findlib_tests)
+ (modules :standard \ meta_quick_tests)
  (inline_tests
   (deps
    (source_tree findlib-db)
@@ -17,3 +18,12 @@
   test_scheduler)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name meta_quick_tests)
+ (modules meta_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries dyn stdune dune_lang dune_findlib base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))

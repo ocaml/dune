@@ -10,7 +10,8 @@
   path_external_build_tests
   path_tests
   proc_linux_tests
-  sendfile_tests)
+  sendfile_tests
+  top_closure_quick_tests)
  (inline_tests)
  (libraries stdune dune_tests_common unix)
  (preprocess
@@ -28,6 +29,15 @@
 (library
  (name bytes_quick_tests)
  (modules bytes_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries stdune base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))
+
+(library
+ (name top_closure_quick_tests)
+ (modules top_closure_quick_tests)
  (optional)
  (inline_tests)
  (libraries stdune base ppx_inline_test.config)

@@ -119,12 +119,17 @@ let build_finish t (build_result : Build_outcome.t) =
 ;;
 
 let invalidation_of_file_events events =
-  List.fold_left events ~init:Memo.Invalidation.empty ~f:(fun acc event ->
-    Memo.Invalidation.combine
-      acc
-      (match (event : Event.File_watcher_event.t) with
-       | Fs_memo_event event -> Fs_memo.handle_fs_event event
-       | Queue_overflow -> Fs_memo.handle_queue_overflow ()))
+  if
+    List.exists events ~f:(function
+      | Event.File_watcher_event.Queue_overflow -> true
+      | Fs_memo_event _ -> false)
+  then Fs_memo.handle_queue_overflow ()
+  else
+    List.fold_left events ~init:Memo.Invalidation.empty ~f:(fun acc event ->
+      match (event : Event.File_watcher_event.t) with
+      | Queue_overflow -> acc
+      | Fs_memo_event event ->
+        Memo.Invalidation.combine acc (Fs_memo.handle_fs_event event))
 ;;
 
 let next_watch_run_id t =

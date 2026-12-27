@@ -121,9 +121,8 @@ let%expect_test "prefix_of_patch - create without prefix" =
 |};
   [%expect
     {|
-    prefix: 1
-    error: File "<none>", line 1, characters 0-0:
-           Error: Invalid patch file: wrong prefix
+    prefix: 0
+    parsed: 1
     |}]
 ;;
 
@@ -136,8 +135,7 @@ let%expect_test "prefix_of_patch - delete without prefix" =
 |};
   [%expect
     {|
-    prefix: 1
-    error: File "<none>", line 1, characters 0-0:
-           Error: Invalid patch file: wrong prefix
+    prefix: 0
+    parsed: 1
     |}]
 ;;

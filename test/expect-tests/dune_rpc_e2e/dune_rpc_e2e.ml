@@ -58,13 +58,17 @@ let notification_exn client witness n =
   Client.notification client staged n
 ;;
 
-let run_client ?handler f =
+let with_client ?handler f =
   let* chan = init_chan ~root_dir:"." in
   let initialize =
     let id = Dune_rpc.Id.make (Atom "test") in
     Dune_rpc.Initialize.Request.create ~id
   in
-  Dune_rpc_impl.Client.client ?handler chan initialize ~f:(fun client ->
+  Dune_rpc_impl.Client.client ?handler chan initialize ~f
+;;
+
+let run_client ?handler f =
+  with_client ?handler (fun client ->
     Fiber.finalize
       (fun () -> f client)
       ~finally:(fun () ->

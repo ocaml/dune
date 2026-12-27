@@ -81,17 +81,16 @@ let escape_string ?(triple = false) s =
 ;;
 
 let valid_opamfile_contents = function
-  | { pelem = Variable ({ pelem = "opam-version"; _ }, { pelem = String ver; _ }); _ }
-    :: items
+  | { pelem = Variable ("opam-version", { pelem = String ver; _ }); _ } :: items
     when nopatch ver >= (2, 1) ->
     let opam_version_field = function
-      | { pelem = Variable ({ pelem = "opam-version"; _ }, _); _ } -> true
+      | { pelem = Variable ("opam-version", _); _ } -> true
       | _ -> false
     in
     not (List.exists opam_version_field items)
   | _ :: items ->
     let greater_2_0_opam_version_field = function
-      | { pelem = Variable ({ pelem = "opam-version"; _ }, { pelem = String ver; _ }); _ }
+      | { pelem = Variable ("opam-version", { pelem = String ver; _ }); _ }
         when nopatch ver >= (2, 1) -> true
       | _ -> false
     in
@@ -102,12 +101,11 @@ let valid_opamfile_contents = function
 let rec format_value fmt v =
   match v.pelem with
   | Relop (op, l, r) ->
-    Format.fprintf fmt "@[<h>%a %s@ %a@]" format_value l (relop op.pelem) format_value r
+    Format.fprintf fmt "@[<h>%a %s@ %a@]" format_value l (relop op) format_value r
   | Logop (op, l, r) ->
-    Format.fprintf fmt "@[<hv>%a %s@ %a@]" format_value l (logop op.pelem) format_value r
-  | Pfxop (op, r) -> Format.fprintf fmt "@[<h>%s%a@]" (pfxop op.pelem) format_value r
-  | Prefix_relop (op, r) ->
-    Format.fprintf fmt "@[<h>%s@ %a@]" (relop op.pelem) format_value r
+    Format.fprintf fmt "@[<hv>%a %s@ %a@]" format_value l (logop op) format_value r
+  | Pfxop (op, r) -> Format.fprintf fmt "@[<h>%s%a@]" (pfxop op) format_value r
+  | Prefix_relop (op, r) -> Format.fprintf fmt "@[<h>%s@ %a@]" (relop op) format_value r
   | Ident s -> Format.fprintf fmt "%s" s
   | Int i -> Format.fprintf fmt "%d" i
   | Bool b -> Format.fprintf fmt "%b" b
@@ -115,17 +113,17 @@ let rec format_value fmt v =
     if String.contains s '\n'
     then Format.fprintf fmt "\"\"\"\n%s\"\"\"" (escape_string ~triple:true s)
     else Format.fprintf fmt "\"%s\"" (escape_string s)
-  | List l -> Format.fprintf fmt "@[<hv>[@;<0 2>@[<hv>%a@]@,]@]" format_values l.pelem
-  | Group g -> Format.fprintf fmt "@[<hv>(%a)@]" format_values g.pelem
+  | List l -> Format.fprintf fmt "@[<hv>[@;<0 2>@[<hv>%a@]@,]@]" format_values l
+  | Group g -> Format.fprintf fmt "@[<hv>(%a)@]" format_values g
   | Option (v, l) ->
-    Format.fprintf fmt "@[<hov 2>%a@ {@[<hv>%a@]}@]" format_value v format_values l.pelem
+    Format.fprintf fmt "@[<hov 2>%a@ {@[<hv>%a@]}@]" format_value v format_values l
   | Env_binding (id, op, v) ->
     Format.fprintf
       fmt
       "@[<h>%a %s@ %a@]"
       format_value
       id
-      (env_update_op op.pelem)
+      (env_update_op op)
       format_value
       v
 
@@ -143,53 +141,33 @@ let value v =
   Format.flush_str_formatter ()
 ;;
 
-let format_sstring fmt s = Format.fprintf fmt "%s" s.pelem
-
 let rec format_item fmt i =
   match i.pelem with
-  | Variable (_, { pelem = List { pelem = []; _ }; _ }) -> ()
-  | Variable
-      (_, { pelem = List { pelem = [ { pelem = List { pelem = []; _ }; _ } ]; _ }; _ }) ->
-    ()
-  | Variable (i, { pelem = List { pelem = l; _ }; _ }) ->
+  | Variable (_, { pelem = List []; _ }) -> ()
+  | Variable (_, { pelem = List [ { pelem = List []; _ } ]; _ }) -> ()
+  | Variable (i, { pelem = List l; _ }) ->
     if
       List.exists
         (fun v ->
            match v.pelem with
-           | List _ | Option (_, { pelem = _ :: _; _ }) -> true
+           | List _ | Option (_, _ :: _) -> true
            | _ -> false)
         l
-    then
-      Format.fprintf
-        fmt
-        "@[<v>%a: [@;<0 2>@[<v>%a@]@,]@]"
-        format_sstring
-        i
-        format_values
-        l
-    else
-      Format.fprintf
-        fmt
-        "@[<hv>%a: [@;<0 2>@[<hv>%a@]@,]@]"
-        format_sstring
-        i
-        format_values
-        l
+    then Format.fprintf fmt "@[<v>%s: [@;<0 2>@[<v>%a@]@,]@]" i format_values l
+    else Format.fprintf fmt "@[<hv>%s: [@;<0 2>@[<hv>%a@]@,]@]" i format_values l
   | Variable (i, ({ pelem = String s; _ } as v)) when String.contains s '\n' ->
-    Format.fprintf fmt "@[<hov 0>%a: %a@]" format_sstring i format_value v
-  | Variable (i, v) ->
-    Format.fprintf fmt "@[<hov 2>%a:@ %a@]" format_sstring i format_value v
+    Format.fprintf fmt "@[<hov 0>%s: %a@]" i format_value v
+  | Variable (i, v) -> Format.fprintf fmt "@[<hov 2>%s:@ %a@]" i format_value v
   | Section s ->
     Format.fprintf
       fmt
-      "@[<v 0>%a %s{@;<0 2>@[<v>%a@]@,}@]"
-      format_sstring
+      "@[<v 0>%s %s{@;<0 2>@[<v>%a@]@,}@]"
       s.section_kind
       (match s.section_name with
-       | Some s -> Printf.sprintf "\"%s\" " (escape_string s.pelem)
+       | Some s -> Printf.sprintf "\"%s\" " (escape_string s)
        | None -> "")
       format_items
-      s.section_items.pelem
+      s.section_items
 
 and format_items fmt is =
   Format.pp_open_vbox fmt 0;

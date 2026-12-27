@@ -68,9 +68,9 @@ let parse = parse_gen Opam_file_parser.parse
 let parse_value = parse_gen Opam_file_parser.parse_value
 
 let get_field_with_pos t name =
-  List.find_map t.file_contents ~f:(fun value ->
-    match value.pelem with
-    | Variable (var, value) when var.pelem = name -> Some (value, var.pos)
+  List.find_map t.file_contents ~f:(fun item ->
+    match item.pelem with
+    | Variable (var, value) when String.equal var name -> Some (value, item.pos)
     | _ -> None)
 ;;
 
@@ -82,17 +82,12 @@ let existing_variables t =
   List.fold_left ~init:String.Set.empty t.file_contents ~f:(fun acc l ->
     match l.pelem with
     | Section _ -> acc
-    | Variable (var, _) -> String.Set.add acc var.pelem)
+    | Variable (var, _) -> String.Set.add acc var)
 ;;
 
 module Create = struct
   let string s = { pelem = String s; pos = nopos }
-
-  let list f xs =
-    let elems = { pelem = List.map ~f xs; pos = nopos } in
-    { pelem = List elems; pos = nopos }
-  ;;
-
+  let list f xs = { pelem = List (List.map ~f xs); pos = nopos }
   let string_list xs = list string xs
 
   let normalise_field_order =
@@ -157,7 +152,6 @@ module Create = struct
   let of_bindings vars ~file =
     let file_contents =
       List.map vars ~f:(fun (var, value) ->
-        let var = { pelem = var; pos = nopos } in
         { pelem = Variable (var, value); pos = nopos })
     in
     let file_name = Path.to_string file in
@@ -204,7 +198,7 @@ let load_opam_file_with_contents ~contents:opam_file_string file name =
     match value.pelem with
     | String s -> Some [ s ]
     | List l ->
-      List.fold_left l.pelem ~init:(Some []) ~f:(fun acc (v : OpamParserTypes.value) ->
+      List.fold_left l ~init:(Some []) ~f:(fun acc (v : OpamParserTypes.value) ->
         let* acc = acc in
         match v.pelem with
         | String s -> Some (s :: acc)

@@ -151,26 +151,18 @@ and parse_and_ast (t : Lexer.t) : value = parse_and_tail t (parse_pfx_ast t)
 and parse_or_tail (t : Lexer.t) (left : value) : value =
   let acc = ref left in
   while t.kind == Or do
-    let op_pos = Lexer.current_pos t in
     Lexer.next t;
     let right = parse_and_ast t in
-    acc
-    := { pos = span_pos t !acc.pos right.pos
-       ; pelem = Logop ({ pos = op_pos; pelem = `Or }, !acc, right)
-       }
+    acc := { pos = span_pos t !acc.pos right.pos; pelem = Logop (`Or, !acc, right) }
   done;
   !acc
 
 and parse_and_tail (t : Lexer.t) (left : value) : value =
   let acc = ref left in
   while t.kind == And do
-    let op_pos = Lexer.current_pos t in
     Lexer.next t;
     let right = parse_pfx_ast t in
-    acc
-    := { pos = span_pos t !acc.pos right.pos
-       ; pelem = Logop ({ pos = op_pos; pelem = `And }, !acc, right)
-       }
+    acc := { pos = span_pos t !acc.pos right.pos; pelem = Logop (`And, !acc, right) }
   done;
   !acc
 
@@ -189,11 +181,7 @@ and parse_pfx_ast (t : Lexer.t) : value =
     let op_pos = Lexer.current_pos t in
     Lexer.next t;
     let a = parse_atom_ast t in
-    parse_opt_tail
-      t
-      { pos = span_pos t op_pos a.pos
-      ; pelem = Prefix_relop ({ pos = op_pos; pelem = op_kind }, a)
-      }
+    parse_opt_tail t { pos = span_pos t op_pos a.pos; pelem = Prefix_relop (op_kind, a) }
   | (Lpar | Lbracket) as k ->
     let stop_kind : Kind.t = if k == Lpar then Rpar else Rbracket in
     let sl, sc = start_lc t in
@@ -201,16 +189,14 @@ and parse_pfx_ast (t : Lexer.t) : value =
     let vs = parse_values_ast t stop_kind in
     let p = pos_to_curr t sl sc in
     Lexer.next t;
-    let pelem =
-      if k == Lpar then Group { pos = p; pelem = vs } else List { pos = p; pelem = vs }
-    in
+    let pelem = if k == Lpar then Group vs else List vs in
     parse_opt_tail t { pos = p; pelem }
   | (Pfxop_not | Pfxop_defined) as k ->
     let op = if k == Pfxop_not then `Not else `Defined in
     let op_pos = Lexer.current_pos t in
     Lexer.next t;
     let v = parse_pfx_ast t in
-    { pos = span_pos t op_pos v.pos; pelem = Pfxop ({ pos = op_pos; pelem = op }, v) }
+    { pos = span_pos t op_pos v.pos; pelem = Pfxop (op, v) }
   | _ -> parse_error t "Parse error"
 
 and parse_opt_tail (t : Lexer.t) (v : value) : value =
@@ -221,10 +207,7 @@ and parse_opt_tail (t : Lexer.t) (v : value) : value =
     let vs = parse_values_ast t Kind.Rbrace in
     let opts_pos = pos_to_curr t lb_sl lb_sc in
     Lexer.next t;
-    acc
-    := { pos = span_pos t !acc.pos opts_pos
-       ; pelem = Option (!acc, { pos = opts_pos; pelem = vs })
-       }
+    acc := { pos = span_pos t !acc.pos opts_pos; pelem = Option (!acc, vs) }
   done;
   !acc
 
@@ -232,20 +215,14 @@ and parse_atom_rhs_ast (t : Lexer.t) (a : value) : value =
   match t.kind with
   | Relop_eq | Relop_neq | Relop_geq | Relop_gt | Relop_leq | Relop_lt ->
     let op_kind = relop_of_kind t.kind in
-    let op_pos = Lexer.current_pos t in
     Lexer.next t;
     let b = parse_atom_ast t in
-    { pos = span_pos t a.pos b.pos
-    ; pelem = Relop ({ pos = op_pos; pelem = op_kind }, a, b)
-    }
+    { pos = span_pos t a.pos b.pos; pelem = Relop (op_kind, a, b) }
   | Envop_pluseq | Envop_eqplus | Envop_eqpluseq | Envop_coloneq | Envop_eqcolon ->
     let op_kind = envop_of_kind t.kind in
-    let op_pos = Lexer.current_pos t in
     Lexer.next t;
     let b = parse_atom_ast t in
-    { pos = span_pos t a.pos b.pos
-    ; pelem = Env_binding (a, { pos = op_pos; pelem = op_kind }, b)
-    }
+    { pos = span_pos t a.pos b.pos; pelem = Env_binding (a, op_kind, b) }
   | _ -> a
 
 and[@tail_mod_cons] parse_values_ast (t : Lexer.t) (stop_kind : Kind.t) : value list =
@@ -263,12 +240,7 @@ let rec parse_section_after_kind (t : Lexer.t) k k_pos section_name : opamfile_i
   let items_pos = pos_to_curr t lb_sl lb_sc in
   Lexer.next t;
   { pos = span_pos t k_pos items_pos
-  ; pelem =
-      Section
-        { section_kind = { pos = k_pos; pelem = k }
-        ; section_name
-        ; section_items = { pos = items_pos; pelem = items }
-        }
+  ; pelem = Section { section_kind = k; section_name; section_items = items }
   }
 
 and parse_item_after_ident (t : Lexer.t) k k_pos : opamfile_item =
@@ -276,10 +248,10 @@ and parse_item_after_ident (t : Lexer.t) k k_pos : opamfile_item =
   | Colon ->
     Lexer.next t;
     let v = parse_value_ast t in
-    { pos = span_pos t k_pos v.pos; pelem = Variable ({ pos = k_pos; pelem = k }, v) }
+    { pos = span_pos t k_pos v.pos; pelem = Variable (k, v) }
   | Lbrace -> parse_section_after_kind t k k_pos None
   | String | String_triple | String_slow ->
-    let name = { pos = Lexer.current_pos t; pelem = Lexer.str_val t } in
+    let name = Lexer.str_val t in
     Lexer.next t;
     if t.kind <> Lbrace then parse_error t "Parse error";
     parse_section_after_kind t k k_pos (Some name)
@@ -304,8 +276,7 @@ and[@tail_mod_cons] parse_items_ast (t : Lexer.t) (stop_kind : Kind.t)
 
 let check_subsequent_opam_version ~format_2_1_or_greater items =
   List.iter items ~f:(function
-    | { pelem = Variable ({ pelem = "opam-version"; _ }, { pelem = String ver; _ }); pos }
-      ->
+    | { pelem = Variable ("opam-version", { pelem = String ver; _ }); pos } ->
       if format_2_1_or_greater
       then raise (Parse_error (pos, "opam-version cannot be repeated"))
       else if nopatch ver > (2, 0)
@@ -314,9 +285,7 @@ let check_subsequent_opam_version ~format_2_1_or_greater items =
 ;;
 
 let mk_opam_ver (t : Lexer.t) k_pos v =
-  { pos = span_pos t k_pos v.pos
-  ; pelem = Variable ({ pos = k_pos; pelem = "opam-version" }, v)
-  }
+  { pos = span_pos t k_pos v.pos; pelem = Variable ("opam-version", v) }
 ;;
 
 let finish_opam_version_ast (t : Lexer.t) k_pos v0 =
@@ -356,10 +325,7 @@ let parse_ast_from_lexer (t : Lexer.t) : opamfile =
                   { pos
                   ; pelem =
                       Section
-                        { section_kind = { pos; pelem = "#" }
-                        ; section_name = None
-                        ; section_items = { pos; pelem = [] }
-                        }
+                        { section_kind = "#"; section_name = None; section_items = [] }
                   }
                 in
                 [ mk_opam_ver t k_pos v0; sentinel ])
@@ -1162,28 +1128,26 @@ let validate_opam_version ?(optional = false) ~format_version ~pos v =
 let ast_unwrap_list_depth expected_depth (v : value) =
   let rec depth (v : value) =
     match v.pelem with
-    | List { pelem = []; _ } -> 1
-    | List { pelem = x :: _; _ } -> 1 + depth x
+    | List [] -> 1
+    | List (x :: _) -> 1 + depth x
     | Option (x, _) -> depth x
     | _ -> 0
   in
   let rec wrap n (v : value) : value =
-    if n <= 0
-    then v
-    else wrap (n - 1) { pos = pos_null; pelem = List { pos = pos_null; pelem = [ v ] } }
+    if n <= 0 then v else wrap (n - 1) { pos = pos_null; pelem = List [ v ] }
   in
   wrap (expected_depth - depth v) v
 ;;
 
 let ast_list_items (v : value) =
   match v.pelem with
-  | List { pelem = l; _ } -> l
+  | List l -> l
   | _ -> [ v ]
 ;;
 
 let ast_map_list ?(depth = 0) (t : Lexer.t) f (v : value) =
   match (ast_unwrap_list_depth depth v).pelem with
-  | List { pelem = l; _ } -> List.map l ~f
+  | List l -> List.map l ~f
   | _ -> field_error t "expected list"
 ;;
 
@@ -1203,13 +1167,13 @@ let ast_ident (t : Lexer.t) (v : value) =
 
 let ast_option_pair (v : value) =
   match v.pelem with
-  | Option (a, { pelem = l; _ }) -> a, l
+  | Option (a, l) -> a, l
   | _ -> v, []
 ;;
 
 let ast_pair (t : Lexer.t) fa fb (v : value) =
   match v.pelem with
-  | List { pelem = [ a; b ]; _ } -> fa a, fb b
+  | List [ a; b ] -> fa a, fb b
   | _ -> field_error t "expected pair"
 ;;
 
@@ -1235,16 +1199,16 @@ let ast_filter (t : Lexer.t) (l : value list) : OpamFilter.t =
     | String s -> FString s
     | Int i -> FString (Int.to_string i)
     | Ident s -> FIdent (ast_try t OpamFilter.filter_ident_of_string s)
-    | Group { pelem = g; _ } -> parse_list g
-    | Relop (op, a, b) -> FOp (aux a, op.pelem, aux b)
-    | Pfxop ({ pelem = `Not; _ }, e) -> FNot (aux e)
-    | Pfxop ({ pelem = `Defined; _ }, e) -> FDefined (aux e)
-    | Logop ({ pelem = `And; _ }, a, b) -> FAnd (aux a, aux b)
-    | Logop ({ pelem = `Or; _ }, a, b) -> FOr (aux a, aux b)
+    | Group g -> parse_list g
+    | Relop (op, a, b) -> FOp (aux a, op, aux b)
+    | Pfxop (`Not, e) -> FNot (aux e)
+    | Pfxop (`Defined, e) -> FDefined (aux e)
+    | Logop (`And, a, b) -> FAnd (aux a, aux b)
+    | Logop (`Or, a, b) -> FOr (aux a, aux b)
     | _ -> field_error t "expected filter-expression"
   and parse_list = function
     | [] -> FBool true
-    | [ { pelem = Group { pelem = [ f ]; _ }; _ } ] | [ f ] -> aux f
+    | [ { pelem = Group [ f ]; _ } ] | [ f ] -> aux f
     | _ -> field_error t "expected a single filter expression"
   in
   parse_list l
@@ -1257,16 +1221,12 @@ let ast_opt_filter t = function
 
 let ast_env_binding (t : Lexer.t) (v : value) : OpamFile.env_update =
   match ast_list_items v with
-  | [ { pelem =
-          Relop
-            ( { pelem = Dune_lang.Relop.Eq; _ }
-            , { pelem = Ident i; _ }
-            , { pelem = String s; _ } )
+  | [ { pelem = Relop (Dune_lang.Relop.Eq, { pelem = Ident i; _ }, { pelem = String s; _ })
       ; _
       }
     ] -> i, OpamParserTypes.Eq, s, None
   | [ { pelem = Env_binding ({ pelem = Ident i; _ }, op, { pelem = String s; _ }); _ } ]
-    -> i, op.pelem, s, None
+    -> i, op, s, None
   | _ -> field_error t "expected env-binding"
 ;;
 
@@ -1287,14 +1247,13 @@ let ast_filtered_constraints (t : Lexer.t) (l : value list) : OpamFilter.conditi
   let rec parse_list l =
     let rec aux (v : value) : OpamFilter.condition =
       match v.pelem with
-      | Prefix_relop (op, v) -> Atom (Constraint (op.pelem, ast_ext_version v))
-      | Logop ({ pelem = `And; _ }, a, b) -> And (aux a, aux b)
-      | Logop ({ pelem = `Or; _ }, a, b) -> Or (aux a, aux b)
-      | Pfxop ({ pelem = `Not; _ }, v) ->
-        OpamFormula.neg negate_filtered_constraint (aux v)
-      | Group { pelem = g; _ } -> Block (parse_list g)
-      | Bool _ | String _ | Int _ | Ident _ | Relop _ | Pfxop ({ pelem = `Defined; _ }, _)
-        -> Atom (Filter (ast_filter t [ v ]))
+      | Prefix_relop (op, v) -> Atom (Constraint (op, ast_ext_version v))
+      | Logop (`And, a, b) -> And (aux a, aux b)
+      | Logop (`Or, a, b) -> Or (aux a, aux b)
+      | Pfxop (`Not, v) -> OpamFormula.neg negate_filtered_constraint (aux v)
+      | Group g -> Block (parse_list g)
+      | Bool _ | String _ | Int _ | Ident _ | Relop _ | Pfxop (`Defined, _) ->
+        Atom (Filter (ast_filter t [ v ]))
       | _ -> field_error t "expected filtered-constraint"
     in
     OpamFormula.ands (List.map l ~f:aux)
@@ -1309,9 +1268,9 @@ let ast_pkg_formula_items (t : Lexer.t) (l : value list) : OpamFilter.filtered_f
       | String _ | Option _ ->
         let a, cs = ast_option_pair v in
         Atom (ast_pkgname t a, ast_filtered_constraints t cs)
-      | Group { pelem = g; _ } -> Block (parse_list g)
-      | Logop ({ pelem = `Or; _ }, a, b) -> Or (aux a, aux b)
-      | Logop ({ pelem = `And; _ }, a, b) -> And (aux a, aux b)
+      | Group g -> Block (parse_list g)
+      | Logop (`Or, a, b) -> Or (aux a, aux b)
+      | Logop (`And, a, b) -> And (aux a, aux b)
       | _ -> field_error t "expected pkg-formula"
     in
     OpamFormula.ands (List.map l ~f:aux)
@@ -1326,13 +1285,10 @@ let ast_feature (t : Lexer.t) (v : value) =
     | _ -> 0
   in
   let rec wrap n (v : value) : value =
-    if n <= 0
-    then v
-    else
-      wrap (n - 1) { pos = pos_null; pelem = Option (v, { pos = pos_null; pelem = [] }) }
+    if n <= 0 then v else wrap (n - 1) { pos = pos_null; pelem = Option (v, []) }
   in
   match (wrap (2 - depth v) v).pelem with
-  | Option ({ pelem = Option (a, { pelem = b; _ }); _ }, { pelem = [ c ]; _ }) ->
+  | Option ({ pelem = Option (a, b); _ }, [ c ]) ->
     let var =
       match Dune_lang.Package_variable_name.of_string_opt (ast_ident t a) with
       | Some v -> v
@@ -1389,12 +1345,12 @@ let ast_ocaml_version (t : Lexer.t) (v : value) =
   let rec parse_list l =
     let rec aux (v : value) =
       match v.pelem with
-      | Prefix_relop (op, x) -> OpamFormula.Atom (op.pelem, ast_compiler_version x)
-      | Logop ({ pelem = `And; _ }, a, b) -> And (aux a, aux b)
-      | Logop ({ pelem = `Or; _ }, a, b) -> Or (aux a, aux b)
-      | Pfxop ({ pelem = `Not; _ }, x) ->
+      | Prefix_relop (op, x) -> OpamFormula.Atom (op, ast_compiler_version x)
+      | Logop (`And, a, b) -> And (aux a, aux b)
+      | Logop (`Or, a, b) -> Or (aux a, aux b)
+      | Pfxop (`Not, x) ->
         OpamFormula.neg (fun (op, s) -> Dune_lang.Relop.neg op, s) (aux x)
-      | Group { pelem = g; _ } -> Block (parse_list g)
+      | Group g -> Block (parse_list g)
       | _ -> field_error t "expected constraint"
     in
     OpamFormula.ands (List.map l ~f:aux)
@@ -1406,11 +1362,11 @@ let ast_os_constraint (t : Lexer.t) (v : value) =
   let rec parse_list l =
     let rec aux (v : value) =
       match v.pelem with
-      | Group { pelem = g; _ } -> OpamFormula.Block (parse_list g)
+      | Group g -> OpamFormula.Block (parse_list g)
       | String s -> Atom (true, s)
-      | Logop ({ pelem = `And; _ }, a, b) -> And (aux a, aux b)
-      | Logop ({ pelem = `Or; _ }, a, b) -> Or (aux a, aux b)
-      | Pfxop ({ pelem = `Not; _ }, x) -> OpamFormula.neg (fun (b, s) -> not b, s) (aux x)
+      | Logop (`And, a, b) -> And (aux a, aux b)
+      | Logop (`Or, a, b) -> Or (aux a, aux b)
+      | Pfxop (`Not, x) -> OpamFormula.neg (fun (b, s) -> not b, s) (aux x)
       | _ -> field_error t "expected os-constraint"
     in
     OpamFormula.ors (List.map l ~f:aux)
@@ -1956,7 +1912,7 @@ let parse_dot_config ~contents ~filename
     match v.pelem with
     | Bool b -> B b
     | String s -> S s
-    | List { pelem = items; _ } ->
+    | List items ->
       L
         (List.map items ~f:(function
            | { pelem = String s; _ } -> s
@@ -1967,13 +1923,12 @@ let parse_dot_config ~contents ~filename
   let parse_vars items =
     List.map items ~f:(function
       | { pelem = Variable (k, v); _ } ->
-        Dune_lang.Package_variable_name.of_string k.pelem, parse_var_contents v
+        Dune_lang.Package_variable_name.of_string k, parse_var_contents v
       | { pos; _ } -> raise (OpamFile.Bad_format (Some pos, "expected variable binding")))
   in
   let opam_version =
     List.find_map file.file_contents ~f:(function
-      | { pelem = Variable ({ pelem = "opam-version"; _ }, { pelem = String s; _ }); _ }
-        -> Some s
+      | { pelem = Variable ("opam-version", { pelem = String s; _ }); _ } -> Some s
       | _ -> None)
   in
   match opam_version with
@@ -1986,10 +1941,7 @@ let parse_dot_config ~contents ~filename
     List.find_map file.file_contents ~f:(function
       | { pelem =
             Section
-              { section_kind = { pelem = "variables"; _ }
-              ; section_name = None
-              ; section_items = { pelem = items; _ }
-              }
+              { section_kind = "variables"; section_name = None; section_items = items }
         ; _
         } -> Some (parse_vars items)
       | _ -> None)

@@ -362,7 +362,11 @@ iftrue):
   (version 0.0.1)
   
   (build
-   (all_platforms ((action (run echo %{pkg:foo:installed?-rpath:/usr/lib:})))))
+   (all_platforms
+    ((action
+      (run
+       echo
+       (if (catch_undefined_var %{pkg:foo:installed} false) -rpath:/usr/lib ""))))))
   
   (depends
    (all_platforms (foo)))

@@ -478,12 +478,12 @@ let%expect_test
     eval_to_bool-empty-var: EXN Failure("Variable name can't be empty")
     partial_eval-empty-var: EXN Failure("Variable name can't be empty")
     expand_string-empty-var: EXN Failure("Variable name can't be empty")
-    opam22-converter: OK pkgs=[conf-g++] var="installed?yes:no" conv=None
-    opam22-converter-colon: OK pkgs=[conf-g++] var="installed?-rpath:/usr/lib:" conv=None
-    opam22-extra-colon: OK pkgs=[foo] var="bar:baz" conv=None
-    opam22-missing-colon: OK pkgs=[foo] var="bar?yes" conv=None
-    opam22-var-colon: OK pkgs=[foo] var="bar:baz?yes:no" conv=None
-    opam22-empty-var: OK pkgs=[foo] var="?yes:no" conv=None
+    opam22-converter: OK pkgs=[conf-g++] var="installed" conv=Some("yes","no")
+    opam22-converter-colon: OK pkgs=[conf-g++] var="installed" conv=Some("-rpath:/usr/lib","")
+    opam22-extra-colon: EXN Failure("Malformed variable interpolation")
+    opam22-missing-colon: EXN Failure("Malformed variable interpolation")
+    opam22-var-colon: EXN Failure("Malformed variable interpolation")
+    opam22-empty-var: EXN Failure("Variable name can't be empty")
     resolve-a+b: OK yes
     resolve-b+a: OK no
     var-decode-empty: Code_error ("Invalid Variable_name.t", { s = "" })

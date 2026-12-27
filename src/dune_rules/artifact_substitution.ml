@@ -674,7 +674,8 @@ let replacement_action ~delete_dst_if_it_is_a_directory ~src ~dst =
         Permissions.execute
         (Permissions.Mode.of_int stats.Unix.st_perm)
     in
-    Bool.equal (executable src_stats) (executable dst_stats)
+    Int.equal src_stats.Unix.st_size dst_stats.Unix.st_size
+    && Bool.equal (executable src_stats) (executable dst_stats)
     &&
     let temp_file_digest = Digest.file src in
     let dst_digest = Digest.file dst in

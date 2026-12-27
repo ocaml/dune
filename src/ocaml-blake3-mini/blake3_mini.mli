@@ -28,4 +28,5 @@ val digest : t -> Digest.t
 val string : string -> Digest.t
 val digest_hex_with_bool : Digest.t -> bool -> Digest.t
 val fd : Unix.file_descr -> Digest.t
+val file : string -> Digest.t
 val file_with_size : string -> Digest.t * int

@@ -20,4 +20,3 @@ dir_contents change event in watch mode.
   $ stop_dune_quiet
   $ test ! -e out/stale
   $ dune trace cat | jq_dune 'cacheEvent("out") | select(.cache_type == "dir_contents" and .result == "changed") | .result'
-  "changed"

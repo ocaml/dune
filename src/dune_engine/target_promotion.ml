@@ -193,33 +193,37 @@ let promote ~(targets : _ Targets.Produced.t) ~(promote : Rule.Promote.t) ~promo
      need to remove them from [targets]. *)
   let remove_stale_files_and_subdirectories ~dir =
     let dst_dir = relocate dir in
-    (* We use a tracked version to subscribe to the correct directory listing.
-       In this way, if a user manually creates a file inside a directory target,
-       this function will rerun and remove it. *)
+    let dst_dir_path = Path.source dst_dir in
+    (match Path.Untracked.readdir_unsorted_with_kinds dst_dir_path with
+     | Error unix_error -> directory_target_error ~unix_error ~dst_dir:dst_dir_path []
+     | Ok entries ->
+       let build_dir = Path.Build.append_local targets.root dir in
+       List.iter entries ~f:(fun (file_name, kind) ->
+         match (kind : File_kind.t) with
+         | S_REG ->
+           if
+             not
+               (Targets.Produced.mem
+                  targets
+                  (Path.Build.relative_fname build_dir file_name))
+           then
+             Fpath.unlink_no_err
+               (Path.to_string (Path.relative_fname dst_dir_path file_name))
+         | S_DIR ->
+           let src_dir = Path.Build.relative_fname build_dir file_name in
+           if not (Targets.Produced.mem_dir targets src_dir)
+           then Path.rm_rf (Path.relative_fname dst_dir_path file_name)
+         | _kind ->
+           Fpath.unlink_no_err
+             (Path.to_string (Path.relative_fname dst_dir_path file_name))));
+    (* Subscribe to the post-cleanup directory listing so that if a user later
+       creates a file inside the directory target, this function will rerun and
+       remove it, without caching the pre-deletion listing. *)
     Fs_memo.dir_contents ~force_update:true (In_source_dir dst_dir)
     |> Memo.run
-    >>|
-    let dst_dir = Path.source dst_dir in
-    function
-    | Error unix_error -> directory_target_error ~unix_error ~dst_dir []
-    | Ok dir_contents ->
-      let build_dir = Path.Build.append_local targets.root dir in
-      Fs_memo.Dir_contents.iter dir_contents ~f:(fun file_name kind ->
-        match kind with
-        | S_REG ->
-          if
-            not
-              (Targets.Produced.mem
-                 targets
-                 (Path.Build.relative_fname build_dir file_name))
-          then
-            Fpath.unlink_no_err (Path.to_string (Path.relative_fname dst_dir file_name))
-        | S_DIR ->
-          let src_dir = Path.Build.relative_fname build_dir file_name in
-          if not (Targets.Produced.mem_dir targets src_dir)
-          then Path.rm_rf (Path.relative_fname dst_dir file_name)
-        | _kind ->
-          Fpath.unlink_no_err (Path.to_string (Path.relative_fname dst_dir file_name)))
+    >>| function
+    | Error unix_error -> directory_target_error ~unix_error ~dst_dir:dst_dir_path []
+    | Ok _ -> ()
   in
   Targets.Produced.all_dirs_seq targets
   |> Fiber.sequential_iter_seq ~f:(fun dir -> remove_stale_files_and_subdirectories ~dir)

@@ -23,7 +23,7 @@ validation, partial targets must not be left behind in _build.
   - b
   [1]
   $ test -e _build/default/a && echo leaked || echo clean
-  leaked
+  clean
 
 2. Sandboxed rule that produces a file target and an empty directory target:
 
@@ -37,6 +37,6 @@ validation, partial targets must not be left behind in _build.
   subdirectories
   [1]
   $ test -e _build/default/s && echo leaked || echo clean
-  leaked
+  clean
   $ test -e _build/default/d && echo leaked || echo clean
-  leaked
+  clean

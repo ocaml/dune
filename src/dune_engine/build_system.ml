@@ -952,28 +952,43 @@ and execute_rule_action
               | None -> Fiber.return 1
               | Some job_slots -> Memo.run job_slots
             in
-            let* exec_result =
-              execute_action_for_rule
-                ~rule_kind
-                ~rule_digest
-                ~action
-                ~facts
-                ~loc
-                ~execution_parameters
-                ~sandbox_mode
-                ~job_slots
-                ~targets
-            in
-            (* Step V. Examine produced targets and store them to the shared
-               cache if needed. *)
-            let* produced_targets =
-              Dune_cache.Shared.examine_targets_and_store
-                ~can_go_in_shared_cache
-                ~loc
-                ~rule_digest
-                ~produced_targets:exec_result.produced_targets
-            in
-            Fiber.return (produced_targets, exec_result.dynamic_deps_stages)
+            Fiber.collect_errors (fun () ->
+              let* exec_result =
+                execute_action_for_rule
+                  ~rule_kind
+                  ~rule_digest
+                  ~action
+                  ~facts
+                  ~loc
+                  ~execution_parameters
+                  ~sandbox_mode
+                  ~job_slots
+                  ~targets
+              in
+              (* Step V. Examine produced targets and store them to the shared
+                 cache if needed. *)
+              let* produced_targets =
+                Dune_cache.Shared.examine_targets_and_store
+                  ~can_go_in_shared_cache
+                  ~loc
+                  ~rule_digest
+                  ~produced_targets:exec_result.produced_targets
+              in
+              Fiber.return (produced_targets, exec_result.dynamic_deps_stages))
+            >>= (function
+             | Ok res -> Fiber.return res
+             | Error errors ->
+               let cleanup =
+                 Exn_with_backtrace.try_with (fun () ->
+                   Targets.Validated.iter
+                     targets
+                     ~file:(fun path -> Path.Build.to_string path |> Fpath.unlink_no_err)
+                     ~dir:(fun path -> Path.rm_rf ~chmod:true (Path.build path)))
+               in
+               Fiber.reraise_all
+                 (match cleanup with
+                  | Ok () -> errors
+                  | Error cleanup_error -> errors @ [ cleanup_error ]))
         in
         (* For file-only rules the target names are already in [rule_digest].
            Paths inside directory targets are only known after execution. *)

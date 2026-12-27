@@ -522,3 +522,35 @@ let%expect_test "bug: Dune_lang.Url.split_url and Source.kind URL handling" =
     Source.kind relative file://: Code_error ("Path.External.of_string: relative path given", { t = "relative/path" })
     |}]
 ;;
+
+let%expect_test "bug: Opam_repo.all_packages_versions_map with non-opam package names" =
+  let dir = Path.of_string "opam_repo_invalid_pkg_name" in
+  Path.rm_rf dir;
+  let pkg_dir = Path.relative dir "packages/foo/foo.1.0" in
+  Path.mkdir_p pkg_dir;
+  Io.write_file_exn (Path.relative pkg_dir "opam") "opam-version: \"2.0\"\n";
+  let repo = Opam_repo.of_opam_repo_dir_path Loc.none dir in
+  let test name =
+    let pkg = Dune_lang.Package_name.of_string name in
+    match Opam_repo.all_packages_versions_map [ repo ] pkg with
+    | m -> Printf.printf "%S: OK count=%d\n" name (OpamPackage.Version.Map.cardinal m)
+    | exception Code_error.E e ->
+      Printf.printf "%S: Code_error %s\n" name (Dyn.to_string (Code_error.to_dyn e))
+    | exception exn -> Printf.printf "%S: EXN %s\n" name (Printexc.to_string exn)
+  in
+  test "foo";
+  test ".";
+  test "..";
+  test "../../x";
+  test "/abs";
+  Path.rm_rf dir;
+  [%expect
+    {|
+    "foo": OK count=1
+    ".": EXN Failure("OpamPackage.of_string")
+    "..": EXN Failure("OpamPackage.of_string")
+    "../../x": EXN Error: path outside the workspace: ../../x from packages
+
+    "/abs": Code_error ("Local.relative: received absolute path", { t = "packages"; path = "/abs" })
+    |}]
+;;

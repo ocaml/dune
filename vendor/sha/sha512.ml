@@ -33,18 +33,19 @@ let string s =
 
 let file name =
 	let chan = open_in_bin name in
-	let ctx = init ()
-	and buf = Bytes.create blksize in
-	let eof = ref false in
-	while not !eof do
-		let readed = Stdlib.input chan buf 0 blksize in
-		if readed = 0 then
-			eof := true
-		else (
-			let buf = Bytes.unsafe_to_string buf in
-			unsafe_update_substring ctx buf 0 readed
-		)
-	done;
-	let digest = finalize ctx in
-	close_in chan;
-	digest
+	Fun.protect
+		~finally:(fun () -> close_in_noerr chan)
+		(fun () ->
+			let ctx = init ()
+			and buf = Bytes.create blksize in
+			let eof = ref false in
+			while not !eof do
+				let readed = Stdlib.input chan buf 0 blksize in
+				if readed = 0 then
+					eof := true
+				else (
+					let buf = Bytes.unsafe_to_string buf in
+					unsafe_update_substring ctx buf 0 readed
+				)
+			done;
+			finalize ctx)

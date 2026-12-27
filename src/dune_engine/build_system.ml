@@ -643,7 +643,10 @@ and execute_action_for_rule
   in
   let cancellation = Option.map (Process.Build.get ()) ~f:Process.Build.cancellation in
   let execute_action sandbox =
-    let action_trace = Action_trace.create rule_digest in
+    let runs_process = Action.runs_process action in
+    let action_trace =
+      if runs_process then Some (Action_trace.create rule_digest) else None
+    in
     let sandbox_root = Sandbox.root sandbox in
     let is_sandboxed = Option.is_some sandbox_root in
     let process_sandbox =
@@ -652,7 +655,7 @@ and execute_action_for_rule
       | Some root ->
         if
           can_use_sandbox_policy
-          && Action.runs_process action
+          && runs_process
           && Execution_parameters.use_sandbox_policy execution_parameters
         then Some (Process.Sandbox.for_action (Lazy.force process_sandbox_base) ~root)
         else None
@@ -681,7 +684,11 @@ and execute_action_for_rule
       let dynamic_deps_stages = ref [] in
       let* () =
         let input =
-          let env = Action_trace.add_to_env action_trace env in
+          let env =
+            match action_trace with
+            | None -> env
+            | Some action_trace -> Action_trace.add_to_env action_trace env
+          in
           { Action_exec.root
           ; env
           ; targets
@@ -708,9 +715,12 @@ and execute_action_for_rule
           in
           dynamic_deps_stages := (deps, digest) :: !dynamic_deps_stages
         in
-        Fiber.finalize
-          (fun () -> Action_exec.exec input ~build_deps)
-          ~finally:(fun () -> Action_trace.collect action_trace)
+        match action_trace with
+        | None -> Action_exec.exec input ~build_deps
+        | Some action_trace ->
+          Fiber.finalize
+            (fun () -> Action_exec.exec input ~build_deps)
+            ~finally:(fun () -> Action_trace.collect action_trace)
       in
       let+ () =
         (* The stamp file for anonymous actions is always created outside

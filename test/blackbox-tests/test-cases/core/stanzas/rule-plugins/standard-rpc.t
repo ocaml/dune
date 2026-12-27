@@ -7,12 +7,15 @@ when their working directory differs from the workspace root.
   > EOF
   $ mkdir plugin use
   $ cat > plugin/dune <<'EOF'
-  > (executable
-  >  (name rules)
+  > (executables
+  >  (names rules direct)
   >  (libraries dune-rules-plugin-lwt lwt.unix unix))
   > (plugin
   >  (name generate)
   >  (executable ./rules.exe))
+  > EOF
+  $ cat > plugin/direct.ml <<'EOF'
+  > let () = Lwt_main.run (Dune_rules_plugin_lwt.run (fun _ -> Lwt.return []))
   > EOF
   $ cat > plugin/rules.ml <<'EOF'
   > open Dune_rules_plugin_lwt
@@ -61,3 +64,13 @@ callback can yield before returning rules.
   plugin: main RPC ping succeeded
   $ cat _build/default/use/result
   shared RPC server
+
+When DUNE_RPC is unset, Dune_rules_plugin_lwt.run should fail immediately
+instead of falling back to _build/.rpc/dune.
+
+  $ dune build plugin/direct.exe
+  $ mkdir -p _build/.rpc
+  $ printf '%s' 'not-an-rpc-address' > _build/.rpc/dune
+  $ env -u DUNE_RPC _build/default/plugin/direct.exe 2>&1 | head -n 1
+  Fatal error: exception Invalid RPC address: invalid address format not-an-rpc-address
+  [2]

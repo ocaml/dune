@@ -75,6 +75,17 @@ module Cached_digest = struct
         ~ino:stat.ino
     ;;
 
+    let equal_stat t (stat : Stat.t) =
+      Workspace_cache.Fs_memo.Stats.equal_fields
+        t
+        ~mtime:stat.mtime
+        ~ctime:stat.ctime
+        ~size:stat.size
+        ~perm:stat.perm
+        ~dev:stat.dev
+        ~ino:stat.ino
+    ;;
+
     include Repr.Poly (struct
         type nonrec t = t
 
@@ -240,8 +251,7 @@ module Cached_digest = struct
            with
            | Error e -> Error e
            | Ok stats ->
-             let reduced_stats = Stats.of_stat stats in
-             if Stats.equal x.stats reduced_stats
+             if Stats.equal_stat x.stats stats
              then (
                (* Even though we're modifying the [stats_checked] field, we don't
                   need to mark the workspace cache dirty here. This is because
@@ -252,6 +262,7 @@ module Cached_digest = struct
                x.stats_checked <- cache.checked_key;
                Ok x.contents)
              else (
+               let reduced_stats = Stats.of_stat stats in
                let contents = f path stats in
                Result.iter contents ~f:(fun contents ->
                  emit
@@ -387,9 +398,7 @@ module Source_file_copy_cache = struct
         ; _
         }
       when Path.Source.equal src cached_src
-           && Cached_digest.Stats.equal
-                cached_src_stats
-                (Cached_digest.Stats.of_stat src_stats) -> Some dst_digest
+           && Cached_digest.Stats.equal_stat cached_src_stats src_stats -> Some dst_digest
     | None | Some _ -> None
   ;;
 

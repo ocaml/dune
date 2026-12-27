@@ -28,6 +28,16 @@ module Fs_memo : sig
       -> ino:int
       -> t
 
+    val equal_fields
+      :  t
+      -> mtime:Time.t
+      -> ctime:Time.t
+      -> size:int
+      -> perm:Unix.file_perm
+      -> dev:int
+      -> ino:int
+      -> bool
+
     val mtime : t -> Time.t
     val ctime : t -> Time.t
     val size : t -> int

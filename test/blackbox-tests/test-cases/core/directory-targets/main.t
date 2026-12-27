@@ -80,6 +80,18 @@ Error message when the matching directory target is empty.
   subdirectories
   [1]
 
+Error message when the matching directory target contains only empty
+subdirectories.
+
+  $ cat > dune <<EOF
+  > (rule
+  >   (deps (sandbox always))
+  >   (targets (dir output))
+  >   (action (bash "mkdir -p output/empty/nested")))
+  > EOF
+
+  $ dune build output
+
 Error message when the matching directory target doesn't contain a requested path.
 
   $ cat > dune <<EOF

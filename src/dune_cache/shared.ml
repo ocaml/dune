@@ -88,6 +88,24 @@ let prepare_dir path =
   | (exception Unix.Unix_error _) | _ -> false
 ;;
 
+let copy_to_temp_file ~temp_dir ~src =
+  let src = Path.to_string src in
+  Temp.String_path.try_paths
+    ~dir:(Path.to_string temp_dir)
+    ~prefix:"dune"
+    ~suffix:"copy"
+    ~f:(fun dst ->
+      match Io.String_path.copy_file ~overwrite:false ~src ~dst () with
+      | Ok () -> Ok (Ok dst)
+      | Error (`Other (Unix.Unix_error (Unix.EEXIST, _, _)) | `Dst_is_a_dir) ->
+        Error `Retry
+      | Error (`Src_missing | `Src_is_a_dir) as err -> Ok err
+      | Error (`Src_error exn) -> Ok (Error (`Other exn))
+      | Error (`Other exn) ->
+        Fpath.unlink_no_err dst;
+        Ok (Error (`Other exn)))
+;;
+
 (* This function is like [Unix.link] but handles the "Too many links" error by
    creating a copy of the [src] in a temporary directory, then atomically
    replacing the [src] with the copy, and finally creating the requested [dst]
@@ -104,23 +122,60 @@ let prepare_dir path =
    error by running [for i in {1..100000}; do ln $file tmp/$i; done], where the
    [$file] is the shared cache entry for the empty file. After that, no more
    hard links on [$file] will be allowed, triggering the [EMLINK] code path. *)
+let user_error msg = User_error.E (User_error.make msg)
+
 let link_even_if_there_are_too_many_links_already ~src ~dst =
-  try Fpath.link (Path.to_string src) (Path.to_string dst) with
-  | Unix.Unix_error (Unix.EMLINK, _, _) ->
-    Temp.with_temp_file
-      ~dir:(Lazy.force Layout.temp_dir)
-      ~prefix:"dune"
-      ~suffix:"copy"
-      ~f:(function
-      | Error e -> raise e
-      | Ok temp_file ->
-        Io.copy_file_exn ~overwrite:true ~src ~dst:temp_file ();
-        (* This replaces [src], which has too many links already, with a fresh
-           copy we've just created in the [temp_file]. *)
-        let src = Path.to_string src in
-        Fpath.rename_exn (Path.to_string temp_file) src;
-        (* This should now succeed. *)
-        Fpath.link src (Path.to_string dst))
+  let src_s = Path.to_string src in
+  let dst_s = Path.to_string dst in
+  let link () =
+    match Fpath.link src_s dst_s with
+    | () -> Ok ()
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
+    | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Already_exists
+    | exception Unix.Unix_error (Unix.EMLINK, _, _) -> Error `Too_many_links
+    | exception exn -> Error (`Error exn)
+  in
+  match link () with
+  | (Ok () | Error (`Src_missing | `Already_exists | `Error _)) as res -> res
+  | Error `Too_many_links ->
+    (match copy_to_temp_file ~temp_dir:(Lazy.force Layout.temp_dir) ~src with
+     | Error `Src_missing -> Error `Src_missing
+     | Error `Src_is_a_dir ->
+       Error
+         (`Error
+             (user_error
+                [ Pp.textf
+                    "Cache entry %s is a directory"
+                    (Path.to_string_maybe_quoted src)
+                ]))
+     | Error (`Other exn) -> Error (`Error exn)
+     | Ok temp_file ->
+       (* This replaces [src], which has too many links already, with a fresh
+          copy we've just created in the [temp_file]. *)
+       (match Fpath.rename ~src:temp_file ~dst:src_s with
+        | Error err ->
+          Fpath.unlink_no_err temp_file;
+          let err = Fpath.rename_error_to_unix_error ~src:temp_file err in
+          Error
+            (`Error
+                (user_error
+                   [ Pp.textf
+                       "Failed to replace overlinked cache entry %s"
+                       (Path.to_string_maybe_quoted src)
+                   ; Unix_error.Detailed.pp_reason err
+                   ]))
+        | Ok () ->
+          (* This should now succeed. *)
+          (match link () with
+           | (Ok () | Error (`Src_missing | `Already_exists | `Error _)) as res -> res
+           | Error `Too_many_links ->
+             Error
+               (`Error
+                   (user_error
+                      [ Pp.textf
+                          "Cache entry %s still has too many hard links after copying"
+                          (Path.to_string_maybe_quoted src)
+                      ])))))
 ;;
 
 let store_metadata ~mode ~rule_digest (artifacts : Digest.t Targets.Produced.t) =
@@ -161,11 +216,20 @@ let deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir =
             ~src:path_in_cache
             ~dst:(Path.of_string dst)
         with
-        | () -> Ok dst
-        | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Retry)
+        | Ok () -> Ok (Ok dst)
+        | Error `Already_exists -> Error `Retry
+        | Error `Src_missing ->
+          Ok
+            (Error
+               (user_error
+                  [ Pp.textf
+                      "Cache entry %s disappeared during deduplication"
+                      (Path.to_string_maybe_quoted path_in_cache)
+                  ]))
+        | Error (`Error exn) -> Ok (Error exn))
   with
-  | exception e -> Store_result.Error e
-  | temp_file ->
+  | Error e -> Store_result.Error e
+  | Ok temp_file ->
     (* Now we can simply rename the temporary file into the target, knowing that
        the original target remains in place if the renaming fails.
 
@@ -183,21 +247,6 @@ let deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir =
        Store_result.Error (Unix.Unix_error (err, syscall, arg)))
 ;;
 
-let copy_to_temp_file ~temp_dir ~src =
-  let src = Path.to_string src in
-  Temp.String_path.try_paths
-    ~dir:(Path.to_string temp_dir)
-    ~prefix:"dune"
-    ~suffix:"copy"
-    ~f:(fun dst ->
-      match Io.String_path.copy_file_exn ~overwrite:false ~src ~dst () with
-      | () -> Ok dst
-      | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Retry
-      | exception e ->
-        Fpath.unlink_no_err dst;
-        Exn.reraise e)
-;;
-
 let store_file_to_cache ~mode ~temp_dir ~path_in_build_dir ~path_in_cache =
   match (mode : Mode.t) with
   | Hardlink ->
@@ -211,8 +260,22 @@ let store_file_to_cache ~mode ~temp_dir ~path_in_build_dir ~path_in_cache =
      | true -> Already_present
      | false ->
        (match copy_to_temp_file ~temp_dir ~src:path_in_build_dir with
-        | exception e -> Store_result.Error e
-        | temp_file ->
+        | Error `Src_missing ->
+          Store_result.Error
+            (user_error
+               [ Pp.textf
+                   "Target %s disappeared before it could be stored in the cache"
+                   (Path.to_string_maybe_quoted path_in_build_dir)
+               ])
+        | Error `Src_is_a_dir ->
+          Store_result.Error
+            (user_error
+               [ Pp.textf
+                   "Target %s is a directory"
+                   (Path.to_string_maybe_quoted path_in_build_dir)
+               ])
+        | Error (`Other e) -> Store_result.Error e
+        | Ok temp_file ->
           (match
              Util.add_atomically
                ~mode:Copy
@@ -272,9 +335,19 @@ module File_restore = struct
   exception E of Digest.t Targets.Produced.t Restore_result.t
 
   let hardlink ~src ~dst =
-    try link_even_if_there_are_too_many_links_already ~src ~dst with
-    | Unix.Unix_error (Unix.ENOENT, _, _) -> raise_notrace (E Not_found_in_cache)
-    | exn -> raise_notrace (E (Error exn))
+    match link_even_if_there_are_too_many_links_already ~src ~dst with
+    | Ok () -> ()
+    | Error `Src_missing -> raise_notrace (E Not_found_in_cache)
+    | Error `Already_exists ->
+      raise_notrace
+        (E
+           (Error
+              (user_error
+                 [ Pp.textf
+                     "Target %s already exists when restoring from cache"
+                     (Path.to_string_maybe_quoted dst)
+                 ])))
+    | Error (`Error exn) -> raise_notrace (E (Error exn))
   ;;
 
   let copy ~src ~dst =

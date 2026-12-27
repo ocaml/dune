@@ -59,41 +59,49 @@ let link_atomically ~src ~dst : Write_result.t =
      created between the check and the rename, [dst] will be silently
      overwritten. *)
 let add_atomically ~mode ~src ~dst : Write_result.t =
+  let src_s = Path.to_string src in
   match Optimistically.rename_noreplace ~src ~dst with
   | `Ok -> Ok
-  | `Already_exists -> Already_present
-  | exception e -> Error e
+  | `Already_exists ->
+    Fpath.unlink_no_err src_s;
+    Already_present
+  | exception e ->
+    Fpath.unlink_no_err src_s;
+    Error e
   | `Unsupported ->
     (match (mode : Mode.t) with
      | Hardlink ->
        (* The [src] comes from a fresh temporary file, so we should never get
           [EMLINK] *)
-       link_atomically ~src ~dst
+       let res = link_atomically ~src ~dst in
+       Fpath.unlink_no_err src_s;
+       res
      | Copy ->
        (try
           if Fpath.exists (Path.to_string dst)
-          then Already_present
+          then (
+            Fpath.unlink_no_err src_s;
+            Already_present)
           else (
             Optimistically.rename ~src ~dst;
             Ok)
         with
-        | e -> Error e))
+        | e ->
+          Fpath.unlink_no_err src_s;
+          Error e))
 ;;
 
 let write_atomically ~mode ~content dst : Write_result.t =
   let perm = Permissions.Mode.create ~user:Permissions.read () in
-  Temp.with_temp_file_fd
-    ~perm
-    ~dir:(Lazy.force Layout.temp_dir)
-    ~prefix:"dune"
-    ~suffix:"write"
-    ~f:(function
-      | Error e -> Write_result.Error e
-      | Ok (temp_file, fd) ->
-        let write_res = Io.write_fd fd content in
-        let close_res = Result.try_with (fun () -> Fd.close fd) in
-        (match write_res, close_res with
-         | Error e, _ | Ok (), Error e -> Error e
-         | Ok (), Ok () -> add_atomically ~mode ~src:temp_file ~dst))
-    ()
+  let dir = Lazy.force Layout.temp_dir |> Path.to_string in
+  match Temp.String_path.temp_file_fd ~perm ~dir ~prefix:"dune" ~suffix:"write" () with
+  | exception e -> Error e
+  | temp_file, fd ->
+    let write_res = Io.write_fd fd content in
+    let close_res = Result.try_with (fun () -> Fd.close fd) in
+    (match write_res, close_res with
+     | Error e, _ | Ok (), Error e ->
+       Fpath.unlink_no_err temp_file;
+       Error e
+     | Ok (), Ok () -> add_atomically ~mode ~src:(Path.of_string temp_file) ~dst)
 ;;

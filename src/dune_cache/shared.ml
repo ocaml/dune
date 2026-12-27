@@ -220,12 +220,8 @@ let store_file_to_cache ~mode ~temp_dir ~path_in_build_dir ~path_in_cache =
                ~dst:path_in_cache
            with
            | Ok -> Stored
-           | Already_present ->
-             Fpath.unlink_no_err temp_file;
-             Already_present
-           | Error e ->
-             Fpath.unlink_no_err temp_file;
-             Error e)))
+           | Already_present -> Already_present
+           | Error e -> Error e)))
 ;;
 
 let store_to_cache ~mode ~temp_dir artifacts =

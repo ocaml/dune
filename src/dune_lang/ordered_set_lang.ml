@@ -274,17 +274,46 @@ module Unexpanded = struct
   let encode t =
     let open Ast in
     let open Dune_sexp in
-    let rec loop = function
-      | Element s -> String_with_vars.encode s
+    let encode_element ~first_in_list s =
+      match String_with_vars.encode s with
+      | Atom a ->
+        let str = Atom.to_string a in
+        if
+          String.equal str "\\"
+          || ((not (String.is_empty str)) && Char.equal str.[0] ':')
+          || (first_in_list
+              && (not (String.is_empty str))
+              && (not (Char.equal str.[0] '-'))
+              && not (Char.equal str.[0] ':'))
+        then Quoted_string str
+        else Atom a
+      | sexp -> sexp
+    in
+    let rec loop ~first_in_list = function
+      | Element s -> encode_element ~first_in_list s
       | Standard -> atom ":standard"
-      | Union l -> List (List.map l ~f:loop)
-      | Diff (a, b) -> List [ loop a; atom "\\"; loop b ]
+      | Union l -> List (encode_list ~first_in_list:true l)
+      | Diff (a, b) -> List (encode_diff ~first_in_list:true a b)
       | Include fn -> List [ atom ":include"; String_with_vars.encode fn ]
+    and encode_list ~first_in_list = function
+      | [] -> []
+      | hd :: tl -> loop ~first_in_list hd :: List.map tl ~f:(loop ~first_in_list:false)
+    and encode_diff ~first_in_list a b =
+      let splice = function
+        | Union l -> l
+        | x -> [ x ]
+      in
+      let left =
+        match encode_list ~first_in_list (splice a) with
+        | [] when first_in_list -> [ List [] ]
+        | xs -> xs
+      in
+      left @ (atom "\\" :: encode_list ~first_in_list:false (splice b))
     in
     match t.ast with
-    | Union l -> List.map l ~f:loop
-    | Diff (a, b) -> [ loop a; atom "\\"; loop b ]
-    | ast -> [ loop ast ]
+    | Union l -> encode_list ~first_in_list:false l
+    | Diff (a, b) -> encode_diff ~first_in_list:false a b
+    | ast -> [ loop ~first_in_list:false ast ]
   ;;
 
   let standard = standard

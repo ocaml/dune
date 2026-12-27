@@ -55,6 +55,7 @@ external feed_bigstring_release_lock
   -> unit
   = "blake3_mini_feed_bigstring_unlock"
 
+external string : string -> Digest.t = "blake3_mini_string"
 external fd : Unix.file_descr -> Digest.t = "blake3_mini_fd"
 external file_with_size_unix : string -> Digest.t * int = "blake3_mini_file_with_size"
 

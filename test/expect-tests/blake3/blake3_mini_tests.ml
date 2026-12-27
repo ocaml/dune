@@ -104,6 +104,21 @@ let%expect_test "digest with hasher" =
   [%expect {| 7a7d692dfca02a756fea9a8a77903807 |}]
 ;;
 
+let%expect_test "digest string" =
+  let digest = Blake3_mini.string somefile in
+  printf "%s\n" (Blake3_mini.Digest.to_hex digest);
+  let empty = Blake3_mini.string "" in
+  let hasher = Blake3_mini.create () in
+  printf
+    "empty matches: %b\n"
+    (Blake3_mini.Digest.equal empty (Blake3_mini.digest hasher));
+  [%expect
+    {|
+    7a7d692dfca02a756fea9a8a77903807
+    empty matches: true
+    |}]
+;;
+
 let%expect_test "digest in pieces" =
   let hasher = Blake3_mini.create () in
   let slice_len = 10 in

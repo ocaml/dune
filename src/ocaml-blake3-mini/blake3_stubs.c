@@ -67,6 +67,18 @@ static inline value alloc_hash(blake3_hasher *hasher) {
   return v_ret;
 }
 
+CAMLprim value blake3_mini_string(value v_s) {
+  CAMLparam1(v_s);
+  CAMLlocal1(v_ret);
+
+  blake3_hasher hasher;
+  blake3_hasher_init(&hasher);
+  blake3_hasher_update(&hasher, String_val(v_s), caml_string_length(v_s));
+  v_ret = alloc_hash(&hasher);
+
+  CAMLreturn(v_ret);
+}
+
 CAMLprim value blake3_mini_fd(value v_fd) {
   CAMLparam1(v_fd);
 #ifdef _WIN32

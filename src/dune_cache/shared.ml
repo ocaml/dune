@@ -50,51 +50,43 @@ let remove_write_permissions perm =
   |> Permissions.Mode.to_int
 ;;
 
-module Target = struct
-  type t =
-    | File of { executable : bool }
-    | Directory
+let prepare_file path =
+  let path = Path.Build.to_string path in
+  match Unix.lstat path with
+  | { Unix.st_kind = Unix.S_REG; st_perm; _ } ->
+    let perm = remove_write_permissions st_perm in
+    let chmod_ok =
+      if perm = st_perm
+      then true
+      else (
+        match Unix.chmod path perm with
+        | () -> true
+        | exception Unix.Unix_error _ -> false)
+    in
+    if chmod_ok
+    then Some (Permissions.test Permissions.execute (Permissions.Mode.of_int st_perm))
+    else None
+  | (exception Unix.Unix_error _) | _ -> None
+;;
 
-  let executable = function
-    | File { executable } -> executable
-    | Directory -> Code_error.raise "Target.executable called on directory target" []
-  ;;
-
-  let create path =
-    let path = Path.Build.to_string path in
-    match Unix.lstat path with
-    | { Unix.st_kind = Unix.S_REG; st_perm; _ } ->
-      let mode = Permissions.Mode.of_int st_perm in
-      let chmod_ok =
-        if Permissions.test_any Permissions.write mode
-        then (
-          match Unix.chmod path (remove_write_permissions st_perm) with
-          | () -> true
-          | exception Unix.Unix_error _ -> false)
-        else true
-      in
-      if chmod_ok
-      then Some (File { executable = Permissions.test Permissions.execute mode })
-      else None
-    | { Unix.st_kind = Unix.S_DIR; st_perm; _ } ->
-      let mode = Permissions.Mode.of_int st_perm in
-      (* Adding "executable" permissions to directories mean we can traverse them. *)
-      let chmod_ok =
-        if Permissions.test Permissions.execute mode
-        then true
-        else (
-          match
-            Unix.chmod
-              path
-              (Permissions.add Permissions.execute mode |> Permissions.Mode.to_int)
-          with
-          | () -> true
-          | exception Unix.Unix_error _ -> false)
-      in
-      if chmod_ok then Some Directory else None
-    | (exception Unix.Unix_error _) | _ -> None
-  ;;
-end
+let prepare_dir path =
+  let path = Path.Build.to_string path in
+  match Unix.lstat path with
+  | { Unix.st_kind = Unix.S_DIR; st_perm; _ } ->
+    let mode = Permissions.Mode.of_int st_perm in
+    (* Adding "executable" permissions to directories mean we can traverse them. *)
+    if Permissions.test Permissions.execute mode
+    then true
+    else (
+      match
+        Unix.chmod
+          path
+          (Permissions.add Permissions.execute mode |> Permissions.Mode.to_int)
+      with
+      | () -> true
+      | exception Unix.Unix_error _ -> false)
+  | (exception Unix.Unix_error _) | _ -> false
+;;
 
 (* This function is like [Unix.link] but handles the "Too many links" error by
    creating a copy of the [src] in a temporary directory, then atomically
@@ -142,8 +134,7 @@ let store_metadata ~mode ~rule_digest (artifacts : Digest.t Targets.Produced.t) 
 let compute_digests_in_build_dir ~targets : Digest.t Targets.Produced.t Or_exn.t Fiber.t =
   let dir = Path.build targets.Targets.Produced.root in
   Fiber.collect_errors (fun () ->
-    Targets.Produced.parallel_map targets ~f:(fun path target ->
-      let executable = Target.executable target in
+    Targets.Produced.parallel_map targets ~f:(fun path executable ->
       let file = Path.append_local dir path in
       Dune_digest.file_with_executable_bit ~executable file))
   >>| Result.map_error ~f:(function
@@ -459,13 +450,10 @@ let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
     Targets.Produced.map_with_errors
       produced_targets
       ~f:(fun target ->
-        match Target.create target with
-        | Some (File _ as target) -> Ok target
-        | Some Directory | None -> Error ())
-      ~d:(fun target ->
-        match Target.create target with
-        | Some Directory -> Ok ()
-        | Some (File _) | None -> Error ())
+        match prepare_file target with
+        | Some executable -> Ok executable
+        | None -> Error ())
+      ~d:(fun target -> if prepare_dir target then Ok () else Error ())
   with
   | Error errors ->
     Log.info

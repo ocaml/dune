@@ -58,6 +58,15 @@ module Fs_memo = struct
     let dev t = get t dev_offset
     let ino t = get t ino_offset
 
+    let equal_fields t ~mtime ~ctime ~size ~perm ~dev ~ino =
+      get t mtime_offset = Time.to_ns mtime
+      && get t ctime_offset = Time.to_ns ctime
+      && get t size_offset = size
+      && get t perm_offset = perm
+      && get t dev_offset = dev
+      && get t ino_offset = ino
+    ;;
+
     let repr =
       Repr.record
         "fs-memo-cached-digest-reduced-stats"

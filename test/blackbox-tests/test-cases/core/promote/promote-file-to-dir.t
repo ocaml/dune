@@ -88,14 +88,8 @@ Now replace `a` with a nested path `a/b/c`:
   @@ -0,0 +1 @@
   +new
   \ No newline at end of file
-  File "dune", lines 1-8, characters 0-156:
-  1 | (rule
-  2 |  (alias nested)
-  3 |  (deps (sandbox always))
-  4 |  (action
-  5 |   (progn
-  6 |    (run mkdir -p a/b)
-  7 |    (write-file a/b/c.expected new)
-  8 |    (diff? a/b/c a/b/c.expected))))
-  Error: mkdir(_build/.promotion-staging/a/b): Not a directory
   [1]
+  $ dune promote a/b/c
+  Promoting _build/default/a/b/c.expected to a/b/c.
+  $ cat a/b/c; echo
+  new

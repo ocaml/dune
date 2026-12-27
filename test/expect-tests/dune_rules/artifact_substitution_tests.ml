@@ -32,12 +32,12 @@ let%expect_test "Artifact_substitution.decode handles malformed placeholders" =
   show_decode (make_placeholder "vcs-describe:4:/abs");
   [%expect
     {|
-    Invalid_argument "String.sub / Bytes.sub"
-    Invalid_argument "index out of bounds"
-    Some Repeat (-1, "abc")
-    Code_error
-    Code_error
-    User_error
-    Code_error
+    None
+    None
+    None
+    None
+    None
+    None
+    None
     |}]
 ;;

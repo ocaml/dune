@@ -17,8 +17,7 @@ should copy the file verbatim rather than crashing during artifact substitution.
 
   $ dune build @install
   $ dune install --prefix "$PWD/prefix" 2>&1 | head -n 1
-  Error: exception Invalid_argument("String.sub / Bytes.sub")
-  [1]
   $ cat prefix/share/mypkg/data.txt
-  cat: prefix/share/mypkg/data.txt: No such file or directory
-  [1]
+  %%DUNE_PLACEHOLDER:40:repeat:1:999:abc%%
+  %%DUNE_PLACEHOLDER:44:location:bogus:3:foo%%
+  %%DUNE_PLACEHOLDER:43:vcs-describe:4:/abs%%

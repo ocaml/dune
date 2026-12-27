@@ -80,31 +80,51 @@ module Descr = struct
 end
 
 module URL = struct
+  let back_to_forward =
+    if Sys.win32
+    then
+      String.map (function
+        | '\\' -> '/'
+        | c -> c)
+    else fun x -> x
+  ;;
+
+  let normalise_subpath s =
+    let s = back_to_forward s in
+    Option.value (Stdune.String.drop_prefix ~prefix:"./" s) ~default:s
+  ;;
+
   type t =
     { url : Dune_lang.Url.t
     ; mirrors : Dune_lang.Url.t list
     ; checksum : Checksum.t list
-    ; subpath : OpamFilename.SubPath.t option
+    ; subpath : string option
     }
 
   let create ?(mirrors = []) ?(checksum = []) ?subpath url =
-    { url; mirrors; checksum; subpath }
+    { url; mirrors; checksum; subpath = Option.map normalise_subpath subpath }
   ;;
 
-  let make ~mirrors ~checksum ~subpath url = { url; mirrors; checksum; subpath }
+  let make ~mirrors ~checksum ~subpath url =
+    { url; mirrors; checksum; subpath = Option.map normalise_subpath subpath }
+  ;;
+
   let url t = t.url
   let mirrors t = t.mirrors
   let checksum t = t.checksum
   let subpath t = t.subpath
   let with_url url t = { t with url }
-  let with_subpath subpath t = { t with subpath = Some subpath }
+  let with_subpath subpath t = { t with subpath = Some (normalise_subpath subpath) }
 end
 
 module OPAM = struct
-  let format_version = OpamVersion.of_string "2.0"
+  module Version_compare = Dune_lang.OpamVersionCompare
+
+  let format_version = "2.0"
+  let current_version = "2.2.0"
 
   type t =
-    { opam_version : OpamVersion.t
+    { opam_version : string
     ; name : OpamPackage.Name.t option
     ; version : OpamPackage.Version.t option
     ; depends : OpamFilter.filtered_formula
@@ -118,11 +138,11 @@ module OPAM = struct
     ; run_test : command list
     ; install : command list
     ; remove : command list
-    ; substs : OpamFilename.Base.t list
-    ; patches : (OpamFilename.Base.t * OpamFilter.t option) list
+    ; substs : string list
+    ; patches : (string * OpamFilter.t option) list
     ; build_env : env_update list
     ; features : (OpamVariable.t * OpamFilter.filtered_formula * string) list
-    ; extra_sources : (OpamFilename.Base.t * URL.t) list
+    ; extra_sources : (string * URL.t) list
     ; messages : (string * OpamFilter.t option) list
     ; post_messages : (string * OpamFilter.t option) list
     ; depexts : (OpamSysPkg.Set.t * OpamFilter.t) list
@@ -140,7 +160,7 @@ module OPAM = struct
     ; extensions : value Stdune.String.Map.t
     ; url : URL.t option
     ; descr : Descr.t option
-    ; extra_files : (OpamFilename.Base.t * Checksum.t) list option
+    ; extra_files : (string * Checksum.t) list option
     ; locked : string option
     ; format_errors : (string * OpamPp.bad_format) list
     ; ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option
@@ -278,7 +298,7 @@ module OPAM = struct
 
   let add_minimal_opam_version min_version t =
     let opam_version_var = OpamVariable.of_string "opam-version" in
-    if OpamVersion.compare t.opam_version min_version >= 0
+    if Version_compare.compare t.opam_version min_version >= 0
     then t
     else (
       let available =
@@ -291,7 +311,7 @@ module OPAM = struct
                | FOp (FIdent ([], var, None), (`Eq | `Geq), FString version)
                | FOp (FString version, (`Eq | `Leq), FIdent ([], var, None)) ->
                  var = opam_version_var
-                 && OpamVersion.(compare (of_string version) min_version) >= 0
+                 && Version_compare.compare version min_version >= 0
                | _ -> false)
             false
             t.available
@@ -300,10 +320,7 @@ module OPAM = struct
         then t.available
         else (
           let opam_restriction =
-            FOp
-              ( FIdent ([], opam_version_var, None)
-              , `Geq
-              , FString (OpamVersion.to_string min_version) )
+            FOp (FIdent ([], opam_version_var, None), `Geq, FString min_version)
           in
           match t.available with
           | FBool true -> opam_restriction
@@ -318,9 +335,9 @@ module OPAM = struct
     | None -> None
   ;;
 
-  let v_1_2 = OpamVersion.of_string "1.2"
-  let v_1_3 = OpamVersion.of_string "1.3"
-  let v_2_1 = OpamVersion.of_string "2.1"
+  let v_1_2 = "1.2"
+  let v_1_3 = "1.3"
+  let v_2_1 = "2.1"
 
   let rec is_flat_disj = function
     | OpamFormula.Empty | OpamFormula.Atom _ -> true
@@ -334,9 +351,9 @@ module OPAM = struct
     | _ -> false
   ;;
 
-  let cleanup_depopts opam_version ~pos:_ depopts =
+  let cleanup_depopts opam_version depopts =
     if
-      (opam_version != format_version && OpamVersion.compare opam_version v_1_2 < 0)
+      (opam_version != format_version && Version_compare.compare opam_version v_1_2 < 0)
       || is_right_disj depopts
     then depopts
     else (
@@ -354,7 +371,7 @@ module OPAM = struct
       OpamFormula.ors_to_list depopts |> aux [] |> List.rev |> OpamFormula.ors)
   ;;
 
-  let cleanup_conflicts _opam_version ~pos:_ conflicts =
+  let cleanup_conflicts _opam_version conflicts =
     if is_flat_disj conflicts
     then conflicts
     else
@@ -365,8 +382,8 @@ module OPAM = struct
         conflicts
   ;;
 
-  let cleanup_dev_repo opam_version ~pos:_ dev_repo =
-    if opam_version == format_version || OpamVersion.compare opam_version v_1_3 >= 0
+  let cleanup_dev_repo opam_version dev_repo =
+    if opam_version == format_version || Version_compare.compare opam_version v_1_3 >= 0
     then dev_repo
     else Dune_lang.Url.parse ~handle_suffix:true (Dune_lang.Url.to_string dev_repo)
   ;;
@@ -415,14 +432,14 @@ module OPAM = struct
     let subpath_xfield = "x-subpath" in
     if
       t.opam_version != format_version
-      && OpamVersion.compare t.opam_version format_version > 0
+      && Version_compare.compare t.opam_version format_version > 0
     then t
     else (
       match Stdune.String.Map.find t.extensions subpath_xfield with
       | Some { pelem = String subpath; _ } ->
         let url =
           match t.url with
-          | Some u -> Some (URL.with_subpath (OpamFilename.SubPath.of_string subpath) u)
+          | Some u -> Some (URL.with_subpath subpath u)
           | None -> None
         in
         add_minimal_opam_version v_2_1 { t with url }
@@ -435,7 +452,7 @@ module OPAM = struct
     let locked_xfield = "x-locked" in
     if
       t.opam_version != format_version
-      && OpamVersion.compare t.opam_version format_version > 0
+      && Version_compare.compare t.opam_version format_version > 0
     then t
     else (
       match Stdune.String.Map.find t.extensions locked_xfield with
@@ -447,7 +464,7 @@ module OPAM = struct
 
   let check_url_subpath_ok t =
     (t.opam_version != format_version
-     && OpamVersion.compare t.opam_version format_version > 0)
+     && Version_compare.compare t.opam_version format_version > 0)
     ||
     match t.url with
     | None -> true
@@ -463,16 +480,12 @@ module OPAM = struct
       if t.ocaml_version = None && t.os = Empty then t else handle_deprecated_available t
     in
     if not (check_url_subpath_ok t)
-    then
-      OpamPp.bad_format
-        ~pos:(pos_file (OpamFilename.to_string (OpamFilename.raw filename)))
-        "%s"
-        url_subpath_errmsg;
+    then OpamPp.bad_format ~pos:(pos_file filename) "%s" url_subpath_errmsg;
     if Stdune.String.Map.is_empty t.extensions
     then t
     else if
       t.opam_version != format_version
-      && OpamVersion.compare t.opam_version format_version > 0
+      && Version_compare.compare t.opam_version format_version > 0
     then t
     else (
       let t =

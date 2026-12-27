@@ -157,9 +157,7 @@ extra-source "a.tar.gz" {
     "kitchen-sink: pkg=%s flags=%d extra_sources=%s depexts=%d env=%d\n"
     (OpamPackage.to_string (OpamFile.OPAM.package opam))
     (List.length (OpamFile.OPAM.flags opam))
-    (OpamFile.OPAM.extra_sources opam
-     |> List.map ~f:(fun (b, _) -> OpamFilename.Base.to_string b)
-     |> String.concat ~sep:",")
+    (OpamFile.OPAM.extra_sources opam |> List.map ~f:fst |> String.concat ~sep:",")
     (List.length (OpamFile.OPAM.depexts opam))
     (List.length (OpamFile.OPAM.env opam));
   (* 3. Legacy opam 1.2 fields: ocaml-version, os, author, descr, depexts v1, build-test, build-doc *)
@@ -202,7 +200,6 @@ build-doc: [["make" "doc"]]
     (Option.value (OpamFile.OPAM.synopsis opam) ~default:"")
     (OpamFile.OPAM.url opam
      |> Option.bind ~f:OpamFile.URL.subpath
-     |> Option.map ~f:OpamFilename.SubPath.to_string
      |> Option.value ~default:"")
     (Option.value (OpamFile.OPAM.locked opam) ~default:"");
   [%expect

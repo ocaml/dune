@@ -493,7 +493,7 @@ let opam_package_to_lock_file_pkg_single
   let extra_sources =
     OpamFile.OPAM.extra_sources opam_file
     |> List.map ~f:(fun (opam_basename, opam_url) ->
-      ( Path.Local.of_string (OpamFilename.Base.to_string opam_basename)
+      ( Path.Local.of_string opam_basename
       , let url = Loc.none, OpamFile.URL.url opam_url in
         let checksum =
           match Checksum.sort (OpamFile.URL.checksum opam_url) with
@@ -513,11 +513,7 @@ let opam_package_to_lock_file_pkg_single
           |> Option.map ~f:(fun hash -> Loc.none, hash)
         in
         let subpath =
-          OpamFile.URL.subpath url
-          |> Option.bind ~f:(fun subpath ->
-            subpath
-            |> OpamFilename.SubPath.normalised_string
-            |> Source.subpath_of_string ~loc)
+          OpamFile.URL.subpath url |> Option.bind ~f:(Source.subpath_of_string ~loc)
         in
         let url = Loc.none, OpamFile.URL.url url in
         { Source.url; checksum; subpath })
@@ -585,7 +581,6 @@ let opam_package_to_lock_file_pkg_single
       let subst_step =
         OpamFile.OPAM.substs opam_file
         |> List.map ~f:(fun x ->
-          let x = OpamFilename.Base.to_string x in
           let input = String_with_vars.make_text Loc.none (x ^ ".in") in
           let output = String_with_vars.make_text Loc.none x in
           Action.Substitute (input, output))
@@ -593,10 +588,7 @@ let opam_package_to_lock_file_pkg_single
       let patch_step =
         OpamFile.OPAM.patches opam_file
         |> List.map ~f:(fun (basename, filter) ->
-          let action =
-            Action.Patch
-              (String_with_vars.make_text Loc.none (OpamFilename.Base.to_string basename))
-          in
+          let action = Action.Patch (String_with_vars.make_text Loc.none basename) in
           match filter with
           | None -> action
           | Some filter ->

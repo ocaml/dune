@@ -327,7 +327,7 @@ let without_test t =
 
 let default_variables =
   [ ( Package_variable_name.opam_version
-    , OpamVersion.to_string OpamVersion.current |> Variable_value.string )
+    , Variable_value.string OpamFile.OPAM.current_version )
   ; Package_variable_name.post, Variable_value.true_
   ]
   |> List.fold_left ~init:Variables.empty ~f:(fun acc (name, value) ->

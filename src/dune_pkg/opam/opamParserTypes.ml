@@ -57,33 +57,32 @@ type value_kind =
   | Bool of bool (** [bool] atoms *)
   | Int of int (** [int] atoms *)
   | String of string (** [string] atoms *)
-  | Relop of relop with_pos * value * value
+  | Relop of relop * value * value
   (** Relational operators with two values (e.g. [os != "win32"]) *)
-  | Prefix_relop of relop with_pos * value
+  | Prefix_relop of relop * value
   (** Relational operators in prefix position (e.g. [< "4.07.0"]) *)
-  | Logop of logop with_pos * value * value (** Logical operators *)
-  | Pfxop of pfxop with_pos * value (** Prefix operators *)
+  | Logop of logop * value * value (** Logical operators *)
+  | Pfxop of pfxop * value (** Prefix operators *)
   | Ident of string (** Identifiers *)
-  | List of value list with_pos (** Lists of values ([[x1 x2 ... x3]]) *)
-  | Group of value list with_pos (** Groups of values ([(x1 x2 ... x3)]) *)
-  | Option of value * value list with_pos
-  (** Value with optional list ([x1 {x2 x3 x4}]) *)
-  | Env_binding of value * env_update_op with_pos * value
+  | List of value list (** Lists of values ([[x1 x2 ... x3]]) *)
+  | Group of value list (** Groups of values ([(x1 x2 ... x3)]) *)
+  | Option of value * value list (** Value with optional list ([x1 {x2 x3 x4}]) *)
+  | Env_binding of value * env_update_op * value
   (** Environment variable binding ([FOO += "bar"]) *)
 
 and value = value_kind with_pos
 
 (** An opamfile section *)
 type opamfile_section =
-  { section_kind : string with_pos (** Section kind (e.g. [extra-source]) *)
-  ; section_name : string with_pos option (** Section name (e.g. ["myfork.patch"]) *)
-  ; section_items : opamfile_item list with_pos (** Content of the section *)
+  { section_kind : string (** Section kind (e.g. [extra-source]) *)
+  ; section_name : string option (** Section name (e.g. ["myfork.patch"]) *)
+  ; section_items : opamfile_item list (** Content of the section *)
   }
 
 (** An opamfile is composed of sections and variable definitions *)
 and opamfile_item_kind =
   | Section of opamfile_section (** e.g. [kind ["name"] { ... }] *)
-  | Variable of string with_pos * value (** e.g. [opam-version: "2.0"] *)
+  | Variable of string * value (** e.g. [opam-version: "2.0"] *)
 
 and opamfile_item = opamfile_item_kind with_pos
 

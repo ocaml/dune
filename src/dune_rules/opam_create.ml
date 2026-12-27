@@ -134,7 +134,7 @@ let opam_var_of_pform (pform : Pform.t) =
 let opam_filter_of_blang (blang : Blang.t) : OpamParserTypes.value =
   let open OpamParserTypes in
   let nopos pelem = { pelem; pos = Opam_file.nopos } in
-  let group e = nopos (Group (nopos [ e ])) in
+  let group e = nopos (Group [ e ]) in
   let group_if b e = if b then group e else e in
   let opam_value_of_sw sw =
     match String_with_vars.parts sw with
@@ -164,21 +164,21 @@ let opam_filter_of_blang (blang : Blang.t) : OpamParserTypes.value =
          Code_error.raise
            "unexpected non-boolean expression in package enabled_if"
            [ "expr", String_with_vars.to_dyn sw ])
-    | Not b -> nopos (Pfxop (nopos `Not, loop `Not b))
+    | Not b -> nopos (Pfxop (`Not, loop `Not b))
     | Compare (op, lhs, rhs) | Compare_versions (op, lhs, rhs) ->
-      nopos (Relop (nopos op, opam_value_of_sw lhs, opam_value_of_sw rhs))
+      nopos (Relop (op, opam_value_of_sw lhs, opam_value_of_sw rhs))
       |> group_if (context = `Not)
     | And [] -> nopos (Bool true)
     | And [ x ] -> loop context x
     | And (x :: xs) ->
       List.fold_left xs ~init:(loop `And x) ~f:(fun acc y ->
-        nopos (Logop (nopos `And, acc, loop `And y)))
+        nopos (Logop (`And, acc, loop `And y)))
       |> group_if (context = `Not)
     | Or [] -> nopos (Bool false)
     | Or [ x ] -> loop context x
     | Or (x :: xs) ->
       List.fold_left xs ~init:(loop `Or x) ~f:(fun acc y ->
-        nopos (Logop (nopos `Or, acc, loop `Or y)))
+        nopos (Logop (`Or, acc, loop `Or y)))
       |> group_if (context = `And || context = `Not)
   in
   loop `Or blang

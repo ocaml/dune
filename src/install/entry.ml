@@ -283,7 +283,7 @@ module Expanded = struct
     in
     List.concat_map file.file_contents ~f:(function
       | { pelem = Variable (section, files); pos } ->
-        (match Section.of_string section.pelem with
+        (match Section.of_string section with
          | None -> fail pos "Unknown install section"
          | Some section ->
            (match files with
@@ -301,12 +301,10 @@ module Expanded = struct
                 in
                 of_install_file ~optional ~src ~dst ~section
               in
-              List.map l.pelem ~f:(function
+              List.map l ~f:(function
                 | { pelem = String src; _ } -> install_file src None
                 | { pelem =
-                      Option
-                        ( { pelem = String src; _ }
-                        , { pelem = [ { pelem = String dst; _ } ]; _ } )
+                      Option ({ pelem = String src; _ }, [ { pelem = String dst; _ } ])
                   ; _
                   } -> install_file src (Some dst)
                 | { pelem = _; pos } -> fail pos "Invalid value in .install file")

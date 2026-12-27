@@ -116,24 +116,23 @@ type context =
 (* The printer in opam-file-format does not insert parentheses on its own,
    but it is possible to use the [Group] constructor with a singleton to
    force insertion of parentheses. *)
-let group e = nopos (Group (nopos [ e ]) : OpamParserTypes.value_kind)
+let group e = nopos (Group [ e ] : OpamParserTypes.value_kind)
 let group_if b e = if b then group e else e
 
 let op_list op = function
   | [] ->
     User_error.raise [ Pp.textf "logical operations with no arguments are not supported" ]
   | v :: vs ->
-    List.fold_left ~init:v vs ~f:(fun a b ->
-      nopos (OpamParserTypes.Logop (nopos op, a, b)))
+    List.fold_left ~init:v vs ~f:(fun a b -> nopos (OpamParserTypes.Logop (op, a, b)))
 ;;
 
 let opam_constraint t : OpamParserTypes.value =
   let open OpamParserTypes in
   let rec opam_constraint context = function
     | Constraint.Bvar v -> Constraint.Variable.to_opam v
-    | Uop (op, x) -> nopos (Prefix_relop (nopos op, Constraint.Value.to_opam x))
+    | Uop (op, x) -> nopos (Prefix_relop (op, Constraint.Value.to_opam x))
     | Bop (op, x, y) ->
-      nopos (Relop (nopos op, Constraint.Value.to_opam x, Constraint.Value.to_opam y))
+      nopos (Relop (op, Constraint.Value.to_opam x, Constraint.Value.to_opam y))
     | And cs ->
       let group_needed =
         match context with
@@ -154,7 +153,7 @@ let opam_constraint t : OpamParserTypes.value =
       logical_op `Or cs ~inner_ctx:Ctx_or ~group_needed
     | Not c ->
       let _c = opam_constraint Ctx_not c in
-      nopos (Pfxop (nopos `Not, _c))
+      nopos (Pfxop (`Not, _c))
   and logical_op op cs ~inner_ctx ~group_needed =
     List.map cs ~f:(opam_constraint inner_ctx) |> op_list op |> group_if group_needed
   in
@@ -166,7 +165,7 @@ let opam_depend { name; constraint_ } =
   let pkg = nopos (OpamParserTypes.String (Package_name.to_string name)) in
   match constraint_ with
   | None -> pkg
-  | Some c -> nopos (OpamParserTypes.Option (pkg, nopos [ c ]))
+  | Some c -> nopos (OpamParserTypes.Option (pkg, [ c ]))
 ;;
 
 let to_opam_filtered_formula { name; constraint_ } =

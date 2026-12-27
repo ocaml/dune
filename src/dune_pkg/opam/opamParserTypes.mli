@@ -48,27 +48,27 @@ type value_kind =
   | Bool of bool
   | Int of int
   | String of string
-  | Relop of relop with_pos * value * value
-  | Prefix_relop of relop with_pos * value
-  | Logop of logop with_pos * value * value
-  | Pfxop of pfxop with_pos * value
+  | Relop of relop * value * value
+  | Prefix_relop of relop * value
+  | Logop of logop * value * value
+  | Pfxop of pfxop * value
   | Ident of string
-  | List of value list with_pos
-  | Group of value list with_pos
-  | Option of value * value list with_pos
-  | Env_binding of value * env_update_op with_pos * value
+  | List of value list
+  | Group of value list
+  | Option of value * value list
+  | Env_binding of value * env_update_op * value
 
 and value = value_kind with_pos
 
 type opamfile_section =
-  { section_kind : string with_pos
-  ; section_name : string with_pos option
-  ; section_items : opamfile_item list with_pos
+  { section_kind : string
+  ; section_name : string option
+  ; section_items : opamfile_item list
   }
 
 and opamfile_item_kind =
   | Section of opamfile_section
-  | Variable of string with_pos * value
+  | Variable of string * value
 
 and opamfile_item = opamfile_item_kind with_pos
 

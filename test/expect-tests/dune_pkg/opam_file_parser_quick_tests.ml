@@ -431,14 +431,14 @@ let strip_pos (v : OpamParserTypes.value) =
     let pelem =
       match v.pelem with
       | Bool _ | Int _ | String _ | Ident _ -> v.pelem
-      | Relop (op, a, b) -> Relop ({ op with pos = np }, go a, go b)
-      | Prefix_relop (op, a) -> Prefix_relop ({ op with pos = np }, go a)
-      | Logop (op, a, b) -> Logop ({ op with pos = np }, go a, go b)
-      | Pfxop (op, a) -> Pfxop ({ op with pos = np }, go a)
-      | List l -> List { pos = np; pelem = List.map ~f:go l.pelem }
-      | Group g -> Group { pos = np; pelem = List.map ~f:go g.pelem }
-      | Option (a, l) -> Option (go a, { pos = np; pelem = List.map ~f:go l.pelem })
-      | Env_binding (a, op, b) -> Env_binding (go a, { op with pos = np }, go b)
+      | Relop (op, a, b) -> Relop (op, go a, go b)
+      | Prefix_relop (op, a) -> Prefix_relop (op, go a)
+      | Logop (op, a, b) -> Logop (op, go a, go b)
+      | Pfxop (op, a) -> Pfxop (op, go a)
+      | List l -> List (List.map ~f:go l)
+      | Group g -> Group (List.map ~f:go g)
+      | Option (a, l) -> Option (go a, List.map ~f:go l)
+      | Env_binding (a, op, b) -> Env_binding (go a, op, go b)
     in
     { pos = np; pelem }
   in
@@ -451,14 +451,9 @@ let strip_opamfile_pos (f : OpamParserTypes.opamfile) =
   let rec go_item it =
     let pelem =
       match it.pelem with
-      | Variable (k, v) -> Variable ({ k with pos = np }, strip_pos v)
+      | Variable (k, v) -> Variable (k, strip_pos v)
       | Section s ->
-        Section
-          { section_kind = { s.section_kind with pos = np }
-          ; section_name = Option.map s.section_name ~f:(fun n -> { n with pos = np })
-          ; section_items =
-              { pos = np; pelem = List.map ~f:go_item s.section_items.pelem }
-          }
+        Section { s with section_items = List.map ~f:go_item s.section_items }
     in
     { pos = np; pelem }
   in
@@ -472,16 +467,16 @@ let rec value_has_newline (v : OpamParserTypes.value) =
   | Relop (_, a, b) | Logop (_, a, b) | Env_binding (a, _, b) ->
     value_has_newline a || value_has_newline b
   | Prefix_relop (_, a) | Pfxop (_, a) -> value_has_newline a
-  | List l | Group l -> List.exists l.pelem ~f:value_has_newline
-  | Option (a, l) -> value_has_newline a || List.exists l.pelem ~f:value_has_newline
+  | List l | Group l -> List.exists l ~f:value_has_newline
+  | Option (a, l) -> value_has_newline a || List.exists l ~f:value_has_newline
 ;;
 
 let rec item_has_newline (it : OpamParserTypes.opamfile_item) =
   match it.pelem with
   | Variable (_, v) -> value_has_newline v
   | Section s ->
-    Option.exists s.section_name ~f:(fun n -> String.contains n.pelem '\n')
-    || List.exists s.section_items.pelem ~f:item_has_newline
+    Option.exists s.section_name ~f:(fun n -> String.contains n '\n')
+    || List.exists s.section_items ~f:item_has_newline
 ;;
 
 let file_has_newline (f : OpamParserTypes.opamfile) =

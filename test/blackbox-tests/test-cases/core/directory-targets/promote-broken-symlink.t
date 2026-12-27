@@ -13,13 +13,5 @@ of failing.
   > EOF
 
   $ dune build out
-  File "dune", lines 1-4, characters 0-105:
-  1 | (rule
-  2 |  (targets (dir out))
-  3 |  (mode promote)
-  4 |  (action (bash "mkdir -p out/sub && echo hello > out/sub/a")))
-  Error: out/sub/.#a.dune-temp: No such file or directory
-  [1]
   $ cat out/sub/a
-  cat: out/sub/a: No such file or directory
-  [1]
+  hello

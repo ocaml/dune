@@ -163,26 +163,32 @@ let promote ~(targets : _ Targets.Produced.t) ~(promote : Rule.Promote.t) ~promo
     let dst_dir = relocate dir in
     if not (Path.Source.is_root dst_dir)
     then if promote_until_clean then To_delete.add dst_dir else To_delete.remove dst_dir;
-    (* It is OK to use [Untracked.path_stat] on [dst_dir] here because below we
-       will use [Fs_memo.dir_contents] to subscribe to [dst_dir]'s contents, so
-       Dune will notice its deletion. Furthermore, if we used a tracked version,
-       [Path.mkdir_p] below would generate an unnecessary file-system event. *)
-    match Fs_memo.Untracked.path_stat (In_source_dir dst_dir) with
-    | Ok { st_kind = S_DIR; _ } -> ()
-    | Error (ENOENT, _, _) -> Path.mkdir_p (Path.source dst_dir)
-    | Ok _ | Error _ ->
+    let dst_dir = Path.source dst_dir in
+    let replace_with_dir () =
       (* Try to delete any unexpected stuff out of the way. In future, we might
          want to make this aggressive cleaning behaviour conditional. *)
-      let dst_dir = Path.source dst_dir in
-      (match
-         Unix_error.Detailed.catch
-           (fun () ->
-              Fpath.unlink_no_err (Path.to_string dst_dir);
-              Path.mkdir_p dst_dir)
-           ()
-       with
-       | Ok () -> ()
-       | Error unix_error -> directory_target_error ~unix_error ~dst_dir [])
+      match
+        Unix_error.Detailed.catch
+          (fun () ->
+             Fpath.unlink_no_err (Path.to_string dst_dir);
+             Path.mkdir_p dst_dir)
+          ()
+      with
+      | Ok () -> ()
+      | Error unix_error -> directory_target_error ~unix_error ~dst_dir []
+    in
+    (* Use [Path.Untracked.lstat] rather than [Fs_memo.Untracked.path_stat]:
+       below we subscribe via [Fs_memo.dir_contents], we avoid polluting
+       [Fs_cache.Untracked.path_stat] with a pre-creation [ENOENT], and [lstat]
+       detects broken symlinks so they can be unlinked before [Path.mkdir_p]. *)
+    match Path.Untracked.lstat dst_dir with
+    | Ok { st_kind = S_DIR; _ } -> ()
+    | Error (ENOENT, _, _) -> Path.mkdir_p dst_dir
+    | Ok { st_kind = S_LNK; _ } ->
+      (match Path.Untracked.stat dst_dir with
+       | Ok { st_kind = S_DIR; _ } -> ()
+       | Ok _ | Error _ -> replace_with_dir ())
+    | Ok _ | Error _ -> replace_with_dir ()
   in
   (* Here we know that the promotion directory exists but we may need to create
      additional subdirectories for [targets.dirs]. *)

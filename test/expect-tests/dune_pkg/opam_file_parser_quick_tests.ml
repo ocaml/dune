@@ -483,10 +483,7 @@ let file_has_newline (f : OpamParserTypes.opamfile) =
   List.exists f.file_contents ~f:item_has_newline
 ;;
 
-let normalize_opam opam =
-  let extensions = Stdune.String.Map.map (OpamFile.OPAM.extensions opam) ~f:strip_pos in
-  opam |> OpamFile.OPAM.with_format_errors [] |> OpamFile.OPAM.with_extensions extensions
-;;
+let normalize_opam opam = OpamFile.OPAM.with_format_errors [] opam
 
 let check_file_roundtrip ~filename s =
   match parse_file ~filename s with

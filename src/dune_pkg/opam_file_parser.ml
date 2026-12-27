@@ -1157,7 +1157,14 @@ let ast_try (t : Lexer.t) f x =
 ;;
 
 let ast_pkgname t v = ast_try t OpamPackage.name_of_opam_string (ast_string t v)
-let ast_basename t v = ast_string t v
+
+let parse_local_path (t : Lexer.t) s =
+  match Path.Local.parse_string_result s with
+  | Ok p -> p
+  | Error `Outside_the_workspace -> field_error t "path escapes source directory"
+;;
+
+let ast_local_path t v = parse_local_path t (ast_string t v)
 let ast_url t v = ast_try t OpamUrl.of_string (ast_string t v)
 
 let ast_hash t v =
@@ -1304,7 +1311,7 @@ type opam_state =
   ; mutable url : OpamFile.URL.t option
   ; mutable x_subpath : value option
   ; mutable x_locked : value option
-  ; mutable extra_sources : (string * OpamFile.URL.t) list
+  ; mutable extra_sources : (Path.Local.t * OpamFile.URL.t) list
   ; mutable format_errors : (string * OpamFile.bad_format) list
   ; mutable trap_exceptions : bool
   ; mutable cur_key_id : int
@@ -1339,7 +1346,7 @@ let parse_rare_field (t : Lexer.t) (st : opam_state) key_id : unit =
      | 18 ->
        st.rare_opam <- { opam with env = ast_map_list ~depth:2 t (ast_env_binding t) v }
      | 23 ->
-       st.rare_opam <- { opam with substs = ast_map_list ~depth:1 t (ast_basename t) v }
+       st.rare_opam <- { opam with substs = ast_map_list ~depth:1 t (ast_local_path t) v }
      | 24 ->
        st.rare_opam
        <- { opam with
@@ -1349,7 +1356,7 @@ let parse_rare_field (t : Lexer.t) (st : opam_state) key_id : unit =
                 t
                 (fun x ->
                    let a, b = ast_option_pair x in
-                   ast_basename t a, ast_opt_filter t b)
+                   ast_local_path t a, ast_opt_filter t b)
                 v
           }
      | 25 ->
@@ -1375,7 +1382,7 @@ let parse_rare_field (t : Lexer.t) (st : opam_state) key_id : unit =
      | 39 ->
        let parse_opt_basename = function
          | [] -> None
-         | [ x ] -> Some (ast_basename t x)
+         | [ x ] -> Some (ast_local_path t x)
          | _ -> field_error t "expected basename"
        in
        st.rare_opam
@@ -1397,7 +1404,7 @@ let parse_rare_field (t : Lexer.t) (st : opam_state) key_id : unit =
                    let base =
                      match b with
                      | Some b -> b
-                     | None -> OpamUrl.basename u
+                     | None -> parse_local_path t (OpamUrl.basename u)
                    in
                    base, OpamFile.URL.create ~checksum:[ h ] u)
                 v
@@ -1527,18 +1534,28 @@ let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_
        <- skip_section_err t "extra-source" item_start "missing extra-source name"
           :: st.format_errors
      | Some sname ->
-       if List.exists st.extra_sources ~f:(fun (b, _) -> String.equal b sname)
-       then
-         st.format_errors
-         <- skip_section_err t "extra-source" item_start "Duplicate section extra-source"
-            :: st.format_errors
-       else (
-         match parse_url_section t ~sec_start:item_start with
-         | Error sec_stop ->
-           st.format_errors
-           <- mk_err t "extra-source" item_start sec_stop "missing URL"
-              :: st.format_errors
-         | Ok (url, _) -> st.extra_sources <- (sname, url) :: st.extra_sources))
+       (match Path.Local.parse_string_result sname with
+        | Error `Outside_the_workspace ->
+          st.format_errors
+          <- skip_section_err t "extra-source" item_start "path escapes source directory"
+             :: st.format_errors
+        | Ok path ->
+          if List.exists st.extra_sources ~f:(fun (b, _) -> Path.Local.equal b path)
+          then
+            st.format_errors
+            <- skip_section_err
+                 t
+                 "extra-source"
+                 item_start
+                 "Duplicate section extra-source"
+               :: st.format_errors
+          else (
+            match parse_url_section t ~sec_start:item_start with
+            | Error sec_stop ->
+              st.format_errors
+              <- mk_err t "extra-source" item_start sec_stop "missing URL"
+                 :: st.format_errors
+            | Ok (url, _) -> st.extra_sources <- (path, url) :: st.extra_sources)))
   | _ ->
     let k = Bytes.sub_string_unchecked t.raw_buf ~pos:item_start ~len:item_len in
     st.format_errors
@@ -1698,7 +1715,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     match st.extra_sources with
     | [] -> base.extra_sources
     | [ _ ] as l -> l
-    | entries -> List.sort entries ~compare:(fun (x, _) (y, _) -> String.compare x y)
+    | entries -> List.sort entries ~compare:(fun (x, _) (y, _) -> Path.Local.compare x y)
   in
   let flags = OpamFile.OPAM.flags_of_tags ~init:base.flags st.tags in
   OpamFile.OPAM.post_parse

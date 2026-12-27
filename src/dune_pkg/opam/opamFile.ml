@@ -198,10 +198,10 @@ module OPAM = struct
     ; env : env_update list
     ; build : command list
     ; install : command list
-    ; substs : string list
-    ; patches : (string * OpamFilter.t option) list
+    ; substs : Stdune.Path.Local.t list
+    ; patches : (Stdune.Path.Local.t * OpamFilter.t option) list
     ; build_env : env_update list
-    ; extra_sources : (string * URL.t) list
+    ; extra_sources : (Stdune.Path.Local.t * URL.t) list
     ; depexts : (Sys_pkg.Set.t * OpamFilter.t) list
     ; pin_depends : (OpamPackage.t * Dune_lang.Url.t) list
     ; url : URL.t option

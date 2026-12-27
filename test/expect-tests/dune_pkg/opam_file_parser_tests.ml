@@ -704,3 +704,169 @@ x-locked: true|}
     x-locked-bool: Bad_format: Field x-locked must be a bool
     |}]
 ;;
+
+let%expect_test
+    "bug: parse_dot_config, OpamPrinter, Layer 1 opam-version, and error Loc.t spans"
+  =
+  let show_dot_config label contents =
+    match Parser.parse_dot_config ~contents ~filename:"/pkg.config" with
+    | vars ->
+      let s =
+        List.map vars ~f:(fun (k, v) ->
+          let v =
+            match v with
+            | OpamFilter.B b -> string_of_bool b
+            | S s -> Printf.sprintf "%S" s
+            | L l -> "[" ^ String.concat ~sep:"," l ^ "]"
+          in
+          Dune_lang.Package_variable_name.to_string k ^ "=" ^ v)
+        |> String.concat ~sep:", "
+      in
+      Printf.printf "%s: OK [%s]\n" label s
+    | exception OpamFile.Bad_format (_, msg) ->
+      Printf.printf "%s: Bad_format %s\n" label msg
+    | exception OpamFile.Bad_version (_, msg) ->
+      Printf.printf "%s: Bad_version %s\n" label msg
+  in
+  show_dot_config
+    "dot-config-1.2"
+    {|opam-version: "1.2"
+foo: "bar"|};
+  show_dot_config "dot-config-versionless-2.0" {|variables { foo: "bar" }|};
+  (* OpamPrinter.nopatch_version / nopatch on dotted prerelease *)
+  let maj, min = OpamPrinter.nopatch "2.1~rc.1" in
+  Printf.printf
+    "nopatch 2.1~rc.1: str=%S pair=(%d,%d)\n"
+    (OpamPrinter.nopatch_version "2.1~rc.1")
+    maj
+    min;
+  (match
+     Parser.parse
+       ~filename:"rc.opam"
+       {|name: "x"
+opam-version: "2.1~rc.1"|}
+   with
+   | _ -> Printf.printf "late-2.1~rc.1: OK (should reject)\n"
+   | exception Parser.Parse_error (_, msg) ->
+     Printf.printf "late-2.1~rc.1: Parse_error %s\n" msg);
+  (* OpamPrinter.format_items blank line on elided empty list *)
+  let elided =
+    OpamPrinter.opamfile
+      { file_name = "elide.opam"
+      ; file_contents =
+          [ { pos = Loc.none
+            ; pelem = Variable ("a", { pos = Loc.none; pelem = String "1" })
+            }
+          ; { pos = Loc.none
+            ; pelem = Variable ("b", { pos = Loc.none; pelem = List [] })
+            }
+          ; { pos = Loc.none
+            ; pelem = Variable ("c", { pos = Loc.none; pelem = String "2" })
+            }
+          ]
+      }
+  in
+  Printf.printf "elided-list: %S\n" elided;
+  (* OpamPrinter.escape_string drops \r on round-trip *)
+  let crlf_printed = OpamPrinter.value { pos = Loc.none; pelem = String "a\r\nb" } in
+  let crlf_reparsed =
+    match (Parser.parse_value ~filename:"<v>" crlf_printed).pelem with
+    | String s -> s
+    | _ -> "<non-string>"
+  in
+  Printf.printf "crlf-roundtrip: printed=%S reparsed=%S\n" crlf_printed crlf_reparsed;
+  (* Layer 1 opam-version vs OpamPrinter *)
+  (match
+     Parser.parse
+       ~filename:"v21.opam"
+       {|opam-version: "2.1"
+opam-version: 1|}
+   with
+   | ast ->
+     (match OpamPrinter.opamfile ast with
+      | _ -> Printf.printf "dup-nonstring-2.1: OK\n"
+      | exception exn ->
+        Printf.printf
+          "dup-nonstring-2.1: parse OK, printer EXN %s\n"
+          (Printexc.to_string exn))
+   | exception Parser.Parse_error (_, msg) ->
+     Printf.printf "dup-nonstring-2.1: Parse_error %s\n" msg);
+  (match
+     Parser.parse
+       ~filename:"v21opt.opam"
+       {|opam-version: "2.1" { foo }
+opam-version: "2.0"|}
+   with
+   | _ -> Printf.printf "opt-2.1: OK\n"
+   | exception Parser.Parse_error (_, msg) ->
+     Printf.printf "opt-2.1: Parse_error %s\n" msg);
+  (* Opam_file.opam_file_of_string_exn relative path becomes absolute in Loc.t *)
+  (match
+     Opam_file.opam_file_of_string_exn
+       ~contents:
+         {|opam-version: "2.0"
+name: |}
+       (Path.of_string "rel/foo.opam")
+   with
+   | _ -> Printf.printf "opam_file_loc: UNEXPECTED OK\n"
+   | exception User_error.E msg ->
+     let fname =
+       match msg.loc with
+       | None -> "<none>"
+       | Some loc -> (Loc.start loc).pos_fname
+     in
+     Printf.printf
+       "opam_file_loc: is_relative=%b suffix=%b\n"
+       (Filename.is_relative fname)
+       (String.ends_with ~suffix:"rel/foo.opam" fname));
+  (* Layer 2 off-by-one-token Loc.t spans *)
+  let show_loc = function
+    | None -> "<none>"
+    | Some loc ->
+      let s = Loc.start loc in
+      let e = Loc.stop loc in
+      Printf.sprintf
+        "%d:%d-%d:%d"
+        s.pos_lnum
+        (s.pos_cnum - s.pos_bol)
+        e.pos_lnum
+        (e.pos_cnum - e.pos_bol)
+  in
+  let opam_bad_name =
+    Parser.parse_opam_file
+      ~contents:
+        {|opam-version: "2.0"
+name: 123
+synopsis: "bar"|}
+      ~filename:"/span.opam"
+  in
+  List.iter (OpamFile.OPAM.format_errors opam_bad_name) ~f:(fun (k, (loc, m)) ->
+    Printf.printf "bad-name-span: %s @ %s (%s)\n" k (show_loc loc) m);
+  (match
+     Parser.parse_opam_file
+       ~contents:
+         {|name: "foo"
+opam-version: "2.1"
+synopsis: "bar"|}
+       ~filename:"/span2.opam"
+   with
+   | _ -> Printf.printf "late-v21-span: UNEXPECTED OK\n"
+   | exception OpamFile.Bad_format (loc, m) ->
+     Printf.printf "late-v21-span: Bad_format @ %s (%s)\n" (show_loc loc) m
+   | exception OpamFile.Bad_version (loc, m) ->
+     Printf.printf "late-v21-span: Bad_version @ %s (%s)\n" (show_loc loc) m);
+  [%expect
+    {|
+    dot-config-1.2: OK [opam-version="1.2", foo="bar"]
+    dot-config-versionless-2.0: Bad_format expected variable binding
+    nopatch 2.1~rc.1: str="2.1~rc" pair=(0,0)
+    late-2.1~rc.1: OK (should reject)
+    elided-list: "a: \"1\"\n\nc: \"2\""
+    crlf-roundtrip: printed="\"\"\"\na\r\nb\"\"\"" reparsed="\na\nb"
+    dup-nonstring-2.1: parse OK, printer EXN Invalid_argument("OpamPrinter.items")
+    opt-2.1: Parse_error opam-version cannot be repeated
+    opam_file_loc: is_relative=false suffix=true
+    bad-name-span: name @ 3:0-3:8 (expected string)
+    late-v21-span: Bad_format @ 2:0-3:8 (opam-version must be the first non-comment line)
+    |}]
+;;

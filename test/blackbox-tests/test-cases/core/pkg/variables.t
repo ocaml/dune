@@ -93,3 +93,21 @@ binding should be used:
 
   $ build_pkg usetwice 2>&1 | grep 'Map.of_list_exn\|x:'
   x: first
+
+Bug: unsupported opam-version in .config escapes as an internal crash:
+
+  $ make_lockpkg badver <<'EOF'
+  > (version 0.0.1)
+  > (build
+  >  (system "\| cat >badver.config <<EOF
+  >          "\| opam-version: "2.1"
+  >          "\| variables { x: "1" }
+  >          "\| EOF
+  >  ))
+  > EOF
+
+  $ build_pkg badver 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:' | dune_cmd subst '_build/\.sandbox/[^/]+/' '_build/.sandbox/$HASH/' | head -n 3
+  Error: exception In
+  _build/.sandbox/$HASH/_private/default/.pkg/badver/source/badver.config:
+  unsupported or missing file format version; should be 2.0 or older
+  [1]

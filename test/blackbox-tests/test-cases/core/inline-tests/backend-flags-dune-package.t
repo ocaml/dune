@@ -48,42 +48,27 @@ with the same meaning.
 
   $ setup diff '("foo" bar \ bar)'
   $ test_backend diff
-    (flags ((foo bar) \ (bar)))
+    (flags ("foo" bar \ bar))
   Entering directory 'consumer_diff'
-  File "$TESTCASE_ROOT/backend_diff/_build/install/default/lib/backend_diff/dune-package", line 30, characters 11-14:
-  30 |   (flags ((foo bar) \ (bar)))
-                  ^^^
-  Error: This atom must be quoted because it is the first element of a list and
-  doesn't start with - or:
-  -> required by _build/default/.foo.inline-tests/inline-test-runner.bc
-  -> required by alias runtest-foo in dune:3
-  -> required by alias runtest in dune:1
+  args: [foo]
   Leaving directory 'consumer_diff'
-  [1]
 
 2. Quoted ":foo" atom:
 
   $ setup colon '":foo"'
   $ test_backend colon
-    (flags :foo)
+    (flags ":foo")
   Entering directory 'consumer_colon'
-  File "$TESTCASE_ROOT/backend_colon/_build/install/default/lib/backend_colon/dune-package", line 30, characters 9-13:
-  30 |   (flags :foo)
-                ^^^^
-  Error: undefined symbol :foo
-  -> required by _build/default/.foo.inline-tests/inline-test-runner.bc
-  -> required by alias runtest-foo in dune:3
-  -> required by alias runtest in dune:1
+  args: [:foo]
   Leaving directory 'consumer_colon'
-  [1]
 
 3. Quoted "\\" atom:
 
   $ setup backslash '"\\"'
   $ test_backend backslash
-    (flags \)
+    (flags "\\")
   Entering directory 'consumer_backslash'
-  args: []
+  args: [\]
   Leaving directory 'consumer_backslash'
 
 4. Literal ":standard" must stay quoted so it is not re-interpreted as the
@@ -91,7 +76,7 @@ with the same meaning.
 
   $ setup standard '":standard"'
   $ test_backend standard
-    (flags :standard)
+    (flags ":standard")
   Entering directory 'consumer_standard'
-  args: []
+  args: [:standard]
   Leaving directory 'consumer_standard'

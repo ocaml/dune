@@ -71,15 +71,10 @@ let%expect_test "Ordered_set_lang.Unexpanded.encode round-trip quoting" =
   roundtrip "lit-colon" {|(":foo")|};
   [%expect
     {|
-    nested-list: encoded=((b)) ERROR: File "<test>", line 1, characters 2-3:
-    Error: This atom must be quoted because it is the first element of a list and
-    doesn't start with - or:
-    nested-diff: encoded=(((a) \ (b))) ERROR: File "<test>", line 1, characters 3-4:
-    Error: This atom must be quoted because it is the first element of a list and
-    doesn't start with - or:
-    lit-standard: encoded=(:standard) equal=false has_standard=true
-    lit-backslash: encoded=(\) equal=false has_standard=false
-    lit-colon: encoded=(:foo) ERROR: File "<test>", line 1, characters 1-5:
-    Error: undefined symbol :foo
+    nested-list: encoded=(("b")) equal=true has_standard=false
+    nested-diff: encoded=(("a" \ b)) equal=true has_standard=false
+    lit-standard: encoded=(":standard") equal=true has_standard=false
+    lit-backslash: encoded=("\\") equal=true has_standard=false
+    lit-colon: encoded=(":foo") equal=true has_standard=false
     |}]
 ;;

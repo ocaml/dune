@@ -16,8 +16,10 @@ under _doc_new/odoc or _doc_new/index is under a directory target.
   > EOF
 
   $ dune build @check
-  Error: Dependency cycle between:
-     Computing directory contents of _build/default
+  File "dune", line 2, characters 12-39:
+  2 | (copy_files _doc_new/odoc/nonexistent/*)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Cannot find directory: _doc_new/odoc/nonexistent
   [1]
 
   $ cat > dune <<EOF
@@ -26,6 +28,8 @@ under _doc_new/odoc or _doc_new/index is under a directory target.
   > EOF
 
   $ dune build @check
-  Error: Dependency cycle between:
-     Computing directory contents of _build/default
+  File "dune", line 2, characters 12-40:
+  2 | (copy_files _doc_new/index/nonexistent/*)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Cannot find directory: _doc_new/index/nonexistent
   [1]

@@ -554,3 +554,153 @@ let%expect_test "bug: Opam_repo.all_packages_versions_map with non-opam package 
     "/abs": Code_error ("Local.relative: received absolute path", { t = "packages"; path = "/abs" })
     |}]
 ;;
+
+let%expect_test
+    "bug: OPAM parser empty lists, depexts, commands, 2.0.x, flags, and x-fields"
+  =
+  let parse contents =
+    match Parser.parse_opam_file ~contents ~filename:"/fields.opam" with
+    | opam -> Ok opam
+    | exception OpamFile.Bad_format (_, msg) -> Error ("Bad_format: " ^ msg)
+    | exception OpamFile.Bad_version (_, msg) -> Error ("Bad_version: " ^ msg)
+  in
+  let show_errs opam =
+    OpamFile.OPAM.format_errors opam
+    |> List.map ~f:(fun (k, (_, m)) -> k ^ ": " ^ m)
+    |> String.concat ~sep:"; "
+  in
+  (* 1. ast_unwrap_list_depth on empty [] *)
+  (match
+     parse
+       {|opam-version: "2.0"
+depexts: []
+setenv: []
+build-env: []
+pin-depends: []
+extra-sources: []|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "empty-lists: depexts=%d errs=[%s]\n"
+       (List.length (OpamFile.OPAM.depexts opam))
+       (show_errs opam)
+   | Error e -> Printf.printf "empty-lists: %s\n" e);
+  (* 2. ast_depexts unbracketed single string *)
+  List.iter
+    [ ( "depexts-single"
+      , {|opam-version: "2.0"
+depexts: [ "git" {os = "linux"} ]|}
+      )
+    ; ( "depexts-mixed"
+      , {|opam-version: "2.0"
+depexts: [ ["foo"] {os = "linux"} "bar" {os = "macos"} ]|}
+      )
+    ; ( "depexts-v1-unbracketed"
+      , {|opam-version: "1.2"
+depexts: [ [ "ubuntu" ["libfoo"] ] ]|}
+      )
+    ]
+    ~f:(fun (label, contents) ->
+      match parse contents with
+      | Ok opam ->
+        Printf.printf
+          "%s: depexts=%d errs=[%s]\n"
+          label
+          (List.length (OpamFile.OPAM.depexts opam))
+          (show_errs opam)
+      | Error e -> Printf.printf "%s: %s\n" label e);
+  (* 3. parse_commands on empty [] *)
+  (match
+     parse
+       {|opam-version: "2.0"
+build: []
+install: []|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "empty-commands: build=%d install=%d\n"
+       (List.length (OpamFile.OPAM.build opam))
+       (List.length (OpamFile.OPAM.install opam))
+   | Error e -> Printf.printf "empty-commands: %s\n" e);
+  (* 4. opam-version 2.0.1 vs url.subpath and x-subpath *)
+  (match
+     parse
+       {|opam-version: "2.0.1"
+x-subpath: "pkg"
+url { src: "https://example.com/a.tar.gz" }|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "v2.0.1-x-subpath: subpath=%s avail=%s\n"
+       (OpamFile.OPAM.url opam
+        |> Option.bind ~f:OpamFile.URL.subpath
+        |> Option.value ~default:"None")
+       (OpamFilter.to_string (OpamFile.OPAM.available opam))
+   | Error e -> Printf.printf "v2.0.1-x-subpath: %s\n" e);
+  (match
+     parse
+       {|opam-version: "2.0.1"
+url {
+  src: "https://example.com/a.tar.gz"
+  subpath: "pkg"
+}|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "v2.0.1-url-subpath: OK subpath=%s\n"
+       (OpamFile.OPAM.url opam
+        |> Option.bind ~f:OpamFile.URL.subpath
+        |> Option.value ~default:"None")
+   | Error e -> Printf.printf "v2.0.1-url-subpath: %s\n" e);
+  (* 5. flags_of_tags leaks Pkgflag_Unknown and duplicates *)
+  (match
+     parse
+       {|opam-version: "2.0"
+flags: [avoid-version]
+tags: ["flags:avoid-version" "flags:unknown"]|}
+   with
+   | Ok opam ->
+     let flags =
+       OpamFile.OPAM.flags opam
+       |> List.map ~f:OpamFile.string_of_pkg_flag
+       |> String.concat ~sep:","
+     in
+     Printf.printf "flags-of-tags: [%s]\n" flags
+   | Error e -> Printf.printf "flags-of-tags: %s\n" e);
+  (* 6. duplicate x-subpath and x-locked error message *)
+  (match
+     parse
+       {|opam-version: "2.0"
+x-subpath: 123
+x-subpath: "ok"
+url { src: "https://example.com/a.tar.gz" }|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "dup-x-subpath: OK subpath=%s errs=[%s]\n"
+       (OpamFile.OPAM.url opam
+        |> Option.bind ~f:OpamFile.URL.subpath
+        |> Option.value ~default:"None")
+       (show_errs opam)
+   | Error e -> Printf.printf "dup-x-subpath: %s\n" e);
+  (match
+     parse
+       {|opam-version: "2.0"
+x-locked: true|}
+   with
+   | Ok _ -> Printf.printf "x-locked-bool: UNEXPECTED OK\n"
+   | Error e -> Printf.printf "x-locked-bool: %s\n" e);
+  [%expect
+    {|
+    empty-lists: depexts=1 errs=[extra-sources: expected pair; pin-depends: expected pair; build-env: expected env-binding; setenv: expected env-binding]
+    depexts-single: depexts=0 errs=[depexts: expected pair]
+    depexts-mixed: depexts=0 errs=[depexts: expected list]
+    depexts-v1-unbracketed: depexts=0 errs=[depexts: expected pair]
+    empty-commands: build=1 install=1
+    v2.0.1-x-subpath: subpath=None avail=true
+    v2.0.1-url-subpath: OK subpath=pkg
+    flags-of-tags: [unknown,avoid-version,avoid-version]
+    dup-x-subpath: OK subpath=ok errs=[]
+    x-locked-bool: Bad_format: Field x-locked must be a bool
+    |}]
+;;

@@ -12,10 +12,6 @@
 type relop = Dune_lang.Relop.t
 type version_constraint = relop * OpamPackage.Version.t
 type atom = Dune_lang.Package_name.t * version_constraint option
-type 'a conjunction = 'a list
-type 'a disjunction = 'a list
-type 'a cnf = 'a list list
-type 'a dnf = 'a list list
 
 type 'a formula =
   | Empty

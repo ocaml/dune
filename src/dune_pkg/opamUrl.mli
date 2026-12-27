@@ -14,9 +14,6 @@ val is_local : t -> bool
    those cases, it will raise a [User_error]. *)
 val classify : t -> Loc.t -> [ `Path of Path.t | `Git | `Archive ]
 
-module Map : Map.S with type key = t
-module Set : Set.S with type elt = t and type 'a map = 'a Map.t
-
 type resolve =
   | Resolved of Rev_store.Object.resolved
   | Unresolved of Rev_store.Object.t

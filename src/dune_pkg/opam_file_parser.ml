@@ -426,7 +426,7 @@ let[@inline never] parse_url_slow backend (t : Lexer.t) (buf : bytes) off len : 
   let s = Bytes.sub_string_unchecked buf ~pos:off ~len in
   try
     match backend with
-    | None -> OpamUrl.parse ~handle_suffix:false ~from_file:true s
+    | None -> OpamUrl.parse ~handle_suffix:false s
     | Some b -> OpamUrl.parse ~backend:b ~handle_suffix:false s
   with
   | Failure msg | Invalid_argument msg | OpamUrl.Parse_error msg -> field_error t msg
@@ -1709,7 +1709,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
   let conflicts =
     if not (is_seen st 14)
     then st.conflicts
-    else OpamFile.OPAM.cleanup_conflicts opam_version st.conflicts
+    else OpamFile.OPAM.cleanup_conflicts st.conflicts
   in
   let extra_sources =
     match st.extra_sources with

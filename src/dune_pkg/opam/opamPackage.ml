@@ -29,7 +29,6 @@ module Version = struct
   ;;
 
   let compare a b = OpamVersionCompare.compare a b
-  let equal v1 v2 = compare v1 v2 = 0
 
   module Map = struct
     include Map.Make (struct

@@ -210,57 +210,6 @@ Package which has boolean where string was expected. This should be caught while
    (all_platforms
     (foo bar baz)))
 
-Test that if opam filter translation is disabled the output doesn't contain any translated filters:
-  $ solve exercise-filters
-  Solution for dune.lock:
-  - bar.0.0.1
-  - baz.0.0.1
-  - exercise-filters.0.0.1
-  - foo.0.0.1
-  $ cat ${default_lock_dir}/exercise-filters.0.0.1.pkg
-  (version 0.0.1)
-  
-  (build
-   (all_platforms
-    ((action
-      (progn
-       (when %{pkg-self:foo} (run echo a))
-       (when
-        (and_absorb_undefined_var %{pkg-self:foo} %{pkg-self:bar})
-        (run echo b))
-       (when
-        (and_absorb_undefined_var
-         %{pkg-self:foo}
-         %{pkg-self:bar}
-         %{pkg-self:baz})
-        (run echo c))
-       (when
-        (or_absorb_undefined_var %{pkg-self:foo} %{pkg-self:bar})
-        (run echo d))
-       (when
-        (or_absorb_undefined_var
-         %{pkg-self:foo}
-         (and_absorb_undefined_var %{pkg-self:bar} %{pkg-self:baz}))
-        (run echo e))
-       (when
-        (and_absorb_undefined_var
-         (or_absorb_undefined_var %{pkg-self:foo} %{pkg-self:bar})
-         %{pkg-self:baz})
-        (run echo f))
-       (when (= %{pkg-self:foo} %{pkg-self:bar}) (run echo b))
-       (when (< %{pkg-self:version} 1.0) (run echo g))
-       (run echo i)
-       (run echo j)
-       (when %{pkg:foo:installed} (run echo k))
-       (when (< %{pkg:foo:version} 0.4) (run echo l))
-       (when
-        (and %{pkg:foo:installed} %{pkg:bar:installed} %{pkg:baz:installed})
-        (run echo m)))))))
-  
-  (depends
-   (all_platforms
-    (foo bar baz)))
-
   $ solve exercise-term-filters
   Solution for dune.lock:
   - bar.0.0.1

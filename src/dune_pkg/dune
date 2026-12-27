@@ -43,5 +43,4 @@
   dune_vcs
   build_info
   sat
-  unix
-  xdg))
+  unix))

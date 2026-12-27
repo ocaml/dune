@@ -18,15 +18,12 @@ type bad_format = Stdune.Loc.t option * string
 exception Bad_format of bad_format
 exception Bad_version of bad_format
 
-val bad_format : ?pos:Stdune.Loc.t -> ('a, unit, string, 'b) format4 -> 'a
 val bad_version : ?pos:Stdune.Loc.t -> ('a, unit, string, 'b) format4 -> 'a
 val string_of_bad_format : ?file:string -> exn -> string
 
 module Sys_pkg : sig
   type t
 
-  val compare : t -> t -> int
-  val equal : t -> t -> bool
   val of_string : string -> t
   val to_string : t -> string
 
@@ -150,10 +147,7 @@ module OPAM : sig
     -> OpamFilter.filtered_formula
     -> OpamFilter.filtered_formula
 
-  val cleanup_conflicts
-    :  string
-    -> OpamFilter.filtered_formula
-    -> OpamFilter.filtered_formula
+  val cleanup_conflicts : OpamFilter.filtered_formula -> OpamFilter.filtered_formula
 
   val post_parse
     :  filename:string

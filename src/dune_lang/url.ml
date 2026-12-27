@@ -30,8 +30,6 @@ type t =
   ; backend : backend
   }
 
-let empty = { backend = `http; transport = "https"; path = ""; hash = None }
-
 exception Parse_error of string
 
 let parse_error s = raise (Parse_error s)
@@ -118,12 +116,6 @@ let string_of_vc = function
   | `hg -> "hg"
 ;;
 
-let string_of_backend = function
-  | `http -> "http"
-  | `rsync -> "rsync"
-  | #version_control as vc -> string_of_vc vc
-;;
-
 let backend_of_string = function
   | "http" | "https" | "ftp" | "wget" | "curl" -> `http
   | "file" -> `rsync
@@ -163,7 +155,7 @@ let looks_like_ssh_path =
     | Not_found -> None
 ;;
 
-let parse ?backend ?(handle_suffix = true) ?(from_file = true) s =
+let parse ?backend ?(handle_suffix = true) s =
   let vc, transport, path, suffix, hash = split_url s in
   let backend =
     match backend with
@@ -198,8 +190,6 @@ let parse ?backend ?(handle_suffix = true) ?(from_file = true) s =
     | `http, None, _ -> "http", path
     | _, (None | Some ("git" | "hg" | "darcs")), Some path -> "ssh", path
     | _, (None | Some ("hg" | "darcs")), None -> "file", real_path path |> back_to_forward
-    | `rsync, Some "file", _ when not from_file ->
-      "file", real_path path |> back_to_forward
     | _, Some tr, _ -> tr, path
   in
   { transport; path; hash; backend }
@@ -215,7 +205,7 @@ let to_string url =
   in
   match url.backend with
   | #version_control as vc ->
-    let vc = string_of_backend vc in
+    let vc = string_of_vc vc in
     if String.equal url.transport vc
     then Printf.sprintf "%s://%s%s" vc url.path hash
     else Printf.sprintf "%s+%s://%s%s" vc url.transport url.path hash
@@ -275,14 +265,6 @@ let repr =
 ;;
 
 let to_dyn t = Dyn.string (to_string t)
-
-let compare { transport; path; hash; backend } u =
-  let open Ordering.O in
-  let= () = String.compare transport u.transport in
-  let= () = String.compare path u.path in
-  let= () = Option.compare String.compare hash u.hash in
-  Ordering.of_int (Stdlib.compare backend u.backend)
-;;
 
 include (
   Repr.Poly (struct

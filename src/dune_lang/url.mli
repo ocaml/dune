@@ -32,15 +32,12 @@ type t =
   ; backend : backend
   }
 
-val parse : ?backend:backend -> ?handle_suffix:bool -> ?from_file:bool -> string -> t
+val parse : ?backend:backend -> ?handle_suffix:bool -> string -> t
 val of_string : string -> t
 val to_string : t -> string
-val empty : t
 val base_url : t -> string
 val basename : t -> string
-val repr : t Repr.t
 val to_dyn : t -> Dyn.t
-val compare : t -> t -> Ordering.t
 val equal : t -> t -> bool
 val hash : t -> int
 val decode_loc : (Loc.t * t) Decoder.t

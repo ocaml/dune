@@ -88,8 +88,6 @@ module Sys_pkg = struct
     aux 0
   ;;
 
-  let equal s r = compare s r = 0
-
   module Set = struct
     include Set.Make (struct
         type nonrec t = t
@@ -361,7 +359,7 @@ module OPAM = struct
       OpamFormula.ors_to_list depopts |> aux [] |> List.rev |> OpamFormula.ors)
   ;;
 
-  let cleanup_conflicts _opam_version conflicts =
+  let cleanup_conflicts conflicts =
     if is_flat_disj conflicts
     then conflicts
     else

@@ -120,53 +120,45 @@ let filter_ident_of_string s =
            | Some (packages, var) -> get_names packages, var_of_string var, converter)))
 ;;
 
-let to_string ?custom t =
-  let custom ~context ~paren t =
-    match custom with
-    | None -> None
-    | Some f -> f ~context ~paren t
-  in
+let to_string t =
   let rec aux ?(context = `Or) t =
     let paren ?(cond = false) f = if cond then Printf.sprintf "(%s)" f else f in
-    match custom ~context ~paren t with
-    | Some str -> str
-    | None ->
-      (match t with
-       | FBool b -> string_of_bool b
-       | FString s -> Printf.sprintf "%S" s
-       | FIdent (pkgs, var, converter) ->
-         String.concat
-           "+"
-           (List.map
-              (function
-                | None -> "_"
-                | Some p -> Dune_lang.Package_name.to_string p)
-              pkgs)
-         ^ (if pkgs <> [] then ":" else "")
-         ^ Var.to_string var
-         ^
-           (match converter with
-           | Some (it, ifu) -> "?" ^ it ^ ":" ^ ifu
-           | None -> "")
-       | FOp (e, s, f) ->
-         paren
-           ~cond:(context <> `Or && context <> `And)
-           (Printf.sprintf
-              "%s %s %s"
-              (aux ~context:`Relop e)
-              (OpamPrinter.relop s)
-              (aux ~context:`Relop f))
-       | FAnd (e, f) ->
-         paren
-           ~cond:(context <> `Or && context <> `And)
-           (Printf.sprintf "%s & %s" (aux ~context:`And e) (aux ~context:`And f))
-       | FOr (e, f) ->
-         paren ~cond:(context <> `Or) (Printf.sprintf "%s | %s" (aux e) (aux f))
-       | FNot e ->
-         paren ~cond:(context = `Relop) (Printf.sprintf "!%s" (aux ~context:`Not e))
-       | FDefined e ->
-         paren ~cond:(context = `Relop) (Printf.sprintf "?%s" (aux ~context:`Defined e))
-       | FUndef f -> Printf.sprintf "#undefined(%s)" (aux f))
+    match t with
+    | FBool b -> string_of_bool b
+    | FString s -> Printf.sprintf "%S" s
+    | FIdent (pkgs, var, converter) ->
+      String.concat
+        "+"
+        (List.map
+           (function
+             | None -> "_"
+             | Some p -> Dune_lang.Package_name.to_string p)
+           pkgs)
+      ^ (if pkgs <> [] then ":" else "")
+      ^ Var.to_string var
+      ^
+        (match converter with
+        | Some (it, ifu) -> "?" ^ it ^ ":" ^ ifu
+        | None -> "")
+    | FOp (e, s, f) ->
+      paren
+        ~cond:(context <> `Or && context <> `And)
+        (Printf.sprintf
+           "%s %s %s"
+           (aux ~context:`Relop e)
+           (OpamPrinter.relop s)
+           (aux ~context:`Relop f))
+    | FAnd (e, f) ->
+      paren
+        ~cond:(context <> `Or && context <> `And)
+        (Printf.sprintf "%s & %s" (aux ~context:`And e) (aux ~context:`And f))
+    | FOr (e, f) ->
+      paren ~cond:(context <> `Or) (Printf.sprintf "%s | %s" (aux e) (aux f))
+    | FNot e ->
+      paren ~cond:(context = `Relop) (Printf.sprintf "!%s" (aux ~context:`Not e))
+    | FDefined e ->
+      paren ~cond:(context = `Relop) (Printf.sprintf "?%s" (aux ~context:`Defined e))
+    | FUndef f -> Printf.sprintf "#undefined(%s)" (aux f)
   in
   aux t
 ;;
@@ -395,7 +387,7 @@ let rec of_formula atom_f = function
   | Or (a, b) -> FOr (of_formula atom_f a, of_formula atom_f b)
 ;;
 
-let filter_constraints ?default_version ?default env filtered_constraint =
+let filter_constraints ?default env filtered_constraint =
   OpamFormula.partial_eval
     (function
       | Filter flt -> if eval_to_bool ?default env flt then `True else `False
@@ -404,10 +396,7 @@ let filter_constraints ?default_version ?default env filtered_constraint =
            let v = eval_to_string env v in
            `Formula (Atom (relop, OpamPackage.Version.of_string v))
          with
-         | Failure _ ->
-           (match default_version with
-            | None -> `Formula Empty
-            | Some v -> `Formula (Atom (relop, v)))))
+         | Failure _ -> `Formula Empty))
     filtered_constraint
 ;;
 
@@ -421,8 +410,8 @@ let gen_filter_formula constraints filtered_formula =
     filtered_formula
 ;;
 
-let filter_formula ?default_version ?default env ff =
-  gen_filter_formula (filter_constraints ?default_version ?default env) ff
+let filter_formula ?default env ff =
+  gen_filter_formula (filter_constraints ?default env) ff
 ;;
 
 let string_of_filtered_formula =
@@ -466,10 +455,6 @@ let deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev var =
   | _ -> None
 ;;
 
-let filter_deps ~build ~post ?test ?doc ?dev_setup ?dev ?default_version ?default deps =
-  filter_formula
-    ?default_version
-    ?default
-    (deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev)
-    deps
+let filter_deps ~build ~post ?test ?doc ?dev_setup ?dev ?default deps =
+  filter_formula ?default (deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev) deps
 ;;

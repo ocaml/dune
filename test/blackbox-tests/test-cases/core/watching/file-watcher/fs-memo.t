@@ -12,8 +12,7 @@ when necessary.
   $ echo -n 1 > file-1
   $ touch dep
 
-Note that we receive two events for [file-2] because it's first created empty
-and then the contents is written to it.
+Create [file-2] and write contents to it.
 
   $ fs_memo_test "echo -n 2 > file-2"
   ------------------------------------------
@@ -27,14 +26,11 @@ and then the contents is written to it.
   {"cache_type":"dir_contents","path":".","result":"changed"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
   {"cache_type":"dir_contents","path":"file-2","result":"skipped"}
-  {"cache_type":"dir_contents","path":"file-2","result":"skipped"}
   {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"file_digest","path":"file-2","result":"skipped"}
-  {"cache_type":"file_digest","path":"file-2","result":"skipped"}
   {"cache_type":"path_stat","path":".","result":"unchanged"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
-  {"cache_type":"path_stat","path":"file-2","result":"skipped"}
   {"cache_type":"path_stat","path":"file-2","result":"skipped"}
 
 Verify that filesystem cache events are being traced:
@@ -175,19 +171,16 @@ Again, there are two events for [file-4]: for creation and modification.
   ------------------------------------------
   {"cache_type":"dir_contents","path":"dir/subdir","result":"changed"}
   {"cache_type":"dir_contents","path":"dir/subdir/file-4","result":"skipped"}
-  {"cache_type":"dir_contents","path":"dir/subdir/file-4","result":"skipped"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
   {"cache_type":"file_digest","path":"dir/subdir","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir/subdir/file-4","result":"skipped"}
   {"cache_type":"file_digest","path":"dir/subdir/file-4","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"path_stat","path":"dir/subdir","result":"unchanged"}
   {"cache_type":"path_stat","path":"dir/subdir/file-4","result":"skipped"}
-  {"cache_type":"path_stat","path":"dir/subdir/file-4","result":"skipped"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
 
-Here we are getting duplicate events for directories [dir] and [dir/subdir]
-because we watch each of them both directly and via their parents.
+Moving [dir/subdir] out of [dir] produces events for both [dir] and
+[dir/subdir], which are deduplicated within the watcher batch.
 
   $ fs_memo_test "mv dir/subdir ."
   ------------------------------------------
@@ -199,30 +192,21 @@ because we watch each of them both directly and via their parents.
   ------------------------------------------
   {"cache_type":"dir_contents","path":".","result":"changed"}
   {"cache_type":"dir_contents","path":"dir","result":"changed"}
-  {"cache_type":"dir_contents","path":"dir","result":"unchanged"}
   {"cache_type":"dir_contents","path":"dir/subdir","result":"changed"}
-  {"cache_type":"dir_contents","path":"dir/subdir","result":"unchanged"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
   {"cache_type":"dir_contents","path":"subdir","result":"skipped"}
   {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":"dir","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir/subdir","result":"skipped"}
   {"cache_type":"file_digest","path":"dir/subdir","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"file_digest","path":"subdir","result":"skipped"}
   {"cache_type":"path_stat","path":".","result":"unchanged"}
   {"cache_type":"path_stat","path":"dir","result":"unchanged"}
-  {"cache_type":"path_stat","path":"dir","result":"unchanged"}
   {"cache_type":"path_stat","path":"dir/subdir","result":"changed"}
-  {"cache_type":"path_stat","path":"dir/subdir","result":"unchanged"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
   {"cache_type":"path_stat","path":"subdir","result":"skipped"}
 
-Dune receives one event for [file-1] when moving it within the same directory,
-and two events for [file-5]: for moving and for changing. There are two events
-for [dir_contents] of [.] because moving a file is interpreted as deleting and
-then creating a file.
+Moving [file-1] to [file-5] and writing to it updates [.] once within the batch.
 
   $ fs_memo_test "mv file-1 file-5; echo -n 5 > file-5"
   ------------------------------------------
@@ -233,20 +217,14 @@ then creating a file.
   result = '13' -> '13' -> '35'
   ------------------------------------------
   {"cache_type":"dir_contents","path":".","result":"changed"}
-  {"cache_type":"dir_contents","path":".","result":"unchanged"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
   {"cache_type":"dir_contents","path":"file-1","result":"skipped"}
   {"cache_type":"dir_contents","path":"file-5","result":"skipped"}
-  {"cache_type":"dir_contents","path":"file-5","result":"skipped"}
-  {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"file_digest","path":"file-1","result":"skipped"}
   {"cache_type":"file_digest","path":"file-5","result":"skipped"}
-  {"cache_type":"file_digest","path":"file-5","result":"skipped"}
-  {"cache_type":"path_stat","path":".","result":"unchanged"}
   {"cache_type":"path_stat","path":".","result":"unchanged"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
   {"cache_type":"path_stat","path":"file-1","result":"skipped"}
-  {"cache_type":"path_stat","path":"file-5","result":"skipped"}
   {"cache_type":"path_stat","path":"file-5","result":"skipped"}

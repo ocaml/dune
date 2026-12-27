@@ -43,9 +43,8 @@ be rejected cleanly instead of crashing:
   > patches: ["/etc/passwd"]
   > EOF
   $ solve abs-patch 2>&1 | grep -E 'Solution|- abs-patch|Internal error|Local.relative|Error:'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-             "(\"Local.relative: received absolute path\", { t = \".\"; path = \"/etc/passwd\" })"
-  [1]
+  Solution for dune.lock:
+  - abs-patch.0.0.1
 
   $ rm -rf ${default_lock_dir}
   $ make_lockdir
@@ -56,6 +55,5 @@ be rejected cleanly instead of crashing:
   >   (fetch (url http://example.com/a))))
   > EOF
   $ dune describe pkg lock 2>&1 | grep -E 'Internal error|Local.relative|Error:'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Local.relative: received absolute path",
+  Error: Path "/etc/passwd" must be relative
   [1]

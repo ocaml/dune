@@ -739,10 +739,20 @@ module Pkg = struct
        and+ exported_env =
          field Fields.exported_env ~default:[] (repeat Action.Env_update.decode)
        and+ extra_sources =
+         let decode_extra_source_path ~loc s =
+           match Opam_file_parser.parse_local_path s with
+           | Ok p -> p
+           | Error `Absolute ->
+             User_error.raise ~loc [ Pp.textf "Path %S must be relative" s ]
+           | Error `Escapes ->
+             User_error.raise ~loc [ Pp.textf "Path %S escapes source directory" s ]
+           | Error `Root ->
+             User_error.raise ~loc [ Pp.textf "Path %S must not be empty or root" s ]
+         in
          field
            Fields.extra_sources
            ~default:[]
-           (repeat (pair (plain_string Path.Local.parse_string_exn) Source.decode))
+           (repeat (pair (plain_string decode_extra_source_path) Source.decode))
        and+ enabled_on_platforms =
          field
            Fields.enabled_on_platforms

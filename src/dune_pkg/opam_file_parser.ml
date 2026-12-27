@@ -1181,13 +1181,39 @@ let ast_try (t : Lexer.t) f x =
 
 let ast_pkgname t v = ast_try t OpamPackage.name_of_opam_string (ast_string t v)
 
-let parse_local_path (t : Lexer.t) s =
-  match Path.Local.parse_string_result s with
-  | Ok p -> p
-  | Error `Outside_the_workspace -> field_error t "path escapes source directory"
+let parse_local_path s =
+  let s =
+    String.map s ~f:(function
+      | '\\' -> '/'
+      | c -> c)
+  in
+  let is_abs =
+    (String.length s > 0 && s.[0] = '/')
+    || (String.length s >= 2 && s.[1] = ':')
+    || not (Filename.is_relative s)
+  in
+  if is_abs
+  then Error `Absolute
+  else (
+    match Path.Local.parse_string_result s with
+    | Error `Outside_the_workspace -> Error `Escapes
+    | Ok p when Path.Local.is_root p -> Error `Root
+    | Ok p -> Ok p)
 ;;
 
-let ast_local_path t v = parse_local_path t (ast_string t v)
+let local_path_error_msg = function
+  | `Absolute -> "path must be relative"
+  | `Escapes -> "path escapes source directory"
+  | `Root -> "path must not be empty or root"
+;;
+
+let parse_local_path_field (t : Lexer.t) s =
+  match parse_local_path s with
+  | Ok p -> p
+  | Error err -> field_error t (local_path_error_msg err)
+;;
+
+let ast_local_path t v = parse_local_path_field t (ast_string t v)
 let ast_url t v = ast_try t OpamUrl.of_string (ast_string t v)
 
 let ast_filter (t : Lexer.t) (l : value list) : OpamFilter.t =
@@ -1455,14 +1481,10 @@ let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_
          <- skip_section_err t "extra-source" item_start "missing extra-source name"
             :: st.format_errors
        | Some sname ->
-         (match Path.Local.parse_string_result sname with
-          | Error `Outside_the_workspace ->
+         (match parse_local_path sname with
+          | Error err ->
             st.format_errors
-            <- skip_section_err
-                 t
-                 "extra-source"
-                 item_start
-                 "path escapes source directory"
+            <- skip_section_err t "extra-source" item_start (local_path_error_msg err)
                :: st.format_errors
           | Ok path ->
             if List.exists st.extra_sources ~f:(fun (b, _) -> Path.Local.equal b path)

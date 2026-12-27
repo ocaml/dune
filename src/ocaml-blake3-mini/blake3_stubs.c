@@ -6,7 +6,6 @@
 #define O_CLOEXEC 0
 #endif
 #include <fcntl.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -131,16 +130,6 @@ CAMLprim value blake3_mini_file_with_size(value v_path) {
     goto done;
   }
 
-  struct stat st;
-  while (fstat(fd, &st) == -1) {
-    if (errno == EINTR)
-      continue;
-    err = errno;
-    err_op = "fstat";
-    goto close;
-  }
-  size = st.st_size;
-
   char buffer[UNIX_BUFFER_SIZE];
   ssize_t bytes_read;
   while (1) {
@@ -154,11 +143,11 @@ CAMLprim value blake3_mini_file_with_size(value v_path) {
       err_op = "read";
       break;
     } else {
+      size += bytes_read;
       blake3_hasher_update(&hasher, buffer, bytes_read);
     }
   }
 
-close:
   if (close(fd) == -1 && err == 0) {
     err = errno;
     err_op = "close";

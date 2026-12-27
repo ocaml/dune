@@ -329,3 +329,79 @@ let%expect_test "bug: lexer int rule steals _ and raises uncaught Failure" =
     parse x: _: EXN Failure("int_of_string")
     |}]
 ;;
+
+let%expect_test "bug: Path.Local absolute, root, and backslash paths in opam fields" =
+  let test label contents =
+    match Parser.parse_opam_file ~contents ~filename:"/paths.opam" with
+    | opam ->
+      let errs =
+        OpamFile.OPAM.format_errors opam |> List.map ~f:(fun (k, (_, m)) -> k ^ ": " ^ m)
+      in
+      let substs = OpamFile.OPAM.substs opam |> List.map ~f:Path.Local.to_string in
+      let patches =
+        OpamFile.OPAM.patches opam |> List.map ~f:(fun (p, _) -> Path.Local.to_string p)
+      in
+      let extra_sources =
+        OpamFile.OPAM.extra_sources opam
+        |> List.map ~f:(fun (p, _) -> Path.Local.to_string p)
+      in
+      Printf.printf
+        "%s: OK substs=[%s] patches=[%s] extra=[%s] errs=[%s]\n"
+        label
+        (String.concat ~sep:"," substs)
+        (String.concat ~sep:"," patches)
+        (String.concat ~sep:"," extra_sources)
+        (String.concat ~sep:"; " errs)
+    | exception Code_error.E e ->
+      Printf.printf "%s: Code_error %s\n" label (Dyn.to_string (Code_error.to_dyn e))
+    | exception exn -> Printf.printf "%s: EXN %s\n" label (Printexc.to_string exn)
+  in
+  test
+    "abs-patch"
+    {|opam-version: "2.0"
+patches: ["/etc/passwd"]|};
+  test
+    "abs-subst"
+    {|opam-version: "2.0"
+substs: ["/foo"]|};
+  test
+    "abs-extra-source"
+    {|opam-version: "2.0"
+extra-source "/foo" { src: "https://example.com/a" }|};
+  test
+    "root-subst"
+    {|opam-version: "2.0"
+substs: [""]|};
+  test
+    "root-patch"
+    {|opam-version: "2.0"
+patches: ["."]|};
+  test
+    "root-extra-source"
+    {|opam-version: "2.0"
+extra-source "" { src: "https://example.com/a" }|};
+  test
+    "v1-empty-basename"
+    {|opam-version: "2.0"
+extra-sources: [["https:///" "md5=d41d8cd98f00b204e9800998ecf8427e"]]|};
+  test
+    "backslash-patch"
+    {|opam-version: "2.0"
+patches: ["dir\\foo.patch"]|};
+  test
+    "backslash-escape"
+    {|opam-version: "2.0"
+patches: ["..\\escape.patch"]|};
+  [%expect
+    {|
+    abs-patch: Code_error ("Local.relative: received absolute path", { t = "."; path = "/etc/passwd" })
+    abs-subst: Code_error ("Local.relative: received absolute path", { t = "."; path = "/foo" })
+    abs-extra-source: Code_error ("Local.relative: received absolute path", { t = "."; path = "/foo" })
+    root-subst: OK substs=[.] patches=[] extra=[] errs=[]
+    root-patch: OK substs=[] patches=[.] extra=[] errs=[]
+    root-extra-source: OK substs=[] patches=[] extra=[.] errs=[]
+    v1-empty-basename: OK substs=[] patches=[] extra=[.] errs=[]
+    backslash-patch: OK substs=[] patches=[dir\foo.patch] extra=[] errs=[]
+    backslash-escape: OK substs=[] patches=[..\escape.patch] extra=[] errs=[]
+    |}]
+;;

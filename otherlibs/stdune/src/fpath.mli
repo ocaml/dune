@@ -25,8 +25,23 @@ val mkdir_p_strict
   -> string
   -> [ mkdir_p_result | `Not_a_dir ]
 
-(** [link src dst] creates a hardlink from [src] to [dst]. *)
-val link : string -> string -> unit
+type link_error =
+  [ `Not_found
+  | `Already_exists
+  | `Too_many_links
+  | `Cross_device
+  | `Unsupported
+  | `Other of Unix_error.Detailed.t
+  ]
+
+(** [link ~src ~dst] creates a hardlink from [src] to [dst]. *)
+val link : src:string -> dst:string -> (unit, link_error) result
+
+val link_error_to_unix_error : src:string -> link_error -> Unix_error.Detailed.t
+
+(** [link_exn ~src ~dst] creates a hardlink from [src] to [dst], raising
+    [Unix.Unix_error] on failure. *)
+val link_exn : src:string -> dst:string -> unit
 
 type follow_symlink_error =
   | Not_a_symlink

@@ -879,22 +879,26 @@ let portable_hardlink ~overwrite ~src ~dst =
       user_error "Too many indirections; is this a cyclic symbolic link?"
     | Error (Unix_error error) -> user_error (Unix_error.Detailed.to_string_hum error)
   in
-  try Fpath.link (Path.to_string src) (Path.to_string dst) with
-  | Unix.Unix_error (Unix.EEXIST, _, _) when overwrite ->
-    (* CR-someday amokhov: Investigate why we need to occasionally clear the
-        destination (we also do this in the symlink case above). Perhaps, the
-        list of dependencies may have duplicates? If yes, it may be better to
-        filter out the duplicates first. *)
-    let src = Path.to_string src in
-    let dst = Path.to_string dst in
-    Fpath.unlink_exn dst;
-    Fpath.link src dst
-  | Unix.Unix_error (Unix.EINVAL, _, _)
-  (* If the file system do not support hard links. Should not really happen in
-      practice (NTFS and ReFS do support hard links on windows.) *)
-  | Unix.Unix_error (Unix.EMLINK, _, _) ->
-    (* If we can't make a new hard link because we reached the limit on the
-        number of hard links per file, we fall back to copying. We expect
-        that this happens very rarely (probably only for empty files). *)
-    copy_file_exn ~overwrite ~src ~dst ()
+  let src_s = Path.to_string src in
+  let dst_s = Path.to_string dst in
+  let rec try_link ~allow_overwrite =
+    match Fpath.link ~src:src_s ~dst:dst_s with
+    | Ok () -> ()
+    | Error `Already_exists when allow_overwrite ->
+      (* CR-someday amokhov: Investigate why we need to occasionally clear the
+          destination (we also do this in the symlink case above). Perhaps, the
+          list of dependencies may have duplicates? If yes, it may be better to
+          filter out the duplicates first. *)
+      Fpath.unlink_exn dst_s;
+      try_link ~allow_overwrite:false
+    | Error (`Unsupported | `Too_many_links) ->
+      (* If the file system does not support hard links (should not really
+         happen in practice on Windows NTFS/ReFS), or if we reached the limit
+         on the number of hard links per file (probably only for empty files),
+         fall back to copying. *)
+      copy_file_exn ~overwrite ~src ~dst ()
+    | Error err ->
+      Fpath.link_error_to_unix_error ~src:src_s err |> Unix_error.Detailed.raise
+  in
+  try_link ~allow_overwrite:overwrite
 ;;

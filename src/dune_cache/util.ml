@@ -25,10 +25,12 @@ module Optimistically = struct
   let link ~src ~dst =
     let src' = Path.to_string src in
     let dst' = Path.to_string dst in
-    try Fpath.link src' dst' with
-    | Unix.Unix_error (Unix.ENOENT, _, _) ->
+    match Fpath.link ~src:src' ~dst:dst' with
+    | Ok () -> Ok ()
+    | Error `Not_found ->
       Path.mkdir_p (Path.parent_exn dst);
-      Fpath.link src' dst'
+      Fpath.link ~src:src' ~dst:dst'
+    | Error _ as err -> err
   ;;
 end
 
@@ -41,9 +43,13 @@ end
 
 let link_atomically ~src ~dst : Write_result.t =
   match Optimistically.link ~src ~dst with
-  | () -> Ok
-  | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Already_present
-  | exception e -> Error e
+  | Ok () -> Ok
+  | Error `Already_exists -> Already_present
+  | Error err ->
+    let err, syscall, arg =
+      Fpath.link_error_to_unix_error ~src:(Path.to_string src) err
+    in
+    Error (Unix.Unix_error (err, syscall, arg))
 ;;
 
 (* A primitive for atomically adding entries to the cache.

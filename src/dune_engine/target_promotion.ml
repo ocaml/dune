@@ -176,7 +176,7 @@ let promote ~(targets : _ Targets.Produced.t) ~(promote : Rule.Promote.t) ~promo
       | Unlimited -> false
     in
     Targets.Produced.all_files_seq targets
-    |> Fiber.sequential_iter_seq ~f:(fun (src, src_digest) ->
+    |> Fiber.parallel_iter_seq ~f:(fun (src, src_digest) ->
       match selected_for_promotion src with
       | false -> Fiber.return ()
       | true ->

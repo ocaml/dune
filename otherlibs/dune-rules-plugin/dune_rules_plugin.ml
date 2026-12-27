@@ -6,8 +6,32 @@ module Path = Protocol.Path
 module Sexp = struct
   include Protocol.Sexp
 
+  module Decoder = struct
+    include Protocol.Sexp.Decoder
+
+    let command cases =
+      let* parser = enum cases in
+      parser
+    ;;
+
+    let repeat1_list p =
+      let+ first = p
+      and+ rest = repeat p in
+      first :: rest
+    ;;
+
+    let filename =
+      let+ loc, s = located string in
+      match Path.Filename.of_string s with
+      | Some fn -> fn
+      | None -> Protocol.user_error ~loc (Printf.sprintf "Invalid filename %S" s)
+    ;;
+  end
+
   let list xs = List xs
   let quoted s = Quoted_string s
+  let string = atom_or_quoted_string
+  let form name args = List (atom name :: args)
 
   let var name =
     if String.equal name "" then invalid_arg "Sexp.var: empty variable name";
@@ -149,6 +173,7 @@ module Query = struct
 end
 
 let error = Protocol.user_error
+let errorf ~loc fmt = Printf.ksprintf (error ~loc) fmt
 let where_from_env = Protocol.where_from_env
 
 module Make
@@ -181,6 +206,9 @@ struct
     let decode decoder { loc; arguments; _ } =
       Protocol.Request.decode decoder ~loc arguments
     ;;
+
+    let error { loc; _ } msg = error ~loc msg
+    let errorf { loc; _ } fmt = errorf ~loc fmt
 
     let query { id; client; query_request; _ } q =
       match Query.collect q with

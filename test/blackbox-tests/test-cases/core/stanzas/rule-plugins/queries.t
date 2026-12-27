@@ -98,6 +98,8 @@ queries into a single RPC request.
   >       ; "reach_from_root=" ^ Path.reach a_path ~from:Path.root
   >       ; "stem=" ^ Path.Filename.to_string (Path.Filename.remove_extension a_fn)
   >       ; "is_txt=" ^ string_of_bool (Path.Filename.check_suffix a_fn ".txt")
+  >       ; "drop_txt=" ^ Option.value (Path.Filename.drop_suffix a_fn ~suffix:".txt") ~default:"<none>"
+  >       ; "drop_ml=" ^ Option.value (Path.Filename.drop_suffix a_fn ~suffix:".ml") ~default:"<none>"
   >       ; "escape_none=" ^ string_of_bool (Option.is_none (Path.relative dir "../../outside"))
   >       ; "abs_none=" ^ string_of_bool (Option.is_none (Path.relative dir "/etc/hosts"))
   >       ; "bad_fn_slash=" ^ string_of_bool (Option.is_none (Path.Filename.of_string "a/b"))
@@ -302,6 +304,8 @@ and basenames without issuing an RPC query.
   reach_from_root=dir_a/a.txt
   stem=a
   is_txt=true
+  drop_txt=a
+  drop_ml=<none>
   escape_none=true
   abs_none=true
   bad_fn_slash=true

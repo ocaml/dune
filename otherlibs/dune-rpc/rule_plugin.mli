@@ -14,6 +14,7 @@ module Path : sig
     val compare : t -> t -> int
     val remove_extension : t -> t
     val check_suffix : t -> string -> bool
+    val drop_suffix : t -> suffix:string -> string option
     val sexp : t Stdune.Conv.value
   end
 

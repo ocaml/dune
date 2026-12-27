@@ -19,6 +19,7 @@ module Path = struct
     let compare a b = Ordering.to_int (Stdune.Filename.compare a b)
     let remove_extension = Stdune.Filename.remove_extension
     let check_suffix t suffix = Stdune.Filename.check_suffix (to_string t) suffix
+    let drop_suffix t ~suffix = String.drop_suffix (to_string t) ~suffix
 
     let sexp =
       Conv.iso_result

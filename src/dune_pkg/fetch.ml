@@ -166,11 +166,10 @@ let check_checksum checksum path =
   let checksum_error =
     match checksum with
     | None -> None
-    | Some expected ->
-      OpamHash.mismatch (Path.to_string path) (Checksum.to_opam_hash expected)
+    | Some expected -> Checksum.mismatch (Path.to_string path) expected
   in
   match checksum_error with
-  | Some c -> Error (Checksum_mismatch (Checksum.of_opam_hash c))
+  | Some c -> Error (Checksum_mismatch c)
   | None -> Ok ()
 ;;
 

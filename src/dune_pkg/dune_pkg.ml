@@ -34,7 +34,6 @@ module OpamFile = OpamFile
 module OpamFilename = OpamFilename
 module OpamFilter = OpamFilter
 module OpamFormula = OpamFormula
-module OpamHash = OpamHash
 module OpamPackage = OpamPackage
 module OpamParserTypes = OpamParserTypes
 module OpamPp = OpamPp

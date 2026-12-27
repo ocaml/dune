@@ -41,7 +41,7 @@ module URL = struct
   type t =
     { url : url
     ; mirrors : url list
-    ; checksum : OpamHash.t list
+    ; checksum : Checksum.t list
     ; subpath : subpath option
     }
 
@@ -98,7 +98,7 @@ module OPAM = struct
     ; extensions : value Stdune.String.Map.t
     ; url : URL.t option
     ; descr : Descr.t option
-    ; extra_files : (OpamFilename.Base.t * OpamHash.t) list option
+    ; extra_files : (OpamFilename.Base.t * Checksum.t) list option
     ; locked : string option
     ; format_errors : (string * OpamPp.bad_format) list
     ; ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option

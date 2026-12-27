@@ -39,7 +39,7 @@ type release =
   ; url : OpamUrl.t
   ; mirrors : OpamUrl.t list
   ; checksum : Checksum.t
-  ; hashes : OpamHash.t list
+  ; hashes : Checksum.t list
   }
 
 type group =
@@ -242,10 +242,9 @@ let load_releases repo ~package_globs ~gaps =
        | None -> skip "no source URL"
        | Some source ->
          let url = OpamFile.URL.url source in
-         (match OpamHash.sort (OpamFile.URL.checksum source) with
+         (match Checksum.sort (OpamFile.URL.checksum source) with
           | [] -> skip "no source checksum"
-          | hash :: _ as hashes ->
-            let checksum = Checksum.of_opam_hash hash in
+          | checksum :: _ as hashes ->
             let mirrors = OpamFile.URL.mirrors source in
             Some { pkg; name; url; mirrors; checksum; hashes })))
   >>| List.filter_opt
@@ -278,7 +277,7 @@ let unpack ~temp ~official releases checksum =
     then
       List.concat_map releases ~f:(fun { hashes; _ } -> hashes)
       |> List.map ~f:(fun hash ->
-        let path = String.concat ~sep:"/" (OpamHash.to_path hash) in
+        let path = String.concat ~sep:"/" (Checksum.to_path hash) in
         OpamUrl.of_string (public_repo ^ "/cache/" ^ path))
     else []
   in

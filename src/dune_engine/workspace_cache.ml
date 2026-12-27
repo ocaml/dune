@@ -254,6 +254,39 @@ module Rule_cache = struct
     ; generation = 0
     }
   ;;
+
+  (* Take the maximum invalidation generation along the path to the root. *)
+  let invalidation_generation invalidated_subtrees path =
+    let rec loop path acc =
+      let acc =
+        match Path.Build.Table.find invalidated_subtrees path with
+        | None -> acc
+        | Some generation -> Int.max acc generation
+      in
+      match Path.Build.parent path with
+      | None -> acc
+      | Some path -> loop path acc
+    in
+    loop path 0
+  ;;
+
+  let is_generation_valid t path ~generation =
+    Path.Build.Table.length t.invalidated_subtrees = 0
+    || generation >= invalidation_generation t.invalidated_subtrees path
+  ;;
+
+  let compact t =
+    if Path.Build.Table.length t.invalidated_subtrees > 0
+    then (
+      Path.Build.Table.filteri_inplace
+        t.digests
+        ~f:(fun ~key:path ~data:{ siblings; generation; _ } ->
+          is_generation_valid t path ~generation
+          &&
+          let head = Targets.Produced.head siblings in
+          Path.Build.equal path head || is_generation_valid t head ~generation);
+      Path.Build.Table.clear t.invalidated_subtrees)
+  ;;
 end
 
 type t =
@@ -320,7 +353,9 @@ let dump () =
     Console.Status_line.with_overlay
       (Live (fun () -> Pp.hbox (Pp.text "Saving workspace cache...")))
       ~f:(fun () ->
-        P.dump file (get ());
+        let t = get () in
+        Rule_cache.compact t.rule_cache;
+        P.dump file t;
         Fpath.unlink_no_err (Path.to_string old_digest_file)))
 ;;
 

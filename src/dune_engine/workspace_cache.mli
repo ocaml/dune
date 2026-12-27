@@ -94,6 +94,8 @@ module Rule_cache : sig
          generation of all of its parents. *)
     ; mutable generation : int
     }
+
+  val is_generation_valid : t -> Path.Build.t -> generation:int -> bool
 end
 
 val file : Path.t

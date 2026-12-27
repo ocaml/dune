@@ -52,15 +52,15 @@ Inspect invalidated_subtrees, stale digests, and _build/.db growth:
 
   $ dune internal dump _build/.db > db.dump 2>&1
   $ grep -A 2 'invalidated_subtrees =' db.dump
-      ; invalidated_subtrees = map { "default/out" : 10 }
+      ; invalidated_subtrees = map {}
       ; generation = 10
       }
   $ grep -q 'file_01_01' db.dump && echo "stale present" || echo "stale pruned"
-  stale present
+  stale pruned
   $ grep -q 'file_10_01' db.dump && echo "latest present"
   latest present
   $ [ "$size10" -lt $((size1 * 2)) ] && echo "bounded" || echo "grew"
-  grew
+  bounded
 
 Verify the cached rebuild still hits:
 

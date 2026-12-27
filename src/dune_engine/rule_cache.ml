@@ -34,26 +34,6 @@ module Database = struct
     Targets.Validated.iter targets ~file:remove ~dir:remove
   ;;
 
-  (* Take the maximum invalidation generation along the path to the root. *)
-  let invalidation_generation invalidated_subtrees path =
-    let rec loop path acc =
-      let acc =
-        match Path.Build.Table.find invalidated_subtrees path with
-        | None -> acc
-        | Some generation -> Int.max acc generation
-      in
-      match Path.Build.parent path with
-      | None -> acc
-      | Some path -> loop path acc
-    in
-    loop path 0
-  ;;
-
-  let is_generation_valid t path ~generation =
-    Path.Build.Table.length t.Workspace_cache.Rule_cache.invalidated_subtrees = 0
-    || generation >= invalidation_generation t.invalidated_subtrees path
-  ;;
-
   let remove_target path =
     Fs_memo.Source_file_copy_cache.remove path;
     let t = Workspace_cache.rule_cache () in
@@ -66,7 +46,7 @@ module Database = struct
         phys_equal entry.siblings siblings && entry.generation = generation
       in
       let head_still_matches =
-        is_generation_valid t head ~generation
+        Workspace_cache.Rule_cache.is_generation_valid t head ~generation
         &&
         match Path.Build.Table.find t.digests head with
         | Some entry -> is_same_entry entry
@@ -93,7 +73,7 @@ module Database = struct
     match Path.Build.Table.find t.digests path with
     | None -> None
     | Some ({ generation; _ } as digest) ->
-      if is_generation_valid t path ~generation
+      if Workspace_cache.Rule_cache.is_generation_valid t path ~generation
       then Some digest
       else (
         remove_target path;

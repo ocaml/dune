@@ -365,3 +365,31 @@ let%expect_test "wrapped compatibility self dependency" =
     wrapped compatibility interface: [ "main:Main:impl" ]
     |}]
 ;;
+
+let%expect_test "Module_trie.merge prunes empty submaps" =
+  let t1 =
+    Module_trie.empty
+    |> fun t ->
+    Module_trie.set t (module_path [ "D"; "A"; "C" ]) 3
+    |> fun t -> Module_trie.set t (module_path [ "D"; "C"; "B" ]) 13
+  in
+  let t2 = Module_trie.singleton (module_path [ "C" ]) 5 in
+  let merged =
+    Module_trie.merge t1 t2 ~f:(fun _ a b ->
+      match a, b with
+      | Some x, None when x = 3 -> None
+      | Some x, None | None, Some x -> Some x
+      | Some x, Some y -> Some (x + y)
+      | None, None -> None)
+  in
+  Dune_tests_common.print_dyn (Module_trie.to_dyn Dyn.int merged);
+  let all_dropped = Module_trie.merge t1 Module_trie.empty ~f:(fun _ _ _ -> None) in
+  printfn "all_dropped empty=%b" (Module_name.Map.is_empty all_dropped);
+  Dune_tests_common.print_dyn (Module_trie.to_dyn Dyn.int all_dropped);
+  [%expect
+    {|
+    map { "C" : 5; "D" : map { "A" : map {}; "C" : map { "B" : 13 } } }
+    all_dropped empty=false
+    map { "D" : map { "A" : map {}; "C" : map {} } }
+    |}]
+;;

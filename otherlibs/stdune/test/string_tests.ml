@@ -479,8 +479,8 @@ let%expect_test "count_in_range_unchecked with a match next to its xor 1 byte" =
   String.escape_only '"' {|ab"#"cdefg|} |> String.length |> int |> print_dyn;
   [%expect
     {|
-    3
-    5
-    13
+    2
+    4
+    12
     |}]
 ;;

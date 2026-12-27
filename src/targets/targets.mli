@@ -99,8 +99,8 @@ module Produced : sig
       and collecting all contained files and directories. *)
   val of_validated : Validated.t -> (unit t, Error.t) result
 
-  (** Construct from a set of files in the root directory. *)
-  val of_files : Path.Build.t -> 'a option Path.Local.Map.t -> 'a t
+  (** Construct from a list of files and directories relative to the root directory. *)
+  val of_files : Path.Build.t -> (Path.Local.t * 'a option) list -> 'a t
 
   (** Union of all files and any [subdirs] in [t] as [Seq.t] for efficient traversal.
       The resulting [Path.Local.t]s are relative to [t.root]. *)

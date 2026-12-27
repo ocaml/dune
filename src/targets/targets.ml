@@ -280,22 +280,24 @@ module Produced = struct
     }
   ;;
 
-  let of_files root (files : 'a option Path.Local.Map.t) : 'a t =
+  let of_files root (files : (Path.Local.t * 'a option) list) : 'a t =
+    let add_dir builder_subdirs name =
+      Filename.Map.update builder_subdirs name ~f:(function
+        | Some _ as existing -> existing
+        | None -> Some empty_builder)
+    in
     let rec aux mb_payload contents path =
       match path, mb_payload with
       | [], _ ->
         Code_error.raise
           "Targets.Produced.of_files: path explosion failed on root"
-          [ "files", Path.Local.Map.to_dyn Dyn.opaque files ]
+          [ "files", Dyn.list (Dyn.pair Path.Local.to_dyn Dyn.opaque) files ]
       | [ final ], Some payload ->
         { contents with
           builder_files = Filename.Map.add_exn contents.builder_files final payload
         }
       | [ final ], None ->
-        { contents with
-          builder_subdirs =
-            Filename.Map.add_exn contents.builder_subdirs final empty_builder
-        }
+        { contents with builder_subdirs = add_dir contents.builder_subdirs final }
       | parent :: rest, _ ->
         let builder_subdirs =
           Filename.Map.update contents.builder_subdirs parent ~f:(fun contents_opt ->
@@ -304,7 +306,7 @@ module Produced = struct
         { contents with builder_subdirs }
     in
     let contents =
-      Path.Local.Map.foldi files ~init:empty_builder ~f:(fun file mb_payload contents ->
+      List.fold_left files ~init:empty_builder ~f:(fun contents (file, mb_payload) ->
         let parent = Path.Local.parent_exn file in
         if Path.Local.is_root parent
         then (
@@ -315,10 +317,7 @@ module Produced = struct
               builder_files = Filename.Map.add_exn contents.builder_files file payload
             }
           | None ->
-            { contents with
-              builder_subdirs =
-                Filename.Map.add_exn contents.builder_subdirs file empty_builder
-            })
+            { contents with builder_subdirs = add_dir contents.builder_subdirs file })
         else aux mb_payload contents (Path.Local.explode file))
     in
     { root; contents = dir_contents_of_builder contents }

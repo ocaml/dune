@@ -70,13 +70,6 @@ let is_special (st_kind : Unix.file_kind) =
   | _ -> false
 ;;
 
-let is_temp_file fn =
-  let fn = Filename.to_string fn in
-  String.starts_with ~prefix:".#" fn
-  || String.ends_with ~suffix:".swp" fn
-  || String.ends_with ~suffix:"~" fn
-;;
-
 let of_source_path_impl path =
   Fs_memo.dir_contents (In_source_dir path)
   >>= function
@@ -99,7 +92,10 @@ let of_source_path_impl path =
       Fs_memo.Dir_contents.to_list dir_contents
       |> List.filter_partition_map ~f:(fun (fn, (kind : File_kind.t)) ->
         let path = Path.Source.relative_fname path fn in
-        if is_special kind || Path.Source.is_in_build_dir path || is_temp_file fn
+        if
+          is_special kind
+          || Path.Source.is_in_build_dir path
+          || Dune_scheduler.File_watcher.is_temp_name (Filename.to_string fn)
         then List.Skip
         else (
           match kind with

@@ -29,6 +29,10 @@ let%expect_test "mixed directory entries" =
       Io.write_file_exn (Path.relative dir ".#lock") "";
       Io.write_file_exn (Path.relative dir "ignored.swp") "";
       Io.write_file_exn (Path.relative dir "ignored~") "";
+      Io.write_file_exn (Path.relative dir "#autosave#") "";
+      Io.write_file_exn (Path.relative dir "4913") "";
+      Path.mkdir_p (Path.relative dir ".git");
+      Path.mkdir_p (Path.relative dir ".#lockdir");
       Path.mkdir_p (Path.relative dir "dir");
       Unix.symlink "a.ml" (Path.to_string (Path.relative dir "file-link"));
       Unix.symlink "dir" (Path.to_string (Path.relative dir "dir-link"));
@@ -44,5 +48,5 @@ let%expect_test "mixed directory entries" =
   [%expect
     {|
     files: a.ml, broken-link, file-link
-    dirs: dir, dir-link |}]
+    dirs: .git, dir, dir-link |}]
 ;;

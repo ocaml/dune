@@ -72,5 +72,5 @@ instead of falling back to _build/.rpc/dune.
   $ mkdir -p _build/.rpc
   $ printf '%s' 'not-an-rpc-address' > _build/.rpc/dune
   $ env -u DUNE_RPC _build/default/plugin/direct.exe 2>&1 | head -n 1
-  Fatal error: exception Invalid RPC address: invalid address format not-an-rpc-address
+  Fatal error: exception Invalid_argument("DUNE_RPC is not set; this program must be started by Dune")
   [2]

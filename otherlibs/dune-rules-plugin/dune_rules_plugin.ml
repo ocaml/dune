@@ -166,6 +166,7 @@ module Query = struct
 end
 
 let error = Protocol.user_error
+let where_from_env = Protocol.where_from_env
 
 module Make
     (Fiber : Rpc.Fiber)

@@ -139,6 +139,10 @@ end
     wrapping it as an unexpected plugin failure. *)
 val error : loc:Loc.t -> string -> _
 
+(** Read Dune's RPC endpoint from the [DUNE_RPC] environment variable set when
+    Dune spawns the plugin. Raises [Invalid_argument] if [DUNE_RPC] is unset. *)
+val where_from_env : unit -> Dune_rpc.V1.Where.t
+
 module Make
     (Fiber : Dune_rpc.Private.Fiber)
     (Chan : sig

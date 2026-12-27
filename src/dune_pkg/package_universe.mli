@@ -49,8 +49,8 @@ val opam_package_dependencies_of_package
   -> Package_name.t
   -> which:[ `All | `Non_test | `Test_only ]
   -> traverse:[ `Immediate | `Transitive ]
-  -> OpamPackage.t list
+  -> Opam_package.t list
 
 (** Returns the opam package whose name is the given package name and whose
     version is the version of that package within the package universe *)
-val opam_package_of_package : t -> Package_name.t -> OpamPackage.t
+val opam_package_of_package : t -> Package_name.t -> Opam_package.t

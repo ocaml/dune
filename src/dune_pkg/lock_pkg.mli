@@ -1,7 +1,7 @@
 open Import
 
 (** Add values for expanding [%{name}] for a package *)
-val add_self_to_filter_env : OpamPackage.t -> OpamFilter.env -> OpamFilter.env
+val add_self_to_filter_env : Opam_package.t -> Opam_filter.env -> Opam_filter.env
 
 (** Evaluate a local package's dependency formula. This is the single
     implementation shared by the solver and by validation
@@ -36,7 +36,7 @@ val local_package_dependencies_with_depopts
 val opam_package_to_lock_file_pkg_branches
   :  (Solver_env.t * Package_version.t Package_name.Map.t) list
   -> Solver_stats.Updater.t
-  -> OpamPackage.t
+  -> Opam_package.t
   -> pinned:bool
   -> Resolved_package.t
   -> portable_lock_dir:bool

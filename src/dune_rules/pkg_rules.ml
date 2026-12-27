@@ -11,12 +11,12 @@ include struct
   module Pkg_info = Lock_dir.Pkg_info
   module Depexts = Lock_dir.Depexts
   module Dune_dep = Dune_dep
-  module OpamFile = OpamFile
-  module OpamFilter = OpamFilter
+  module Opam_manifest = Opam_manifest
+  module Opam_filter = Opam_filter
 end
 
 module Variable = struct
-  type value = OpamFilter.variable_contents =
+  type value = Opam_filter.variable_contents =
     | B of bool
     | S of string
     | L of string list
@@ -985,7 +985,7 @@ module Action_expander = struct
     type artifacts_and_deps =
       { binaries : Path.t Filename.Map.t
       ; dep_info :
-          (OpamFilter.variable_contents Package_variable_name.Map.t * Path.t Paths.t)
+          (Opam_filter.variable_contents Package_variable_name.Map.t * Path.t Paths.t)
             Package.Name.Map.t
       }
 
@@ -1496,7 +1496,7 @@ module Install_action = struct
               ~filename
           with
           | s -> s
-          | exception OpamFile.Bad_format (loc, message) ->
+          | exception Opam_manifest.Bad_format (loc, message) ->
             let message_with_loc =
               (* The location is inlined b/c the original config file is going
                  to be deleted, so we don't be able to fetch the part of the

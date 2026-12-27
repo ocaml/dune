@@ -3,7 +3,7 @@ open Fiber.O
 open Git_test_utils
 module Rev_store = Dune_pkg.Rev_store
 module Opam_repo = Dune_pkg.Opam_repo
-module OpamUrl = Dune_pkg.OpamUrl
+module Opam_url = Dune_pkg.Opam_url
 
 let () =
   Dune_util.override_xdg
@@ -29,7 +29,7 @@ let%expect_test "fetching non-existent object twice returns consistent results" 
     Rev_store.remote
       rev_store
       ~loc:Loc.none
-      ~url:(Path.to_string dir |> OpamUrl.parse |> OpamUrl.to_string)
+      ~url:(Path.to_string dir |> Opam_url.parse |> Opam_url.to_string)
   in
   (* A SHA that definitely doesn't exist *)
   let fake_sha = "0000000000000000000000000000000000000000" in
@@ -54,13 +54,13 @@ let%expect_test "adding remotes" =
   run (fun () ->
     let* rev_store = Rev_store.get in
     let* _head = create_repo_at dir in
-    let opam_url = Path.to_string dir |> OpamUrl.parse in
-    Dune_pkg.OpamUrl.resolve opam_url ~loc:Loc.none rev_store
+    let opam_url = Path.to_string dir |> Opam_url.parse in
+    Dune_pkg.Opam_url.resolve opam_url ~loc:Loc.none rev_store
     >>= function
     | Error _ -> Fiber.return @@ print_endline "Unable to find revision"
     | Ok r ->
       print_endline "Successfully found remote";
-      Dune_pkg.OpamUrl.fetch_revision opam_url ~loc:Loc.none r rev_store
+      Dune_pkg.Opam_url.fetch_revision opam_url ~loc:Loc.none r rev_store
       >>| (function
        | Error _ -> print_endline "Unable to fetch revision"
        | Ok _ -> print_endline "successfully fetched revision"));
@@ -82,7 +82,7 @@ let%expect_test "fetching an object twice from the store" =
     Rev_store.remote
       rev_store
       ~loc:Loc.none
-      ~url:(Path.to_string dir |> OpamUrl.parse |> OpamUrl.to_string)
+      ~url:(Path.to_string dir |> Opam_url.parse |> Opam_url.to_string)
   in
   (* Initialise remote repository *)
   let () = run (fun () -> create_repo_at dir >>| ignore) in
@@ -280,7 +280,7 @@ let%expect_test "remote recovers after build cancellation" =
     Rev_store.remote
       rev_store
       ~loc:Loc.none
-      ~url:(Path.to_string dir |> OpamUrl.parse |> OpamUrl.to_string)
+      ~url:(Path.to_string dir |> Opam_url.parse |> Opam_url.to_string)
   in
   let check () =
     let+ branch = Rev_store.Remote.default_branch remote in

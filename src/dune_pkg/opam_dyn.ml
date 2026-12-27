@@ -1,4 +1,4 @@
-let rec formula atom_to_dyn (formula_ : _ OpamFormula.formula) =
+let rec formula atom_to_dyn (formula_ : _ Opam_formula.formula) =
   match formula_ with
   | Empty -> Dyn.variant "Empty" []
   | Atom x -> Dyn.variant "Atom" [ atom_to_dyn x ]
@@ -22,7 +22,7 @@ let package_name package_name_ =
   Dyn.string (Dune_lang.Package_name.to_string package_name_)
 ;;
 
-let rec filter (filter_ : OpamFilter.t) =
+let rec filter (filter_ : Opam_filter.t) =
   match filter_ with
   | FBool bool -> Dyn.variant "FBool" [ Dyn.bool bool ]
   | FString string -> Dyn.variant "FString" [ Dyn.string string ]
@@ -45,7 +45,7 @@ let rec filter (filter_ : OpamFilter.t) =
 
 let filter_or_constraint
       atom_to_dyn
-      (filter_or_constraint_ : _ OpamFilter.filter_or_constraint)
+      (filter_or_constraint_ : _ Opam_filter.filter_or_constraint)
   =
   match filter_or_constraint_ with
   | Filter filter_ -> Dyn.variant "Filter" [ filter filter_ ]
@@ -56,10 +56,10 @@ let condition = formula (filter_or_constraint filter)
 let filtered_formula = formula (Dyn.pair package_name condition)
 
 let package_version package_version_ =
-  Dyn.string (OpamPackage.Version.to_string package_version_)
+  Dyn.string (Opam_package.Version.to_string package_version_)
 ;;
 
-let package (package_ : OpamPackage.t) =
+let package (package_ : Opam_package.t) =
   Dyn.record
     [ "name", package_name package_.name; "version", package_version package_.version ]
 ;;

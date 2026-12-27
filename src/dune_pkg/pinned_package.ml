@@ -6,7 +6,7 @@ let merge_pins name (pin1 : Local_package.pin) (pin2 : Local_package.pin) =
   let loc2, url2 = pin2.url in
   if Package_version.equal pin1.version pin2.version
   then
-    if OpamUrl.equal url1 url2
+    if Opam_url.equal url1 url2
     then pin1
     else
       User_error.raise
@@ -85,7 +85,7 @@ let discover_layout loc name mount =
 
 let resolve_package { Local_package.loc; url = loc_url, url; name; version; origin = _ } =
   let package =
-    OpamPackage.create name (Package_version.to_opam_package_version version)
+    Opam_package.create name (Package_version.to_opam_package_version version)
   in
   let* mount = Mount.of_opam_url loc_url url in
   let* opam_file_path, files_dir = discover_layout loc name mount in

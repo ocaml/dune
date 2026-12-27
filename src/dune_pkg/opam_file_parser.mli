@@ -1,5 +1,5 @@
-(** Fast opam file lexer/parser producing [OpamParserTypes] and
-    [OpamFile.OPAM.t] values without ocamlyacc or [OpamPp] combinator overhead.
+(** Fast opam file lexer/parser producing [Opam_syntax] and
+    [Opam_manifest.t] values without ocamlyacc or [OpamPp] combinator overhead.
 
     {2 Known immaterial incompatibilities with [OpamBaseParser] / [OpamPp]}
 
@@ -16,17 +16,17 @@
       the skipped indentation; this parser reports true column offsets from the
       newline.
     - Malformed, unknown, or duplicate fields in [parse_opam_file] are recorded
-      in [OpamFile.OPAM.format_errors] (and valid fields are preserved) just as
+      in [Opam_manifest.format_errors] (and valid fields are preserved) just as
       in [OpamPp], but the exact error wording/order in [format_errors] and the
       private [URL.errors] field may differ. *)
 
 exception Parse_error of Stdune.Loc.t * string
 
-val parse : filename:string -> string -> OpamParserTypes.opamfile
-val parse_value : filename:string -> string -> OpamParserTypes.value
-val parse_opam_file : contents:string -> filename:string -> OpamFile.OPAM.t
+val parse : filename:string -> string -> Opam_syntax.opamfile
+val parse_value : filename:string -> string -> Opam_syntax.value
+val parse_opam_file : contents:string -> filename:string -> Opam_manifest.t
 
 val parse_dot_config
   :  contents:string
   -> filename:string
-  -> (Dune_lang.Package_variable_name.t * OpamFilter.variable_contents) list
+  -> (Dune_lang.Package_variable_name.t * Opam_filter.variable_contents) list

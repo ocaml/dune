@@ -12,8 +12,8 @@
 (** Formulas on packages, opt. with sub-formulas on versions, and conversion
     functions *)
 
-type relop = OpamParserTypes.relop
-type version_constraint = relop * OpamPackage.Version.t
+type relop = Opam_syntax.relop
+type version_constraint = relop * Opam_package.Version.t
 type atom = Dune_lang.Package_name.t * version_constraint option
 type 'a conjunction = 'a list
 type 'a disjunction = 'a list
@@ -34,7 +34,7 @@ val partial_eval
   -> 'a formula
   -> [ `Formula of 'b formula | `True | `False ]
 
-val eval_relop : relop -> OpamPackage.Version.t -> OpamPackage.Version.t -> bool
+val eval_relop : relop -> Opam_package.Version.t -> Opam_package.Version.t -> bool
 val string_of_formula : ('a -> string) -> 'a formula -> string
 val ands : 'a formula list -> 'a formula
 val ors : 'a formula list -> 'a formula
@@ -49,7 +49,7 @@ val fold_right : ('a -> 'b -> 'a) -> 'a -> 'b formula -> 'a
 
 type version_formula = version_constraint formula
 
-val check_version_formula : version_formula -> OpamPackage.Version.t -> bool
+val check_version_formula : version_formula -> Opam_package.Version.t -> bool
 
 type t = (Dune_lang.Package_name.t * version_formula) formula
 

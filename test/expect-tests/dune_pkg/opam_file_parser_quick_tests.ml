@@ -1,9 +1,9 @@
 open Base
 open Base_quickcheck.Export
 module Parser = Dune_pkg.Opam_file_parser
-module OpamFile = Dune_pkg.OpamFile
-module OpamParserTypes = Dune_pkg.OpamParserTypes
-module OpamPrinter = Dune_pkg.OpamPrinter
+module Opam_manifest = Dune_pkg.Opam_manifest
+module Opam_syntax = Dune_pkg.Opam_syntax
+module Opam_printer = Dune_pkg.Opam_printer
 
 let quick_test_config =
   { Base_quickcheck.Test.default_config with
@@ -26,8 +26,8 @@ let parse_value s =
 
 let parse_opam ~filename s =
   try Ok (Parser.parse_opam_file ~contents:s ~filename) with
-  | OpamFile.Bad_version (_, msg) -> Error (`Version msg)
-  | OpamFile.Bad_format (_, msg) -> Error (`Format msg)
+  | Opam_manifest.Bad_version (_, msg) -> Error (`Version msg)
+  | Opam_manifest.Bad_format (_, msg) -> Error (`Format msg)
   | Failure msg -> Error (`Other msg)
 ;;
 
@@ -424,8 +424,8 @@ module Gen_opam = struct
   ;;
 end
 
-let strip_pos (v : OpamParserTypes.value) =
-  let open OpamParserTypes in
+let strip_pos (v : Opam_syntax.value) =
+  let open Opam_syntax in
   let np = Stdune.Loc.none in
   let rec go v =
     let pelem =
@@ -445,8 +445,8 @@ let strip_pos (v : OpamParserTypes.value) =
   go v
 ;;
 
-let strip_opamfile_pos (f : OpamParserTypes.opamfile) =
-  let open OpamParserTypes in
+let strip_opamfile_pos (f : Opam_syntax.opamfile) =
+  let open Opam_syntax in
   let np = Stdune.Loc.none in
   let rec go_item it =
     let pelem =
@@ -460,7 +460,7 @@ let strip_opamfile_pos (f : OpamParserTypes.opamfile) =
   { f with file_contents = List.map ~f:go_item f.file_contents }
 ;;
 
-let rec value_has_newline (v : OpamParserTypes.value) =
+let rec value_has_newline (v : Opam_syntax.value) =
   match v.pelem with
   | String s -> String.contains s '\n'
   | Bool _ | Int _ | Ident _ -> false
@@ -471,7 +471,7 @@ let rec value_has_newline (v : OpamParserTypes.value) =
   | Option (a, l) -> value_has_newline a || List.exists l ~f:value_has_newline
 ;;
 
-let rec item_has_newline (it : OpamParserTypes.opamfile_item) =
+let rec item_has_newline (it : Opam_syntax.opamfile_item) =
   match it.pelem with
   | Variable (_, v) -> value_has_newline v
   | Section s ->
@@ -479,17 +479,17 @@ let rec item_has_newline (it : OpamParserTypes.opamfile_item) =
     || List.exists s.section_items ~f:item_has_newline
 ;;
 
-let file_has_newline (f : OpamParserTypes.opamfile) =
+let file_has_newline (f : Opam_syntax.opamfile) =
   List.exists f.file_contents ~f:item_has_newline
 ;;
 
-let normalize_opam opam = OpamFile.OPAM.with_format_errors [] opam
+let normalize_opam opam = Opam_manifest.with_format_errors [] opam
 
 let check_file_roundtrip ~filename s =
   match parse_file ~filename s with
   | Error _ -> ()
   | Ok ast ->
-    (match OpamPrinter.opamfile ast with
+    (match Opam_printer.opamfile ast with
      | exception Invalid_argument _ -> ()
      | printed ->
        (match parse_file ~filename printed with
@@ -501,7 +501,7 @@ let check_file_roundtrip ~filename s =
             printed
             err
         | Ok ast2 ->
-          let printed2 = OpamPrinter.opamfile ast2 in
+          let printed2 = Opam_printer.opamfile ast2 in
           (match parse_file ~filename printed2 with
            | Error err ->
              Printf.ksprintf
@@ -524,7 +524,7 @@ let check_file_roundtrip ~filename s =
 ;;
 
 let%quick_test
-    ("syntax parser round-trips through OpamPrinter on structured files"
+    ("syntax parser round-trips through Opam_printer on structured files"
      [@config quick_test_config])
   =
   fun (s : (string[@generator Gen_syntax.file])) ->
@@ -532,14 +532,14 @@ let%quick_test
 ;;
 
 let%quick_test
-    ("value parser round-trips through OpamPrinter on structured values"
+    ("value parser round-trips through Opam_printer on structured values"
      [@config quick_test_config])
   =
   fun (s : (string[@generator Gen_syntax.value])) ->
   match parse_value s with
   | Error _ -> ()
   | Ok v ->
-    let printed = OpamPrinter.value v in
+    let printed = Opam_printer.value v in
     (match parse_value printed with
      | Error err ->
        Printf.ksprintf
@@ -549,7 +549,7 @@ let%quick_test
          printed
          err
      | Ok v2 ->
-       let printed2 = OpamPrinter.value v2 in
+       let printed2 = Opam_printer.value v2 in
        if (not (value_has_newline v)) && not (String.equal printed printed2)
        then
          Printf.ksprintf
@@ -595,14 +595,14 @@ let%quick_test
 ;;
 
 let%quick_test
-    ("direct OpamFile.OPAM.t parser agrees across OpamPrinter round-trip"
+    ("direct Opam_manifest.t parser agrees across Opam_printer round-trip"
      [@config quick_test_config])
   =
   fun (s : (string[@generator Gen_opam.opam_file])) ->
   let filename = "/pkg.opam" in
   match parse_opam ~filename s, parse_file ~filename s with
   | Ok _opam1, Ok ast when not (file_has_newline ast) ->
-    (match OpamPrinter.opamfile ast with
+    (match Opam_printer.opamfile ast with
      | exception Invalid_argument _ -> ()
      | printed ->
        (match parse_opam ~filename printed, parse_file ~filename printed with
@@ -613,7 +613,7 @@ let%quick_test
             s
             printed
         | Ok opam2, Ok ast2 ->
-          let printed2 = OpamPrinter.opamfile ast2 in
+          let printed2 = Opam_printer.opamfile ast2 in
           (match parse_opam ~filename printed2 with
            | Error _ ->
              Printf.ksprintf
@@ -624,7 +624,7 @@ let%quick_test
            | Ok opam3 ->
              let n2 = normalize_opam opam2 in
              let n3 = normalize_opam opam3 in
-             if not (OpamFile.OPAM.equal n2 n3)
+             if not (Opam_manifest.equal n2 n3)
              then
                Printf.ksprintf
                  failwith
@@ -636,7 +636,7 @@ let%quick_test
 ;;
 
 let%quick_test
-    ("direct OpamFile.OPAM.t parser handles random token soup without crashing"
+    ("direct Opam_manifest.t parser handles random token soup without crashing"
      [@config quick_test_config])
   =
   fun (s : (string[@generator Gen_fuzz.fuzz_string])) ->

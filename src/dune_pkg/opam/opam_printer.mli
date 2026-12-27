@@ -11,7 +11,7 @@
 
 (** Functions for converting parsed opam files back to strings *)
 
-open OpamParserTypes
+open Opam_syntax
 
 val nopatch_version : string -> string
 val nopatch : string -> int * int

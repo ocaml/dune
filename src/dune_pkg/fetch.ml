@@ -174,7 +174,7 @@ let check_checksum checksum path =
 ;;
 
 let with_download url checksum ~target ~f =
-  let url = OpamUrl.to_string url in
+  let url = Opam_url.to_string url in
   let temp_dir =
     let prefix = "dune" in
     let suffix = Filename.basename url in
@@ -192,7 +192,7 @@ let with_download url checksum ~target ~f =
      | Error _ as e -> Fiber.return e)
 ;;
 
-let fetch_curl ~unpack:unpack_flag ~checksum ~target (url : OpamUrl.t) =
+let fetch_curl ~unpack:unpack_flag ~checksum ~target (url : Opam_url.t) =
   with_download url checksum ~target ~f:(fun output ->
     match unpack_flag with
     | false ->
@@ -200,7 +200,7 @@ let fetch_curl ~unpack:unpack_flag ~checksum ~target (url : OpamUrl.t) =
       Fiber.return @@ Ok ()
     | true ->
       let archive_driver =
-        Archive_driver.choose_for_filename_default_to_tar (OpamUrl.to_string url)
+        Archive_driver.choose_for_filename_default_to_tar (Opam_url.to_string url)
       in
       let+ () =
         Archive_driver.extract
@@ -213,7 +213,7 @@ let fetch_curl ~unpack:unpack_flag ~checksum ~target (url : OpamUrl.t) =
 ;;
 
 let fetch_git rev_store ~target ~url:(url_loc, url) =
-  OpamUrl.resolve_and_fetch_revision url ~loc:url_loc rev_store
+  Opam_url.resolve_and_fetch_revision url ~loc:url_loc rev_store
   >>= function
   | Error msg -> Fiber.return @@ Error (Unavailable (Some msg))
   | Ok at_rev ->
@@ -222,19 +222,20 @@ let fetch_git rev_store ~target ~url:(url_loc, url) =
 ;;
 
 let fetch_local ~checksum ~target (url, url_loc) =
-  if not (OpamUrl.is_local url)
-  then Code_error.raise "fetch_local: url should be file://" [ "url", OpamUrl.to_dyn url ];
+  if not (Opam_url.is_local url)
+  then
+    Code_error.raise "fetch_local: url should be file://" [ "url", Opam_url.to_dyn url ];
   let path =
-    match OpamUrl.classify url url_loc with
+    match Opam_url.classify url url_loc with
     | `Path p -> p
     | `Git | `Archive ->
-      Code_error.raise "fetch_local: not a path" [ "url", OpamUrl.to_dyn url ]
+      Code_error.raise "fetch_local: not a path" [ "url", Opam_url.to_dyn url ]
   in
   match check_checksum checksum path with
   | Error _ as e -> Fiber.return e
   | Ok () ->
     let archive_driver =
-      Archive_driver.choose_for_filename_default_to_tar (OpamUrl.to_string url)
+      Archive_driver.choose_for_filename_default_to_tar (Opam_url.to_string url)
     in
     let+ () =
       Archive_driver.extract archive_driver ~archive:path ~target ~strip_top_level:true
@@ -359,7 +360,7 @@ let fetch ~unpack ~checksum ~target ~url:(url_loc, url) =
     Dune_trace.(
       Out.start (global ()) (fun () ->
         Dune_trace.Event.Async.fetch
-          ~url:(OpamUrl.to_string url)
+          ~url:(Opam_url.to_string url)
           ~target
           ~checksum:(Option.map ~f:Checksum.to_string checksum)))
   in
@@ -382,7 +383,7 @@ let fetch ~unpack ~checksum ~target ~url:(url_loc, url) =
            then
              Code_error.raise
                "fetch_local: unpack is not set"
-               [ "url", OpamUrl.to_dyn url ];
+               [ "url", Opam_url.to_dyn url ];
            fetch_local ~checksum ~target (url, url_loc)
          | `hg -> unsupported_backend "mercurial"
          | `darcs -> unsupported_backend "darcs"

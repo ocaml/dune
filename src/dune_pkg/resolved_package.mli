@@ -2,10 +2,10 @@ open Import
 
 type t
 
-val package : t -> OpamPackage.t
-val opam_file : t -> OpamFile.OPAM.t
+val package : t -> Opam_package.t
+val opam_file : t -> Opam_manifest.t
 val loc : t -> Loc.t
-val with_opam_file : OpamFile.OPAM.t -> t -> t
+val with_opam_file : Opam_manifest.t -> t -> t
 
 (** Determines whether the package is to be built using Dune or not *)
 val dune_build : t -> bool
@@ -18,27 +18,27 @@ val dune : t
 
 (** Creates a resolved package from a source stored in Git, remote or local. *)
 val git_repo
-  :  OpamPackage.t
-  -> Loc.t * OpamFile.OPAM.t
+  :  Opam_package.t
+  -> Loc.t * Opam_manifest.t
   -> Rev_store.At_rev.t
   -> files_dir:Path.Local.t option
-  -> url:OpamUrl.t option
+  -> url:Opam_url.t option
   -> t
 
 (** Creates a resolved package from a source stored in the local file system. *)
 val local_fs
-  :  OpamPackage.t
-  -> Loc.t * OpamFile.OPAM.t
+  :  Opam_package.t
+  -> Loc.t * Opam_manifest.t
   -> dir:Path.t
   -> files_dir:Path.Local.t option
-  -> url:OpamUrl.t option
+  -> url:Opam_url.t option
   -> t
 
 (** Creates a resolved package from a source stored in the workspace. *)
 val local_package
   :  command_source:Local_package.command_source
-  -> Loc.t * OpamFile.OPAM.t
-  -> OpamPackage.t
+  -> Loc.t * Opam_manifest.t
+  -> Opam_package.t
   -> t
 
 val get_opam_package_files

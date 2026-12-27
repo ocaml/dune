@@ -10,7 +10,7 @@
 (**************************************************************************)
 
 type relop = Dune_lang.Relop.t
-type version_constraint = relop * OpamPackage.Version.t
+type version_constraint = relop * Opam_package.Version.t
 type atom = Dune_lang.Package_name.t * version_constraint option
 type 'a conjunction = 'a list
 type 'a disjunction = 'a list
@@ -146,7 +146,7 @@ let rec partial_eval atom = function
 ;;
 
 let eval_relop relop v1 v2 =
-  Dune_lang.Relop.eval relop (Stdune.Ordering.of_int (OpamPackage.Version.compare v1 v2))
+  Dune_lang.Relop.eval relop (Stdune.Ordering.of_int (Opam_package.Version.compare v1 v2))
 ;;
 
 let check_version_formula f v = eval (fun (relop, vref) -> eval_relop relop v vref) f

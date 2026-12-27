@@ -1,7 +1,7 @@
 open Import
 module Lock_dir = Dune_pkg.Lock_dir
 module Local_package = Dune_pkg.Local_package
-module OpamPackage = Dune_pkg.OpamPackage
+module Opam_package = Dune_pkg.Opam_package
 
 module Show_lock = struct
   let print_lock lock_dir_arg () =
@@ -107,11 +107,11 @@ module List_locked_dependencies = struct
           (Pp.textf
              "%s dependencies of local package %s"
              traverse_word
-             (OpamPackage.to_string opam_package))
+             (Opam_package.to_string opam_package))
       ; Pp.enumerate (list_dependencies `Non_test) ~f:(fun opam_package ->
-          Pp.text (OpamPackage.to_string opam_package))
+          Pp.text (Opam_package.to_string opam_package))
       ; Pp.enumerate (list_dependencies `Test_only) ~f:(fun opam_package ->
-          Pp.textf "%s (test only)" (OpamPackage.to_string opam_package))
+          Pp.textf "%s (test only)" (Opam_package.to_string opam_package))
       ]
     |> Pp.vbox
   ;;

@@ -228,7 +228,7 @@ module Pkg_info = struct
 
   let variables t =
     Package_variable_name.Map.of_list_exn
-      [ Package_variable_name.name, OpamFilter.S (Package_name.to_string t.name)
+      [ Package_variable_name.name, Opam_filter.S (Package_name.to_string t.name)
       ; Package_variable_name.version, S (Package_version.to_string t.version)
       ; Package_variable_name.dev, B t.dev
       ]

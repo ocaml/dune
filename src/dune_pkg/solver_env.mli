@@ -51,7 +51,7 @@ module Variables : sig
 
   (** [to_env t] is the opam filter environment binding the global variables
       of [t], and nothing else. *)
-  val to_env : t -> OpamFilter.env
+  val to_env : t -> Opam_filter.env
 
   (** Assign each unset platform variable in [t] to a sentinel value. For a
       description of how sentinel values are chosen and why they are necessary,
@@ -144,6 +144,6 @@ val combine
 
     The filter depends on whether the package is [local], ie. comes from
     workspace as opposed to the lock dir. *)
-val to_env : local:bool -> t -> OpamFilter.env
+val to_env : local:bool -> t -> Opam_filter.env
 
 module Map : Map.S with type key = t

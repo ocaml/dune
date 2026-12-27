@@ -7,14 +7,14 @@ include struct
   module Checksum = Checksum
   module Rev_store = Rev_store
   module Pkg = Lock_dir.Pkg
-  module OpamUrl = OpamUrl
+  module Opam_url = Opam_url
   module Source = Source
   module Ocamlformat = Ocamlformat
 end
 
 let context_name = Context_name.of_string "_fetch"
 let context = Build_context.create ~name:context_name
-let digest_of_url url = OpamUrl.to_string url |> Digest.string
+let digest_of_url url = Opam_url.to_string url |> Digest.string
 
 module Kind = struct
   type t =
@@ -45,7 +45,7 @@ let resolve_url =
     let open Fiber.O in
     let+ git_object =
       let* rev_store = Rev_store.get in
-      OpamUrl.resolve url ~loc:Loc.none rev_store
+      Opam_url.resolve url ~loc:Loc.none rev_store
       >>| function
       | Ok (Resolved r) -> (r :> Rev_store.Object.t)
       | Ok (Unresolved r) -> r
@@ -54,12 +54,12 @@ let resolve_url =
     (* We fetch the object directly to make sure that there are no races
        between us resolving a branch or tag and then upstream modifying its
        meaning. *)
-    Dune_pkg.OpamUrl.set_rev url git_object
+    Dune_pkg.Opam_url.set_rev url git_object
   in
   let memo =
-    Memo.create "resolve-git-url" ~input:(module OpamUrl) ~cutoff:OpamUrl.equal git
+    Memo.create "resolve-git-url" ~input:(module Opam_url) ~cutoff:Opam_url.equal git
   in
-  fun (url : OpamUrl.t) ->
+  fun (url : Opam_url.t) ->
     match url.backend with
     | `git -> Memo.exec memo url
     | _ -> Memo.return url
@@ -68,7 +68,7 @@ let resolve_url =
 module Spec = struct
   type ('path, 'target) t =
     { target : 'target
-    ; url : Loc.t * OpamUrl.t
+    ; url : Loc.t * Opam_url.t
     ; checksum : (Loc.t * Checksum.t) option
     ; kind : Kind.t
     }
@@ -83,10 +83,10 @@ module Spec = struct
   let encode { target; url = _, url; checksum; kind } _ encode_target : Sexp.t =
     List
       ([ encode_target target
-       ; Sexp.Atom (OpamUrl.to_string url)
+       ; Sexp.Atom (Opam_url.to_string url)
        ; Atom (Repr.Enum.to_string Kind.enum kind)
        ]
-       @ (match OpamUrl.rev url with
+       @ (match Opam_url.rev url with
           | None -> []
           | Some rev -> [ Sexp.Atom rev ])
        @
@@ -193,7 +193,7 @@ let gen_rules_for_source (source : Source.t) =
   let make_target = make_target source in
   let action =
     let local_dep =
-      if OpamUrl.is_local url && url.backend = `rsync
+      if Opam_url.is_local url && url.backend = `rsync
       then
         Path.of_string_allow_outside_workspace url.path
         |> Path.to_absolute_filename

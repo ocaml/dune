@@ -43,7 +43,7 @@ type t =
   | FBool of bool
   | FString of string
   | FIdent of fident
-  | FOp of t * OpamFormula.relop * t
+  | FOp of t * Opam_formula.relop * t
   | FAnd of t * t
   | FOr of t * t
   | FNot of t
@@ -52,10 +52,10 @@ type t =
 
 type 'a filter_or_constraint =
   | Filter of t
-  | Constraint of (OpamFormula.relop * 'a)
+  | Constraint of (Opam_formula.relop * 'a)
 
-type condition = t filter_or_constraint OpamFormula.formula
-type filtered_formula = (Dune_lang.Package_name.t * condition) OpamFormula.formula
+type condition = t filter_or_constraint Opam_formula.formula
+type filtered_formula = (Dune_lang.Package_name.t * condition) Opam_formula.formula
 
 val filter_ident_of_string : string -> fident
 
@@ -82,12 +82,12 @@ val expand_string
 
 val eval_to_bool : ?default:bool -> env -> t -> bool
 val partial_eval : env -> t -> t
-val of_formula : ('a -> t) -> 'a OpamFormula.formula -> t
+val of_formula : ('a -> t) -> 'a Opam_formula.formula -> t
 
 val gen_filter_formula
-  :  ('a -> [< `True | `False | `Formula of 'b OpamFormula.formula ])
-  -> ('c * 'a) OpamFormula.formula
-  -> ('c * 'b OpamFormula.formula) OpamFormula.formula
+  :  ('a -> [< `True | `False | `Formula of 'b Opam_formula.formula ])
+  -> ('c * 'a) Opam_formula.formula
+  -> ('c * 'b Opam_formula.formula) Opam_formula.formula
 
 val string_of_filtered_formula : filtered_formula -> string
 
@@ -98,10 +98,10 @@ val filter_deps
   -> ?doc:bool
   -> ?dev_setup:bool
   -> ?dev:bool
-  -> ?default_version:OpamPackage.Version.t
+  -> ?default_version:Opam_package.Version.t
   -> ?default:bool
   -> filtered_formula
-  -> OpamFormula.t
+  -> Opam_formula.t
 
 val escape_value : string -> string
 

@@ -9,7 +9,7 @@
 (*                                                                        *)
 (**************************************************************************)
 
-open OpamParserTypes
+open Opam_syntax
 
 let nopatch_version v =
   try
@@ -186,7 +186,7 @@ and format_items fmt is =
 ;;
 
 let items l =
-  if not (valid_opamfile_contents l) then invalid_arg "OpamPrinter.items";
+  if not (valid_opamfile_contents l) then invalid_arg "Opam_printer.items";
   format_items Format.str_formatter l;
   Format.flush_str_formatter ()
 ;;

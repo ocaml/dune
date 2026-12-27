@@ -1,7 +1,7 @@
 open Import
 
 type t =
-  { url : Loc.t * OpamUrl.t
+  { url : Loc.t * Opam_url.t
   ; checksum : (Loc.t * Checksum.t) option
   ; subpath : Path.Local.t option
   }
@@ -18,7 +18,7 @@ let equal
       { url = other_loc, other_url; checksum = other_checksum; subpath = other_subpath }
   =
   Loc.equal loc other_loc
-  && OpamUrl.equal url other_url
+  && Opam_url.equal url other_url
   && Option.equal
        (fun (loc, checksum) (other_loc, other_checksum) ->
           Loc.equal loc other_loc && Checksum.equal checksum other_checksum)
@@ -29,7 +29,7 @@ let equal
 
 let hash { url; checksum; subpath } =
   Tuple.T3.hash
-    (Tuple.T2.hash Loc.hash OpamUrl.hash)
+    (Tuple.T2.hash Loc.hash Opam_url.hash)
     (Option.hash (Tuple.T2.hash Loc.hash Checksum.hash))
     (Option.hash Path.Local.hash)
     (url, checksum, subpath)
@@ -38,7 +38,7 @@ let hash { url; checksum; subpath } =
 let fetch_archive_cached =
   let cache = Single_run_file_cache.create () in
   fun (url_loc, url) ->
-    Single_run_file_cache.with_ cache ~key:(OpamUrl.to_string url) ~f:(fun target ->
+    Single_run_file_cache.with_ cache ~key:(Opam_url.to_string url) ~f:(fun target ->
       Fetch.fetch_without_checksum ~unpack:false ~target ~url:(url_loc, url))
 ;;
 
@@ -46,7 +46,8 @@ let archive_fetch_error url =
   Option.value
     ~default:
       (User_message.make
-         [ Pp.textf "Failed to retrieve source archive from: %s" (OpamUrl.to_string url) ])
+         [ Pp.textf "Failed to retrieve source archive from: %s" (Opam_url.to_string url)
+         ])
 ;;
 
 let fetch_and_hash_archive_cached (url_loc, url) =
@@ -63,7 +64,7 @@ let fetch_and_hash_archive_cached (url_loc, url) =
        | Error exn ->
          User_error.raise
            ~loc:url_loc
-           [ Pp.textf "failed to fetch %s" (OpamUrl.to_string url); Exn.pp exn ])
+           [ Pp.textf "failed to fetch %s" (Opam_url.to_string url); Exn.pp exn ])
   | Error message_opt ->
     User_warning.emit_message (archive_fetch_error url message_opt);
     None
@@ -77,7 +78,8 @@ let compute_missing_checksum
   let open Fiber.O in
   match checksum with
   | Some _ -> Fiber.return fetch
-  | None when OpamUrl.is_local url || OpamUrl.is_version_control url -> Fiber.return fetch
+  | None when Opam_url.is_local url || Opam_url.is_version_control url ->
+    Fiber.return fetch
   | None ->
     if
       not pinned
@@ -91,7 +93,7 @@ let compute_missing_checksum
                (Package_name.to_string package_name)
            ; Pp.textf
                "The source archive will be downloaded from: %s"
-               (OpamUrl.to_string url)
+               (Opam_url.to_string url)
            ; Pp.text "Dune will compute its own checksum for this source archive."
            ]);
     fetch_and_hash_archive_cached (url_loc, url)
@@ -116,7 +118,7 @@ let subpath_of_string ~loc s =
 
 let decode_fetch =
   let open Decoder in
-  let+ url_loc, url = field Fields.url OpamUrl.decode_loc
+  let+ url_loc, url = field Fields.url Opam_url.decode_loc
   and+ checksum = field_o Fields.checksum (located string)
   and+ subpath = field Fields.subpath ~default:None (plain_string subpath_of_string) in
   let checksum =
@@ -131,7 +133,7 @@ let decode_fetch =
 
 let external_copy (loc, path) =
   let path = Path.External.to_string path in
-  let url : OpamUrl.t = { transport = "file"; path; hash = None; backend = `rsync } in
+  let url : Opam_url.t = { transport = "file"; path; hash = None; backend = `rsync } in
   { url = loc, url; checksum = None; subpath = None }
 ;;
 
@@ -155,7 +157,7 @@ let decode =
 
 let encode_fetch_field { url = _loc, url; checksum; subpath } =
   let open Encoder in
-  [ field Fields.url string (OpamUrl.to_string url)
+  [ field Fields.url string (Opam_url.to_string url)
   ; field_o Fields.checksum Checksum.encode (Option.map checksum ~f:snd)
   ; field_o Fields.subpath string (Option.map subpath ~f:Path.Local.to_string)
   ]
@@ -167,7 +169,7 @@ let encode t =
 ;;
 
 let repr =
-  let url_repr = Repr.view Repr.string ~to_:OpamUrl.to_string in
+  let url_repr = Repr.view Repr.string ~to_:Opam_url.to_string in
   Repr.record
     "source"
     [ Repr.field "url" url_repr ~get:(fun t -> snd t.url)
@@ -181,7 +183,7 @@ let to_dyn = Repr.to_dyn repr
 
 let kind t =
   let _, url = t.url in
-  if OpamUrl.is_local url && url.backend = `rsync && Option.is_none t.subpath
+  if Opam_url.is_local url && url.backend = `rsync && Option.is_none t.subpath
   then `Directory_or_archive (Path.External.of_string url.path)
   else `Fetch
 ;;

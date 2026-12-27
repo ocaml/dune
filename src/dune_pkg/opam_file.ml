@@ -1,16 +1,16 @@
 open Import
-open OpamParserTypes
+open Opam_syntax
 
 type t = opamfile
 
 let opam_file_of_string_exn ~contents path =
   let filename = Path.to_absolute_filename path in
   try Opam_file_parser.parse_opam_file ~contents ~filename with
-  | OpamFile.Bad_version (_, message) ->
+  | Opam_manifest.Bad_version (_, message) ->
     User_error.raise
       ~loc:(Loc.in_file path)
       [ Pp.text "unexpected version"; Pp.text message ]
-  | OpamFile.Bad_format (loc, message) ->
+  | Opam_manifest.Bad_format (loc, message) ->
     let loc = Option.value loc ~default:(Loc.in_file path) in
     User_error.raise ~loc [ Pp.text "unable to parse opam file"; Pp.text message ]
 ;;
@@ -22,15 +22,15 @@ let opam_file_of_path path =
 
 let add_opam_package_to_opam_file package opam_file =
   opam_file
-  |> OpamFile.OPAM.with_version (OpamPackage.version package)
-  |> OpamFile.OPAM.with_name (OpamPackage.name package)
+  |> Opam_manifest.with_version (Opam_package.version package)
+  |> Opam_manifest.with_name (Opam_package.name package)
 ;;
 
 let opam_file_with ~package ~url opam_file =
   let opam_file = add_opam_package_to_opam_file package opam_file in
   match url with
   | None -> opam_file
-  | Some url -> OpamFile.OPAM.with_url (OpamFile.URL.create url) opam_file
+  | Some url -> Opam_manifest.with_url (Opam_manifest.URL.create url) opam_file
 ;;
 
 let parse_gen entry ~filename contents =
@@ -170,7 +170,7 @@ let load_opam_file_with_contents ~contents:opam_file_string file name =
     match value.pelem with
     | String s -> Some [ s ]
     | List l ->
-      List.fold_left l ~init:(Some []) ~f:(fun acc (v : OpamParserTypes.value) ->
+      List.fold_left l ~init:(Some []) ~f:(fun acc (v : Opam_syntax.value) ->
         let* acc = acc in
         match v.pelem with
         | String s -> Some (s :: acc)

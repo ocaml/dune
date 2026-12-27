@@ -229,7 +229,7 @@ module Variables = struct
     ]
   ;;
 
-  let to_env t (variable : OpamFilter.Full_variable.t) =
+  let to_env t (variable : Opam_filter.Full_variable.t) =
     match variable.scope with
     | Self | Package _ -> None
     | Global ->
@@ -323,7 +323,7 @@ let without_test t =
 
 let default_variables =
   [ ( Package_variable_name.opam_version
-    , Variable_value.string OpamFile.OPAM.current_version )
+    , Variable_value.string Opam_manifest.current_version )
   ; Package_variable_name.post, Variable_value.true_
   ]
   |> List.fold_left ~init:Variables.empty ~f:(fun acc (name, value) ->
@@ -352,7 +352,7 @@ let combine ~dune_version ~current_system ~context ~qualifiers ~unset =
   }
 ;;
 
-let to_env ~local { variables; qualifiers } (variable : OpamFilter.Full_variable.t) =
+let to_env ~local { variables; qualifiers } (variable : Opam_filter.Full_variable.t) =
   match Variables.to_env variables variable with
   | Some _ as value -> value
   | None ->
@@ -370,5 +370,5 @@ let to_env ~local { variables; qualifiers } (variable : OpamFilter.Full_variable
          then Some qualifiers.with_dev_setup
          else None
        in
-       Option.map value ~f:(fun value -> OpamFilter.B (value && local)))
+       Option.map value ~f:(fun value -> Opam_filter.B (value && local)))
 ;;

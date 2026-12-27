@@ -32,12 +32,12 @@ let backend t = t
 
 let of_opam_url loc url =
   let* () = Fiber.return () in
-  match OpamUrl.classify url loc with
+  match Opam_url.classify url loc with
   | `Path dir -> Fiber.return (Path dir)
   | `Git ->
     let+ rev =
       let* rev_store = Rev_store.get in
-      OpamUrl.resolve_and_fetch_revision url ~loc rev_store >>| User_error.ok_exn
+      Opam_url.resolve_and_fetch_revision url ~loc rev_store >>| User_error.ok_exn
     in
     Git rev
   | `Archive ->
@@ -57,7 +57,7 @@ let of_opam_url loc url =
          Path.relative dir file_digest
        in
        let archive_driver =
-         Archive_driver.choose_for_filename_default_to_tar (OpamUrl.base_url url)
+         Archive_driver.choose_for_filename_default_to_tar (Opam_url.base_url url)
        in
        let+ () =
          Archive_driver.extract archive_driver ~archive ~target ~strip_top_level:true

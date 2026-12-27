@@ -10,8 +10,8 @@ module Paths = struct
 
   let package_dir package =
     Path.Local.relative
-      (package_root (OpamPackage.name package))
-      (OpamPackage.to_string package)
+      (package_root (Opam_package.name package))
+      (Opam_package.to_string package)
   ;;
 
   let files_dir package = Path.Local.relative (package_dir package) "files"
@@ -104,16 +104,16 @@ let of_opam_repo_dir_path loc opam_repo_dir_path =
 let of_git_repo loc url =
   let+ at_rev =
     let* rev_store = Rev_store.get in
-    OpamUrl.resolve_and_fetch_revision url ~loc rev_store >>| User_error.ok_exn
+    Opam_url.resolve_and_fetch_revision url ~loc rev_store >>| User_error.ok_exn
   in
   let serializable =
     Some
       (sprintf
          "%s#%s"
-         (OpamUrl.base_url url)
+         (Opam_url.base_url url)
          (Rev_store.Object.to_hex (Rev_store.At_rev.rev at_rev))
-       |> OpamUrl.of_string
-       |> OpamUrl.to_string)
+       |> Opam_url.of_string
+       |> Opam_url.to_string)
   in
   { source = Git at_rev; serializable; loc }
 ;;
@@ -131,7 +131,7 @@ let resolve_repositories ~available_repos ~repositories =
         ]
     | Some repo ->
       let loc, opam_url = Workspace.Repository.opam_url repo in
-      (match OpamUrl.classify opam_url loc with
+      (match Opam_url.classify opam_url loc with
        | `Git -> of_git_repo loc opam_url
        | `Path path -> Fiber.return @@ of_opam_repo_dir_path loc path
        | `Archive ->
@@ -139,7 +139,7 @@ let resolve_repositories ~available_repos ~repositories =
            ~loc
            [ Pp.textf
                "Repositories stored in archives (%s) are currently unsupported"
-               (OpamUrl.to_string opam_url)
+               (Opam_url.to_string opam_url)
            ]))
 ;;
 
@@ -207,7 +207,7 @@ let all_packages_versions_in_dir loc ~dir opam_package_name =
   let path = Paths.package_root opam_package_name in
   all_packages_in_dir_at_path ~dir ~path loc
   |> List.filter_map ~f:(fun name ->
-    let pkg = OpamPackage.of_string (Filename.to_string name) in
+    let pkg = Opam_package.of_string (Filename.to_string name) in
     let opam_file_path = Path.append_local dir (Paths.opam_file pkg) in
     if Fpath.exists (Path.to_string opam_file_path) then Some pkg else None)
 ;;
@@ -225,7 +225,7 @@ let all_packages_versions_at_rev_at_path ~path rev =
         Path.Local.parent path
         >>| Path.Local.basename
         >>| Filename.to_string
-        >>| OpamPackage.of_string
+        >>| Opam_package.of_string
       in
       file, package
     | _ -> None)
@@ -238,8 +238,8 @@ let all_packages_versions_at_rev rev opam_package_name =
 
 module Key = struct
   type t =
-    | Directory of Path.t * OpamPackage.t
-    | Git of Rev_store.File.t * OpamPackage.t * Rev_store.At_rev.t * Path.Local.t
+    | Directory of Path.t * Opam_package.t
+    | Git of Rev_store.File.t * Opam_package.t * Rev_store.At_rev.t * Path.Local.t
 
   let opam_package = function
     | Directory (_, p) | Git (_, p, _, _) -> p
@@ -260,11 +260,11 @@ let all_package_versions t opam_package_name : Key.t list =
 
 let all_packages_versions_map ts opam_package_name =
   List.concat_map ts ~f:(fun t -> List.rev (all_package_versions t opam_package_name))
-  |> List.fold_left ~init:OpamPackage.Version.Map.empty ~f:(fun acc key ->
-    let version = OpamPackage.version (Key.opam_package key) in
-    if OpamPackage.Version.Map.mem version acc
+  |> List.fold_left ~init:Opam_package.Version.Map.empty ~f:(fun acc key ->
+    let version = Opam_package.version (Key.opam_package key) in
+    if Opam_package.Version.Map.mem version acc
     then acc
-    else OpamPackage.Version.Map.add version key acc)
+    else Opam_package.Version.Map.add version key acc)
 ;;
 
 let load_keys keys =
@@ -291,10 +291,10 @@ let load_keys keys =
 ;;
 
 let load_all_versions_by_keys ts =
-  let+ resolved = OpamPackage.Version.Map.values ts |> load_keys in
+  let+ resolved = Opam_package.Version.Map.values ts |> load_keys in
   List.rev_map resolved ~f:(fun (opam_package, resolved_package) ->
-    OpamPackage.version opam_package, resolved_package)
-  |> OpamPackage.Version.Map.of_list
+    Opam_package.version opam_package, resolved_package)
+  |> Opam_package.Version.Map.of_list
 ;;
 
 let load_all_versions ts opam_package_name =
@@ -315,12 +315,13 @@ let packages_in_repo repo =
   match repo.source with
   | Git rev ->
     all_packages_versions_at_rev_at_path ~path rev
-    |> List.map ~f:(fun (_opam_file, pkg) -> OpamPackage.name pkg)
+    |> List.map ~f:(fun (_opam_file, pkg) -> Opam_package.name pkg)
     |> Package_name.Set.of_list
     |> Package_name.Set.to_list
   | Path dir ->
     all_packages_in_dir_at_path ~path ~dir repo.loc
-    |> List.map ~f:(fun name -> OpamPackage.name_of_opam_string (Filename.to_string name))
+    |> List.map ~f:(fun name ->
+      Opam_package.name_of_opam_string (Filename.to_string name))
 ;;
 
 module Private = struct

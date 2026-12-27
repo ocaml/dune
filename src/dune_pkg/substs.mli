@@ -7,7 +7,7 @@ module Variable : sig
 end
 
 val subst
-  :  (Variable.t -> OpamFilter.variable_contents option Memo.t)
+  :  (Variable.t -> Opam_filter.variable_contents option Memo.t)
   -> Package_name.t
   -> src:Path.t
   -> dst:Path.Build.t

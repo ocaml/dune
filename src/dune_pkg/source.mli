@@ -1,7 +1,7 @@
 open Import
 
 type t =
-  { url : Loc.t * OpamUrl.t
+  { url : Loc.t * Opam_url.t
   ; checksum : (Loc.t * Checksum.t) option
   ; subpath : Path.Local.t option
   }
@@ -21,7 +21,7 @@ val kind : t -> [ `Directory_or_archive of Path.External.t | `Fetch ]
 (** [fetch_archive_cached (loc, url)] downloads and extract a source relying on
     caching to reduce network calls. *)
 val fetch_archive_cached
-  :  Loc.t * OpamUrl.t
+  :  Loc.t * Opam_url.t
   -> (Path.t, User_message.t option) result Fiber.t
 
-val archive_fetch_error : OpamUrl.t -> User_message.t option -> User_message.t
+val archive_fetch_error : Opam_url.t -> User_message.t option -> User_message.t

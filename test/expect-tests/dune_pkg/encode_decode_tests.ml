@@ -10,19 +10,19 @@ module Rev_store = Dune_pkg.Rev_store
 module Package_version = Dune_pkg.Package_version
 module Source = Dune_pkg.Source
 module Package_name = Dune_lang.Package_name
-module OpamUrl = Dune_pkg.OpamUrl
+module Opam_url = Dune_pkg.Opam_url
 
 module Update = struct
   open Dyn
 
   let update_source ~commit = function
     | String url as v ->
-      let opam_url = OpamUrl.parse url in
+      let opam_url = Opam_url.parse url in
       (match Option.equal String.equal opam_url.hash (Some commit) with
        | false -> v
        | true ->
          let opam_url = { opam_url with hash = Some "MATCHES_EXPECTED" } in
-         String (OpamUrl.to_string opam_url))
+         String (Opam_url.to_string opam_url))
     | otherwise -> otherwise
   ;;
 
@@ -260,7 +260,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
             ; extra_sources =
                 [ Path.Local.of_string "one", extra_source
                 ; ( Path.Local.of_string "two"
-                  , { url = Loc.none, OpamUrl.of_string "file://randomurl"
+                  , { url = Loc.none, Opam_url.of_string "file://randomurl"
                     ; checksum = None
                     ; subpath = None
                     } )
@@ -286,7 +286,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
               dev = true
             ; source =
                 Some
-                  { url = Loc.none, OpamUrl.of_string "https://github.com/foo/b"
+                  { url = Loc.none, Opam_url.of_string "https://github.com/foo/b"
                   ; checksum =
                       Some
                         ( Loc.none
@@ -313,7 +313,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
               dev = false
             ; source =
                 Some
-                  { url = Loc.none, OpamUrl.of_string "https://github.com/foo/c"
+                  { url = Loc.none, Opam_url.of_string "https://github.com/foo/c"
                   ; checksum = None
                   ; subpath = None
                   }

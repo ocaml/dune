@@ -17,7 +17,7 @@ module Pkg_info : sig
 
   val to_dyn : t -> Dyn.t
   val default_version : Package_version.t
-  val variables : t -> OpamFilter.variable_contents Package_variable_name.Map.t
+  val variables : t -> Opam_filter.variable_contents Package_variable_name.Map.t
 end
 
 module Build_command : sig

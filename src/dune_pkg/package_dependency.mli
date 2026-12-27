@@ -17,9 +17,9 @@ type t = Dune_lang.Package_dependency.t =
 
 include module type of Dune_lang.Package_dependency with type t := t
 
-val opam_depend : t -> OpamParserTypes.value
-val to_opam_filtered_formula : t -> OpamFilter.filtered_formula
+val opam_depend : t -> Opam_syntax.value
+val to_opam_filtered_formula : t -> Opam_filter.filtered_formula
 
-(** Attempt to interpret a [OpamFilter.filtered_formula] as a list of [t]s by
+(** Attempt to interpret a [Opam_filter.filtered_formula] as a list of [t]s by
     treating the formula as a disjunction of packages with constraints. *)
-val list_of_opam_disjunction : Loc.t -> OpamFilter.filtered_formula -> t list
+val list_of_opam_disjunction : Loc.t -> Opam_filter.filtered_formula -> t list

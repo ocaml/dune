@@ -41,8 +41,8 @@ module DB = struct
     | Pin_stanza -> 1
   ;;
 
-  let equal_loc_url = Tuple.T2.equal Loc.equal OpamUrl.equal
-  let hash_loc_url = Tuple.T2.hash Loc.hash OpamUrl.hash
+  let equal_loc_url = Tuple.T2.equal Loc.equal Opam_url.equal
+  let hash_loc_url = Tuple.T2.hash Loc.hash Opam_url.hash
 
   let equal_local_pin (a : Local_package.pin) (b : Local_package.pin) =
     Loc.equal a.loc b.loc
@@ -221,10 +221,10 @@ let collect_project project =
 module Scan_project = struct
   type state =
     { traversed :
-        (OpamUrl.t, (DB.t * Dune_lang.Package.t Package_name.Map.t) option) Fiber.Cache.t
+        (Opam_url.t, (DB.t * Dune_lang.Package.t Package_name.Map.t) option) Fiber.Cache.t
     }
 
-  let make_state () = { traversed = Fiber.Cache.create (module OpamUrl) }
+  let make_state () = { traversed = Fiber.Cache.create (module Opam_url) }
 
   let scan_project ~read ~files =
     let open Memo.O in
@@ -262,7 +262,7 @@ module Scan_project = struct
         | None ->
           Code_error.raise
             "expected file to exist"
-            [ "path", Path.Local.to_dyn path; "url", OpamUrl.to_dyn url ]
+            [ "path", Path.Local.to_dyn path; "url", Opam_url.to_dyn url ]
       in
       scan_project ~read ~files)
   ;;
@@ -299,7 +299,7 @@ end = struct
     Pp.chain t ~f:(fun { pin; _ } ->
       Pp.textf
         "URL %s for package %s in %s"
-        (OpamUrl.to_string (snd pin.url))
+        (Opam_url.to_string (snd pin.url))
         (Package_name.to_string pin.name)
         (Loc.to_file_colon_line pin.loc))
   ;;
@@ -329,7 +329,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
     | Some (assigned, prefix) ->
       if
         Stack.is_prefix stack ~prefix
-        || (OpamUrl.equal (snd assigned.url) (snd package.url)
+        || (Opam_url.equal (snd assigned.url) (snd package.url)
             && Package_version.equal package.version assigned.version)
       then `Skip
       else
@@ -341,7 +341,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
               (Package_name.to_string package.name)
           ; Pp.textf
               "it's already assigned to %s at:"
-              (OpamUrl.to_string (snd package.url))
+              (Opam_url.to_string (snd package.url))
           ; Pp.verbatim (Loc.to_file_colon_line assigned.loc)
           ; Pp.text "prefix"
           ; Stack.pp prefix
@@ -353,12 +353,12 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
     let* resolved_package = Pinned_package.resolve_package package in
     mark_resolved package.name resolved_package;
     Resolved_package.opam_file resolved_package
-    |> OpamFile.OPAM.pin_depends
+    |> Opam_manifest.pin_depends
     |> List.filter_map ~f:(fun (pkg, url) ->
-      let name = OpamPackage.name pkg in
+      let name = Opam_package.name pkg in
       let package =
         let version =
-          OpamPackage.version pkg |> Package_version.of_opam_package_version
+          Opam_package.version pkg |> Package_version.of_opam_package_version
         in
         { Local_package.url = package.loc, url
         ; version
@@ -382,7 +382,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
         [ Pp.textf
             "package %s doesn't exist in source %s"
             (Package_name.to_string package.name)
-            (OpamUrl.to_string (snd package.url))
+            (Opam_url.to_string (snd package.url))
         ]
     | Some pkg ->
       let resolved_package =
@@ -390,10 +390,10 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
         let opam_file =
           local_package
           |> Local_package.to_opam_file
-          |> OpamFile.OPAM.with_url (OpamFile.URL.create (snd package.url))
+          |> Opam_manifest.with_url (Opam_manifest.URL.create (snd package.url))
         in
         let opam_package =
-          OpamPackage.create
+          Opam_package.create
             package.name
             (Package_version.to_opam_package_version package.version)
         in

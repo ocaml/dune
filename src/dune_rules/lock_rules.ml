@@ -15,7 +15,7 @@ include struct
   module Opam_solver = Opam_solver
   module Pin = Pin
   module Pkg_workspace = Pkg_workspace
-  module OpamUrl = OpamUrl
+  module Opam_url = Opam_url
   module Dev_tool = Dev_tool
 end
 

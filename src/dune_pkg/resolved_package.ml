@@ -5,8 +5,8 @@ type extra_files =
   | Git_files of Path.Local.t option * Rev_store.At_rev.t
 
 type rest =
-  { opam_file : OpamFile.OPAM.t
-  ; package : OpamPackage.t
+  { opam_file : Opam_manifest.t
+  ; package : Opam_package.t
   ; extra_files : extra_files
   ; loc : Loc.t
   ; dune_build : bool
@@ -108,7 +108,7 @@ let local_package ~command_source (loc, opam_file) opam_package =
     | Opam_file _ -> false
   in
   let opam_file = Opam_file.opam_file_with ~package:opam_package ~url:None opam_file in
-  let package = OpamFile.OPAM.package opam_file in
+  let package = Opam_manifest.package opam_file in
   Rest { dune_build; opam_file; package; loc; extra_files = Inside_files_dir None }
 ;;
 
@@ -202,23 +202,23 @@ let digest_extra_files : extra_files -> Dune_digest.t = function
     |> Dune_digest.string
 ;;
 
-let digest_opam_file (opam : OpamFile.OPAM.t) =
+let digest_opam_file (opam : Opam_manifest.t) =
   let module M = Dune_digest.Manual in
   let h = M.create () in
-  let url h (u : OpamUrl.t) = M.string h (OpamUrl.to_string u) in
+  let url h (u : Opam_url.t) = M.string h (Opam_url.to_string u) in
   let hash h (x : Checksum.t) = M.string h (Checksum.to_string x) in
   let basename h b = M.string h b in
-  let filter h f = M.string h (OpamFilter.to_string f) in
-  let filtered_formula h f = M.string h (OpamFilter.string_of_filtered_formula f) in
+  let filter h f = M.string h (Opam_filter.to_string f) in
+  let filtered_formula h f = M.string h (Opam_filter.string_of_filtered_formula f) in
   let env_update h (var, op, value) =
     M.string h var;
-    M.string h (OpamPrinter.env_update_op op);
+    M.string h (Opam_printer.env_update_op op);
     M.string h value
   in
   let command h (args, flt) =
     M.list h args ~f:(fun h (arg, arg_flt) ->
       (match arg with
-       | OpamFile.CString s ->
+       | Opam_manifest.CString s ->
          M.int h 0;
          M.string h s
        | CIdent s ->
@@ -228,20 +228,20 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
     M.option h ~f:filter flt
   in
   let file_url h u =
-    url h (OpamFile.URL.url u);
-    M.list h ~f:url (OpamFile.URL.mirrors u);
-    M.list h ~f:hash (OpamFile.URL.checksum u);
-    M.option h (OpamFile.URL.subpath u) ~f:M.string
+    url h (Opam_manifest.URL.url u);
+    M.list h ~f:url (Opam_manifest.URL.mirrors u);
+    M.list h ~f:hash (Opam_manifest.URL.checksum u);
+    M.option h (Opam_manifest.URL.subpath u) ~f:M.string
   in
   M.string h opam.opam_version;
   M.option h opam.name ~f:(fun h n -> M.string h (Package_name.to_string n));
-  M.option h opam.version ~f:(fun h v -> M.string h (OpamPackage.Version.to_string v));
+  M.option h opam.version ~f:(fun h v -> M.string h (Opam_package.Version.to_string v));
   filtered_formula h opam.depends;
   filtered_formula h opam.depopts;
   filtered_formula h opam.conflicts;
   M.list h opam.conflict_class ~f:(fun h n -> M.string h (Package_name.to_string n));
   filter h opam.available;
-  M.list h opam.flags ~f:(fun h fl -> M.string h (OpamFile.string_of_pkg_flag fl));
+  M.list h opam.flags ~f:(fun h fl -> M.string h (Opam_manifest.string_of_pkg_flag fl));
   M.list h ~f:env_update opam.env;
   M.list h ~f:command opam.build;
   M.list h ~f:command opam.install;
@@ -254,11 +254,11 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
     basename h b;
     file_url h u);
   M.list h opam.depexts ~f:(fun h (pkgs, flt) ->
-    M.list h (OpamFile.Sys_pkg.Set.elements pkgs) ~f:(fun h p ->
-      M.string h (OpamFile.Sys_pkg.to_string p));
+    M.list h (Opam_manifest.Sys_pkg.Set.elements pkgs) ~f:(fun h p ->
+      M.string h (Opam_manifest.Sys_pkg.to_string p));
     filter h flt);
   M.list h opam.pin_depends ~f:(fun h (pkg, u) ->
-    M.string h (OpamPackage.to_string pkg);
+    M.string h (Opam_package.to_string pkg);
     url h u);
   M.option h ~f:file_url opam.url;
   M.option h ~f:M.string opam.synopsis;
@@ -273,8 +273,9 @@ let digest res_pkg =
     ; ( "package"
       , let opam_pkg = package res_pkg in
         Sexp.record
-          [ "name", Atom (OpamPackage.name opam_pkg |> Package_name.to_string)
-          ; "version", Atom (OpamPackage.version opam_pkg |> OpamPackage.Version.to_string)
+          [ "name", Atom (Opam_package.name opam_pkg |> Package_name.to_string)
+          ; ( "version"
+            , Atom (Opam_package.version opam_pkg |> Opam_package.Version.to_string) )
           ] )
     ; "dune_build", Atom (dune_build res_pkg |> Bool.to_string)
     ; ( "extra_files"

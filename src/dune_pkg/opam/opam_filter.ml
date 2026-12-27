@@ -9,8 +9,8 @@
 (*                                                                        *)
 (**************************************************************************)
 
-open OpamFormula
-module OpamVersionCompare = Dune_lang.OpamVersionCompare
+open Opam_formula
+module Opam_version_compare = Dune_lang.Opam_version_compare
 module Var = Dune_lang.Package_variable_name
 
 type variable_contents =
@@ -65,7 +65,7 @@ type t =
   | FBool of bool
   | FString of string
   | FIdent of fident
-  | FOp of t * OpamFormula.relop * t
+  | FOp of t * Opam_formula.relop * t
   | FAnd of t * t
   | FOr of t * t
   | FNot of t
@@ -74,10 +74,10 @@ type t =
 
 type 'a filter_or_constraint =
   | Filter of t
-  | Constraint of (OpamFormula.relop * 'a)
+  | Constraint of (Opam_formula.relop * 'a)
 
-type condition = t filter_or_constraint OpamFormula.formula
-type filtered_formula = (Dune_lang.Package_name.t * condition) OpamFormula.formula
+type condition = t filter_or_constraint Opam_formula.formula
+type filtered_formula = (Dune_lang.Package_name.t * condition) Opam_formula.formula
 
 let var_of_string s =
   match Var.of_string_opt s with
@@ -94,7 +94,7 @@ let filter_ident_of_string s =
     then (
       match Stdune.String.lsplit2 (String.sub s 1 (len - 2)) ~on:':' with
       | Some (pkg, var) when var <> "" ->
-        Some ([ Some (OpamPackage.name_of_opam_string pkg) ], var_of_string var, None)
+        Some ([ Some (Opam_package.name_of_opam_string pkg) ], var_of_string var, None)
       | _ -> None)
     else None
   in
@@ -109,7 +109,7 @@ let filter_ident_of_string s =
          |> List.filter (fun x -> not (Stdune.String.is_empty x))
          |> List.map (function
            | "_" -> None
-           | s -> Some (OpamPackage.name_of_opam_string s))
+           | s -> Some (Opam_package.name_of_opam_string s))
        in
        (match Stdune.String.rsplit2 p ~on:'?' with
         | None -> get_names p, var_of_string last, None
@@ -154,7 +154,7 @@ let to_string ?custom t =
            (Printf.sprintf
               "%s %s %s"
               (aux ~context:`Relop e)
-              (OpamPrinter.relop s)
+              (Opam_printer.relop s)
               (aux ~context:`Relop f))
        | FAnd (e, f) ->
          paren
@@ -361,7 +361,7 @@ let rec reduce_aux ?no_undef_expand ~default_str env =
          (Dune_lang.Relop.eval
             relop
             (Stdune.Ordering.of_int
-               (OpamVersionCompare.compare (value_string e) (value_string f)))))
+               (Opam_version_compare.compare (value_string e) (value_string f)))))
   | FAnd (e, f) -> logop2 (fun e f -> FAnd (e, f)) ( && ) false (reduce e) (reduce f)
   | FOr (e, f) -> logop2 (fun e f -> FOr (e, f)) ( || ) true (reduce e) (reduce f)
   | FNot e -> logop1 (fun e -> FNot e) not (reduce e)
@@ -396,13 +396,13 @@ let rec of_formula atom_f = function
 ;;
 
 let filter_constraints ?default_version ?default env filtered_constraint =
-  OpamFormula.partial_eval
+  Opam_formula.partial_eval
     (function
       | Filter flt -> if eval_to_bool ?default env flt then `True else `False
       | Constraint (relop, v) ->
         (try
            let v = eval_to_string env v in
-           `Formula (Atom (relop, OpamPackage.Version.of_string v))
+           `Formula (Atom (relop, Opam_package.Version.of_string v))
          with
          | Failure _ ->
            (match default_version with
@@ -412,7 +412,7 @@ let filter_constraints ?default_version ?default env filtered_constraint =
 ;;
 
 let gen_filter_formula constraints filtered_formula =
-  OpamFormula.map
+  Opam_formula.map
     (fun (name, fc) ->
        match constraints fc with
        | `True -> Atom (name, Empty)
@@ -427,15 +427,15 @@ let filter_formula ?default_version ?default env ff =
 
 let string_of_filtered_formula =
   let string_of_constraint =
-    OpamFormula.string_of_formula (function
-      | Constraint (op, FString s) -> Printf.sprintf "%s \"%s\"" (OpamPrinter.relop op) s
+    Opam_formula.string_of_formula (function
+      | Constraint (op, FString s) -> Printf.sprintf "%s \"%s\"" (Opam_printer.relop op) s
       | Constraint (op, (FIdent _ as v)) ->
-        Printf.sprintf "%s %s" (OpamPrinter.relop op) (to_string v)
+        Printf.sprintf "%s %s" (Opam_printer.relop op) (to_string v)
       | Constraint (op, v) ->
-        Printf.sprintf "%s (%s)" (OpamPrinter.relop op) (to_string v)
+        Printf.sprintf "%s (%s)" (Opam_printer.relop op) (to_string v)
       | Filter f -> to_string f)
   in
-  OpamFormula.string_of_formula (function
+  Opam_formula.string_of_formula (function
     | n, Empty -> Dune_lang.Package_name.to_string n
     | n, c ->
       let paren =

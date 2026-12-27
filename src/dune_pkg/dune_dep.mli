@@ -1,6 +1,6 @@
 open Import
 
 val name : Package_name.t
-val version : OpamPackage.Version.t
-val package : OpamPackage.t
-val opam_file : OpamFile.OPAM.t
+val version : Opam_package.Version.t
+val package : Opam_package.t
+val opam_file : Opam_manifest.t

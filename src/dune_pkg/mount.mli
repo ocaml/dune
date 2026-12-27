@@ -1,6 +1,6 @@
 open Import
 
-(** Access the contents of OpamUrl.t without (necessarily) extracting it *)
+(** Access the contents of Opam_url.t without (necessarily) extracting it *)
 
 type t
 
@@ -11,7 +11,7 @@ type backend =
 val equal_backend : backend -> backend -> bool
 val backend_to_dyn : backend -> Dyn.t
 val backend : t -> backend
-val of_opam_url : Loc.t -> OpamUrl.t -> t Fiber.t
+val of_opam_url : Loc.t -> Opam_url.t -> t Fiber.t
 val stat : t -> Path.Local.t -> [ `Absent_or_unrecognized | `Dir | `File ] Fiber.t
 
 (** [read t p] reads the contents of the file at path [p], if it exists *)

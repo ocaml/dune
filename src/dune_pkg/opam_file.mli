@@ -2,24 +2,24 @@
 
 open Import
 
-(** [opam_file_of_string_exn ~contents p] creates an [OpamFile.OPAM.t] from
+(** [opam_file_of_string_exn ~contents p] creates an [Opam_manifest.t] from
     [content] and stores [p] as the location of the OPAM file. *)
-val opam_file_of_string_exn : contents:string -> Path.t -> OpamFile.OPAM.t
+val opam_file_of_string_exn : contents:string -> Path.t -> Opam_manifest.t
 
 (** [opam_file_of_path p] reads the file at path [p] and creates an
-    [OpamFile.OPAM.t] from the contents *)
-val opam_file_of_path : Path.t -> OpamFile.OPAM.t
+    [Opam_manifest.t] from the contents *)
+val opam_file_of_path : Path.t -> Opam_manifest.t
 
 val opam_file_with
-  :  package:OpamPackage.t
-  -> url:OpamUrl.t option
-  -> OpamFile.OPAM.t
-  -> OpamFile.OPAM.t
+  :  package:Opam_package.t
+  -> url:Opam_url.t option
+  -> Opam_manifest.t
+  -> Opam_manifest.t
 
-type value := OpamParserTypes.value
+type value := Opam_syntax.value
 
 (** Type of opam files *)
-type t = OpamParserTypes.opamfile
+type t = Opam_syntax.opamfile
 
 (** Parse the contents of an opam file *)
 val parse : filename:string -> string -> t

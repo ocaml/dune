@@ -1,20 +1,20 @@
 open Import
 
-let add_self_to_filter_env package env (variable : OpamFilter.Full_variable.t) =
+let add_self_to_filter_env package env (variable : Opam_filter.Full_variable.t) =
   match variable.scope with
   | Self | Package _ -> env variable
   | Global ->
     let var_name = variable.variable in
     if Package_variable_name.(equal var_name name)
-    then Some (OpamFilter.S (Package_name.to_string (OpamPackage.name package)))
+    then Some (Opam_filter.S (Package_name.to_string (Opam_package.name package)))
     else if Package_variable_name.(equal var_name version)
-    then Some (S (OpamPackage.Version.to_string (OpamPackage.version package)))
+    then Some (S (Opam_package.Version.to_string (Opam_package.version package)))
     else env variable
 ;;
 
 let local_package_env (local_package : Local_package.t) ~solver_env =
   let opam_package =
-    OpamPackage.create
+    Opam_package.create
       local_package.name
       (Package_version.to_opam_package_version local_package.version)
   in
@@ -33,7 +33,7 @@ let local_package_dependencies local_package ~solver_env ~packages ~dune_version
 ;;
 
 let filtered_names env formula =
-  Resolve_opam_formula.apply_filter env ~formula |> OpamFormula.atoms |> List.map ~f:fst
+  Resolve_opam_formula.apply_filter env ~formula |> Opam_formula.atoms |> List.map ~f:fst
 ;;
 
 let filtered_depopt_names env (local_package : Local_package.t) =
@@ -61,7 +61,7 @@ let partial_eval_filter = function
   | None -> `Filter None
   | Some f ->
     let env = Fun.const None in
-    (match OpamFilter.eval_to_bool env f with
+    (match Opam_filter.eval_to_bool env f with
      | exception (Failure _ | Invalid_argument _) -> `Filter (Some f)
      | b -> if b then `Filter None else `Skip)
 ;;
@@ -132,7 +132,7 @@ let opam_variable_to_slang =
 ;;
 
 let opam_fident_to_slang ~loc ~packages_in_solution ~for_string_interp fident =
-  let packages, variable, string_converter = OpamFilter.desugar_fident fident in
+  let packages, variable, string_converter = Opam_filter.desugar_fident fident in
   let for_string_interp =
     match string_converter with
     | Some _ -> false
@@ -158,12 +158,12 @@ let opam_fident_to_slang ~loc ~packages_in_solution ~for_string_interp fident =
 ;;
 
 let opam_raw_fident_to_slang ~loc ~packages_in_solution ~for_string_interp raw_ident =
-  OpamFilter.filter_ident_of_string raw_ident
+  Opam_filter.filter_ident_of_string raw_ident
   |> opam_fident_to_slang ~loc ~packages_in_solution ~for_string_interp
 ;;
 
 let opam_string_to_slang ~packages_in_solution ~package ~loc opam_string =
-  Re.Seq.split_full OpamFilter.string_interp_regex opam_string
+  Re.Seq.split_full Opam_filter.string_interp_regex opam_string
   |> Seq.map ~f:(function
     | `Text text -> Slang.text text
     | `Delim group ->
@@ -180,7 +180,7 @@ let opam_string_to_slang ~packages_in_solution ~package ~loc opam_string =
            [ Pp.textf
                "Encountered malformed variable interpolation while processing commands \
                 for package %s."
-               (OpamPackage.to_string package)
+               (Opam_package.to_string package)
            ; Pp.text "The variable interpolation:"
            ; Pp.text other
            ]))
@@ -203,7 +203,7 @@ let make_action = function
 
 let resolve_depopts ~resolve depopts =
   let rec collect acc depopts =
-    match (depopts : OpamFilter.filtered_formula) with
+    match (depopts : Opam_filter.filtered_formula) with
     | Or ((Atom (_, _) as dep), depopts) -> collect (dep :: acc) depopts
     | Atom (_, _) as dep -> dep :: acc
     | Empty -> acc
@@ -213,7 +213,7 @@ let resolve_depopts ~resolve depopts =
          files have this restriction for depopts and regular deps *)
       Code_error.raise "invalid depopts" [ "depopts", Opam_dyn.filtered_formula depopts ]
   in
-  OpamFormula.ors_to_list depopts
+  Opam_formula.ors_to_list depopts
   |> List.concat_map ~f:(fun x ->
     collect [] x
     |> List.rev
@@ -242,7 +242,7 @@ let resolve_depopts ~resolve depopts =
    semantics.
 *)
 let filter_to_blang ~packages_in_solution ~package ~loc filter =
-  let filter_to_slang (filter : OpamFilter.t) =
+  let filter_to_slang (filter : Opam_filter.t) =
     match filter with
     | FString s -> opam_string_to_slang ~packages_in_solution ~package ~loc s
     | FIdent fident ->
@@ -252,12 +252,12 @@ let filter_to_blang ~packages_in_solution ~package ~loc filter =
       Code_error.raise
         "The opam file parser should only allow identifiers and strings in places where \
          strings are expected"
-        [ "package", Dyn.string (OpamPackage.to_string package)
-        ; "full filter", Dyn.string (OpamFilter.to_string filter)
-        ; "non-string filter", Dyn.string (OpamFilter.to_string other)
+        [ "package", Dyn.string (Opam_package.to_string package)
+        ; "full filter", Dyn.string (Opam_filter.to_string filter)
+        ; "non-string filter", Dyn.string (Opam_filter.to_string other)
         ]
   in
-  let rec filter_to_blang (filter : OpamFilter.t) =
+  let rec filter_to_blang (filter : Opam_filter.t) =
     match filter with
     | FBool true -> Blang.Ast.true_
     | FBool false -> Blang.Ast.false_
@@ -286,8 +286,8 @@ let filter_to_blang ~packages_in_solution ~package ~loc filter =
       Code_error.raise
         "Encountered undefined filter which should not be possible since no filter \
          reduction has taken place."
-        [ "package", Dyn.string (OpamPackage.to_string package)
-        ; "filter", Dyn.string (OpamFilter.to_string filter)
+        [ "package", Dyn.string (Opam_package.to_string package)
+        ; "filter", Dyn.string (Opam_filter.to_string filter)
         ]
   in
   filter_to_blang filter
@@ -298,16 +298,16 @@ let opam_commands_to_actions
       env
       loc
       package
-      (commands : OpamFile.command list)
+      (commands : Opam_manifest.command list)
   =
   List.filter_map commands ~f:(fun (args, filter) ->
-    let filter = Option.map filter ~f:(OpamFilter.partial_eval env) in
+    let filter = Option.map filter ~f:(Opam_filter.partial_eval env) in
     match partial_eval_filter filter with
     | `Skip -> None
     | `Filter filter ->
       let terms =
-        List.filter_map args ~f:(fun ((simple_arg : OpamFile.simple_arg), filter) ->
-          let filter = Option.map filter ~f:(OpamFilter.partial_eval env) in
+        List.filter_map args ~f:(fun ((simple_arg : Opam_manifest.simple_arg), filter) ->
+          let filter = Option.map filter ~f:(Opam_filter.partial_eval env) in
           match partial_eval_filter filter with
           | `Skip -> None
           | `Filter filter ->
@@ -386,7 +386,7 @@ let is_standard_package_variable var_name =
 (* Check if all variables in a filter are defined. A variable that isn't a
    known platform variable or standard package variable will be undefined at
    build time. *)
-let rec filter_vars_are_defined : OpamFilter.t -> bool = function
+let rec filter_vars_are_defined : Opam_filter.t -> bool = function
   | FBool _ | FString _ -> true
   | FUndef _ -> false
   | FIdent (_, var, None) ->
@@ -431,7 +431,7 @@ let depexts_to_conditional_external_dependencies ~packages_in_solution package d
     in
     let+ () = Option.some_if (not (Slang.Blang.equal condition Slang.Blang.false_)) () in
     let external_package_names =
-      OpamFile.Sys_pkg.Set.to_list_map OpamFile.Sys_pkg.to_string sys_pkgs
+      Opam_manifest.Sys_pkg.Set.to_list_map Opam_manifest.Sys_pkg.to_string sys_pkgs
     in
     let enabled_if =
       if Slang.Blang.equal condition Slang.Blang.true_
@@ -452,38 +452,38 @@ let opam_package_to_lock_file_pkg_single
       resolved_package
       ~portable_lock_dir
   =
-  let name = OpamPackage.name opam_package in
+  let name = Opam_package.name opam_package in
   let version =
-    OpamPackage.version opam_package |> Package_version.of_opam_package_version
+    Opam_package.version opam_package |> Package_version.of_opam_package_version
   in
   let opam_file = Resolved_package.opam_file resolved_package in
   let loc = Resolved_package.loc resolved_package in
   let extra_sources =
-    OpamFile.OPAM.extra_sources opam_file
+    Opam_manifest.extra_sources opam_file
     |> List.map ~f:(fun (opam_basename, opam_url) ->
       ( Path.Local.of_string opam_basename
-      , let url = Loc.none, OpamFile.URL.url opam_url in
+      , let url = Loc.none, Opam_manifest.URL.url opam_url in
         let checksum =
-          match Checksum.sort (OpamFile.URL.checksum opam_url) with
+          match Checksum.sort (Opam_manifest.URL.checksum opam_url) with
           | [] -> None
           | checksum :: _ -> Some (Loc.none, checksum)
         in
         { Source.url; checksum; subpath = None } ))
   in
   let info =
-    let url = OpamFile.OPAM.url opam_file in
+    let url = Opam_manifest.url opam_file in
     let source =
-      Option.map url ~f:(fun (url : OpamFile.URL.t) ->
+      Option.map url ~f:(fun (url : Opam_manifest.URL.t) ->
         let checksum =
-          OpamFile.URL.checksum url
+          Opam_manifest.URL.checksum url
           |> Checksum.sort
           |> List.hd_opt
           |> Option.map ~f:(fun hash -> Loc.none, hash)
         in
         let subpath =
-          OpamFile.URL.subpath url |> Option.bind ~f:(Source.subpath_of_string ~loc)
+          Opam_manifest.URL.subpath url |> Option.bind ~f:(Source.subpath_of_string ~loc)
         in
-        let url = Loc.none, OpamFile.URL.url url in
+        let url = Loc.none, Opam_manifest.URL.url url in
         { Source.url; checksum; subpath })
     in
     let dev =
@@ -491,9 +491,9 @@ let opam_package_to_lock_file_pkg_single
       ||
       match url with
       | None -> false
-      | Some url -> List.is_empty (OpamFile.URL.checksum url)
+      | Some url -> List.is_empty (Opam_manifest.URL.checksum url)
     in
-    let avoid = OpamFile.OPAM.has_flag Pkgflag_AvoidVersion opam_file in
+    let avoid = Opam_manifest.has_flag Pkgflag_AvoidVersion opam_file in
     { Lock_dir.Pkg_info.name; version; dev; avoid; source; extra_sources }
   in
   let depends =
@@ -513,7 +513,7 @@ let opam_package_to_lock_file_pkg_single
       | Error (`Formula_could_not_be_satisfied hints) ->
         Code_error.raise
           "Dependencies of package can't be satisfied from packages in solution"
-          [ "package", Dyn.string (opam_package |> OpamPackage.to_string)
+          [ "package", Dyn.string (opam_package |> Opam_package.to_string)
           ; "hints", Dyn.list Resolve_opam_formula.Unsatisfied_formula_hint.to_dyn hints
           ]
     in
@@ -527,7 +527,7 @@ let opam_package_to_lock_file_pkg_single
   in
   let build_env action =
     let env_update =
-      OpamFile.OPAM.build_env opam_file |> List.map ~f:opam_env_update_to_env_update
+      Opam_manifest.build_env opam_file |> List.map ~f:opam_env_update_to_env_update
     in
     match env_update with
     | [] -> action
@@ -543,14 +543,14 @@ let opam_package_to_lock_file_pkg_single
     then Some Lock_dir.Build_command.Dune
     else (
       let subst_step =
-        OpamFile.OPAM.substs opam_file
+        Opam_manifest.substs opam_file
         |> List.map ~f:(fun x ->
           let input = String_with_vars.make_text Loc.none (x ^ ".in") in
           let output = String_with_vars.make_text Loc.none x in
           Action.Substitute (input, output))
       in
       let patch_step =
-        OpamFile.OPAM.patches opam_file
+        Opam_manifest.patches opam_file
         |> List.map ~f:(fun (basename, filter) ->
           let action = Action.Patch (String_with_vars.make_text Loc.none basename) in
           match filter with
@@ -571,7 +571,7 @@ let opam_package_to_lock_file_pkg_single
           filter_env
           loc
           opam_package
-          (OpamFile.OPAM.build opam_file)
+          (Opam_manifest.build opam_file)
       in
       List.concat [ subst_step; patch_step; build_step ]
       |> make_action
@@ -597,15 +597,16 @@ let opam_package_to_lock_file_pkg_single
       depexts_to_conditional_external_dependencies
         ~packages_in_solution
         opam_package
-        (OpamFile.OPAM.depexts opam_file)
+        (Opam_manifest.depexts opam_file)
     else (
       (* In the non-portable case, only include depexts for the current platform. *)
       let external_package_names =
-        OpamFile.OPAM.depexts opam_file
+        Opam_manifest.depexts opam_file
         |> List.concat_map ~f:(fun (sys_pkgs, filter) ->
           let env = Solver_env.to_env solver_env ~local:false in
-          if OpamFilter.eval_to_bool ~default:false env filter
-          then OpamFile.Sys_pkg.Set.to_list_map OpamFile.Sys_pkg.to_string sys_pkgs
+          if Opam_filter.eval_to_bool ~default:false env filter
+          then
+            Opam_manifest.Sys_pkg.Set.to_list_map Opam_manifest.Sys_pkg.to_string sys_pkgs
           else [])
       in
       if List.is_empty external_package_names
@@ -613,14 +614,14 @@ let opam_package_to_lock_file_pkg_single
       else [ { Lock_dir.Depexts.external_package_names; enabled_if = `Always } ])
   in
   let install_command =
-    OpamFile.OPAM.install opam_file
+    Opam_manifest.install opam_file
     |> opam_commands_to_actions ~packages_in_solution filter_env loc opam_package
     |> make_action
     |> Option.value_map ~default:Lock_dir.Conditional_choice.empty ~f:(fun action ->
       lockfile_field_choice (build_env action))
   in
   let exported_env =
-    OpamFile.OPAM.env opam_file |> List.map ~f:opam_env_update_to_env_update
+    Opam_manifest.env opam_file |> List.map ~f:opam_env_update_to_env_update
   in
   let depends = lockfile_field_choice depends in
   let enabled_on_platforms =

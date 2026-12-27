@@ -107,7 +107,7 @@ module L = struct
     let x = versions ~loc:x_loc x in
     let y = versions ~loc:y_loc y in
     List.compare x y ~compare:(fun x y ->
-      OpamVersionCompare.compare x y |> Ordering.of_int)
+      Opam_version_compare.compare x y |> Ordering.of_int)
   ;;
 
   let deps_only =

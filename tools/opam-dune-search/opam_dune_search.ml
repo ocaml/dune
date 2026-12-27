@@ -34,10 +34,10 @@ type corpus =
   }
 
 type release =
-  { pkg : OpamPackage.t
+  { pkg : Opam_package.t
   ; name : string
-  ; url : OpamUrl.t
-  ; mirrors : OpamUrl.t list
+  ; url : Opam_url.t
+  ; mirrors : Opam_url.t list
   ; checksum : Checksum.t
   ; hashes : Checksum.t list
   }
@@ -133,13 +133,13 @@ let rec fetch_first ~target ~checksum ~errors = function
   | [] ->
     let errors = List.rev errors in
     Fiber.return (Error (String.concat ~sep:"; " errors))
-  | (url : OpamUrl.t) :: rest ->
+  | (url : Opam_url.t) :: rest ->
     let* result = Fetch.fetch ~unpack:false ~checksum ~target ~url:(Loc.none, url) in
     (match result with
      | Ok () -> Fiber.return (Ok ())
      | Error error ->
-       let error = sprintf "%s: %s" (OpamUrl.to_string url) (fetch_error error) in
-       let rest = List.filter rest ~f:(fun other -> not (OpamUrl.equal url other)) in
+       let error = sprintf "%s: %s" (Opam_url.to_string url) (fetch_error error) in
+       let rest = List.filter rest ~f:(fun other -> not (Opam_url.equal url other)) in
        fetch_first ~target ~checksum ~errors:(error :: errors) rest)
 ;;
 
@@ -163,7 +163,7 @@ let load_repo ~state ~refresh ~no_sync = function
        with_temp_dir state (fun temp ->
          let archive = Path.relative temp "index.tar.gz" in
          let unpacked = Path.relative temp "opam-repository" in
-         let url = OpamUrl.of_string (public_repo ^ "/index.tar.gz") in
+         let url = Opam_url.of_string (public_repo ^ "/index.tar.gz") in
          let* result =
            Fetch.fetch ~unpack:false ~checksum:None ~target:archive ~url:(Loc.none, url)
          in
@@ -197,8 +197,8 @@ let rec load_latest_non_avoid ~fallback = function
      | Some pkg ->
        let opam = Resolved_package.opam_file pkg in
        let avoid =
-         OpamFile.OPAM.has_flag Pkgflag_AvoidVersion opam
-         || OpamFile.OPAM.has_flag Pkgflag_Deprecated opam
+         Opam_manifest.has_flag Pkgflag_AvoidVersion opam
+         || Opam_manifest.has_flag Pkgflag_Deprecated opam
        in
        if avoid
        then (
@@ -221,7 +221,7 @@ let load_releases repo ~package_globs ~gaps =
     let+ result =
       Fiber.collect_errors (fun () ->
         Opam_repo.all_packages_versions_map [ repo ] name
-        |> OpamPackage.Version.Map.bindings
+        |> Opam_package.Version.Map.bindings
         |> List.rev
         |> load_latest_non_avoid ~fallback:None)
     in
@@ -233,19 +233,19 @@ let load_releases repo ~package_globs ~gaps =
     | Ok None -> None
     | Ok (Some resolved) ->
       let pkg = Resolved_package.package resolved in
-      let name = OpamPackage.to_string pkg in
+      let name = Opam_package.to_string pkg in
       let skip reason =
         report_gap gaps name reason;
         None
       in
-      (match OpamFile.OPAM.url (Resolved_package.opam_file resolved) with
+      (match Opam_manifest.url (Resolved_package.opam_file resolved) with
        | None -> skip "no source URL"
        | Some source ->
-         let url = OpamFile.URL.url source in
-         (match Checksum.sort (OpamFile.URL.checksum source) with
+         let url = Opam_manifest.URL.url source in
+         (match Checksum.sort (Opam_manifest.URL.checksum source) with
           | [] -> skip "no source checksum"
           | checksum :: _ as hashes ->
-            let mirrors = OpamFile.URL.mirrors source in
+            let mirrors = Opam_manifest.URL.mirrors source in
             Some { pkg; name; url; mirrors; checksum; hashes })))
   >>| List.filter_opt
 ;;
@@ -255,8 +255,8 @@ let compare_representative
       { pkg = pkg_b; name = name_b; _ }
   =
   let open Ordering.O in
-  let pkg_a = OpamPackage.name_to_string pkg_a in
-  let pkg_b = OpamPackage.name_to_string pkg_b in
+  let pkg_a = Opam_package.name_to_string pkg_a in
+  let pkg_b = Opam_package.name_to_string pkg_b in
   let= () = Int.compare (String.length pkg_a) (String.length pkg_b) in
   let= () = String.compare pkg_a pkg_b in
   String.compare name_a name_b
@@ -267,7 +267,7 @@ let unpack ~temp ~official releases checksum =
   let target = Path.relative temp "source" in
   let upstream =
     List.concat_map releases ~f:(fun { url; mirrors; _ } -> url :: mirrors)
-    |> List.filter ~f:(fun (url : OpamUrl.t) ->
+    |> List.filter ~f:(fun (url : Opam_url.t) ->
       match url.backend with
       | `http -> true
       | _ -> false)
@@ -278,7 +278,7 @@ let unpack ~temp ~official releases checksum =
       List.concat_map releases ~f:(fun { hashes; _ } -> hashes)
       |> List.map ~f:(fun hash ->
         let path = String.concat ~sep:"/" (Checksum.to_path hash) in
-        OpamUrl.of_string (public_repo ^ "/cache/" ^ path))
+        Opam_url.of_string (public_repo ^ "/cache/" ^ path))
     else []
   in
   match cache @ upstream with
@@ -290,7 +290,7 @@ let unpack ~temp ~official releases checksum =
      | Ok () ->
        let driver =
          List.find_map upstream ~f:(fun url ->
-           Archive_driver.choose_for_filename (OpamUrl.base_url url))
+           Archive_driver.choose_for_filename (Opam_url.base_url url))
          |> Option.value ~default:Archive_driver.tar
        in
        let+ () = Archive_driver.extract driver ~archive ~target ~strip_top_level:true in

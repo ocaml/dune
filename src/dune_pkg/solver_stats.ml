@@ -17,7 +17,7 @@ module Updater = struct
     := { expanded_variables = Package_variable_name.Set.add expanded_variables variable }
   ;;
 
-  let wrap_env t env (variable : OpamFilter.Full_variable.t) =
+  let wrap_env t env (variable : Opam_filter.Full_variable.t) =
     (match variable.scope with
      | Self | Package _ -> ()
      | Global -> expand_variable t variable.variable);

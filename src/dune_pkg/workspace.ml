@@ -22,34 +22,35 @@ module Repository = struct
 
   type t =
     { name : Name.t
-    ; url : Loc.t * OpamUrl.t
+    ; url : Loc.t * Opam_url.t
     }
 
   let name { name; _ } = name
 
   let to_dyn { name; url = _, url } =
     let open Dyn in
-    variant "repository" [ Name.to_dyn name; string (OpamUrl.to_string url) ]
+    variant "repository" [ Name.to_dyn name; string (Opam_url.to_string url) ]
   ;;
 
   let equal { name; url } t =
-    Name.equal name t.name && Tuple.T2.equal Loc.equal OpamUrl.equal url t.url
+    Name.equal name t.name && Tuple.T2.equal Loc.equal Opam_url.equal url t.url
   ;;
 
   let hash { name; url } =
-    Tuple.T2.hash Name.hash (Tuple.T2.hash Loc.hash OpamUrl.hash) (name, url)
+    Tuple.T2.hash Name.hash (Tuple.T2.hash Loc.hash Opam_url.hash) (name, url)
   ;;
 
   let upstream =
     { name = "upstream"
-    ; url = Loc.none, OpamUrl.of_string "git+https://github.com/ocaml/opam-repository.git"
+    ; url =
+        Loc.none, Opam_url.of_string "git+https://github.com/ocaml/opam-repository.git"
     }
   ;;
 
   let overlay =
     { name = "overlay"
     ; url =
-        Loc.none, OpamUrl.of_string "git+https://github.com/ocaml-dune/opam-overlays.git"
+        Loc.none, Opam_url.of_string "git+https://github.com/ocaml-dune/opam-overlays.git"
     }
   ;;
 
@@ -57,7 +58,7 @@ module Repository = struct
     let open Decoder in
     fields
       (let+ name = field "name" Name.decode
-       and+ url = field "url" OpamUrl.decode_loc in
+       and+ url = field "url" Opam_url.decode_loc in
        { name; url })
   ;;
 

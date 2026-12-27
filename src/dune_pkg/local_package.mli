@@ -9,7 +9,7 @@ end
 type pin =
   { loc : Loc.t
   ; version : Package_version.t
-  ; url : Loc.t * OpamUrl.t
+  ; url : Loc.t * Opam_url.t
   ; name : Package_name.t
   ; origin : Origin.t
   }
@@ -24,8 +24,8 @@ type pins = pin Package_name.Map.t
 type command_source =
   | Assume_defaults
   | Opam_file of
-      { build : OpamFile.command list
-      ; install : OpamFile.command list
+      { build : Opam_manifest.command list
+      ; install : Opam_manifest.command list
       }
 
 (** Information about a local package that's relevant for package management.
@@ -58,10 +58,10 @@ module Dependency_hash : sig
   val of_dependency_formula : Dependency_formula.t -> t option
 end
 
-(** [to_opam_file t] returns an [OpamFile.OPAM.t] whose fields are based on the
+(** [to_opam_file t] returns an [Opam_manifest.t] whose fields are based on the
     fields of [t]. Note that this does not actually create a corresponding file
     on disk. *)
-val to_opam_file : t -> OpamFile.OPAM.t
+val to_opam_file : t -> Opam_manifest.t
 
 val non_local_dependencies : t list -> Dependency_formula.t
 val of_package : Dune_lang.Package.t -> t

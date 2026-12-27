@@ -488,7 +488,7 @@ let lock_dir_active ctx =
 let source_kind (source : Dune_pkg.Source.t) =
   let loc, url = source.url in
   let error paragraphs = Error (User_error.make ~loc paragraphs) in
-  if OpamUrl.is_local url && url.backend = `rsync
+  if Opam_url.is_local url && url.backend = `rsync
   then (
     let path =
       match Path.of_string_allow_outside_workspace url.path with

@@ -2,14 +2,14 @@ open Import
 module Checksum = Dune_pkg.Checksum
 module Rev_store = Dune_pkg.Rev_store
 module Fetch = Dune_pkg.Fetch
-module OpamUrl = Dune_pkg.OpamUrl
+module Opam_url = Dune_pkg.Opam_url
 
 let plaintext_md = "tar-inputs/plaintext.md"
 let () = Dune_tests_common.init ()
 
 let url ~port ~filename =
   let localhost = Unix.inet_addr_loopback |> Unix.string_of_inet_addr in
-  Format.sprintf "http://%s:%d/%s" localhost port filename |> OpamUrl.of_string
+  Format.sprintf "http://%s:%d/%s" localhost port filename |> Opam_url.of_string
 ;;
 
 let calculate_checksum ~filename = Checksum.compute filename
@@ -349,7 +349,7 @@ let%test_unit "archive cleanup with restrictive directory permissions" =
               Fetch.fetch
                 ~unpack:true
                 ~checksum:None
-                ~url:(Loc.none, OpamUrl.of_string ("file://" ^ Path.to_string archive))
+                ~url:(Loc.none, Opam_url.of_string ("file://" ^ Path.to_string archive))
                 ~target)
           in
           (match result with
@@ -378,7 +378,7 @@ let download_git rev_store url ~target =
 
 let%expect_test "downloading via git" =
   let source = subdir "source-repository" in
-  let url = OpamUrl.parse (sprintf "git+file://%s" (Path.to_string source)) in
+  let url = Opam_url.parse (sprintf "git+file://%s" (Path.to_string source)) in
   let target = subdir "checkout-into-here" in
   (* The file at [entry] is created by [create_repo_at] *)
   let entry = Path.relative target "entry" in
@@ -394,7 +394,7 @@ let%expect_test "downloading via git" =
 
 let%expect_test "attempting to download an invalid git url" =
   let source = subdir "source" in
-  let url = OpamUrl.parse "git+file://foo/bar" in
+  let url = Opam_url.parse "git+file://foo/bar" in
   let target = subdir "target" in
   let entry = Path.relative target "e" in
   run (fun () ->

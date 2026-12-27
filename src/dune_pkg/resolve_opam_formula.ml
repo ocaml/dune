@@ -1,23 +1,23 @@
 open Import
 module Relop = Dune_lang.Relop
 
-let apply_filter env ~(formula : OpamFilter.filtered_formula) : OpamFormula.t =
-  OpamFilter.gen_filter_formula
-    (OpamFormula.partial_eval (fun (form : _ OpamFilter.filter_or_constraint) ->
+let apply_filter env ~(formula : Opam_filter.filtered_formula) : Opam_formula.t =
+  Opam_filter.gen_filter_formula
+    (Opam_formula.partial_eval (fun (form : _ Opam_filter.filter_or_constraint) ->
        match form with
        | Filter flt ->
-         `Formula (Atom (OpamFilter.Filter (OpamFilter.partial_eval env flt)))
+         `Formula (Atom (Opam_filter.Filter (Opam_filter.partial_eval env flt)))
        | Constraint (relop, filter) ->
-         let filter = OpamFilter.partial_eval env filter in
+         let filter = Opam_filter.partial_eval env filter in
          `Formula (Atom (Constraint (relop, filter)))))
     formula
-  |> OpamFilter.filter_deps ~build:true ~post:false ~dev:false ~default:false
+  |> Opam_filter.filter_deps ~build:true ~post:false ~dev:false ~default:false
 ;;
 
 module Version_constraint = struct
   type t = Relop.t * Package_version.t
 
-  let of_opam ((relop, version) : OpamFormula.version_constraint) =
+  let of_opam ((relop, version) : Opam_formula.version_constraint) =
     relop, Package_version.of_opam_package_version version
   ;;
 
@@ -109,10 +109,10 @@ let formula_to_package_names version_by_package_name opam_formula =
          | None ->
            (* no constraint so any version will satisfy *)
            Ok ()
-         | Some (constraint_ : OpamFormula.version_constraint) ->
+         | Some (constraint_ : Opam_formula.version_constraint) ->
            let opam_version = Package_version.to_opam_package_version version in
-           let version_formula = OpamFormula.Atom constraint_ in
-           if OpamFormula.check_version_formula version_formula opam_version
+           let version_formula = Opam_formula.Atom constraint_ in
+           if Opam_formula.check_version_formula version_formula opam_version
            then Ok ()
            else
              (* CR-someday rgrinberg: shouldn't we accumulate all these errors? *)
@@ -140,7 +140,7 @@ let formula_to_package_names version_by_package_name opam_formula =
     (* a list of conjunctions where each conjunction represents on set of
        packages with version constraint that completely satisfies the
        dependency formula *)
-    OpamFormula.to_dnf opam_formula |> loop []
+    Opam_formula.to_dnf opam_formula |> loop []
   in
   match satisfied_or_error_hint_per_conjunction with
   | Error hints -> Error (`Formula_could_not_be_satisfied hints)
@@ -157,10 +157,10 @@ let formula_to_package_names version_by_package_name opam_formula =
 (* Override the setting of the "post" variable to a given boolean
    value by passing [Some value], or force it to be unset by passing
    [None]. *)
-let override_post post_value env (var : OpamFilter.Full_variable.t) =
+let override_post post_value env (var : Opam_filter.Full_variable.t) =
   match var.scope with
   | Global when Package_variable_name.equal var.variable Package_variable_name.post ->
-    Option.map post_value ~f:(fun b -> OpamFilter.B b)
+    Option.map post_value ~f:(fun b -> Opam_filter.B b)
   | _ -> env var
 ;;
 
@@ -172,17 +172,17 @@ let package_version_satisfies_opam_version_constraint_opt
   =
   match opam_version_constraint_opt with
   | None -> true
-  | Some (constraint_ : OpamFormula.version_constraint) ->
+  | Some (constraint_ : Opam_formula.version_constraint) ->
     let opam_version = Package_version.to_opam_package_version package_version in
-    let version_formula = OpamFormula.Atom constraint_ in
-    OpamFormula.check_version_formula version_formula opam_version
+    let version_formula = Opam_formula.Atom constraint_ in
+    Opam_formula.check_version_formula version_formula opam_version
 ;;
 
 (* TODO (steve): This does a very similar thing to
    [formula_to_package_names] so the two functions should be
    combined. *)
 let formula_to_package_names_allow_missing version_by_package_name opam_formula =
-  let cnf_terms = OpamFormula.to_cnf opam_formula in
+  let cnf_terms = Opam_formula.to_cnf opam_formula in
   List.filter_map cnf_terms ~f:(fun disjunction ->
     (* Take the first term of the disjunction that is part of the set of packages in the
        solution, if any. *)

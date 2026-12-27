@@ -267,7 +267,7 @@ module Expanded = struct
   ;;
 
   let load_install_file path local =
-    let open Dune_pkg.OpamParserTypes in
+    let open Dune_pkg.Opam_syntax in
     let file =
       Io.read_file_exn ~binary:true path
       |> Dune_pkg.Opam_file.parse ~filename:(Path.to_string path)

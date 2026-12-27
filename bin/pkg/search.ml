@@ -1,6 +1,6 @@
 open Import
-module OpamFile = Dune_pkg.OpamFile
-module OpamPackage = Dune_pkg.OpamPackage
+module Opam_manifest = Dune_pkg.Opam_manifest
+module Opam_package = Dune_pkg.Opam_package
 
 let get_default_lock_dir_path () = Dune_rules.Lock_dir.default_source_path |> Path.source
 
@@ -17,7 +17,7 @@ let packages_in_repo ~query repo =
     let open Fiber.O in
     let versions =
       Opam_repo.all_packages_versions_map [ repo ] name
-      |> OpamPackage.Version.Map.bindings
+      |> Opam_package.Version.Map.bindings
       |> List.rev
     in
     let rec find_newest = function
@@ -28,7 +28,7 @@ let packages_in_repo ~query repo =
          | None -> find_newest rest
          | Some resolved_pkg ->
            let opam_file = Resolved_package.opam_file resolved_pkg in
-           let avoid = OpamFile.OPAM.has_flag Pkgflag_AvoidVersion opam_file in
+           let avoid = Opam_manifest.has_flag Pkgflag_AvoidVersion opam_file in
            if avoid then find_newest rest else Fiber.return (Some (version, resolved_pkg)))
     in
     let+ newest = find_newest versions in
@@ -66,7 +66,7 @@ let search_packages ~query () =
            | Some (v1, _) ->
              (* Replace with next repository's package only if it's a newer
              version, to respect the repository order. *)
-             if OpamPackage.Version.compare v1 v2 < 0
+             if Opam_package.Version.compare v1 v2 < 0
              then Package_name.Map.set acc name data
              else acc
            | None -> Package_name.Map.set acc name data)
@@ -102,12 +102,12 @@ let search_packages ~query () =
     in
     [ Pp.enumerate results ~f:(fun (name, (version, resolved_pkg)) ->
         let synopsis =
-          resolved_pkg |> Resolved_package.opam_file |> OpamFile.OPAM.synopsis
+          resolved_pkg |> Resolved_package.opam_file |> Opam_manifest.synopsis
         in
         Pp.concat
           ~sep:Pp.space
           [ Pp.tag User_message.Style.Kwd (Pp.verbatim (Package_name.to_string name))
-          ; Pp.verbatim (OpamPackage.Version.to_string version)
+          ; Pp.verbatim (Opam_package.Version.to_string version)
             |> Pp.tag User_message.Style.Hint
           ; Option.value ~default:"(no synopsis)" synopsis
             |> Pp.text

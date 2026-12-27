@@ -74,4 +74,4 @@ module Copy_files = Copy_files
 module Enabled_if = Enabled_if
 module Alias_conf = Alias_conf
 module Include_subdirs = Include_subdirs
-module OpamVersionCompare = OpamVersionCompare
+module Opam_version_compare = Opam_version_compare

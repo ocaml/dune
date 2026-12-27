@@ -21,7 +21,7 @@ val of_opam_repo_dir_path : Loc.t -> Path.t -> t
 (** [of_git_repo git source] loads the opam repository located
     at [source] from git. [source] can be any URL that [git remote add]
     supports. *)
-val of_git_repo : Loc.t -> OpamUrl.t -> t Fiber.t
+val of_git_repo : Loc.t -> Opam_url.t -> t Fiber.t
 
 (** [resolve_repositories ~available_repos ~repositories] resolves a list of
     repository references by looking them up in [available_repos] and creating
@@ -53,17 +53,17 @@ val packages_in_repo : t -> Package_name.t list
 val all_packages_versions_map
   :  t list
   -> Package_name.t
-  -> Key.t OpamPackage.Version.Map.t
+  -> Key.t Opam_package.Version.Map.t
 
 val load_all_versions_by_keys
-  :  Key.t OpamPackage.Version.Map.t
-  -> Resolved_package.t OpamPackage.Version.Map.t Fiber.t
+  :  Key.t Opam_package.Version.Map.t
+  -> Resolved_package.t Opam_package.Version.Map.t Fiber.t
 
 (** Load package metadata for all versions of a package with a given name *)
 val load_all_versions
   :  t list
   -> Package_name.t
-  -> Resolved_package.t OpamPackage.Version.Map.t Fiber.t
+  -> Resolved_package.t Opam_package.Version.Map.t Fiber.t
 
 (** Load the metadata of a single version. *)
 val load_version : Key.t -> Resolved_package.t option Fiber.t

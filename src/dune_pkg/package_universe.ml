@@ -341,7 +341,7 @@ let opam_package_dependencies_of_package t package ~which ~traverse =
   in
   get_deps t package ~traverse
   |> Package_name.Set.to_list_map ~f:(fun package_name ->
-    OpamPackage.create
+    Opam_package.create
       package_name
       (Package_name.Map.find_exn t.version_by_package_name package_name
        |> Package_version.to_opam_package_version))
@@ -349,7 +349,7 @@ let opam_package_dependencies_of_package t package ~which ~traverse =
 
 let opam_package_of_package t package_name =
   check_contains_package t package_name;
-  OpamPackage.create
+  Opam_package.create
     package_name
     (Package_name.Map.find_exn t.version_by_package_name package_name
      |> Package_version.to_opam_package_version)

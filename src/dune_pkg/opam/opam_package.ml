@@ -9,7 +9,7 @@
 (*                                                                        *)
 (**************************************************************************)
 
-module OpamVersionCompare = Dune_lang.OpamVersionCompare
+module Opam_version_compare = Dune_lang.Opam_version_compare
 module Package_name = Dune_lang.Package_name
 
 module Version = struct
@@ -28,7 +28,7 @@ module Version = struct
     x
   ;;
 
-  let compare a b = OpamVersionCompare.compare a b
+  let compare a b = Opam_version_compare.compare a b
   let equal v1 v2 = compare v1 v2 = 0
 
   module Map = struct
@@ -76,7 +76,7 @@ let of_string_opt s =
 let of_string s =
   match of_string_opt s with
   | Some x -> x
-  | None -> failwith "OpamPackage.of_string"
+  | None -> failwith "Opam_package.of_string"
 ;;
 
 let to_string t =

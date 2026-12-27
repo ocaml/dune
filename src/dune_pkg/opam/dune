@@ -1,1 +1,1 @@
-(ocamllex opamInterpLexer)
+(ocamllex opam_interp_lexer)

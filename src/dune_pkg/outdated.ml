@@ -91,7 +91,7 @@ let better_candidate
     Package_name.Map.exists local_packages ~f:(fun local_package ->
       local_package.dependencies
       |> Dependency_formula.to_filtered_formula
-      |> OpamFilter.filter_deps
+      |> Opam_filter.filter_deps
            ~build:true
            ~post:false
            ~test:false
@@ -99,16 +99,16 @@ let better_candidate
            ~dev_setup:false
            ~dev:false
            ~default:false
-      |> OpamFormula.atoms
+      |> Opam_formula.atoms
       |> List.exists ~f:(fun (name', _) -> Package_name.equal pkg_name name'))
   in
   let all_versions = Opam_repo.all_packages_versions_map repos pkg_name in
-  match OpamPackage.Version.Map.max_binding_opt all_versions with
+  match Opam_package.Version.Map.max_binding_opt all_versions with
   | None -> Package_not_found pkg.info.name
   | Some (version, _key) ->
     (match
        Package_version.to_opam_package_version pkg.info.version
-       |> OpamPackage.Version.compare version
+       |> Opam_package.Version.compare version
        |> Ordering.of_int
      with
      | Lt | Eq -> Package_is_best_candidate

@@ -491,3 +491,39 @@ let%expect_test "output resembling conflict marker" =
     }
     |}]
 ;;
+
+let%expect_test "single-space comment after output at EOF" =
+  test "  \n >\n";
+  [%expect
+    {|
+    File "test.t", line 1, characters 0-2:
+    1 |
+        ^^
+
+    Comment [ " >" ]
+    { pos_fname = "test.t"
+    ; start = { pos_lnum = 1; pos_bol = 0; pos_cnum = 0 }
+    ; stop = { pos_lnum = 1; pos_bol = 0; pos_cnum = 2 }
+    }
+    |}];
+  test "  \n \n";
+  [%expect
+    {|
+    Raised when trying to print location { pos_fname = "test.t"
+    ; start = { pos_lnum = 1; pos_bol = 0; pos_cnum = 0 }
+    ; stop = { pos_lnum = 3; pos_bol = 5; pos_cnum = 5 }
+    }
+    /-----------------------------------------------------------------------
+    | Internal error: Uncaught exception.
+    | End_of_file
+    \-----------------------------------------------------------------------
+
+    File "test.t", lines 1-3, characters 0-5:
+
+    Comment [ " " ]
+    { pos_fname = "test.t"
+    ; start = { pos_lnum = 1; pos_bol = 0; pos_cnum = 0 }
+    ; stop = { pos_lnum = 3; pos_bol = 5; pos_cnum = 5 }
+    }
+    |}]
+;;

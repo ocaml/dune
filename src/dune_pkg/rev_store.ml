@@ -1004,25 +1004,25 @@ module At_rev = struct
     (* Like git, a submodule needs both an entry in the tree and a definition
        in [.gitmodules]. One without the other is skipped. *)
     let submodules =
-      let defined =
-        List.map definitions ~f:(fun { Submodule.path; source = _ } -> path)
-        |> Path.Local.Set.of_list
-      in
-      Path.Local.Map.filteri (path_commit_map submodules) ~f:(fun path _ ->
-        Path.Local.Set.mem defined path)
+      let commit_paths = path_commit_map submodules in
+      List.fold_left
+        definitions
+        ~init:Path.Local.Map.empty
+        ~f:(fun acc { Submodule.path; source } ->
+          match Path.Local.Map.find commit_paths path with
+          | None -> acc
+          | Some rev -> Path.Local.Map.set acc path (rev, source))
     in
     let+ files =
       (* It's not safe to do a parallel map because adding a remote
          requires getting the lock (which we're now holding) *)
-      Fiber.sequential_map definitions ~f:(fun { Submodule.path; source } ->
-        match Path.Local.Map.find submodules path with
-        | None -> Fiber.return File.Set.empty
-        | Some revision ->
-          let* () = fetch ~env repo ~url:source revision in
-          let+ at_rev = of_rev repo ~revision in
-          File.Set.map at_rev.files ~f:(fun file ->
-            let path = Path.Local.append path (File.path file) in
-            File.Redirect { path; to_ = file }))
+      Path.Local.Map.to_list submodules
+      |> Fiber.sequential_map ~f:(fun (path, (revision, source)) ->
+        let* () = fetch ~env repo ~url:source revision in
+        let+ at_rev = of_rev repo ~revision in
+        File.Set.map at_rev.files ~f:(fun file ->
+          let path = Path.Local.append path (File.path file) in
+          File.Redirect { path; to_ = file }))
       >>| List.cons files
       >>| File.Set.union_all
     in
@@ -1056,6 +1056,7 @@ module At_rev = struct
         loop (File.path file |> Path.Local.parent));
       recursive_directory_entries
     in
+    let submodules = Path.Local.Map.map submodules ~f:fst in
     { repo; revision; files; recursive_directory_entries; submodules }
   ;;
 

@@ -31,23 +31,91 @@ module Patch = struct
   ;;
 end
 
-let re =
-  let line xs = Re.seq ((Re.bol :: xs) @ [ Re.eol ]) in
-  let followed_by_line xs = Re.seq [ Re.str "\n"; line xs ] in
-  (* CR-soon alizter: this truncates unquoted filenames at the first
-     space. Fixing this properly requires parsing the [diff --git]
-     header where filenames with spaces are unambiguous. *)
-  let filename = Re.group (Re.rep1 (Re.compl [ Re.space ])) in
-  (* We don't care about what's after the filename. (likely a timestamp) *)
-  let junk = Re.rep Re.notnl in
-  Re.compile
-  @@ Re.seq
-       [ line [ Re.str {|--- |}; filename; junk ]
-       ; followed_by_line [ Re.str {|+++ |}; filename; junk ]
-       ]
+let git_header_re = Re.compile @@ Re.seq [ Re.bol; Re.str "diff --git " ]
+
+let parse_hunk_counts line =
+  let parse_side ~sign s =
+    match String.drop_prefix s ~prefix:sign with
+    | None -> None
+    | Some rest ->
+      (match String.lsplit2 rest ~on:',' with
+       | Some (start, len) ->
+         (match Int.of_string start, Int.of_string len with
+          | Some _, Some len when len >= 0 -> Some len
+          | _ -> None)
+       | None ->
+         (match Int.of_string rest with
+          | Some _ -> Some 1
+          | None -> None))
+  in
+  match String.drop_prefix line ~prefix:"@@ " with
+  | None -> None
+  | Some rest ->
+    (match String.lsplit2 rest ~on:'@' with
+     | None -> None
+     | Some (counts, _) ->
+       (match String.lsplit2 (String.trim counts) ~on:' ' with
+        | None -> None
+        | Some (mine, theirs) ->
+          (match parse_side ~sign:"-" mine, parse_side ~sign:"+" theirs with
+           | Some m, Some t -> Some (m, t)
+           | _ -> None)))
 ;;
 
-let git_header_re = Re.compile @@ Re.seq [ Re.bol; Re.str "diff --git " ]
+(* CR-soon alizter: this truncates unquoted filenames at the first
+   space. Fixing this properly requires parsing the [diff --git]
+   header where filenames with spaces are unambiguous. *)
+let extract_header_filename ~prefix line =
+  let line = String.drop_suffix_if_exists line ~suffix:"\r" in
+  match String.drop_prefix line ~prefix with
+  | None -> None
+  | Some rest ->
+    let len = String.length rest in
+    let rec find_end i =
+      if i = len
+      then i
+      else (
+        match rest.[i] with
+        | ' ' | '\t' | '\r' | '\n' -> i
+        | _ -> find_end (i + 1))
+    in
+    let stop = find_end 0 in
+    if stop = 0 then None else Some (String.sub rest ~pos:0 ~len:stop)
+;;
+
+let header_pairs patch_string =
+  let rec outside acc = function
+    | [] -> List.rev acc
+    | line :: rest ->
+      (match parse_hunk_counts line with
+       | Some (m, t) -> inside acc m t rest
+       | None ->
+         (match extract_header_filename ~prefix:"--- " line, rest with
+          | Some old_file, next :: tl ->
+            (match extract_header_filename ~prefix:"+++ " next with
+             | Some new_file -> outside ((old_file, new_file) :: acc) tl
+             | None -> outside acc rest)
+          | _ -> outside acc rest))
+  and inside acc m t lines =
+    if m = 0 && t = 0
+    then outside acc lines
+    else (
+      match lines with
+      | [] -> List.rev acc
+      | line :: rest ->
+        let len = String.length line in
+        if len = 0
+        then if m > 0 && t > 0 then inside acc (m - 1) (t - 1) rest else outside acc lines
+        else (
+          match line.[0] with
+          | '-' when m > 0 -> inside acc (m - 1) t rest
+          | '+' when t > 0 -> inside acc m (t - 1) rest
+          | '\\' -> inside acc m t rest
+          | (' ' | '\t') when m > 0 && t > 0 -> inside acc (m - 1) (t - 1) rest
+          | _ -> outside acc lines))
+  in
+  outside [] (String.split patch_string ~on:'\n')
+;;
 
 let disambiguate_git_header_filenames patch_string =
   let add_tab line =
@@ -74,12 +142,8 @@ let disambiguate_git_header_filenames patch_string =
 ;;
 
 let prefix_of_patch ~patch_loc patch_string =
-  Re.all re patch_string
-  |> List.filter_map ~f:(fun group ->
-    let open Option.O in
-    (* A match failure means a file name couldn't be parsed. *)
-    let* old_file = Re.Group.get_opt group 1 in
-    let* new_file = Re.Group.get_opt group 2 in
+  header_pairs patch_string
+  |> List.filter_map ~f:(fun (old_file, new_file) ->
     let validate_as_path file =
       if not (Filename.is_relative file)
       then

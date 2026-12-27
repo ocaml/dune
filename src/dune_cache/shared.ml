@@ -128,12 +128,14 @@ let link_even_if_there_are_too_many_links_already ~src ~dst =
   let src_s = Path.to_string src in
   let dst_s = Path.to_string dst in
   let link () =
-    match Fpath.link src_s dst_s with
-    | () -> Ok ()
-    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
-    | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Already_exists
-    | exception Unix.Unix_error (Unix.EMLINK, _, _) -> Error `Too_many_links
-    | exception exn -> Error (`Error exn)
+    match Fpath.link ~src:src_s ~dst:dst_s with
+    | Ok () -> Ok ()
+    | Error `Not_found -> Error `Src_missing
+    | Error `Already_exists -> Error `Already_exists
+    | Error `Too_many_links -> Error `Too_many_links
+    | Error ((`Cross_device | `Unsupported | `Other _) as err) ->
+      let err, syscall, arg = Fpath.link_error_to_unix_error ~src:src_s err in
+      Error (`Error (Unix.Unix_error (err, syscall, arg)))
   in
   match link () with
   | (Ok () | Error (`Src_missing | `Already_exists | `Error _)) as res -> res

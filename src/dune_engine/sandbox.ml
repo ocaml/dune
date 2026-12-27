@@ -410,17 +410,24 @@ let register_snapshot_promotion t (targets : Targets.Validated.t) ~old_snapshot 
   let add_copy_file p = diffs := p :: !diffs in
   let deletes = ref [] in
   let add_delete what file = deletes := (what, in_source_tree file) :: !deletes in
-  let target_root_in_sandbox = map_real_path t targets.root in
+  let target_root_in_sandbox = map_real_path t targets.root |> Path.Build.local in
+  let is_target p =
+    match
+      Path.Local.descendant
+        (Path.as_in_build_dir_exn p |> Path.Build.local)
+        ~of_:target_root_in_sandbox
+    with
+    | None -> false
+    | Some rel ->
+      (match Path.Local.explode rel with
+       | [] -> false
+       | [ basename ] ->
+         Filename.Set.mem targets.files basename || Filename.Set.mem targets.dirs basename
+       | dir :: _ -> Filename.Set.mem targets.dirs dir)
+  in
   let () =
     Path.Map.iter2 old_snapshot new_snapshot ~f:(fun p before after ->
-      if
-        not
-          (let dir = Path.as_in_build_dir_exn (Path.parent_exn p) in
-           Path.Build.equal dir target_root_in_sandbox
-           &&
-           let basename = Path.basename p in
-           Filename.Set.mem targets.files basename
-           || Filename.Set.mem targets.dirs basename)
+      if not (is_target p)
       then (
         match before, after with
         | None, None -> assert false

@@ -1,6 +1,16 @@
 (library
  (name dune_rpc_action_plugin_tests)
+ (modules :standard \ dune_rpc_quick_tests)
  (inline_tests)
  (libraries dune_rpc stdune)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name dune_rpc_quick_tests)
+ (modules dune_rpc_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries dyn stdune dune_rpc base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))

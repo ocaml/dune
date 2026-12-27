@@ -1,6 +1,16 @@
 (library
  (name dune_lang_unit_tests)
+ (modules :standard \ dune_lang_quick_tests)
  (inline_tests)
  (libraries dune_tests_common stdune dune_lang predicate_lang)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name dune_lang_quick_tests)
+ (modules dune_lang_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries stdune dune_lang predicate_lang base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))

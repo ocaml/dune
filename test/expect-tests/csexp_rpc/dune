@@ -1,5 +1,6 @@
 (library
  (name csexp_rpc_tests)
+ (modules :standard \ io_buffer_quick_tests)
  (inline_tests)
  (preprocess
   (pps ppx_expect))
@@ -13,3 +14,12 @@
   threads.posix
   fiber
   dune_tests_common))
+
+(library
+ (name io_buffer_quick_tests)
+ (modules io_buffer_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries stdune csexp rpc base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))

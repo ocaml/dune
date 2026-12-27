@@ -1,7 +1,17 @@
 (library
  (name gitignore_tests)
+ (modules :standard \ gitignore_quick_tests)
  (inline_tests
   (deps %{bin:git}))
  (libraries gitignore re stdune unix)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name gitignore_quick_tests)
+ (modules gitignore_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries gitignore stdune base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))

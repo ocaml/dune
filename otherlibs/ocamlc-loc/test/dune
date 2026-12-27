@@ -1,6 +1,16 @@
 (library
  (name ocamlc_loc_tests)
+ (modules :standard \ ocamlc_loc_quick_tests)
  (libraries ocamlc_loc stdune)
  (preprocess
   (pps ppx_expect))
+ (inline_tests))
+
+(library
+ (name ocamlc_loc_quick_tests)
+ (modules ocamlc_loc_quick_tests)
+ (optional)
+ (libraries ocamlc_loc stdune dyn base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test))
  (inline_tests))

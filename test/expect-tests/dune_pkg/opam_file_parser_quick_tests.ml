@@ -15,20 +15,17 @@ let quick_test_config =
 let parse_file ~filename s =
   try Ok (Parser.parse ~filename s) with
   | Parser.Parse_error (_, msg) -> Error msg
-  | Failure msg -> Error msg
 ;;
 
 let parse_value s =
   try Ok (Parser.parse_value ~filename:"<test>" s) with
   | Parser.Parse_error (_, msg) -> Error msg
-  | Failure msg -> Error msg
 ;;
 
 let parse_opam ~filename s =
   try Ok (Parser.parse_opam_file ~contents:s ~filename) with
   | OpamFile.Bad_version (_, msg) -> Error (`Version msg)
   | OpamFile.Bad_format (_, msg) -> Error (`Format msg)
-  | Failure msg -> Error (`Other msg)
 ;;
 
 module Gen_syntax = struct
@@ -175,10 +172,13 @@ module Gen_fuzz = struct
       ; "a:b"
       ; "a+b:c"
       ; "_"
+      ; "__"
       ; "0"
       ; "-1"
       ; "1_2"
       ; "-_"
+      ; "99999999999999999999999"
+      ; "-99999999999999999999999"
       ; ":"
       ; "{"
       ; "}"

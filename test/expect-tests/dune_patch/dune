@@ -1,5 +1,6 @@
 (library
  (name dune_patch_tests)
+ (modules :standard \ dune_patch_quick_tests)
  (inline_tests)
  (libraries
   dune_tests_common
@@ -13,3 +14,18 @@
   unix)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name dune_patch_quick_tests)
+ (modules dune_patch_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries
+  dune_tests_common
+  stdune
+  patch
+  dune_patch
+  base
+  ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))

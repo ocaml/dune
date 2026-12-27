@@ -199,9 +199,5 @@ URLs with nested "://" in paths or queries are preserved:
     (url https://web.archive.org/web/20230101/https://example.com/a.tar.gz)
     (checksum md5=069aa55d40e548280f92af693f6c625a)))
   $ dune describe pkg lock
-  File "dune.lock/testpkg.0.0.1.pkg", line 5, characters 7-72:
-  5 |   (url https://web.archive.org/web/20230101/https://example.com/a.tar.gz)
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  invalid url 
-  unsupported version control system https
-  [1]
+  Contents of dune.lock:
+  - testpkg.0.0.1

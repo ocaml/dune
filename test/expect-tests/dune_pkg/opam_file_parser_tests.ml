@@ -534,15 +534,15 @@ let%expect_test "Dune_lang.Url.split_url and bug: Source.kind relative file://" 
        (Dyn.to_string (Code_error.to_dyn e)));
   [%expect
     {|
-    Url.of_string wayback: Parse_error unsupported version control system https
+    Url.of_string wayback: OK https://web.archive.org/web/20230101/https://example.com/a.tar.gz
     parse_opam_file wayback: OK https://web.archive.org/web/20230101/https://example.com/a.tar.gz
-    git nested: transport="host/prefix/https" path="other" hash=None
-    https query: Parse_error unsupported version control system https
-    https frag: Parse_error unsupported version control system https
-    git query: transport="example.com?url=https" path="other.com" hash=None
-    git frag: transport="example.com#https" path="other.com" hash=None
-    https authority: Parse_error unsupported version control system https
-    file backslash: Parse_error unsupported version control system file
+    git nested: transport="git" path="host/prefix/https://other" hash=None
+    https query: transport="https" path="example.com?url=https://other.com/a.tar.gz" hash=None
+    https frag: transport="https" path="example.com" hash=https://other.com
+    git query: transport="git" path="example.com?url=https://other.com" hash=None
+    git frag: transport="git" path="example.com" hash=https://other.com
+    https authority: transport="https" path="foo://bar" hash=None
+    file backslash: transport="file" path="dir\\https://bar" hash=None
     Source.kind relative file://: Code_error ("Path.External.of_string: relative path given", { t = "relative/path" })
     |}]
 ;;

@@ -733,7 +733,7 @@ let create_external_fswatch ~sync_table ~event_channel ~backend ~watch_exclusion
             else (
               let path = Path.Expert.try_localize_external (Path.of_string path_s) in
               [ Filesystem_event
-                  (Fs_memo_event (Fs_memo_event.create ~kind:File_changed ~path))
+                  (Fs_memo_event (Fs_memo_event.create ~kind:Unknown ~path))
               ])
           in
           enqueue events;

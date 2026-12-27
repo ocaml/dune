@@ -442,7 +442,7 @@ let ver_char_set =
 let[@inline] filter_of_ident_slice (t : Lexer.t) : OpamFilter.t =
   let s = Lexer.lexeme t in
   if t.kind == Ident
-  then OpamFilter.FIdent ([], OpamVariable.of_string s, None)
+  then OpamFilter.FIdent ([], Dune_lang.Package_variable_name.of_string s, None)
   else (
     try OpamFilter.FIdent (OpamFilter.filter_ident_of_string s) with
     | Failure msg -> field_error t msg)
@@ -582,7 +582,7 @@ let[@inline never] validate_ext_version_slow (t : Lexer.t) s =
   (try
      let expanded =
        if String.contains s '%'
-       then OpamFilter.expand_string (fun _ -> Some (OpamVariable.S "-")) s
+       then OpamFilter.expand_string (fun _ -> Some (OpamFilter.S "-")) s
        else s
      in
      ignore (OpamPackage.Version.of_string expanded)
@@ -1333,7 +1333,11 @@ let ast_feature (t : Lexer.t) (v : value) =
   in
   match (wrap (2 - depth v) v).pelem with
   | Option ({ pelem = Option (a, { pelem = b; _ }); _ }, { pelem = [ c ]; _ }) ->
-    let var = ast_try t OpamVariable.of_string (ast_ident t a) in
+    let var =
+      match Dune_lang.Package_variable_name.of_string_opt (ast_ident t a) with
+      | Some v -> v
+      | None -> field_error t "empty variable name"
+    in
     let formula = ast_pkg_formula_items t b in
     let doc = ast_string t c in
     var, formula, doc
@@ -1942,13 +1946,13 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
 let v_1_3_dev3 = "1.3~dev3"
 
 let parse_dot_config ~contents ~filename
-  : (OpamVariable.t * OpamVariable.variable_contents) list
+  : (Dune_lang.Package_variable_name.t * OpamFilter.variable_contents) list
   =
   let file =
     try parse ~filename contents with
     | Parse_error (pos, msg) -> raise (OpamFile.Bad_format (Some pos, msg))
   in
-  let parse_var_contents (v : value) : OpamVariable.variable_contents =
+  let parse_var_contents (v : value) : OpamFilter.variable_contents =
     match v.pelem with
     | Bool b -> B b
     | String s -> S s
@@ -1963,7 +1967,7 @@ let parse_dot_config ~contents ~filename
   let parse_vars items =
     List.map items ~f:(function
       | { pelem = Variable (k, v); _ } ->
-        OpamVariable.of_string k.pelem, parse_var_contents v
+        Dune_lang.Package_variable_name.of_string k.pelem, parse_var_contents v
       | { pos; _ } -> raise (OpamFile.Bad_format (Some pos, "expected variable binding")))
   in
   let opam_version =

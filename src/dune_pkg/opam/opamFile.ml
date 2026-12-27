@@ -212,7 +212,8 @@ module OPAM = struct
     ; substs : string list
     ; patches : (string * OpamFilter.t option) list
     ; build_env : env_update list
-    ; features : (OpamVariable.t * OpamFilter.filtered_formula * string) list
+    ; features :
+        (Dune_lang.Package_variable_name.t * OpamFilter.filtered_formula * string) list
     ; extra_sources : (string * URL.t) list
     ; messages : (string * OpamFilter.t option) list
     ; post_messages : (string * OpamFilter.t option) list
@@ -368,7 +369,7 @@ module OPAM = struct
   let with_format_errors format_errors t = { t with format_errors }
 
   let add_minimal_opam_version min_version t =
-    let opam_version_var = OpamVariable.of_string "opam-version" in
+    let opam_version_var = Dune_lang.Package_variable_name.opam_version in
     if Version_compare.compare t.opam_version min_version >= 0
     then t
     else (
@@ -484,7 +485,7 @@ module OPAM = struct
       match t.ocaml_version with
       | None -> available
       | Some ocaml_version ->
-        let var = OpamVariable.of_string "ocaml-version" in
+        let var = Dune_lang.Package_variable_name.of_string "ocaml-version" in
         let mk_atom (op, v) = FOp (FIdent ([], var, None), op, FString v) in
         let filter = OpamFilter.of_formula mk_atom ocaml_version in
         add_available available filter
@@ -493,7 +494,7 @@ module OPAM = struct
       match t.os with
       | Empty -> available
       | os ->
-        let var = OpamVariable.of_string "os" in
+        let var = Dune_lang.Package_variable_name.os in
         let mk_atom (eq, name) =
           FOp
             ( FIdent ([], var, None)

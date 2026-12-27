@@ -113,7 +113,8 @@ module OPAM : sig
     ; substs : string list
     ; patches : (string * OpamFilter.t option) list
     ; build_env : env_update list
-    ; features : (OpamVariable.t * OpamFilter.filtered_formula * string) list
+    ; features :
+        (Dune_lang.Package_variable_name.t * OpamFilter.filtered_formula * string) list
     ; extra_sources : (string * URL.t) list
     ; messages : (string * OpamFilter.t option) list
     ; post_messages : (string * OpamFilter.t option) list

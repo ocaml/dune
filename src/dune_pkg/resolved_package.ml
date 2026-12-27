@@ -254,7 +254,7 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
     M.option h ~f:filter flt);
   M.list h ~f:env_update opam.build_env;
   M.list h opam.features ~f:(fun h (var, ff, doc) ->
-    M.string h (OpamVariable.to_string var);
+    M.string h (Package_variable_name.to_string var);
     filtered_formula h ff;
     M.string h doc);
   M.list h opam.extra_sources ~f:(fun h (b, u) ->

@@ -24,8 +24,6 @@ let classify url loc =
       [ Pp.textf "Could not determine location of repository %s" @@ to_string url ]
 ;;
 
-include Comparable.Make (Dune_lang.Url)
-
 let remote t ~loc rev_store = Rev_store.remote rev_store ~loc ~url:(base_url t)
 
 type resolve =

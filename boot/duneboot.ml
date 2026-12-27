@@ -246,10 +246,9 @@ module Ml_kind = struct
     [ `Mli
     | `Ml
     | `Mll
-    | `Mly
     ]
 
-  let all = [ `Mli, ".mli"; `Ml, ".ml"; `Mll, ".mll"; `Mly, ".mly" ]
+  let all = [ `Mli, ".mli"; `Ml, ".ml"; `Mll, ".mll" ]
   let ext t = List.assoc t all
 
   let of_ext ext =
@@ -1032,7 +1031,6 @@ module Config : sig
   val compiler : string
   val ocamldep : string
   val ocamllex : string
-  val ocamlyacc : string
   val mode : Mode.t
   val ocaml_archive_ext : string
   val unix_library_flags : string list
@@ -1089,7 +1087,6 @@ end = struct
       | Some x -> x)
   ;;
 
-  let ocamlyacc = get_prog bin_dir "ocamlyacc"
   let ocamllex = get_prog bin_dir "ocamllex"
   let ocamldep = get_prog bin_dir "ocamldep"
 
@@ -1151,13 +1148,6 @@ let copy_lexer ~header src dst =
   let dst = Filename.remove_extension dst ^ ".ml" in
   let+ () = Process.run Config.ocamllex [ "-ml"; "-q"; "-o"; dst; src ] in
   insert_header dst ~header
-;;
-
-let copy_parser ~header src dst =
-  let dst = Filename.remove_extension dst in
-  let+ () = Process.run Config.ocamlyacc [ "-b"; dst; src ] in
-  insert_header (dst ^ ".ml") ~header;
-  insert_header (dst ^ ".mli") ~header
 ;;
 
 (** {2 Handling of the dune-build-info library} *)
@@ -1240,7 +1230,7 @@ module File_kind = struct
   type c = { arch : Arch.t option }
 
   type ml =
-    { kind : [ `Ml | `Mli | `Mll | `Mly ]
+    { kind : [ `Ml | `Mli | `Mll ]
     ; name : Module.Name.t
     ; module_path : Module.Path.t
     ; obj : Module.Obj.t
@@ -1689,9 +1679,6 @@ module Library = struct
       Io.copy_with_header ~pp:true ~header fn dst;
       Fiber.return [ mangled ]
     | Ml { kind = `Mll; _ } -> copy_lexer fn dst ~header >>> Fiber.return [ mangled ]
-    | Ml { kind = `Mly; _ } ->
-      (* CR-someday rgrinberg: what if the parser already has an mli? *)
-      copy_parser fn dst ~header >>> Fiber.return [ mangled; mangled ^ "i" ]
   ;;
 
   let make_asm ~ext_obj ~fn (asm : File_kind.asm) =

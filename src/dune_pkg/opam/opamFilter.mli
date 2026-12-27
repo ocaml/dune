@@ -27,8 +27,6 @@ module Full_variable : sig
     ; variable : Dune_lang.Package_variable_name.t
     }
 
-  val to_string : t -> string
-
   include Stdune.Comparable_intf.S with type key := t
 end
 
@@ -58,18 +56,8 @@ type condition = t filter_or_constraint OpamFormula.formula
 type filtered_formula = (Dune_lang.Package_name.t * condition) OpamFormula.formula
 
 val filter_ident_of_string : string -> fident
-
-val to_string
-  :  ?custom:
-       (context:[> `And | `Defined | `Not | `Or | `Relop ]
-        -> paren:(?cond:bool -> string -> string)
-        -> t
-        -> string option)
-  -> t
-  -> string
-
+val to_string : t -> string
 val fold_down_left : ('a -> t -> 'a) -> 'a -> t -> 'a
-val map_up : (t -> t) -> t -> t
 val string_interp_regex : Re.re
 val desugar_fident : fident -> fident
 
@@ -98,7 +86,6 @@ val filter_deps
   -> ?doc:bool
   -> ?dev_setup:bool
   -> ?dev:bool
-  -> ?default_version:OpamPackage.Version.t
   -> ?default:bool
   -> filtered_formula
   -> OpamFormula.t

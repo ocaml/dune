@@ -168,5 +168,3 @@ let compare (x : string) (y : string) =
       then normalize_comp_result u_comp
       else normalize_comp_result (compare_chunks r1 r2)))
 ;;
-
-let equal (x : string) (y : string) = if x = y then true else compare x y = 0

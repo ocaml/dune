@@ -87,15 +87,16 @@ module Template = struct
       | Template of Part.t list
 
     let text_buf = Buffer.create 256
+    let state = ref String
 
-    let new_token () = Buffer.clear text_buf
+    let new_token () =
+      Buffer.clear text_buf;
+      state := String
 
     let take_buf () =
       let contents = Buffer.contents text_buf in
       Buffer.clear text_buf;
       contents
-
-    let state = ref String
 
     let add_buf_to_parts parts =
       match take_buf () with

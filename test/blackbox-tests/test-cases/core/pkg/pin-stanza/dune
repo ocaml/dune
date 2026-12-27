@@ -1,3 +1,7 @@
 (cram
  (applies_to workspace.t)
  (deps %{bin:diff}))
+
+(cram
+ (applies_to sibling-pins.t)
+ (deps %{bin:awk}))

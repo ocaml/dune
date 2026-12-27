@@ -17,7 +17,7 @@ setup_package_a_requiring_b() {
 setup_package_a_consumers() {
   mkdir dune-consumer meta-consumer
   echo '(lang dune 3.24)' > dune-consumer/dune-project
-  echo 'let () = Printf.printf "%d\n" A.value' > dune-consumer/main.ml
+  printf '%s\n' 'let () = Printf.printf "%d\n" A.value' > dune-consumer/main.ml
   cat > dune-consumer/dune <<-'EOF'
 	(rule
 	 (target main.exe)

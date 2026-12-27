@@ -143,12 +143,20 @@ let build =
                   $(b,foo) alias in $(b,dir/) only. Can be repeated."))
     in
     let targets = List.concat [ targets; aliases; aliases_rec ] in
+    let common, config = Common.init_build builder in
+    (match Common.watch common, targets with
+     | Yes Passive, _ :: _ ->
+       (* In passive watch mode, builds are only requested by RPC clients, so
+          the targets would be ignored. *)
+       User_error.raise
+         [ Pp.text "Targets cannot be given in passive watch mode." ]
+         ~hints:[ Pp.text "Request builds with an RPC client, such as dune rpc build." ]
+     | _ -> ());
     let targets =
       match targets with
       | [] -> [ Common.Builder.default_target builder ]
       | _ :: _ -> targets
     in
-    let common, config = Common.init_build builder in
     (* Here we need to find out whether another instance of dune already holds
        the global build lock, as this will determine whether the current
        instance of dune will perform the build itself or send a build request

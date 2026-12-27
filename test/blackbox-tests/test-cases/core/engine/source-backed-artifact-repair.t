@@ -81,7 +81,7 @@ contents match, so unrelated builds cannot mutate the source snapshot.
   >  (deps x trigger)
   >  (action (copy x result)))
   > EOF
-  $ start_dune @idle
+  $ start_dune
   $ build result
   Success
   $ if test -L _build/default/x; then echo symlink; else echo file; fi
@@ -188,7 +188,7 @@ file, even when its initial contents match.
   >  (deps x trigger)
   >  (action (copy x result)))
   > EOF
-  $ start_dune @idle
+  $ start_dune
   $ build result
   Success
   $ dune_cmd stat hardlinks _build/default/x

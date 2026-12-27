@@ -23,7 +23,7 @@ Rebuilding just the intermediate in a later watch build preserves its
 link to foo.ml.
 
   $ mv _build _previous
-  $ start_dune @idle
+  $ start_dune
   $ build .merlin-conf/lib-foo foo.ml
   Success
   $ echo 'let value = 43' > input.txt

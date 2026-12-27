@@ -174,7 +174,7 @@ already has the new executable bit.
   >    "if test -x script.sh; then echo executable; else echo plain; fi > mode")))
   > EOF
   $ printf '#!/bin/sh\n' > script.sh
-  $ start_dune @idle
+  $ start_dune
   $ build _build/default/mode _build/other/mode
   Success
   $ cat _build/default/mode _build/other/mode
@@ -208,7 +208,7 @@ rerun its dependent rule after a real content change.
   >    (bash "echo run >> '$runs'")
   >    (copy tree/a result))))
   > EOF
-  $ start_dune @idle
+  $ start_dune
   $ build result
   Success
   $ cat "$runs"
@@ -247,7 +247,7 @@ Promotion is disabled so neither rule changes the source file.
   >  (action (copy tree/value result)))
   > EOF
   $ cp .#source-rules dune
-  $ start_dune --disable-promotion @idle
+  $ start_dune --disable-promotion
   $ build result
   Success
   $ if test -x _build/default/tree/value; then echo executable;
@@ -361,7 +361,7 @@ readers of files that also have build-directory copies.
   >  (action (with-stdout-to included (echo one))))
   > EOF
   $ echo one > data
-  $ start_dune @idle
+  $ start_dune
   $ build _build/default/result _build/other/result
   Success
 

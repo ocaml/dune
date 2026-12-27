@@ -64,3 +64,17 @@ let%quick_test ("digest operations with a common prefix" [@config quick_test_con
       (Blake3_mini.Digest.hash (digest_of_binary left))
       (Blake3_mini.Digest.hash (digest_of_binary right)))
 ;;
+
+let%quick_test ("digest_hex_with_bool matches string" [@config quick_test_config]) =
+  fun (first : int64) (second : int64) ->
+  let digest = digest_of_binary (binary first second) in
+  let hex = Blake3_mini.Digest.to_hex digest in
+  assert (
+    Blake3_mini.Digest.equal
+      (Blake3_mini.digest_hex_with_bool digest false)
+      (Blake3_mini.string (hex ^ "\000")));
+  assert (
+    Blake3_mini.Digest.equal
+      (Blake3_mini.digest_hex_with_bool digest true)
+      (Blake3_mini.string (hex ^ "\001")))
+;;

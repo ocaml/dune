@@ -408,8 +408,8 @@ let repr_pooled =
 ;;
 
 let path_with_executable_bit ~executable ~content_digest =
-  let suffix = if executable then "\001" else "\000" in
-  string (Blake3_mini.Digest.to_hex content_digest ^ suffix)
+  Counter.add Metrics.Digest.Value.bytes 33;
+  Blake3_mini.digest_hex_with_bool content_digest executable
 ;;
 
 module Stats_for_digest = struct

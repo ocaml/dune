@@ -281,3 +281,30 @@ say which patch failed:
   Error: Patch could not be applied to "a": hunk does not match file contents
   -> required by _build/_private/default/.pkg/chain/target
   [1]
+
+Create and delete patches without a/ b/ directory prefixes (p=0):
+
+  $ mkdir p0-source
+  $ echo doomed > p0-source/bar.ml
+  $ make_lockpkg p0-create-delete <<EOF
+  > (version 0.0.1)
+  > (source (copy $PWD/p0-source))
+  > (build
+  >  (progn
+  >   (patch p0.patch)
+  >   (system "cat foo.ml && test ! -e bar.ml")))
+  > EOF
+  $ make_lockpkg_file p0-create-delete p0.patch <<EOF
+  > --- /dev/null
+  > +++ foo.ml
+  > @@ -0,0 +1 @@
+  > +created
+  > --- bar.ml
+  > +++ /dev/null
+  > @@ -1 +0,0 @@
+  > -doomed
+  > EOF
+  $ build_pkg p0-create-delete
+  Error: Invalid patch file: wrong prefix
+  -> required by _build/_private/default/.pkg/p0-create-delete/target
+  [1]

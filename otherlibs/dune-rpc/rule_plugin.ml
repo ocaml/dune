@@ -270,9 +270,7 @@ module Query = struct
   end
 
   type t =
-    | Directory
     | Profile
-    | Project_root
     | Ocaml_config of string
     | File_exists of Path.t
     | Dir_exists of Path.t
@@ -281,18 +279,14 @@ module Query = struct
 
   let sexp =
     let open Conv in
-    let directory = constr "directory" unit (fun () -> Directory) in
     let profile = constr "profile" unit (fun () -> Profile) in
-    let project_root = constr "project-root" unit (fun () -> Project_root) in
     let ocaml_config = constr "ocaml-config" string (fun k -> Ocaml_config k) in
     let file_exists = constr "file-exists" Path.sexp (fun p -> File_exists p) in
     let dir_exists = constr "dir-exists" Path.sexp (fun p -> Dir_exists p) in
     let file_contents = constr "file-contents" Path.sexp (fun p -> File_contents p) in
     let read_dir = constr "read-dir" Path.sexp (fun p -> Read_dir p) in
     sum
-      [ econstr directory
-      ; econstr profile
-      ; econstr project_root
+      [ econstr profile
       ; econstr ocaml_config
       ; econstr file_exists
       ; econstr dir_exists
@@ -300,9 +294,7 @@ module Query = struct
       ; econstr read_dir
       ]
       (function
-        | Directory -> case () directory
         | Profile -> case () profile
-        | Project_root -> case () project_root
         | Ocaml_config k -> case k ocaml_config
         | File_exists p -> case p file_exists
         | Dir_exists p -> case p dir_exists
@@ -312,9 +304,7 @@ module Query = struct
 
   module Response = struct
     type t =
-      | Directory of Path.t
       | Profile of string
-      | Project_root of Path.t
       | Ocaml_config of string option
       | File_exists of bool
       | Dir_exists of bool
@@ -323,9 +313,7 @@ module Query = struct
 
     let sexp =
       let open Conv in
-      let directory = constr "directory" Path.sexp (fun s -> Directory s) in
       let profile = constr "profile" string (fun s -> Profile s) in
-      let project_root = constr "project-root" Path.sexp (fun s -> Project_root s) in
       let ocaml_config =
         constr "ocaml-config" (option string) (fun s -> Ocaml_config s)
       in
@@ -336,9 +324,7 @@ module Query = struct
       in
       let read_dir = constr "read-dir" (option Dir_contents.sexp) (fun d -> Read_dir d) in
       sum
-        [ econstr directory
-        ; econstr profile
-        ; econstr project_root
+        [ econstr profile
         ; econstr ocaml_config
         ; econstr file_exists
         ; econstr dir_exists
@@ -346,9 +332,7 @@ module Query = struct
         ; econstr read_dir
         ]
         (function
-          | Directory s -> case s directory
           | Profile s -> case s profile
-          | Project_root s -> case s project_root
           | Ocaml_config s -> case s ocaml_config
           | File_exists b -> case b file_exists
           | Dir_exists b -> case b dir_exists
@@ -418,7 +402,7 @@ let query =
     Types.Decl.Request.make_current_gen
       ~req:Query.Request.sexp
       ~resp:(Conv.list Query.Response.sexp)
-      ~version:3
+      ~version:4
   in
   Types.Decl.Request.make
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/query")

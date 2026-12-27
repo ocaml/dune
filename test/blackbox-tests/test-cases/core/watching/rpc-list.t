@@ -16,7 +16,7 @@ running server along with their supported versions.
   - dap/initialize (1)
   - diagnostics (1, 2)
   - dune/rules-plugin/load-rules (6)
-  - dune/rules-plugin/query (3)
+  - dune/rules-plugin/query (4)
   - flush-file-watcher (1)
   - format (1, 2, 3)
   - format-dune-file (1)

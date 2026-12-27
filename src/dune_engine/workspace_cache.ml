@@ -280,7 +280,9 @@ module Subtree_invalidation = struct
   ;;
 
   let is_valid t path ~generation =
-    is_empty t || generation >= invalidation_generation t.invalidated_subtrees path
+    generation >= t.generation
+    || is_empty t
+    || generation >= invalidation_generation t.invalidated_subtrees path
   ;;
 
   let%expect_test "subtree invalidation generations" =

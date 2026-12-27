@@ -677,11 +677,16 @@ Error (warning 99999999999999999999 [unused-var]): msg|}
     | exn -> printfn "raised: %s" (Printexc.to_string exn));
   [%expect
     {|
-    raised: Failure("int_of_string")
-    raised: Failure("int_of_string")
-    raised: Failure("int_of_string")
-    raised: Failure("int_of_string")
-    raised: Failure("int_of_string")
-    raised: Failure("int_of_string")
+    ok: parse=[] raw=[ "File \"a.ml\", line 99999999999999999999:" ]
+    ok: parse=[] raw=[ "File \"a\n\
+       b.ml\", line 99999999999999999999:" ]
+    ok: parse=[] raw=[ "File \"a.ml\", lines 1-99999999999999999999:" ]
+    ok: parse=[] raw=[ "File \"a.ml\", line 1, characters 0-99999999999999999999:" ]
+    ok: parse=[] raw=[ { path = "a.ml"; line = Single 1; chars = None }
+    ; "Warning 99999999999999999999 [unused-var]: msg"
+    ]
+    ok: parse=[] raw=[ { path = "a.ml"; line = Single 1; chars = None }
+    ; "Error (warning 99999999999999999999 [unused-var]): msg"
+    ]
     |}]
 ;;

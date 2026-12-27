@@ -1,7 +1,6 @@
 open Import
 module OpamFile = Dune_pkg.OpamFile
 module OpamPackage = Dune_pkg.OpamPackage
-module OpamTypes = Dune_pkg.OpamTypes
 
 let get_default_lock_dir_path () = Dune_rules.Lock_dir.default_source_path |> Path.source
 
@@ -32,7 +31,7 @@ let packages_in_repo ~query repo =
            let opam_file = Resolved_package.opam_file resolved_pkg in
            let avoid =
              List.exists opam_file.flags ~f:(function
-               | OpamTypes.Pkgflag_AvoidVersion -> true
+               | OpamFile.Pkgflag_AvoidVersion -> true
                | _ -> false)
            in
            if avoid then find_newest rest else Fiber.return (Some (version, resolved_pkg)))

@@ -1,6 +1,6 @@
 open Import
 
-type t = OpamTypes.filtered_formula
+type t = OpamFilter.filtered_formula
 
 let of_dependencies deps =
   List.map deps ~f:Package_dependency.to_opam_filtered_formula |> OpamFormula.ands
@@ -11,7 +11,7 @@ let of_filtered_formula v = v
 let to_dyn = Opam_dyn.filtered_formula
 let ands = OpamFormula.ands
 
-let remove_packages (v : OpamTypes.filtered_formula) pkgs =
+let remove_packages (v : OpamFilter.filtered_formula) pkgs =
   OpamFormula.map_up_formula
     (function
       | Atom (name, _condition) as a ->
@@ -26,7 +26,7 @@ let remove_packages (v : OpamTypes.filtered_formula) pkgs =
 
 exception Found of Package_name.t
 
-let any_package_name (v : OpamTypes.filtered_formula) =
+let any_package_name (v : OpamFilter.filtered_formula) =
   try
     OpamFormula.iter
       (fun (name, _condition) ->

@@ -21,7 +21,6 @@
 (library
  (name dune_pkg)
  (synopsis "[Internal] Dune's packaging support")
- (modules_without_implementation opamTypes)
  (foreign_stubs
   (language c)
   (names sys_poll_stubs))

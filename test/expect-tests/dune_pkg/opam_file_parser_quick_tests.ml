@@ -5,7 +5,6 @@ module OpamFile = Dune_pkg.OpamFile
 module OpamParserTypes = Dune_pkg.OpamParserTypes
 module OpamPp = Dune_pkg.OpamPp
 module OpamPrinter = Dune_pkg.OpamPrinter
-module OpamTypesBase = Dune_pkg.OpamTypesBase
 
 let quick_test_config =
   { Base_quickcheck.Test.default_config with
@@ -428,7 +427,7 @@ end
 
 let strip_pos (v : OpamParserTypes.FullPos.value) =
   let open OpamParserTypes.FullPos in
-  let np = OpamTypesBase.pos_null in
+  let np = pos_null in
   let rec go v =
     let pelem =
       match v.pelem with
@@ -449,7 +448,7 @@ let strip_pos (v : OpamParserTypes.FullPos.value) =
 
 let strip_opamfile_pos (f : OpamParserTypes.FullPos.opamfile) =
   let open OpamParserTypes.FullPos in
-  let np = OpamTypesBase.pos_null in
+  let np = pos_null in
   let rec go_item it =
     let pelem =
       match it.pelem with

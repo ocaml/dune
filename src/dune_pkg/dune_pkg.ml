@@ -38,7 +38,5 @@ module OpamPackage = OpamPackage
 module OpamParserTypes = OpamParserTypes
 module OpamPp = OpamPp
 module OpamPrinter = OpamPrinter
-module OpamTypes = OpamTypes
-module OpamTypesBase = OpamTypesBase
 module OpamVariable = OpamVariable
 module OpamVersionCompare = Dune_lang.OpamVersionCompare

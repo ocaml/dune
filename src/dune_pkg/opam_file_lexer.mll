@@ -129,7 +129,7 @@ let pos_of_offsets t start_pos stop_pos : OpamParserTypes.FullPos.pos =
 
 let[@inline] current_pos t : OpamParserTypes.FullPos.pos =
   if t.null_pos
-  then OpamTypesBase.pos_null
+  then OpamParserTypes.FullPos.pos_null
   else pos_of_offsets t t.start_pos t.stop_pos
 ;;
 

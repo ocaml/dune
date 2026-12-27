@@ -5,10 +5,10 @@ type t
 val of_dependencies : Package_dependency.t list -> t
 
 (** Convert to the OPAM data type *)
-val to_filtered_formula : t -> OpamTypes.filtered_formula
+val to_filtered_formula : t -> OpamFilter.filtered_formula
 
 (** Convert from the OPAM data type to this *)
-val of_filtered_formula : OpamTypes.filtered_formula -> t
+val of_filtered_formula : OpamFilter.filtered_formula -> t
 
 (** Create a Dyn representation of the dependency formula *)
 val to_dyn : t -> Dyn.t

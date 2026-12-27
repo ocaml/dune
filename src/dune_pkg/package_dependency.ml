@@ -5,10 +5,10 @@ let nopos pelem = { OpamParserTypes.FullPos.pelem; pos = Opam_file.nopos }
 
 module Convert_from_opam_error = struct
   type t =
-    | Can't_convert_opam_filter_to_value of OpamTypes.filter
-    | Can't_convert_opam_filter_to_condition of OpamTypes.filter
+    | Can't_convert_opam_filter_to_value of OpamFilter.t
+    | Can't_convert_opam_filter_to_condition of OpamFilter.t
     | Filtered_formula_is_not_the_correct_kind of
-        { non_atom : OpamTypes.filtered_formula }
+        { non_atom : OpamFilter.filtered_formula }
 end
 
 module Constraint = struct
@@ -45,7 +45,7 @@ module Constraint = struct
     include Package_variable_name
 
     let to_opam_filter (t : t) =
-      OpamTypes.FIdent ([], OpamVariable.of_string (to_string t), None)
+      OpamFilter.FIdent ([], OpamVariable.of_string (to_string t), None)
     ;;
 
     let to_opam t = nopos (OpamParserTypes.FullPos.Ident (to_string t))
@@ -61,11 +61,11 @@ module Constraint = struct
     ;;
 
     let to_opam_filter = function
-      | String_literal literal -> OpamTypes.FString literal
+      | String_literal literal -> OpamFilter.FString literal
       | Variable variable -> Variable.to_opam_filter variable
     ;;
 
-    let of_opam_filter (filter : OpamTypes.filter) =
+    let of_opam_filter (filter : OpamFilter.t) =
       match filter with
       | FString string -> Ok (Value.String_literal string)
       | FBool bool -> Ok (Value.String_literal (Bool.to_string bool))
@@ -77,26 +77,26 @@ module Constraint = struct
 
   let rec to_opam_condition = function
     | Bvar variable ->
-      OpamTypes.Atom (OpamTypes.Filter (Variable.to_opam_filter variable))
+      OpamFormula.Atom (OpamFilter.Filter (Variable.to_opam_filter variable))
     | Uop (op, value) ->
-      OpamTypes.Atom
-        (OpamTypes.Constraint (Op.to_relop_pelem op, Value.to_opam_filter value))
+      OpamFormula.Atom
+        (OpamFilter.Constraint (Op.to_relop_pelem op, Value.to_opam_filter value))
     | Bop (op, lhs, rhs) ->
-      OpamTypes.Atom
-        (OpamTypes.Filter
-           (OpamTypes.FOp
+      OpamFormula.Atom
+        (OpamFilter.Filter
+           (OpamFilter.FOp
               (Value.to_opam_filter lhs, Op.to_relop_pelem op, Value.to_opam_filter rhs)))
     | And conjunction -> OpamFormula.ands (List.map conjunction ~f:to_opam_condition)
     | Or disjunction -> OpamFormula.ors (List.map disjunction ~f:to_opam_condition)
     | Not constraint_ ->
       OpamFormula.neg
         (function
-          | OpamTypes.Constraint (op, v) -> Constraint (OpamFormula.neg_relop op, v)
+          | OpamFilter.Constraint (op, v) -> Constraint (OpamFormula.neg_relop op, v)
           | Filter f -> Filter (FNot f))
         (to_opam_condition constraint_)
   ;;
 
-  let rec of_opam_filter (filter : OpamTypes.filter) =
+  let rec of_opam_filter (filter : OpamFilter.t) =
     let open Result.O in
     match filter with
     | FIdent ([], name, None) ->
@@ -120,7 +120,7 @@ module Constraint = struct
     | _ -> Error (Convert_from_opam_error.Can't_convert_opam_filter_to_condition filter)
   ;;
 
-  let rec opt_of_opam_condition (condition : OpamTypes.condition) =
+  let rec opt_of_opam_condition (condition : OpamFilter.condition) =
     let open Result.O in
     match condition with
     | Empty -> Ok None
@@ -214,7 +214,7 @@ let to_opam_filtered_formula { name; constraint_ } =
   let opam_package_name = Package_name.to_opam_package_name name in
   let condition =
     match constraint_ with
-    | None -> OpamTypes.Empty
+    | None -> OpamFormula.Empty
     | Some constraint_ -> Constraint.to_opam_condition constraint_
   in
   OpamFormula.Atom (opam_package_name, condition)
@@ -224,7 +224,7 @@ let list_of_opam_disjunction loc filtered_formula =
   let exception E of Convert_from_opam_error.t in
   try
     OpamFormula.ors_to_list filtered_formula
-    |> List.map ~f:(fun (filtered_formula : OpamTypes.filtered_formula) ->
+    |> List.map ~f:(fun (filtered_formula : OpamFilter.filtered_formula) ->
       match filtered_formula with
       | Atom (name, condition) ->
         let name = Package_name.of_opam_package_name name in

@@ -189,7 +189,7 @@ let opam_fident_to_slang ~loc ~packages_in_solution ~for_string_interp fident =
 ;;
 
 let opam_raw_fident_to_slang ~loc ~packages_in_solution ~for_string_interp raw_ident =
-  OpamTypesBase.filter_ident_of_string raw_ident
+  OpamFilter.filter_ident_of_string raw_ident
   |> opam_fident_to_slang ~loc ~packages_in_solution ~for_string_interp
 ;;
 
@@ -234,7 +234,7 @@ let make_action = function
 
 let resolve_depopts ~resolve depopts =
   let rec collect acc depopts =
-    match (depopts : OpamTypes.filtered_formula) with
+    match (depopts : OpamFilter.filtered_formula) with
     | Or ((Atom (_, _) as dep), depopts) -> collect (dep :: acc) depopts
     | Atom (_, _) as dep -> dep :: acc
     | Empty -> acc
@@ -273,7 +273,7 @@ let resolve_depopts ~resolve depopts =
    semantics.
 *)
 let filter_to_blang ~packages_in_solution ~package ~loc filter =
-  let filter_to_slang (filter : OpamTypes.filter) =
+  let filter_to_slang (filter : OpamFilter.t) =
     match filter with
     | FString s -> opam_string_to_slang ~packages_in_solution ~package ~loc s
     | FIdent fident ->
@@ -288,7 +288,7 @@ let filter_to_blang ~packages_in_solution ~package ~loc filter =
         ; "non-string filter", Dyn.string (OpamFilter.to_string other)
         ]
   in
-  let rec filter_to_blang (filter : OpamTypes.filter) =
+  let rec filter_to_blang (filter : OpamFilter.t) =
     match filter with
     | FBool true -> Blang.Ast.true_
     | FBool false -> Blang.Ast.false_
@@ -330,7 +330,7 @@ let opam_commands_to_actions
       env
       loc
       package
-      (commands : OpamTypes.command list)
+      (commands : OpamFile.command list)
   =
   List.filter_map commands ~f:(fun (args, filter) ->
     let filter = Option.map filter ~f:(OpamFilter.partial_eval env) in
@@ -338,7 +338,7 @@ let opam_commands_to_actions
     | `Skip -> None
     | `Filter filter ->
       let terms =
-        List.filter_map args ~f:(fun ((simple_arg : OpamTypes.simple_arg), filter) ->
+        List.filter_map args ~f:(fun ((simple_arg : OpamFile.simple_arg), filter) ->
           let filter = Option.map filter ~f:(OpamFilter.partial_eval env) in
           match partial_eval_filter filter with
           | `Skip -> None
@@ -418,7 +418,7 @@ let is_standard_package_variable var_name =
 (* Check if all variables in a filter are defined. A variable that isn't a
    known platform variable or standard package variable will be undefined at
    build time. *)
-let rec filter_vars_are_defined : OpamTypes.filter -> bool = function
+let rec filter_vars_are_defined : OpamFilter.t -> bool = function
   | FBool _ | FString _ -> true
   | FUndef _ -> false
   | FIdent (_, var, None) ->
@@ -531,7 +531,7 @@ let opam_package_to_lock_file_pkg_single
     in
     let avoid =
       List.exists opam_file.flags ~f:(function
-        | OpamTypes.Pkgflag_AvoidVersion -> true
+        | OpamFile.Pkgflag_AvoidVersion -> true
         | _ -> false)
     in
     { Lock_dir.Pkg_info.name; version; dev; avoid; source; extra_sources }

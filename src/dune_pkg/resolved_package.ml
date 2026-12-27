@@ -219,7 +219,7 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
   let command h (args, flt) =
     M.list h args ~f:(fun h (arg, arg_flt) ->
       (match arg with
-       | OpamTypes.CString s ->
+       | OpamFile.CString s ->
          M.int h 0;
          M.string h s
        | CIdent s ->
@@ -243,7 +243,7 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
   filtered_formula h opam.conflicts;
   M.list h opam.conflict_class ~f:(fun h n -> M.string h (OpamPackage.Name.to_string n));
   filter h opam.available;
-  M.list h opam.flags ~f:(fun h fl -> M.string h (OpamTypesBase.string_of_pkg_flag fl));
+  M.list h opam.flags ~f:(fun h fl -> M.string h (OpamFile.string_of_pkg_flag fl));
   M.list h ~f:env_update opam.env;
   M.list h ~f:command opam.build;
   M.list h ~f:command opam.run_test;

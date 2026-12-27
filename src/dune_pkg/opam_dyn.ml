@@ -19,7 +19,7 @@ let relop = function
 let variable variable_ = Dyn.string (OpamVariable.to_string variable_)
 let package_name package_name_ = Dyn.string (OpamPackage.Name.to_string package_name_)
 
-let rec filter (filter_ : OpamTypes.filter) =
+let rec filter (filter_ : OpamFilter.t) =
   match filter_ with
   | FBool bool -> Dyn.variant "FBool" [ Dyn.bool bool ]
   | FString string -> Dyn.variant "FString" [ Dyn.string string ]
@@ -42,7 +42,7 @@ let rec filter (filter_ : OpamTypes.filter) =
 
 let filter_or_constraint
       atom_to_dyn
-      (filter_or_constraint_ : _ OpamTypes.filter_or_constraint)
+      (filter_or_constraint_ : _ OpamFilter.filter_or_constraint)
   =
   match filter_or_constraint_ with
   | Filter filter_ -> Dyn.variant "Filter" [ filter filter_ ]

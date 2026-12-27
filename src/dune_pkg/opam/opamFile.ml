@@ -10,8 +10,50 @@
 (**************************************************************************)
 
 open OpamParserTypes.FullPos
-open OpamTypes
-open OpamTypesBase
+open OpamFormula
+open OpamFilter
+
+type package_flag =
+  | Pkgflag_LightUninstall
+  | Pkgflag_Verbose
+  | Pkgflag_Plugin
+  | Pkgflag_Compiler
+  | Pkgflag_Conf
+  | Pkgflag_AvoidVersion
+  | Pkgflag_Deprecated
+  | Pkgflag_Unknown of string
+
+let string_of_pkg_flag = function
+  | Pkgflag_LightUninstall -> "light-uninstall"
+  | Pkgflag_Verbose -> "verbose"
+  | Pkgflag_Plugin -> "plugin"
+  | Pkgflag_Compiler -> "compiler"
+  | Pkgflag_Conf -> "conf"
+  | Pkgflag_AvoidVersion -> "avoid-version"
+  | Pkgflag_Deprecated -> "deprecated"
+  | Pkgflag_Unknown s -> s
+;;
+
+let pkg_flag_of_string = function
+  | "light-uninstall" -> Pkgflag_LightUninstall
+  | "verbose" -> Pkgflag_Verbose
+  | "plugin" -> Pkgflag_Plugin
+  | "compiler" -> Pkgflag_Compiler
+  | "conf" -> Pkgflag_Conf
+  | "avoid-version" -> Pkgflag_AvoidVersion
+  | "deprecated" -> Pkgflag_Deprecated
+  | s -> Pkgflag_Unknown s
+;;
+
+type simple_arg =
+  | CString of string
+  | CIdent of string
+
+type arg = simple_arg * OpamFilter.t option
+type command = arg list * OpamFilter.t option
+
+type env_update =
+  string * OpamParserTypes.FullPos.env_update_op_kind * string * string option
 
 module Descr = struct
   type t = string * string
@@ -39,10 +81,10 @@ end
 
 module URL = struct
   type t =
-    { url : url
-    ; mirrors : url list
+    { url : Dune_lang.Url.t
+    ; mirrors : Dune_lang.Url.t list
     ; checksum : Checksum.t list
-    ; subpath : subpath option
+    ; subpath : OpamFilename.SubPath.t option
     }
 
   let create ?(mirrors = []) ?(checksum = []) ?subpath url =
@@ -62,32 +104,32 @@ module OPAM = struct
   let format_version = OpamVersion.of_string "2.0"
 
   type t =
-    { opam_version : opam_version
+    { opam_version : OpamVersion.t
     ; name : OpamPackage.Name.t option
     ; version : OpamPackage.Version.t option
-    ; depends : filtered_formula
-    ; depopts : filtered_formula
-    ; conflicts : filtered_formula
-    ; conflict_class : name list
-    ; available : filter
+    ; depends : OpamFilter.filtered_formula
+    ; depopts : OpamFilter.filtered_formula
+    ; conflicts : OpamFilter.filtered_formula
+    ; conflict_class : OpamPackage.Name.t list
+    ; available : OpamFilter.t
     ; flags : package_flag list
     ; env : env_update list
     ; build : command list
     ; run_test : command list
     ; install : command list
     ; remove : command list
-    ; substs : basename list
-    ; patches : (basename * filter option) list
+    ; substs : OpamFilename.Base.t list
+    ; patches : (OpamFilename.Base.t * OpamFilter.t option) list
     ; build_env : env_update list
-    ; features : (OpamVariable.t * filtered_formula * string) list
-    ; extra_sources : (basename * URL.t) list
-    ; messages : (string * filter option) list
-    ; post_messages : (string * filter option) list
-    ; depexts : (OpamSysPkg.Set.t * filter) list
-    ; libraries : (string * filter option) list
-    ; syntax : (string * filter option) list
-    ; dev_repo : url option
-    ; pin_depends : (package * url) list
+    ; features : (OpamVariable.t * OpamFilter.filtered_formula * string) list
+    ; extra_sources : (OpamFilename.Base.t * URL.t) list
+    ; messages : (string * OpamFilter.t option) list
+    ; post_messages : (string * OpamFilter.t option) list
+    ; depexts : (OpamSysPkg.Set.t * OpamFilter.t) list
+    ; libraries : (string * OpamFilter.t option) list
+    ; syntax : (string * OpamFilter.t option) list
+    ; dev_repo : Dune_lang.Url.t option
+    ; pin_depends : (OpamPackage.t * Dune_lang.Url.t) list
     ; maintainer : string list
     ; author : string list
     ; license : string list
@@ -102,7 +144,7 @@ module OPAM = struct
     ; locked : string option
     ; format_errors : (string * OpamPp.bad_format) list
     ; ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option
-    ; os : (bool * string) generic_formula
+    ; os : (bool * string) OpamFormula.formula
     ; deprecated_build_test : command list
     ; deprecated_build_doc : command list
     }
@@ -423,7 +465,7 @@ module OPAM = struct
     if not (check_url_subpath_ok t)
     then
       OpamPp.bad_format
-        ~pos:(pos_file (OpamFilename.raw filename))
+        ~pos:(pos_file (OpamFilename.to_string (OpamFilename.raw filename)))
         "%s"
         url_subpath_errmsg;
     if Stdune.String.Map.is_empty t.extensions

@@ -2,10 +2,7 @@ open Import
 
 (** Evaluate the filters in a filtered formula returning the resulting formula.
     The environment must bind "with-test", "with-doc" and "with-dev-setup". *)
-val apply_filter
-  :  OpamFilter.env
-  -> formula:OpamTypes.filtered_formula
-  -> OpamTypes.formula
+val apply_filter : OpamFilter.env -> formula:OpamFilter.filtered_formula -> OpamFormula.t
 
 module Version_constraint : sig
   type t = Dune_lang.Relop.t * Package_version.t
@@ -31,10 +28,10 @@ end
 type unsatisfied_formula =
   [ `Formula_could_not_be_satisfied of Unsatisfied_formula_hint.t list ]
 
-(** Evaluate filters in an [OpamTypes.filtered_formula] and resolve it to the
+(** Evaluate filters in an [OpamFilter.filtered_formula] and resolve it to the
     non-post package names from [packages] that satisfy the formula. *)
 val filtered_formula_to_package_names
   :  env:OpamFilter.env
   -> packages:Package_version.t Package_name.Map.t
-  -> OpamTypes.filtered_formula
+  -> OpamFilter.filtered_formula
   -> (Package_name.t list, unsatisfied_formula) result

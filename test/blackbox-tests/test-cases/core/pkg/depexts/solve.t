@@ -41,5 +41,3 @@ An empty depexts list should be accepted without spurious entries:
   - empty-depext.0.0.1
   $ cat ${default_lock_dir}/empty-depext.0.0.1.pkg
   (version 0.0.1)
-  
-  (depexts ())

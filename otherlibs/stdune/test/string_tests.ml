@@ -468,3 +468,19 @@ let%expect_test "fast bytes scanning, slicing, ASCII set, and keyword table prim
   print_endline "all fast bytes primitives agree";
   [%expect {| all fast bytes primitives agree |}]
 ;;
+
+let%expect_test "count_in_range_unchecked with a match next to its xor 1 byte" =
+  (* ['#'] is ['"'] xor 1 and ['.'] is ['/'] xor 1. *)
+  let count s c =
+    Bytes.count_in_range_unchecked (Bytes.of_string s) ~pos:0 ~len:(String.length s) c
+  in
+  count {|ab"#"cdefg|} '"' |> int |> print_dyn;
+  count "a/./b/c/" '/' |> int |> print_dyn;
+  String.escape_only '"' {|ab"#"cdefg|} |> String.length |> int |> print_dyn;
+  [%expect
+    {|
+    3
+    5
+    13
+    |}]
+;;

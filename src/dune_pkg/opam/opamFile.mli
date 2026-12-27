@@ -11,7 +11,7 @@
 
 (** OPAM file data structures *)
 
-open OpamParserTypes.FullPos
+open OpamParserTypes
 
 type bad_format = pos option * string
 
@@ -56,9 +56,7 @@ type simple_arg =
 
 type arg = simple_arg * OpamFilter.t option
 type command = arg list * OpamFilter.t option
-
-type env_update =
-  string * OpamParserTypes.FullPos.env_update_op_kind * string * string option
+type env_update = string * OpamParserTypes.env_update_op * string * string option
 
 module Descr : sig
   type t

@@ -11,11 +11,9 @@
 
 (** Functions for converting parsed opam files back to strings *)
 
-module FullPos : sig
-  open OpamParserTypes.FullPos
+open OpamParserTypes
 
-  val relop_kind : relop_kind -> string
-  val env_update_op_kind : env_update_op_kind -> string
-  val value : value -> string
-  val opamfile : opamfile -> string
-end
+val relop : relop -> string
+val env_update_op : env_update_op -> string
+val value : value -> string
+val opamfile : opamfile -> string

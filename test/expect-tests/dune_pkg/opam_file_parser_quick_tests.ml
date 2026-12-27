@@ -424,8 +424,8 @@ module Gen_opam = struct
   ;;
 end
 
-let strip_pos (v : OpamParserTypes.FullPos.value) =
-  let open OpamParserTypes.FullPos in
+let strip_pos (v : OpamParserTypes.value) =
+  let open OpamParserTypes in
   let np = pos_null in
   let rec go v =
     let pelem =
@@ -445,8 +445,8 @@ let strip_pos (v : OpamParserTypes.FullPos.value) =
   go v
 ;;
 
-let strip_opamfile_pos (f : OpamParserTypes.FullPos.opamfile) =
-  let open OpamParserTypes.FullPos in
+let strip_opamfile_pos (f : OpamParserTypes.opamfile) =
+  let open OpamParserTypes in
   let np = pos_null in
   let rec go_item it =
     let pelem =
@@ -465,7 +465,7 @@ let strip_opamfile_pos (f : OpamParserTypes.FullPos.opamfile) =
   { f with file_contents = List.map ~f:go_item f.file_contents }
 ;;
 
-let rec value_has_newline (v : OpamParserTypes.FullPos.value) =
+let rec value_has_newline (v : OpamParserTypes.value) =
   match v.pelem with
   | String s -> String.contains s '\n'
   | Bool _ | Int _ | Ident _ -> false
@@ -476,7 +476,7 @@ let rec value_has_newline (v : OpamParserTypes.FullPos.value) =
   | Option (a, l) -> value_has_newline a || List.exists l.pelem ~f:value_has_newline
 ;;
 
-let rec item_has_newline (it : OpamParserTypes.FullPos.opamfile_item) =
+let rec item_has_newline (it : OpamParserTypes.opamfile_item) =
   match it.pelem with
   | Variable (_, v) -> value_has_newline v
   | Section s ->
@@ -484,7 +484,7 @@ let rec item_has_newline (it : OpamParserTypes.FullPos.opamfile_item) =
     || List.exists s.section_items.pelem ~f:item_has_newline
 ;;
 
-let file_has_newline (f : OpamParserTypes.FullPos.opamfile) =
+let file_has_newline (f : OpamParserTypes.opamfile) =
   List.exists f.file_contents ~f:item_has_newline
 ;;
 
@@ -497,7 +497,7 @@ let check_file_roundtrip ~filename s =
   match parse_file ~filename s with
   | Error _ -> ()
   | Ok ast ->
-    (match OpamPrinter.FullPos.opamfile ast with
+    (match OpamPrinter.opamfile ast with
      | exception Invalid_argument _ -> ()
      | printed ->
        (match parse_file ~filename printed with
@@ -509,7 +509,7 @@ let check_file_roundtrip ~filename s =
             printed
             err
         | Ok ast2 ->
-          let printed2 = OpamPrinter.FullPos.opamfile ast2 in
+          let printed2 = OpamPrinter.opamfile ast2 in
           (match parse_file ~filename printed2 with
            | Error err ->
              Printf.ksprintf
@@ -547,7 +547,7 @@ let%quick_test
   match parse_value s with
   | Error _ -> ()
   | Ok v ->
-    let printed = OpamPrinter.FullPos.value v in
+    let printed = OpamPrinter.value v in
     (match parse_value printed with
      | Error err ->
        Printf.ksprintf
@@ -557,7 +557,7 @@ let%quick_test
          printed
          err
      | Ok v2 ->
-       let printed2 = OpamPrinter.FullPos.value v2 in
+       let printed2 = OpamPrinter.value v2 in
        if (not (value_has_newline v)) && not (String.equal printed printed2)
        then
          Printf.ksprintf
@@ -610,7 +610,7 @@ let%quick_test
   let filename = "/pkg.opam" in
   match parse_opam ~filename s, parse_file ~filename s with
   | Ok _opam1, Ok ast when not (file_has_newline ast) ->
-    (match OpamPrinter.FullPos.opamfile ast with
+    (match OpamPrinter.opamfile ast with
      | exception Invalid_argument _ -> ()
      | printed ->
        (match parse_opam ~filename printed, parse_file ~filename printed with
@@ -621,7 +621,7 @@ let%quick_test
             s
             printed
         | Ok opam2, Ok ast2 ->
-          let printed2 = OpamPrinter.FullPos.opamfile ast2 in
+          let printed2 = OpamPrinter.opamfile ast2 in
           (match parse_opam ~filename printed2 with
            | Error _ ->
              Printf.ksprintf

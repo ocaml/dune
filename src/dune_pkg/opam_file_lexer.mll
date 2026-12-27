@@ -120,16 +120,16 @@ let line_col_of_offset t offset =
   line, offset - bol
 ;;
 
-let pos_of_offsets t start_pos stop_pos : OpamParserTypes.FullPos.pos =
+let pos_of_offsets t start_pos stop_pos : OpamParserTypes.pos =
   { filename = t.filename
   ; start = line_col_of_offset t start_pos
   ; stop = line_col_of_offset t stop_pos
   }
 ;;
 
-let[@inline] current_pos t : OpamParserTypes.FullPos.pos =
+let[@inline] current_pos t : OpamParserTypes.pos =
   if t.null_pos
-  then OpamParserTypes.FullPos.pos_null
+  then OpamParserTypes.pos_null
   else pos_of_offsets t t.start_pos t.stop_pos
 ;;
 

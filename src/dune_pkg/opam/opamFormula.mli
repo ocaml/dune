@@ -12,7 +12,7 @@
 (** Formulas on packages, opt. with sub-formulas on versions, and conversion
     functions *)
 
-type relop = OpamParserTypes.FullPos.relop_kind
+type relop = OpamParserTypes.relop
 type version_constraint = relop * OpamPackage.Version.t
 type atom = Dune_lang.Package_name.t * version_constraint option
 type 'a conjunction = 'a list

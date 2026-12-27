@@ -10,7 +10,6 @@
 (**************************************************************************)
 
 open OpamFormula
-module OpamPrinter = OpamPrinter.FullPos
 module OpamVersionCompare = Dune_lang.OpamVersionCompare
 module Var = Dune_lang.Package_variable_name
 
@@ -155,7 +154,7 @@ let to_string ?custom t =
            (Printf.sprintf
               "%s %s %s"
               (aux ~context:`Relop e)
-              (OpamPrinter.relop_kind s)
+              (OpamPrinter.relop s)
               (aux ~context:`Relop f))
        | FAnd (e, f) ->
          paren
@@ -429,12 +428,11 @@ let filter_formula ?default_version ?default env ff =
 let string_of_filtered_formula =
   let string_of_constraint =
     OpamFormula.string_of_formula (function
-      | Constraint (op, FString s) ->
-        Printf.sprintf "%s \"%s\"" (OpamPrinter.relop_kind op) s
+      | Constraint (op, FString s) -> Printf.sprintf "%s \"%s\"" (OpamPrinter.relop op) s
       | Constraint (op, (FIdent _ as v)) ->
-        Printf.sprintf "%s %s" (OpamPrinter.relop_kind op) (to_string v)
+        Printf.sprintf "%s %s" (OpamPrinter.relop op) (to_string v)
       | Constraint (op, v) ->
-        Printf.sprintf "%s (%s)" (OpamPrinter.relop_kind op) (to_string v)
+        Printf.sprintf "%s (%s)" (OpamPrinter.relop op) (to_string v)
       | Filter f -> to_string f)
   in
   OpamFormula.string_of_formula (function

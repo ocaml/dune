@@ -1,7 +1,7 @@
 open Import
 include Dune_lang.Package_dependency
 
-let nopos pelem = { OpamParserTypes.FullPos.pelem; pos = Opam_file.nopos }
+let nopos pelem = { OpamParserTypes.pelem; pos = Opam_file.nopos }
 
 module Convert_from_opam_error = struct
   type t =
@@ -18,7 +18,7 @@ module Constraint = struct
     include Package_variable_name
 
     let to_opam_filter (t : t) = OpamFilter.FIdent ([], t, None)
-    let to_opam t = nopos (OpamParserTypes.FullPos.Ident (to_string t))
+    let to_opam t = nopos (OpamParserTypes.Ident (to_string t))
   end
 
   module Value = struct
@@ -26,7 +26,7 @@ module Constraint = struct
 
     let to_opam v =
       match v with
-      | String_literal x -> nopos (OpamParserTypes.FullPos.String x)
+      | String_literal x -> nopos (OpamParserTypes.String x)
       | Variable variable -> Variable.to_opam variable
     ;;
 
@@ -116,7 +116,7 @@ type context =
 (* The printer in opam-file-format does not insert parentheses on its own,
    but it is possible to use the [Group] constructor with a singleton to
    force insertion of parentheses. *)
-let group e = nopos (Group (nopos [ e ]) : OpamParserTypes.FullPos.value_kind)
+let group e = nopos (Group (nopos [ e ]) : OpamParserTypes.value_kind)
 let group_if b e = if b then group e else e
 
 let op_list op = function
@@ -124,11 +124,11 @@ let op_list op = function
     User_error.raise [ Pp.textf "logical operations with no arguments are not supported" ]
   | v :: vs ->
     List.fold_left ~init:v vs ~f:(fun a b ->
-      nopos (OpamParserTypes.FullPos.Logop (nopos op, a, b)))
+      nopos (OpamParserTypes.Logop (nopos op, a, b)))
 ;;
 
-let opam_constraint t : OpamParserTypes.FullPos.value =
-  let open OpamParserTypes.FullPos in
+let opam_constraint t : OpamParserTypes.value =
+  let open OpamParserTypes in
   let rec opam_constraint context = function
     | Constraint.Bvar v -> Constraint.Variable.to_opam v
     | Uop (op, x) -> nopos (Prefix_relop (nopos op, Constraint.Value.to_opam x))
@@ -163,10 +163,10 @@ let opam_constraint t : OpamParserTypes.FullPos.value =
 
 let opam_depend { name; constraint_ } =
   let constraint_ = Option.map ~f:opam_constraint constraint_ in
-  let pkg = nopos (OpamParserTypes.FullPos.String (Package_name.to_string name)) in
+  let pkg = nopos (OpamParserTypes.String (Package_name.to_string name)) in
   match constraint_ with
   | None -> pkg
-  | Some c -> nopos (OpamParserTypes.FullPos.Option (pkg, nopos [ c ]))
+  | Some c -> nopos (OpamParserTypes.Option (pkg, nopos [ c ]))
 ;;
 
 let to_opam_filtered_formula { name; constraint_ } =

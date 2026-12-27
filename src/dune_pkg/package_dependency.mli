@@ -17,7 +17,7 @@ type t = Dune_lang.Package_dependency.t =
 
 include module type of Dune_lang.Package_dependency with type t := t
 
-val opam_depend : t -> OpamParserTypes.FullPos.value
+val opam_depend : t -> OpamParserTypes.value
 val to_opam_filtered_formula : t -> OpamFilter.filtered_formula
 
 (** Attempt to interpret a [OpamFilter.filtered_formula] as a list of [t]s by

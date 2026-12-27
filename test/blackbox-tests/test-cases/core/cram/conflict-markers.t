@@ -95,8 +95,7 @@ must report a location starting at the comment, not at the preceding output:
   > EOF
 
   $ dune runtest test.t
-  File "test.t", lines 2-8, characters 0-38:
-  2 |   hi
+  File "test.t", lines 3-8, characters 0-33:
   3 |  note
   4 | <<<<<<<
   5 | A

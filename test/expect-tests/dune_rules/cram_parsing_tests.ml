@@ -453,14 +453,14 @@ let%expect_test "single-space comment after output" =
     ; start = { pos_lnum = 1; pos_bol = 0; pos_cnum = 2 }
     ; stop = { pos_lnum = 1; pos_bol = 0; pos_cnum = 8 }
     }
-    File "test.t", line 2, characters 0-8:
-    2 |   output
-        ^^^^^^^^
+    File "test.t", line 3, characters 0-16:
+    3 |  But local theme
+        ^^^^^^^^^^^^^^^^
 
     Comment [ " But local theme" ]
     { pos_fname = "test.t"
-    ; start = { pos_lnum = 2; pos_bol = 9; pos_cnum = 9 }
-    ; stop = { pos_lnum = 2; pos_bol = 9; pos_cnum = 17 }
+    ; start = { pos_lnum = 3; pos_bol = 18; pos_cnum = 18 }
+    ; stop = { pos_lnum = 3; pos_bol = 18; pos_cnum = 34 }
     }
     File "test.t", line 4, characters 2-8:
     4 |   $ cmd2
@@ -496,34 +496,27 @@ let%expect_test "single-space comment after output at EOF" =
   test "  \n >\n";
   [%expect
     {|
-    File "test.t", line 1, characters 0-2:
-    1 |
+    File "test.t", line 2, characters 0-2:
+    2 |  >
         ^^
 
     Comment [ " >" ]
     { pos_fname = "test.t"
-    ; start = { pos_lnum = 1; pos_bol = 0; pos_cnum = 0 }
-    ; stop = { pos_lnum = 1; pos_bol = 0; pos_cnum = 2 }
+    ; start = { pos_lnum = 2; pos_bol = 3; pos_cnum = 3 }
+    ; stop = { pos_lnum = 2; pos_bol = 3; pos_cnum = 5 }
     }
     |}];
   test "  \n \n";
   [%expect
     {|
-    Raised when trying to print location { pos_fname = "test.t"
-    ; start = { pos_lnum = 1; pos_bol = 0; pos_cnum = 0 }
-    ; stop = { pos_lnum = 3; pos_bol = 5; pos_cnum = 5 }
-    }
-    /-----------------------------------------------------------------------
-    | Internal error: Uncaught exception.
-    | End_of_file
-    \-----------------------------------------------------------------------
-
-    File "test.t", lines 1-3, characters 0-5:
+    File "test.t", line 2, characters 0-1:
+    2 |
+        ^
 
     Comment [ " " ]
     { pos_fname = "test.t"
-    ; start = { pos_lnum = 1; pos_bol = 0; pos_cnum = 0 }
-    ; stop = { pos_lnum = 3; pos_bol = 5; pos_cnum = 5 }
+    ; start = { pos_lnum = 2; pos_bol = 3; pos_cnum = 3 }
+    ; stop = { pos_lnum = 2; pos_bol = 3; pos_cnum = 4 }
     }
     |}]
 ;;

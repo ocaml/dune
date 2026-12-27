@@ -46,7 +46,7 @@ let%expect_test "Loc.set_start_to_stop canonicalization" =
   Printf.printf "same_line to file-only equal=%b\n" (Loc.equal collapsed_file direct_file);
   [%expect
     {|
-    same_file set_start_to_stop equal=false compare=<
-    same_line to file-only equal=false
+    same_file set_start_to_stop equal=true compare==
+    same_line to file-only equal=true
     |}]
 ;;

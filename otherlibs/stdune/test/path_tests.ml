@@ -920,9 +920,9 @@ let%expect_test "Path.map_extension dropping extension" =
   test (Path.of_string "/abs/foo.ml");
   [%expect
     {|
-    raised Code_error
-    raised Code_error
-    raised Code_error
+    In_source_tree "foo"
+    In_build_dir "default/foo"
+    External "/abs/foo"
     |}]
 ;;
 
@@ -941,9 +941,9 @@ let%expect_test "Path.drop_prefix from Path.root" =
   |> print_dyn;
   [%expect
     {|
-    None
+    Some "foo/bar"
     Some "."
-    None
+    Some "_build/default/foo"
     None
     |}]
 ;;
@@ -964,10 +964,10 @@ let%expect_test "Path.External.is_descendant on self and trailing slash" =
   check "/foobar" ~of_:"/foo";
   [%expect
     {|
-    false
-    false
-    false
-    false
+    true
+    true
+    true
+    true
     true
     false
     |}]

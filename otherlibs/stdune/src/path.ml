@@ -789,9 +789,10 @@ let set_extension t ~ext =
 ;;
 
 let map_extension t ~f =
-  let base, ext = split_extension t in
-  let suffix = Filename.Extension.Or_empty.to_string (f ext) in
-  extend_basename ~suffix:(Filename.of_string_exn suffix) base
+  match t with
+  | External t -> external_ (External.map_extension t ~f)
+  | In_build_dir t -> in_build_dir (Build.map_extension t ~f)
+  | In_source_tree t -> in_source_tree (Source0.map_extension t ~f)
 ;;
 
 module O = Comparable.Make (T)
@@ -945,23 +946,29 @@ let rec drop_path_separators p i =
 ;;
 
 let drop_prefix path ~prefix =
-  let prefix_s = to_string prefix in
-  let path_s = to_string path in
-  match Int.compare (String.length prefix_s) (String.length path_s) with
-  | Eq -> if prefix = path then Some Local.root else None
-  | Gt -> None
-  | Lt ->
-    let open Option.O in
-    let* prefix =
-      let* last = String.last prefix_s in
-      if is_dir_sep last
-      then Some prefix_s
-      else if is_dir_sep path_s.[String.length prefix_s]
-      then Some (prefix_s ^ String.make 1 path_s.[String.length prefix_s])
-      else None
-    in
-    let+ suffix = String.drop_prefix path_s ~prefix in
-    drop_path_separators suffix 0
+  if is_root prefix
+  then (
+    match local_or_external path with
+    | In_source_dir p -> Some (Source0.to_local p)
+    | External _ -> None)
+  else (
+    let prefix_s = to_string prefix in
+    let path_s = to_string path in
+    match Int.compare (String.length prefix_s) (String.length path_s) with
+    | Eq -> if prefix = path then Some Local.root else None
+    | Gt -> None
+    | Lt ->
+      let open Option.O in
+      let* prefix =
+        let* last = String.last prefix_s in
+        if is_dir_sep last
+        then Some prefix_s
+        else if is_dir_sep path_s.[String.length prefix_s]
+        then Some (prefix_s ^ String.make 1 path_s.[String.length prefix_s])
+        else None
+      in
+      let+ suffix = String.drop_prefix path_s ~prefix in
+      drop_path_separators suffix 0)
 ;;
 
 let drop_prefix_exn t ~prefix =

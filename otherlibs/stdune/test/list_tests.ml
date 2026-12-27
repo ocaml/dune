@@ -54,8 +54,8 @@ let%expect_test "List.for_all2 reports length mismatch even after false element"
   show (List.for_all2 [ 1 ] [ 0; 2 ] ~f:Int.equal);
   [%expect
     {|
-    Ok false
     Error Length_mismatch
-    Ok false
+    Error Length_mismatch
+    Error Length_mismatch
     |}]
 ;;

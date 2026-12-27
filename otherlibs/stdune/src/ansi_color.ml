@@ -49,7 +49,7 @@ end = struct
   let blue t = t land 0xFF
   let to_dyn t = Dyn.list Dyn.int [ red t; green t; blue t ]
   let to_int t = t
-  let of_int t = t
+  let of_int t = t land 0xFFFFFF
 
   let make ~red ~green ~blue =
     ((red land 0xFF) lsl 16) lor ((green land 0xFF) lsl 8) lor (blue land 0xFF)

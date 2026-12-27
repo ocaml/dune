@@ -440,6 +440,6 @@ let%expect_test "RGB24.of_int discards upper bits" =
     (Int.equal (Ansi_color.RGB24.to_int (Ansi_color.RGB24.of_int (-1))) 0xFFFFFF);
   [%expect
     {|
-    to_int=0x1123456 equal_to_int=false neg_masked=false
+    to_int=0x123456 equal_to_int=true neg_masked=true
     |}]
 ;;

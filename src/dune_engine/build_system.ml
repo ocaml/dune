@@ -846,8 +846,7 @@ and execute_rule_action
   wrap_fiber (fun () ->
     let open Fiber.O in
     report_evaluated_rule_exn ();
-    let is_action_dynamic = Action.is_dynamic action_ast in
-    (* CR-someday amokhov: More [always_rerun] and [can_go_in_shared_cache]
+    (* CR-someday amokhov: Move [always_rerun] and [can_go_in_shared_cache]
        to [Rule_cache] too. *)
     let always_rerun =
       let is_test =
@@ -874,23 +873,23 @@ and execute_rule_action
     let rule_digest =
       compute_rule_digest ~targets ~facts ~action ~sandbox_mode ~execution_parameters
     in
-    let can_go_in_shared_cache =
-      props.can_go_in_shared_cache
-      && (not (always_rerun || is_action_dynamic))
-      && Action.is_useful_to_memoize action_ast
-      &&
-      match sandbox_mode with
-      | Some Patch_back_source_tree ->
-        (* Action in this mode cannot go in the shared cache *)
-        false
-      | _ -> true
-    in
     let* (produced_targets : Digest.t Targets.Produced.t) =
       (* Step I. Check if the workspace-local cache is up to date. *)
       Rule_cache.lookup ~always_rerun ~rule_digest ~targets ~env:props.env ~build_deps
       >>= function
       | Some produced_targets -> Fiber.return produced_targets
       | None ->
+        let can_go_in_shared_cache =
+          props.can_go_in_shared_cache
+          && (not always_rerun)
+          && (match sandbox_mode with
+              | Some Patch_back_source_tree ->
+                (* Action in this mode cannot go in the shared cache *)
+                false
+              | _ -> true)
+          && (not (Action.is_dynamic action_ast))
+          && Action.is_useful_to_memoize action_ast
+        in
         Path.mkdir_p (Path.build targets.root);
         (* Step II. Remove stale targets both from the digest table and from
            the build directory. *)
@@ -914,7 +913,7 @@ and execute_rule_action
           >>= function
           | Some produced_targets ->
             (* Rules with dynamic deps can't be stored to the shared cache
-               (see the [is_action_dynamic] check above), so we know this is
+               (see the [Action.is_dynamic] check above), so we know this is
                not a dynamic action, so returning an empty list is correct.
                The lack of information to fill in [dynamic_deps_stages] here
                is precisely the reason why we don't store dynamic actions in

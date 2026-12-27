@@ -44,4 +44,6 @@
  (or
   (= %{profile} dev)
   (= %{profile} bench))
- (plugin.dune_rules bench-mains))
+ (plugin.dune_rules
+  bench-mains
+  (exclude dune_bench)))

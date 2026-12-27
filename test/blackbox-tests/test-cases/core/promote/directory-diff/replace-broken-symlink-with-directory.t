@@ -28,4 +28,4 @@ place.
   $ ln -s nonexistent expected/empty
   $ dune promote
   $ test -d expected/empty && echo created
-  [1]
+  created

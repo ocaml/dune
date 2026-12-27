@@ -22,5 +22,5 @@ than expanding to empty strings.
   name=foo
   version=1.0.0
   dev=false
-  installed=true
-  enable=enable
+  installed=false
+  enable=disable

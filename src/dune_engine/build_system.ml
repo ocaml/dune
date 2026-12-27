@@ -801,29 +801,36 @@ and execute_rule_action
       ~execution_parameters
   =
   let { Action.Full.action = action_ast; props } = action in
+  let normalize_exn (exn : Exn_with_backtrace.t) =
+    match exn.exn with
+    | Unix.Unix_error (error, syscall, arg) ->
+      { exn with
+        exn =
+          User_error.E
+            (User_error.make
+               ~loc
+               [ Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg) ])
+      }
+    | Sys_error msg ->
+      { exn with exn = User_error.E (User_error.make ~loc [ Pp.text msg ]) }
+    | User_error.E msg when (not (Loc.is_none loc)) && not (User_message.has_location msg)
+      -> { exn with exn = User_error.E { msg with loc = Some loc } }
+    | _ -> exn
+  in
   let wrap_fiber f =
     Memo.of_reproducible_fiber
-      (Fiber.with_error_handler f ~on_error:(fun exn ->
-         let exn =
-           match exn.exn with
-           | Unix.Unix_error (error, syscall, arg) ->
-             { exn with
-               exn =
-                 User_error.E
-                   (User_error.make
-                      ~loc
-                      [ Unix_error.Detailed.pp
-                          (Unix_error.Detailed.create error ~syscall ~arg)
-                      ])
-             }
-           | Sys_error msg ->
-             { exn with exn = User_error.E (User_error.make ~loc [ Pp.text msg ]) }
-           | User_error.E msg
-             when (not (Loc.is_none loc)) && not (User_message.has_location msg) ->
-             { exn with exn = User_error.E { msg with loc = Some loc } }
-           | _ -> exn
-         in
-         Exn_with_backtrace.reraise exn))
+      (let open Fiber.O in
+       let* res, ops = Diff_promotion.collect (fun () -> Fiber.collect_errors f) in
+       match res with
+       | Ok x ->
+         Diff_promotion.add_ops ops;
+         Fiber.return x
+       | Error exns ->
+         let exns = List.map exns ~f:normalize_exn in
+         (match ops, exns with
+          | _ :: _, exn :: _ -> Diff_promotion.attach_to_exn exn.exn ops
+          | _, _ -> ());
+         Fiber.reraise_all exns)
   in
   let config = Build_config.get () in
   let sandbox_mode =
@@ -1332,6 +1339,12 @@ let report_early_exn exn =
   match caused_by_cancellation exn with
   | true -> Fiber.return ()
   | false ->
+    let raw =
+      match exn.Exn_with_backtrace.exn with
+      | Memo.Error.E e -> Memo.Error.get e
+      | e -> e
+    in
+    Diff_promotion.replay_exn raw;
     let open Fiber.O in
     let errors = Error.of_exn exn in
     let+ () = State.add_errors errors

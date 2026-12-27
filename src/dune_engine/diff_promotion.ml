@@ -133,6 +133,46 @@ type db = op list
 let db : db ref = ref []
 let clear_cache () = db := []
 let has_pending () = not (List.is_empty !db)
+let collector : op list ref option Fiber.Var.t = Fiber.Var.create None
+
+module Exn_table = Stdlib.Ephemeron.K1.Make (struct
+    type t = exn
+
+    let equal = phys_equal
+    let hash = Poly.hash
+  end)
+
+let exn_promotions : op list Exn_table.t = Exn_table.create 16
+
+let collect f =
+  let ops = ref [] in
+  Fiber.Var.set collector (Some ops) (fun () ->
+    let open Fiber.O in
+    let+ res = f () in
+    res, List.rev !ops)
+;;
+
+let add_ops ops = db := List.rev_append ops !db
+
+let attach_to_exn exn ops =
+  match ops with
+  | [] -> ()
+  | _ :: _ -> Exn_table.replace exn_promotions exn ops
+;;
+
+let replay_exn exn =
+  match Exn_table.find_opt exn_promotions exn with
+  | None -> ()
+  | Some ops -> add_ops ops
+;;
+
+let record_op op =
+  let open Fiber.O in
+  Fiber.Var.get collector
+  >>| function
+  | Some ops -> ops := op :: !ops
+  | None -> db := op :: !db
+;;
 
 let register_intermediate how ~source_file ~correction_file =
   let src = snd (Path.Build.split_sandbox_root correction_file) in
@@ -162,7 +202,7 @@ let register_intermediate how ~source_file ~correction_file =
        ~src:(Path.build correction_file)
        ~dst:(Path.build staging)
        ());
-  db := File { src; staging = Some staging; dst = source_file } :: !db
+  record_op (File { src; staging = Some staging; dst = source_file })
 ;;
 
 module P = Persistent.Make (struct
@@ -391,8 +431,8 @@ let partition_db (db : db) files_to_promote =
   { present; missing }
 ;;
 
-let register_delete what src = db := Delete (what, src) :: !db
-let register_create_directory src = db := Create_directory src :: !db
+let register_delete what src = record_op (Delete (what, src))
+let register_create_directory src = record_op (Create_directory src)
 
 let select_op = function
   | [] -> Code_error.raise "Diff_promotion.select_op: empty op list" []

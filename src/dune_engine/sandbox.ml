@@ -458,7 +458,8 @@ let register_snapshot_promotion t (targets : Targets.Validated.t) ~old_snapshot 
            }))
     (fun () ->
        Fiber.parallel_iter !deletes ~f:(fun (what, path) ->
-         Diff_promotion.register_delete what path;
+         let open Fiber.O in
+         let+ () = Diff_promotion.register_delete what path in
          let what =
            match what with
            | `File -> "File"

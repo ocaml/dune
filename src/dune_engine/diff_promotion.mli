@@ -60,7 +60,11 @@ val register_intermediate
   :  [ `Copy | `Move ]
   -> source_file:Path.Source.t
   -> correction_file:Path.Build.t
-  -> unit
+  -> unit Fiber.t
 
-val register_delete : [ `File | `Directory ] -> Path.Source.t -> unit
-val register_create_directory : Path.Source.t -> unit
+val register_delete : [ `File | `Directory ] -> Path.Source.t -> unit Fiber.t
+val register_create_directory : Path.Source.t -> unit Fiber.t
+val collect : (unit -> 'a Fiber.t) -> ('a * op list) Fiber.t
+val add_ops : op list -> unit
+val attach_to_exn : exn -> op list -> unit
+val replay_exn : exn -> unit

@@ -37,8 +37,14 @@ is served from Memo without re-running the cram test.
 The build still failed on a.t, so a.t should still be pending promotion.
 
   $ dune promotion list
+  a.t
   $ dune promote a.t
-  Warning: Nothing to promote for a.t.
-  Warning: Build completed with 1 warning.
+  Success
+  $ cat a.t
+    $ echo hello
+    hello
+
+  $ build "(alias runtest)"
+  Success
 
   $ stop_dune_quiet

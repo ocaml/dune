@@ -137,125 +137,135 @@ let store_metadata ~mode ~rule_digest (artifacts : Digest.t Targets.Produced.t) 
   |> Artifacts.Metadata_file.store ~mode ~rule_digest
 ;;
 
-(* Step I of [store_skipping_metadata].
-
-     If any of the targets couldn't be stored in the temporary directory, then
-     the result is [Error] with the corresponding exception. Otherwise, the
-     result is [Ok ()]. *)
-let store_targets_to ~temp_dir ~(targets : _ Targets.Produced.t) ~mode : unit Or_exn.t =
-  let portable_hardlink_or_copy =
-    match (mode : Mode.t) with
-    | Hardlink -> Io.portable_hardlink ~overwrite:true
-    | Copy -> fun ~src ~dst -> Io.copy_file_exn ~overwrite:true ~src ~dst ()
-  in
-  Result.try_with (fun () ->
-    (* CR-someday rleshchinskiy: We recreate the directory structure here but it might be
-         simpler to just use file digests instead of file names and no subdirectories. *)
-    (* The comment above seems outdated wrt. 'no subdirectories'... *)
-    Targets.Produced.iteri
-      targets
-      ~d:(fun dir -> Path.mkdir_p (Path.append_local temp_dir dir))
-      ~f:(fun file _ ->
-        let path_in_build_dir = Path.build (Path.Build.append_local targets.root file) in
-        let path_in_temp_dir = Path.append_local temp_dir file in
-        portable_hardlink_or_copy ~src:path_in_build_dir ~dst:path_in_temp_dir))
-;;
-
-(* Step II of [store_skipping_metadata].
-
-     Computing digests can be slow, so we do that in parallel. *)
-let compute_digests_in ~temp_dir ~targets : Digest.t Targets.Produced.t Or_exn.t Fiber.t =
+(* Computing digests can be slow, so we do that in parallel directly in
+   [_build]. *)
+let compute_digests_in_build_dir ~targets : Digest.t Targets.Produced.t Or_exn.t Fiber.t =
+  let dir = Path.build targets.Targets.Produced.root in
   Fiber.collect_errors (fun () ->
     Targets.Produced.parallel_map targets ~f:(fun path target ->
       let executable = Target.executable target in
-      let file = Path.append_local temp_dir path in
+      let file = Path.append_local dir path in
       Dune_digest.file_with_executable_bit ~executable file))
   >>| Result.map_error ~f:(function
     | exn :: _ -> exn.Exn_with_backtrace.exn
     | [] -> Code_error.raise "Fiber.collect_errors returned empty error list" [])
 ;;
 
-(* Step III of [store_skipping_metadata]. *)
-let store_to_cache_from ~temp_dir ~mode artifacts =
+(* Deduplicate [path_in_build_dir] against an existing [path_in_cache] by
+   staging a hard link in [temp_dir] and renaming it over [path_in_build_dir]. *)
+let deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir =
+  match
+    (* At first, we create a link in [temp_dir]. Doing this intermediate step
+       allows us to keep the original target in case the link step fails. This
+       might happen if the trimmer has just deleted [path_in_cache]. In this
+       rare case, this function fails with an [Error], and so we might end up
+       with some duplicates in the workspace. *)
+    let temp_file =
+      Temp.String_path.try_paths
+        ~dir:(Path.to_string temp_dir)
+        ~prefix:"dune"
+        ~suffix:"dedup"
+        ~f:(fun dst ->
+          match
+            link_even_if_there_are_too_many_links_already
+              ~src:path_in_cache
+              ~dst:(Path.of_string dst)
+          with
+          | () -> Ok dst
+          | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Retry)
+    in
+    (* Now we can simply rename the temporary file into the target, knowing that
+       the original target remains in place if the renaming fails.
+
+       One curious case to think about is if the file in the cache happens to
+       have the same inode as the file in the workspace. In that case this
+       deduplication should be a no-op, but the [rename] operation has a quirk
+       where [temp_file] can remain on disk. Cleaning up [temp_file] in
+       [finally] handles both that case and rename failures. *)
+    Exn.protect
+      ~f:(fun () -> Fpath.rename_exn temp_file (Path.to_string path_in_build_dir))
+      ~finally:(fun () -> Fpath.unlink_no_err temp_file)
+  with
+  | exception e -> Store_result.Error e
+  | () -> Already_present
+;;
+
+let copy_to_temp_file ~temp_dir ~src =
+  let src = Path.to_string src in
+  Temp.String_path.try_paths
+    ~dir:(Path.to_string temp_dir)
+    ~prefix:"dune"
+    ~suffix:"copy"
+    ~f:(fun dst ->
+      match Io.String_path.copy_file_exn ~overwrite:false ~src ~dst () with
+      | () -> Ok dst
+      | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Retry
+      | exception e ->
+        Fpath.unlink_no_err dst;
+        Exn.reraise e)
+;;
+
+let store_file_to_cache ~mode ~temp_dir ~path_in_build_dir ~path_in_cache =
+  match (mode : Mode.t) with
+  | Hardlink ->
+    (match Util.link_atomically ~src:path_in_build_dir ~dst:path_in_cache with
+     | Ok -> Store_result.Stored
+     | Error e -> Error e
+     | Already_present -> deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir)
+  | Copy ->
+    (match Fpath.exists (Path.to_string path_in_cache) with
+     | exception e -> Store_result.Error e
+     | true -> Already_present
+     | false ->
+       (match copy_to_temp_file ~temp_dir ~src:path_in_build_dir with
+        | exception e -> Store_result.Error e
+        | temp_file ->
+          (match
+             Util.add_atomically
+               ~mode:Copy
+               ~src:(Path.of_string temp_file)
+               ~dst:path_in_cache
+           with
+           | Ok -> Stored
+           | Already_present ->
+             Fpath.unlink_no_err temp_file;
+             Already_present
+           | Error e ->
+             Fpath.unlink_no_err temp_file;
+             Error e)))
+;;
+
+let store_to_cache ~mode ~temp_dir artifacts =
   Targets.Produced.foldi
     artifacts
     ~init:Store_result.empty
     ~f:(fun target digest results ->
       match results, digest with
-      | Store_result.Error _, _ -> results
-      | _, None ->
-        (* No digest means [target] is a directory, simply ignore it. *)
-        results
+      | Store_result.Error _, _ | _, None -> results
       | _, Some file_digest ->
-        let path_in_temp_dir = Path.append_local temp_dir target in
+        let path_in_build_dir =
+          Path.build (Path.Build.append_local artifacts.root target)
+        in
         let path_in_cache = Layout.file_path ~file_digest in
         let result =
-          match
-            ( (mode : Mode.t)
-            , Util.add_atomically ~mode ~src:path_in_temp_dir ~dst:path_in_cache )
-          with
-          | Hardlink, Already_present ->
-            (* We end up here if the cache already contains an entry for this
-                 artifact. We deduplicate by keeping only one copy, in the
-                 cache. *)
-            let path_in_build_dir =
-              Path.build (Path.Build.append_local artifacts.root target)
-            in
-            (match
-               Fpath.unlink_no_err (Path.to_string path_in_temp_dir);
-               (* At first, we deduplicate the temporary file. Doing this
-                    intermediate step allows us to keep the original target in case
-                    the below link step fails. This might happen if the trimmer has
-                    just deleted [path_in_cache]. In this rare case, this function
-                    fails with an [Error], and so we might end up with some
-                    duplicates in the workspace. *)
-               link_even_if_there_are_too_many_links_already
-                 ~src:path_in_cache
-                 ~dst:path_in_temp_dir;
-               (* Now we can simply rename the temporary file into the target,
-                    knowing that the original target remains in place if the
-                    renaming fails.
-
-                    One curious case to think about is if the file in the cache
-                    happens to have the same inode as the file in the workspace. In
-                    that case this deduplication should be a no-op, but the
-                    [rename] operation has a quirk where [path_in_temp_dir] can
-                    remain on disk. This is not a problem because we clean the
-                    temporary directory later. *)
-               Fpath.rename_exn
-                 (Path.to_string path_in_temp_dir)
-                 (Path.to_string path_in_build_dir)
-             with
-             | exception e -> Store_result.Error e
-             | () -> Already_present)
-          | _, Error e -> Error e
-          | _, Ok -> Stored
-          | Copy, Already_present -> Already_present
+          store_file_to_cache ~mode ~temp_dir ~path_in_build_dir ~path_in_cache
         in
         Store_result.combine results result)
 ;;
 
 let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
-  Fiber.Temp.with_temp_dir
-    ~parent_dir:(Lazy.force Layout.temp_dir)
-    ~prefix:"dune"
-    ~suffix:"artifacts"
-    ~f:(function
-    | Error exn -> Fiber.return (Store_artifacts_result.Error (exn, None))
-    | Ok temp_dir ->
-      (let store () = store_targets_to ~temp_dir ~targets ~mode in
-       match (mode : Mode.t) with
-       | Hardlink -> Fiber.return (store ())
-       | Copy -> Dune_scheduler.Scheduler.async_exn store)
-      >>= (function
-       | Error exn -> Fiber.return (Store_artifacts_result.Error (exn, None))
-       | Ok () ->
-         compute_digests_in ~temp_dir ~targets
-         >>| (function
-          | Error exn -> Store_artifacts_result.Error (exn, None)
-          | Ok artifacts ->
-            let result = store_to_cache_from ~temp_dir ~mode artifacts in
-            Store_artifacts_result.of_store_result ~artifacts result)))
+  compute_digests_in_build_dir ~targets
+  >>= function
+  | Error exn -> Fiber.return (Store_artifacts_result.Error (exn, None))
+  | Ok artifacts ->
+    let temp_dir = Lazy.force Layout.temp_dir in
+    let store () = store_to_cache ~mode ~temp_dir artifacts in
+    (match (mode : Mode.t) with
+     | Hardlink -> Fiber.return (store ())
+     | Copy ->
+       ignore (Lazy.force Layout.file_storage_dir : Path.t);
+       Dune_scheduler.Scheduler.async_exn store)
+    >>| Store_artifacts_result.of_store_result ~artifacts
 ;;
 
 let store_artifacts ~mode ~rule_digest targets : Store_artifacts_result.t Fiber.t =
@@ -492,7 +502,7 @@ let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
      | Already_present targets_and_digests ->
        Log.info "cache store skipped: already present" [ "hex", Dyn.string hex ];
        Fiber.return (Some targets_and_digests)
-     | Error (Unix.Unix_error (Unix.EXDEV, "link", file), artifacts) ->
+     | Error (Unix.Unix_error (Unix.EXDEV, _, file), artifacts) ->
        (* We cannot hardlink across partitions so we kindly let the user know
             that they should use copy cache instead. *)
        Log.info

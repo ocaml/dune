@@ -36,6 +36,13 @@ module Write_result = struct
     | Error of exn
 end
 
+let link_atomically ~src ~dst : Write_result.t =
+  match Optimistically.link ~src ~dst with
+  | () -> Ok
+  | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Already_present
+  | exception e -> Error e
+;;
+
 (* A primitive for atomically adding entries to the cache.
 
    First attempts an atomic non-overwriting rename ([Fpath.rename_noreplace]),
@@ -58,10 +65,7 @@ let add_atomically ~mode ~src ~dst : Write_result.t =
      | Hardlink ->
        (* The [src] comes from a fresh temporary file, so we should never get
           [EMLINK] *)
-       (match Optimistically.link ~src ~dst with
-        | () -> Ok
-        | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Already_present
-        | exception e -> Error e)
+       link_atomically ~src ~dst
      | Copy ->
        (try
           if Fpath.exists (Path.to_string dst)

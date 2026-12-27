@@ -153,8 +153,18 @@ let rec is_subset t ~of_ =
   | Universal, _ | _, Empty -> false
   | Nontrivial x, Nontrivial y ->
     ((not x.here) || y.here)
-    && ((not x.default) || y.default)
-    && Filename.Map.is_subset x.exceptions ~of_:y.exceptions ~f:is_subset
+    &&
+      (match x.default, y.default with
+      | true, false -> false
+      | false, false -> Filename.Map.is_subset x.exceptions ~of_:y.exceptions ~f:is_subset
+      | false, true ->
+        Filename.Map.for_alli x.exceptions ~f:(fun k tx ->
+          match Filename.Map.find y.exceptions k with
+          | None -> true
+          | Some ty -> is_subset tx ~of_:ty)
+      | true, true ->
+        Filename.Map.is_subset y.exceptions ~of_:x.exceptions ~f:(fun ty ~of_:tx ->
+          is_subset tx ~of_:ty))
 ;;
 
 let rec to_dyn =
@@ -203,8 +213,8 @@ let%expect_test "is_subset with default = true" =
   Printf.printf "~{a,b} <= ~a: %b\n" (is_subset not_ab ~of_:not_a);
   [%expect
     {|
-    a <= ~b: false
-    ~a <= ~{a,b}: true
-    ~{a,b} <= ~a: false
+    a <= ~b: true
+    ~a <= ~{a,b}: false
+    ~{a,b} <= ~a: true
     |}]
 ;;

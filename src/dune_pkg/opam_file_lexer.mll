@@ -96,7 +96,7 @@ let create ~filename contents =
   }
 ;;
 
-let line_col_of_offset t offset =
+let lexing_pos_of_offset t offset =
   let pos, line, bol =
     if offset >= t.lc_pos then t.lc_pos, t.lc_line, t.lc_bol else 0, 1, 0
   in
@@ -117,20 +117,21 @@ let line_col_of_offset t offset =
   t.lc_pos <- offset;
   t.lc_line <- line;
   t.lc_bol <- bol;
-  line, offset - bol
-;;
-
-let pos_of_offsets t start_pos stop_pos : OpamParserTypes.pos =
-  { filename = t.filename
-  ; start = line_col_of_offset t start_pos
-  ; stop = line_col_of_offset t stop_pos
+  { Lexing.pos_fname = t.filename
+  ; pos_lnum = line
+  ; pos_bol = bol
+  ; pos_cnum = offset
   }
 ;;
 
-let[@inline] current_pos t : OpamParserTypes.pos =
-  if t.null_pos
-  then OpamParserTypes.pos_null
-  else pos_of_offsets t t.start_pos t.stop_pos
+let pos_of_offsets t start_pos stop_pos : Stdune.Loc.t =
+  let start = lexing_pos_of_offset t start_pos in
+  let stop = lexing_pos_of_offset t stop_pos in
+  Stdune.Loc.create ~start ~stop
+;;
+
+let[@inline] current_pos t : Stdune.Loc.t =
+  if t.null_pos then Stdune.Loc.none else pos_of_offsets t t.start_pos t.stop_pos
 ;;
 
 let[@inline] lexeme t =

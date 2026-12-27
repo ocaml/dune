@@ -133,7 +133,7 @@ let opam_var_of_pform (pform : Pform.t) =
 
 let opam_filter_of_blang (blang : Blang.t) : OpamParserTypes.value =
   let open OpamParserTypes in
-  let nopos pelem = { pelem; pos = Opam_file.nopos } in
+  let nopos pelem = { pelem; pos = Loc.none } in
   let group e = nopos (Group [ e ]) in
   let group_if b e = if b then group e else e in
   let opam_value_of_sw sw =

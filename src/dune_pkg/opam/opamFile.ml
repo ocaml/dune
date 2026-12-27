@@ -13,7 +13,7 @@ open OpamParserTypes
 open OpamFormula
 open OpamFilter
 
-type bad_format = pos option * string
+type bad_format = Stdune.Loc.t option * string
 
 exception Bad_version of bad_format
 exception Bad_format of bad_format
@@ -21,15 +21,32 @@ exception Bad_format of bad_format
 let bad_format ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_format (pos, str))) fmt
 let bad_version ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_version (pos, str))) fmt
 
+let loc_of_filename filename =
+  Stdune.Loc.of_lexbuf_loc (Stdune.Lexbuf.Loc.in_file ~fname:filename)
+;;
+
+let string_of_loc loc =
+  let start = Stdune.Loc.start loc in
+  let stop = Stdune.Loc.stop loc in
+  Printf.sprintf
+    "%s:%d:%d-%d:%d:"
+    start.pos_fname
+    start.pos_lnum
+    (start.pos_cnum - start.pos_bol)
+    stop.pos_lnum
+    (stop.pos_cnum - stop.pos_bol)
+;;
+
 let string_of_bad_format ?file e =
   match e, file with
-  | Bad_version (None, msg), Some filename
-  | Bad_format (None, msg), Some filename
-  | Bad_version (Some { filename; start = -1, -1; stop = -1, -1 }, msg), _
-  | Bad_format (Some { filename; start = -1, -1; stop = -1, -1 }, msg), _ ->
+  | Bad_version (None, msg), Some filename | Bad_format (None, msg), Some filename ->
     Printf.sprintf "In %s:\n%s" filename msg
-  | Bad_version (Some pos, msg), _ | Bad_format (Some pos, msg), _ ->
-    Printf.sprintf "At %s:\n%s" (string_of_pos pos) msg
+  | Bad_version (Some loc, msg), _ | Bad_format (Some loc, msg), _ ->
+    if Stdune.Loc.is_none loc
+    then Printf.sprintf "Input error:\n%s" msg
+    else if Stdune.Lexbuf.Loc.is_file_only (Stdune.Loc.to_lexbuf_loc loc)
+    then Printf.sprintf "In %s:\n%s" (Stdune.Loc.start loc).pos_fname msg
+    else Printf.sprintf "At %s:\n%s" (string_of_loc loc) msg
   | Bad_version (None, msg), None | Bad_format (None, msg), None ->
     Printf.sprintf "Input error:\n%s" msg
   | _ -> Printexc.to_string e
@@ -559,7 +576,7 @@ module OPAM = struct
       if t.ocaml_version = None && t.os = Empty then t else handle_deprecated_available t
     in
     if not (check_url_subpath_ok t)
-    then bad_format ~pos:(pos_file filename) "%s" url_subpath_errmsg;
+    then bad_format ~pos:(loc_of_filename filename) "%s" url_subpath_errmsg;
     if Stdune.String.Map.is_empty t.extensions
     then t
     else if

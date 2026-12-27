@@ -426,7 +426,7 @@ end
 
 let strip_pos (v : OpamParserTypes.value) =
   let open OpamParserTypes in
-  let np = pos_null in
+  let np = Stdune.Loc.none in
   let rec go v =
     let pelem =
       match v.pelem with
@@ -447,7 +447,7 @@ let strip_pos (v : OpamParserTypes.value) =
 
 let strip_opamfile_pos (f : OpamParserTypes.opamfile) =
   let open OpamParserTypes in
-  let np = pos_null in
+  let np = Stdune.Loc.none in
   let rec go_item it =
     let pelem =
       match it.pelem with

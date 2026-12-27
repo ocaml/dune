@@ -13,7 +13,6 @@ include struct
   module Dune_dep = Dune_dep
   module OpamFile = OpamFile
   module OpamFilter = OpamFilter
-  module OpamParserTypes = OpamParserTypes
 end
 
 module Variable = struct
@@ -1497,26 +1496,7 @@ module Install_action = struct
               ~filename
           with
           | s -> s
-          | exception OpamFile.Bad_format (pos, message) ->
-            let loc =
-              Option.map pos ~f:(fun { OpamParserTypes.filename = _; start; stop } ->
-                let file_contents = Io.read_file_exn config_file in
-                let bols = ref [ 0 ] in
-                String.iteri file_contents ~f:(fun i ch ->
-                  if ch = '\n' then bols := (i + 1) :: !bols);
-                let bols = Array.of_rev_list !bols in
-                let make_pos (line, column) =
-                  let pos_bol = bols.(line - 1) in
-                  { Lexing.pos_fname = filename
-                  ; pos_lnum = line
-                  ; pos_bol
-                  ; pos_cnum = pos_bol + column
-                  }
-                in
-                let start = make_pos start in
-                let stop = make_pos stop in
-                Loc.create ~start ~stop)
-            in
+          | exception OpamFile.Bad_format (loc, message) ->
             let message_with_loc =
               (* The location is inlined b/c the original config file is going
                  to be deleted, so we don't be able to fetch the part of the

@@ -209,12 +209,13 @@ module Copyfile = struct
                   Unix.openfile dst [ O_WRONLY; O_CREAT; creation; O_CLOEXEC ] dst_perm
                 with
                 | fd_dst -> Ok (Fd.unsafe_of_unix_file_descr fd_dst, src_stat.st_size)
+                | exception Unix.Unix_error (Unix.EISDIR, _, _) ->
+                  Fd.close fd_src;
+                  Error `Dst_is_a_dir
                 | exception exn ->
                   let bt = Exn_with_backtrace.capture exn in
                   Fd.close fd_src;
-                  (match exn with
-                   | Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Dst_is_a_dir
-                   | _ -> Error (`Other bt))
+                  Error (`Other bt)
               in
               fd_src, fd_dst, src_size, dst_perm))
     in
@@ -293,38 +294,52 @@ module Copyfile = struct
   ;;
 
   let copy_file_portable ~overwrite ?(chmod = Fun.id) ~src ~dst () =
-    match Stdlib.open_in_bin src with
+    match Unix.openfile src [ O_RDONLY; O_CLOEXEC ] 0 with
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
+    | exception Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Src_is_a_dir
     | exception exn ->
       let bt = Exn_with_backtrace.capture exn in
-      (match Unix.stat src with
-       | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
-       | { st_kind = S_DIR; _ } -> Error `Src_is_a_dir
-       | _ | (exception Unix.Unix_error _) -> Error (`Src_error bt))
-    | ic ->
-      (match Unix.fstat (Unix.descr_of_in_channel ic) with
+      if Stdlib.Sys.win32
+      then (
+        match Unix.stat src with
+        | { st_kind = S_DIR; _ } -> Error `Src_is_a_dir
+        | _ | (exception Unix.Unix_error _) -> Error (`Src_error bt))
+      else Error (`Src_error bt)
+    | fd_src ->
+      (match Unix.fstat fd_src with
        | exception exn ->
          let bt = Exn_with_backtrace.capture exn in
-         close_in_noerr ic;
+         (try Unix.close fd_src with
+          | Unix.Unix_error _ -> ());
          Error (`Src_error bt)
        | { st_kind = S_DIR; _ } ->
-         close_in_noerr ic;
+         (try Unix.close fd_src with
+          | Unix.Unix_error _ -> ());
          Error `Src_is_a_dir
        | src_stat ->
+         let ic = Unix.in_channel_of_descr fd_src in
+         Stdlib.set_binary_mode_in ic true;
          let perm =
            src_stat.st_perm |> Permissions.Mode.of_int |> chmod |> Permissions.Mode.to_int
          in
          let creation = if overwrite then Unix.O_TRUNC else Unix.O_EXCL in
          (match Unix.openfile dst [ O_WRONLY; O_CREAT; creation; O_CLOEXEC ] perm with
+          | exception Unix.Unix_error (Unix.EISDIR, _, _) ->
+            close_in_noerr ic;
+            Error `Dst_is_a_dir
+          | exception (Unix.Unix_error (Unix.EEXIST, _, _) as exn) ->
+            let bt = Exn_with_backtrace.capture exn in
+            close_in_noerr ic;
+            Error (`Other bt)
           | exception exn ->
             let bt = Exn_with_backtrace.capture exn in
             close_in_noerr ic;
-            (match exn with
-             | Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Dst_is_a_dir
-             | Unix.Unix_error (Unix.EEXIST, _, _) -> Error (`Other bt)
-             | _ ->
-               (match Unix.stat dst with
-                | { st_kind = S_DIR; _ } -> Error `Dst_is_a_dir
-                | _ | (exception Unix.Unix_error _) -> Error (`Other bt)))
+            if Stdlib.Sys.win32
+            then (
+              match Unix.stat dst with
+              | { st_kind = S_DIR; _ } -> Error `Dst_is_a_dir
+              | _ | (exception Unix.Unix_error _) -> Error (`Other bt))
+            else Error (`Other bt)
           | fd ->
             let oc = Unix.out_channel_of_descr fd in
             Stdlib.set_binary_mode_out oc true;

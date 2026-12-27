@@ -160,7 +160,9 @@ stored in the lockdir metadata:
   (build
    (progn
     (run echo foo)
-    (run echo baz)))
+    (when
+     (has_undefined_var %{pkg-self:x})
+     (run echo baz))))
   $ cat ${default_lock_dir}/lock.dune
   (lang package 0.1)
   

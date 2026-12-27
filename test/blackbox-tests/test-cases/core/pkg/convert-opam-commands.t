@@ -207,7 +207,11 @@ Package which has boolean where string was expected. This should be caught while
        (when (< %{pkg:foo:version} 0.4) (run echo l))
        (when
         (and %{pkg:foo:installed} %{pkg:bar:installed} %{pkg:baz:installed})
-        (run echo m)))))))
+        (run echo m))
+       (when (not (has_undefined_var %{pkg-self:madeup})) (run echo n))
+       (when (not (has_undefined_var %{pkg-self:installed})) (run echo o))
+       (when (not (has_undefined_var %{pkg-self:name})) (run echo p))
+       (run echo q))))))
   
   (depends
    (all_platforms

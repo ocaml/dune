@@ -58,12 +58,9 @@ let local_package_dependencies_with_depopts
 ;;
 
 let partial_eval_filter = function
-  | None -> `Filter None
-  | Some f ->
-    let env = Fun.const None in
-    (match OpamFilter.eval_to_bool env f with
-     | exception (Failure _ | Invalid_argument _) -> `Filter (Some f)
-     | b -> if b then `Filter None else `Skip)
+  | None | Some (OpamFilter.FBool true | FString "true") -> `Filter None
+  | Some (FBool false | FString "false") -> `Skip
+  | Some f -> `Filter (Some f)
 ;;
 
 let is_valid_global_variable_name = function
@@ -280,8 +277,12 @@ let filter_to_blang ~packages_in_solution ~package ~loc filter =
       let blang = filter_to_blang f in
       Blang.Not blang
     | FDefined f ->
-      let blang = filter_to_blang f in
-      Blang.Not (Blang.Expr (Slang.has_undefined_var (Slang.blang blang)))
+      let slang =
+        match f with
+        | FString _ | FIdent _ -> filter_to_slang f
+        | _ -> Slang.blang (filter_to_blang f)
+      in
+      Blang.Not (Blang.Expr (Slang.has_undefined_var slang))
     | FUndef _ ->
       Code_error.raise
         "Encountered undefined filter which should not be possible since no filter \

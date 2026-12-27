@@ -82,13 +82,16 @@ Generate a mock opam repository
   version greater than 0 (version is 0.0.1)
   disjunction with some undefined vars
   conjunction with some undefined vars
+  check if variable 'installed' is defined
+  check if variable 'name' is defined
+  check if variable 'absent:enable' is defined
   $ build_single_package baz
   Solution for dune.lock:
   - baz.0.0.1
   not installed
   not madeup:installed
   hello
-  
+  installed-defined
   $ build_single_package error1
   Solution for dune.lock:
   - error1.0.0.1

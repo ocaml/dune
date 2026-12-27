@@ -42,6 +42,20 @@ module Hasher = struct
         Exn_with_backtrace.reraise exn)
   ;;
 
+  type pooled =
+    { hasher : Blake3_mini.t
+    ; mutable buffer : bytes option
+    }
+
+  let pooled_buffer t =
+    match t.buffer with
+    | Some buf -> buf
+    | None ->
+      let buf = Bytes.create 32768 in
+      t.buffer <- Some buf;
+      buf
+  ;;
+
   let pool = ref []
   let pool_mutex = Mutex.create ()
 
@@ -52,7 +66,7 @@ module Hasher = struct
       | entry :: rest ->
         pool := rest;
         entry
-      | [] -> Blake3_mini.create (), Bytes.create 32768
+      | [] -> { hasher = Blake3_mini.create (); buffer = None }
     in
     Mutex.unlock pool_mutex;
     entry
@@ -65,7 +79,7 @@ module Hasher = struct
   ;;
 
   let with_pooled f x =
-    let ((hasher, _) as entry) = take_pooled () in
+    let ({ hasher; _ } as entry) = take_pooled () in
     match
       f entry x;
       Blake3_mini.digest hasher
@@ -409,7 +423,11 @@ module Manual = struct
 end
 
 let string s = Hasher.with_singleton feed_string_raw s
-let string_pooled s = Hasher.with_pooled (fun (hasher, _) -> feed_string_raw hasher) s
+
+let string_pooled s =
+  Hasher.with_pooled (fun { Hasher.hasher; _ } -> feed_string_raw hasher) s
+;;
+
 let to_string_raw s = Blake3_mini.Digest.to_binary s
 let digest_repr = Repr.view Repr.string ~to_:to_string
 
@@ -434,8 +452,8 @@ let repr_pooled repr a =
   Counter.incr Metrics.Digest.Value.count;
   let res =
     Hasher.with_pooled
-      (fun (hasher, buffer) value ->
-         let t = { Manual.hasher; buffer; pos = 0 } in
+      (fun ({ Hasher.hasher; _ } as entry) value ->
+         let t = { Manual.hasher; buffer = Hasher.pooled_buffer entry; pos = 0 } in
          Manual.repr t repr value;
          Manual.flush t)
       a

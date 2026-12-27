@@ -45,12 +45,9 @@ let open_temp_file_fd ~perm ~append path =
   | exception Unix.Unix_error (EEXIST, _, _) -> Error `Retry
 ;;
 
-let create_temp_file_fd ~perm path =
-  open_temp_file_fd ~perm ~append:false (Path.to_string path)
-;;
-
 let create_temp_file ?(perms = Permissions.Mode.private_file) path =
-  create_temp_file_fd ~perm:perms path |> Result.map ~f:Fd.close
+  open_temp_file_fd ~perm:perms ~append:false (Path.to_string path)
+  |> Result.map ~f:Fd.close
 ;;
 
 let destroy = function
@@ -190,21 +187,6 @@ module Id = Monad (struct
 
 let with_temp_file = Id.with_temp_file
 let with_temp_dir = Id.with_temp_dir
-
-let with_temp_file_fd ?(perm = Permissions.Mode.private_file) ~dir ~prefix ~suffix ~f () =
-  match
-    try_paths 1000 ~dir ~prefix ~suffix ~f:(fun path ->
-      create_temp_file_fd ~perm path |> Result.map ~f:(fun fd -> path, fd))
-  with
-  | exception e -> f (Error e)
-  | (path, fd) as file ->
-    Exn.protect
-      ~f:(fun () -> f (Ok file))
-      ~finally:(fun () ->
-        Exn.protect
-          ~f:(fun () -> Fd.close fd)
-          ~finally:(fun () -> Fpath.unlink_no_err (Path.to_string path)))
-;;
 
 module String_path = struct
   let try_paths ~dir ~prefix ~suffix ~f =

@@ -94,7 +94,7 @@ binding should be used:
   $ build_pkg usetwice 2>&1 | grep 'Map.of_list_exn\|x:'
   x: first
 
-Bug: unsupported opam-version in .config escapes as an internal crash:
+Unsupported opam-version in .config is reported as a user error:
 
   $ make_lockpkg badver <<'EOF'
   > (version 0.0.1)
@@ -106,10 +106,12 @@ Bug: unsupported opam-version in .config escapes as an internal crash:
   >  ))
   > EOF
 
-  $ build_pkg badver 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:' | dune_cmd subst '_build/\.sandbox/[^/]+/' '_build/.sandbox/$HASH/' | head -n 3
-  Error: exception In
-  _build/.sandbox/$HASH/_private/default/.pkg/badver/source/badver.config:
-  unsupported or missing file format version; should be 2.0 or older
+  $ build_pkg badver 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:'
+  Error:
+  File $REDACTED:
+  Error parsing badver.config
+  Reason: unsupported or missing file format version; should be 2.0 or older
+  -> required by _build/_private/default/.pkg/badver/target
   [1]
 
 Opam 1.2 .config files ignore the opam-version header, and versionless 2.0
@@ -142,13 +144,4 @@ Opam 1.2 .config files ignore the opam-version header, and versionless 2.0
   > EOF
 
   $ build_pkg usecfgs 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:'
-  Error:
-  File $REDACTED:
-  1 | variables { x: "from20" }
-      ^^^^^^^^^^^^^^^^^^^^^^^^^
-  Error parsing cfg20nover.config
-  Reason: expected variable binding
-  -> required by _build/_private/default/.pkg/cfg20nover/target/cookie
-  -> required by Computing closure for package "usecfgs"
-  -> required by _build/_private/default/.pkg/usecfgs/target
-  [1]
+  from12 from20

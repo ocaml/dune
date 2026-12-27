@@ -857,8 +857,8 @@ synopsis: "bar"|}
      Printf.printf "late-v21-span: Bad_version @ %s (%s)\n" (show_loc loc) m);
   [%expect
     {|
-    dot-config-1.2: OK [opam-version="1.2", foo="bar"]
-    dot-config-versionless-2.0: Bad_format expected variable binding
+    dot-config-1.2: OK [foo="bar"]
+    dot-config-versionless-2.0: OK [foo="bar"]
     nopatch 2.1~rc.1: str="2.1~rc" pair=(0,0)
     late-2.1~rc.1: OK (should reject)
     elided-list: "a: \"1\"\n\nc: \"2\""

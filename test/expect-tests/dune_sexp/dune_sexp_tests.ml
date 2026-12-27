@@ -304,5 +304,5 @@ let%expect_test "failed quoted template parse does not leak lexer state" =
     |> Dune_sexp.Ast.remove_locs
   in
   Dune_tests_common.print_dyn (Dune_sexp.to_dyn clean);
-  [%expect {| template "\"%{leaked}clean\"" |}]
+  [%expect {| "clean" |}]
 ;;

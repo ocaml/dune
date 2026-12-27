@@ -47,3 +47,55 @@ We can promote:
 
   $ [ -f my_cram.t/run.t ] && echo promted to a file
   promted to a file
+
+Also test replacing a staged file with a nested subdirectory (e.g. a -> a/b/c):
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (alias nested)
+  >  (deps (sandbox always))
+  >  (action
+  >   (progn
+  >    (write-file a.expected new)
+  >    (diff? a a.expected))))
+  > EOF
+  $ dune build @nested
+  File "a", line 1, characters 0-0:
+  --- a
+  +++ a.expected
+  @@ -0,0 +1 @@
+  +new
+  \ No newline at end of file
+  [1]
+
+Now replace `a` with a nested path `a/b/c`:
+
+  $ mkdir -p a/b
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (alias nested)
+  >  (deps (sandbox always))
+  >  (action
+  >   (progn
+  >    (run mkdir -p a/b)
+  >    (write-file a/b/c.expected new)
+  >    (diff? a/b/c a/b/c.expected))))
+  > EOF
+  $ dune build @nested
+  File "a/b/c", line 1, characters 0-0:
+  --- a/b/c
+  +++ a/b/c.expected
+  @@ -0,0 +1 @@
+  +new
+  \ No newline at end of file
+  File "dune", lines 1-8, characters 0-156:
+  1 | (rule
+  2 |  (alias nested)
+  3 |  (deps (sandbox always))
+  4 |  (action
+  5 |   (progn
+  6 |    (run mkdir -p a/b)
+  7 |    (write-file a/b/c.expected new)
+  8 |    (diff? a/b/c a/b/c.expected))))
+  Error: mkdir(_build/.promotion-staging/a/b): Not a directory
+  [1]

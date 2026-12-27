@@ -97,8 +97,8 @@ let prefix_of_patch ~patch_loc patch_string =
     in
     let prefix file =
       match validate_as_path file |> Path.Local.split_first_component with
-      | Some _ -> 1
-      | None -> 0
+      | Some (_, suffix) when not (Path.Local.is_root suffix) -> 1
+      | Some _ | None -> 0
     in
     match old_file = "/dev/null", new_file = "/dev/null" with
     (* when both files are /dev/null we don't care about the patch. *)

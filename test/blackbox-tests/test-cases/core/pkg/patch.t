@@ -305,6 +305,4 @@ Create and delete patches without a/ b/ directory prefixes (p=0):
   > -doomed
   > EOF
   $ build_pkg p0-create-delete
-  Error: Invalid patch file: wrong prefix
-  -> required by _build/_private/default/.pkg/p0-create-delete/target
-  [1]
+  created

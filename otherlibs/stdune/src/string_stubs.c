@@ -11,6 +11,14 @@ static inline uint64_t dune_has_zero_byte(uint64_t x)
   return (x - 0x0101010101010101ULL) & ~x & 0x8080808080808080ULL;
 }
 
+/* Like [dune_has_zero_byte], but without borrows between bytes, so the flag
+   of every byte is exact and the flags can be counted. */
+static inline uint64_t dune_zero_bytes(uint64_t x)
+{
+  uint64_t low7 = 0x7F7F7F7F7F7F7F7FULL;
+  return ~(((x & low7) + low7) | x) & 0x8080808080808080ULL;
+}
+
 CAMLprim value dune_string_index_from(value v_string, value v_position, value v_char)
 {
   const unsigned char *string = (const unsigned char *)String_val(v_string);
@@ -71,7 +79,7 @@ CAMLprim value dune_bytes_count_in_range(
   while (i + 8 <= length) {
     uint64_t w;
     memcpy(&w, p + i, 8);
-    uint64_t eq = dune_has_zero_byte(w ^ m) >> 7;
+    uint64_t eq = dune_zero_bytes(w ^ m) >> 7;
     count += (size_t)((eq * 0x0101010101010101ULL) >> 56);
     i += 8;
   }

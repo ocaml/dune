@@ -73,19 +73,18 @@ url {
 |}
   in
   Printf.printf
-    "standard: synopsis=%S deps=%s avail=%s url=%s checksums=%d ext=%b\n"
+    "standard: synopsis=%S deps=%s avail=%s url=%s checksums=%d\n"
     (Option.value (OpamFile.OPAM.synopsis opam) ~default:"")
     (OpamFormula.string_of_formula
        (fun (n, _) -> Dune_lang.Package_name.to_string n)
        (OpamFile.OPAM.depends opam))
     (OpamFilter.to_string (OpamFile.OPAM.available opam))
-    (OpamFile.OPAM.get_url opam
-     |> Option.map ~f:OpamUrl.to_string
+    (OpamFile.OPAM.url opam
+     |> Option.map ~f:(fun u -> OpamUrl.to_string (OpamFile.URL.url u))
      |> Option.value ~default:"")
     (OpamFile.OPAM.url opam
      |> Option.map ~f:(fun u -> List.length (OpamFile.URL.checksum u))
-     |> Option.value ~default:0)
-    (String.Map.mem (OpamFile.OPAM.extensions opam) "x-maintenance-intent");
+     |> Option.value ~default:0);
   (* 2. Multiple extra-source sections (sorted), patches, substs, depexts v2, setenv/build-env,
         pin-depends, extra-files, flags + flags in tags, features, messages, libraries/syntax *)
   let opam =
@@ -178,12 +177,9 @@ build-doc: [["make" "doc"]]
 |}
   in
   Printf.printf
-    "legacy: author=%s avail=%s dev_repo=%s\n"
-    (String.concat ~sep:"," (OpamFile.OPAM.author opam))
-    (OpamFilter.to_string (OpamFile.OPAM.available opam))
-    (OpamFile.OPAM.dev_repo opam
-     |> Option.map ~f:OpamUrl.to_string
-     |> Option.value ~default:"");
+    "legacy: synopsis=%S avail=%s\n"
+    (Option.value (OpamFile.OPAM.synopsis opam) ~default:"")
+    (OpamFilter.to_string (OpamFile.OPAM.available opam));
   (* 4. Escapes, CRLF line endings, tilde relop, defined pfxop, x-subpath/x-locked *)
   let opam =
     check_opam_file
@@ -196,18 +192,18 @@ build-doc: [["make" "doc"]]
        ^ "url {\r\n  src: \"https://example.com/pkg.tar.gz\"\r\n}\r\n")
   in
   Printf.printf
-    "escapes: synopsis=%S subpath=%s locked=%s\n"
+    "escapes: synopsis=%S subpath=%s avail=%s\n"
     (Option.value (OpamFile.OPAM.synopsis opam) ~default:"")
     (OpamFile.OPAM.url opam
      |> Option.bind ~f:OpamFile.URL.subpath
      |> Option.value ~default:"")
-    (Option.value (OpamFile.OPAM.locked opam) ~default:"");
+    (OpamFilter.to_string (OpamFile.OPAM.available opam));
   [%expect
     {|
-    standard: synopsis="Fast, portable, and opinionated build system" deps=ocaml & dune & alcotest & odoc & (foo | bar) avail=arch != "arm32" & (os = "linux" | os = "macos") url=https://github.com/ocaml/dune/releases/download/3.16.0/dune-3.16.0.tbz checksums=2 ext=true
+    standard: synopsis="Fast, portable, and opinionated build system" deps=ocaml & dune & alcotest & odoc & (foo | bar) avail=arch != "arm32" & (os = "linux" | os = "macos") url=https://github.com/ocaml/dune/releases/download/3.16.0/dune-3.16.0.tbz checksums=2
     kitchen-sink: pkg=kitchen-sink.1.2.3~beta+1 flags=5 extra_sources=a.tar.gz,z.tar.gz depexts=2 env=6
-    legacy: author=Legacy Author avail=os != "win32" & ocaml-version >= "4.08.0" & ocaml-version < "5.0.0" dev_repo=git+https://github.com/example/legacy.git
-    escapes: synopsis="line1line2 \n\t\r\b\"\\' AB" subpath=sub/dir locked=locked
+    legacy: synopsis="Legacy synopsis" avail=os != "win32" & ocaml-version >= "4.08.0" & ocaml-version < "5.0.0"
+    escapes: synopsis="line1line2 \n\t\r\b\"\\' AB" subpath=sub/dir avail=opam-version >= "2.1"
     |}]
 ;;
 

@@ -141,30 +141,6 @@ type arg = simple_arg * OpamFilter.t option
 type command = arg list * OpamFilter.t option
 type env_update = string * OpamParserTypes.env_update_op * string * string option
 
-module Descr = struct
-  type t = string * string
-
-  let synopsis = fst
-  let body = snd
-
-  let full (x, y) =
-    match y with
-    | "" -> x ^ "\n"
-    | y -> String.concat "" [ x; "\n\n"; y; "\n" ]
-  ;;
-
-  let create str =
-    let head, tail =
-      match Stdune.String.lsplit2 str ~on:'\n' with
-      | None -> str, ""
-      | Some (h, t) -> h, t
-    in
-    Stdune.String.trim head, Stdune.String.trim tail
-  ;;
-
-  let make ~synopsis ~body = synopsis, body
-end
-
 module URL = struct
   let back_to_forward =
     if Sys.win32
@@ -221,39 +197,16 @@ module OPAM = struct
     ; flags : package_flag list
     ; env : env_update list
     ; build : command list
-    ; run_test : command list
     ; install : command list
-    ; remove : command list
     ; substs : string list
     ; patches : (string * OpamFilter.t option) list
     ; build_env : env_update list
-    ; features :
-        (Dune_lang.Package_variable_name.t * OpamFilter.filtered_formula * string) list
     ; extra_sources : (string * URL.t) list
-    ; messages : (string * OpamFilter.t option) list
-    ; post_messages : (string * OpamFilter.t option) list
     ; depexts : (Sys_pkg.Set.t * OpamFilter.t) list
-    ; libraries : (string * OpamFilter.t option) list
-    ; syntax : (string * OpamFilter.t option) list
-    ; dev_repo : Dune_lang.Url.t option
     ; pin_depends : (OpamPackage.t * Dune_lang.Url.t) list
-    ; maintainer : string list
-    ; author : string list
-    ; license : string list
-    ; tags : string list
-    ; homepage : string list
-    ; doc : string list
-    ; bug_reports : string list
-    ; extensions : value Stdune.String.Map.t
     ; url : URL.t option
-    ; descr : Descr.t option
-    ; extra_files : (string * Checksum.t) list option
-    ; locked : string option
+    ; synopsis : string option
     ; format_errors : (string * bad_format) list
-    ; ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option
-    ; os : (bool * string) OpamFormula.formula
-    ; deprecated_build_test : command list
-    ; deprecated_build_doc : command list
     }
 
   let empty =
@@ -268,38 +221,16 @@ module OPAM = struct
     ; conflict_class = []
     ; env = []
     ; build = []
-    ; run_test = []
     ; install = []
-    ; remove = []
     ; substs = []
     ; patches = []
     ; build_env = []
-    ; features = []
     ; extra_sources = []
-    ; messages = []
-    ; post_messages = []
     ; depexts = []
-    ; libraries = []
-    ; syntax = []
-    ; dev_repo = None
     ; pin_depends = []
-    ; maintainer = []
-    ; author = []
-    ; license = []
-    ; tags = []
-    ; homepage = []
-    ; doc = []
-    ; bug_reports = []
-    ; extensions = Stdune.String.Map.empty
     ; url = None
-    ; descr = None
-    ; extra_files = None
-    ; locked = None
+    ; synopsis = None
     ; format_errors = []
-    ; ocaml_version = None
-    ; os = Empty
-    ; deprecated_build_test = []
-    ; deprecated_build_doc = []
     }
   ;;
 
@@ -313,9 +244,6 @@ module OPAM = struct
     | None -> bad_format "Field '%s:' is required" name
     | Some n -> n
   ;;
-
-  let ext_field_prefix = "x-"
-  let is_ext_field = Stdune.String.starts_with ~prefix:ext_field_prefix
 
   (* Getters *)
 
@@ -350,21 +278,10 @@ module OPAM = struct
   let build_env t = t.build_env
   let extra_sources t = t.extra_sources
   let depexts t = t.depexts
-  let dev_repo t = t.dev_repo
   let pin_depends t = t.pin_depends
-  let author t = t.author
-  let extensions t = t.extensions
   let url t = t.url
-  let synopsis t = Option.map Descr.synopsis t.descr
-
-  let get_url t =
-    match url t with
-    | Some u -> Some (URL.url u)
-    | None -> None
-  ;;
-
+  let synopsis t = t.synopsis
   let format_errors t = t.format_errors
-  let locked t = t.locked
 
   (* Setters *)
 
@@ -376,13 +293,6 @@ module OPAM = struct
   let with_conflict_class conflict_class t = { t with conflict_class }
   let with_build build t = { t with build }
   let with_install install t = { t with install }
-
-  let with_extensions extensions t =
-    if not (Stdune.String.Map.for_alli extensions ~f:(fun k _ -> is_ext_field k))
-    then invalid_arg "OpamFile.OPAM.with_extensions";
-    { t with extensions }
-  ;;
-
   let with_url url t = { t with url = Some url }
   let with_format_errors format_errors t = { t with format_errors }
 
@@ -430,7 +340,6 @@ module OPAM = struct
   ;;
 
   let v_1_2 = "1.2"
-  let v_1_3 = "1.3"
   let v_2_1 = "2.1"
 
   let rec is_flat_disj = function
@@ -476,12 +385,6 @@ module OPAM = struct
         conflicts
   ;;
 
-  let cleanup_dev_repo opam_version dev_repo =
-    if opam_version == format_version || Version_compare.compare opam_version v_1_3 >= 0
-    then dev_repo
-    else Dune_lang.Url.parse ~handle_suffix:true (Dune_lang.Url.to_string dev_repo)
-  ;;
-
   let flags_of_tags ~init tags =
     List.fold_left
       (fun flags tag ->
@@ -492,7 +395,7 @@ module OPAM = struct
       tags
   ;;
 
-  let handle_deprecated_available t =
+  let handle_deprecated_available ~ocaml_version ~os t =
     let add_available available filter =
       match available with
       | FBool true -> filter
@@ -500,7 +403,7 @@ module OPAM = struct
     in
     let available = t.available in
     let available =
-      match t.ocaml_version with
+      match ocaml_version with
       | None -> available
       | Some ocaml_version ->
         let var = Dune_lang.Package_variable_name.of_string "ocaml-version" in
@@ -509,7 +412,7 @@ module OPAM = struct
         add_available available filter
     in
     let available =
-      match t.os with
+      match os with
       | Empty -> available
       | os ->
         let var = Dune_lang.Package_variable_name.os in
@@ -525,37 +428,24 @@ module OPAM = struct
     { t with available }
   ;;
 
-  let handle_subpath_2_0 t =
-    let subpath_xfield = "x-subpath" in
-    if
-      t.opam_version != format_version
-      && Version_compare.compare t.opam_version format_version > 0
-    then t
-    else (
-      match Stdune.String.Map.find t.extensions subpath_xfield with
-      | Some { pelem = String subpath; _ } ->
-        let url =
-          match t.url with
-          | Some u -> Some (URL.with_subpath subpath u)
-          | None -> None
-        in
-        add_minimal_opam_version v_2_1 { t with url }
-      | Some { pos; _ } -> bad_format ~pos "Field %s must be a string" subpath_xfield
-      | None -> t)
+  let handle_subpath_2_0 x_subpath t =
+    match x_subpath with
+    | Some { pelem = String subpath; _ } ->
+      let url =
+        match t.url with
+        | Some u -> Some (URL.with_subpath subpath u)
+        | None -> None
+      in
+      add_minimal_opam_version v_2_1 { t with url }
+    | Some { pos; _ } -> bad_format ~pos "Field x-subpath must be a string"
+    | None -> t
   ;;
 
-  let handle_locked t =
-    let locked_xfield = "x-locked" in
-    if
-      t.opam_version != format_version
-      && Version_compare.compare t.opam_version format_version > 0
-    then t
-    else (
-      match Stdune.String.Map.find t.extensions locked_xfield with
-      | Some { pelem = String locked; _ } ->
-        add_minimal_opam_version v_2_1 { t with locked = Some locked }
-      | Some { pos; _ } -> bad_format ~pos "Field %s must be a bool" locked_xfield
-      | None -> if t.locked = None then t else { t with locked = None })
+  let handle_locked x_locked t =
+    match x_locked with
+    | Some { pelem = String _; _ } -> add_minimal_opam_version v_2_1 t
+    | Some { pos; _ } -> bad_format ~pos "Field x-locked must be a bool"
+    | None -> t
   ;;
 
   let check_url_subpath_ok t =
@@ -571,27 +461,20 @@ module OPAM = struct
     "The url.subpath field is not allowed in files with `opam-version` <= 2.0"
   ;;
 
-  let post_parse ~filename t =
+  let post_parse ~filename ~ocaml_version ~os ~x_subpath ~x_locked t =
     let t =
-      if t.ocaml_version = None && t.os = Empty then t else handle_deprecated_available t
+      if ocaml_version = None && os = Empty
+      then t
+      else handle_deprecated_available ~ocaml_version ~os t
     in
     if not (check_url_subpath_ok t)
     then bad_format ~pos:(loc_of_filename filename) "%s" url_subpath_errmsg;
-    if Stdune.String.Map.is_empty t.extensions
+    if
+      (x_subpath = None && x_locked = None)
+      || (t.opam_version != format_version
+          && Version_compare.compare t.opam_version format_version > 0)
     then t
-    else if
-      t.opam_version != format_version
-      && Version_compare.compare t.opam_version format_version > 0
-    then t
-    else (
-      let t =
-        match Stdune.String.Map.find t.extensions "x-subpath" with
-        | None -> t
-        | Some _ -> handle_subpath_2_0 t
-      in
-      match Stdune.String.Map.find t.extensions "x-locked" with
-      | None -> t
-      | Some _ -> handle_locked t)
+    else t |> handle_subpath_2_0 x_subpath |> handle_locked x_locked
   ;;
 
   let equal o1 o2 = o1 = o2

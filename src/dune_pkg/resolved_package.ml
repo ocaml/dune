@@ -245,57 +245,24 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
   M.list h opam.flags ~f:(fun h fl -> M.string h (OpamFile.string_of_pkg_flag fl));
   M.list h ~f:env_update opam.env;
   M.list h ~f:command opam.build;
-  M.list h ~f:command opam.run_test;
   M.list h ~f:command opam.install;
-  M.list h ~f:command opam.remove;
   M.list h ~f:basename opam.substs;
   M.list h opam.patches ~f:(fun h (b, flt) ->
     basename h b;
     M.option h ~f:filter flt);
   M.list h ~f:env_update opam.build_env;
-  M.list h opam.features ~f:(fun h (var, ff, doc) ->
-    M.string h (Package_variable_name.to_string var);
-    filtered_formula h ff;
-    M.string h doc);
   M.list h opam.extra_sources ~f:(fun h (b, u) ->
     basename h b;
     file_url h u);
-  let msg_list h xs =
-    M.list h xs ~f:(fun h (s, flt) ->
-      M.string h s;
-      M.option h ~f:filter flt)
-  in
-  msg_list h opam.messages;
-  msg_list h opam.post_messages;
   M.list h opam.depexts ~f:(fun h (pkgs, flt) ->
     M.list h (OpamFile.Sys_pkg.Set.elements pkgs) ~f:(fun h p ->
       M.string h (OpamFile.Sys_pkg.to_string p));
     filter h flt);
-  msg_list h opam.libraries;
-  msg_list h opam.syntax;
-  M.option h ~f:url opam.dev_repo;
   M.list h opam.pin_depends ~f:(fun h (pkg, u) ->
     M.string h (OpamPackage.to_string pkg);
     url h u);
-  M.list h ~f:M.string opam.maintainer;
-  M.list h ~f:M.string opam.author;
-  M.list h ~f:M.string opam.license;
-  M.list h ~f:M.string opam.tags;
-  M.list h ~f:M.string opam.homepage;
-  M.list h ~f:M.string opam.doc;
-  M.list h ~f:M.string opam.bug_reports;
-  M.list h (String.Map.to_list opam.extensions) ~f:(fun h (k, v) ->
-    M.string h k;
-    M.string h (OpamPrinter.value v));
   M.option h ~f:file_url opam.url;
-  M.option h opam.descr ~f:(fun h d -> M.string h (OpamFile.Descr.full d));
-  M.option h opam.extra_files ~f:(fun h xs ->
-    M.list h xs ~f:(fun h (b, x) ->
-      basename h b;
-      hash h x));
-  M.option h ~f:M.string opam.locked;
-  M.list h ~f:command opam.deprecated_build_test;
-  M.list h ~f:command opam.deprecated_build_doc;
+  M.option h ~f:M.string opam.synopsis;
   M.get h |> Dune_digest.to_string
 ;;
 

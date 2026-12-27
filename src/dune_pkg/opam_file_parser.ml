@@ -1228,76 +1228,6 @@ let ast_env_binding (t : Lexer.t) (v : value) : OpamFile.env_update =
   | _ -> field_error t "expected env-binding"
 ;;
 
-let ast_filtered_constraints (t : Lexer.t) (l : value list) : OpamFilter.condition =
-  let ast_ext_version (v : value) : OpamFilter.t =
-    match v.pelem with
-    | String s ->
-      let _ =
-        ast_try
-          t
-          OpamPackage.Version.of_string
-          (OpamFilter.expand_string (fun _ -> Some (S "-")) s)
-      in
-      FString s
-    | Ident s -> FIdent (ast_try t OpamFilter.filter_ident_of_string s)
-    | _ -> field_error t "expected version-expr"
-  in
-  let rec parse_list l =
-    let rec aux (v : value) : OpamFilter.condition =
-      match v.pelem with
-      | Prefix_relop (op, v) -> Atom (Constraint (op, ast_ext_version v))
-      | Logop (`And, a, b) -> And (aux a, aux b)
-      | Logop (`Or, a, b) -> Or (aux a, aux b)
-      | Pfxop (`Not, v) -> OpamFormula.neg negate_filtered_constraint (aux v)
-      | Group g -> Block (parse_list g)
-      | Bool _ | String _ | Int _ | Ident _ | Relop _ | Pfxop (`Defined, _) ->
-        Atom (Filter (ast_filter t [ v ]))
-      | _ -> field_error t "expected filtered-constraint"
-    in
-    OpamFormula.ands (List.map l ~f:aux)
-  in
-  parse_list l
-;;
-
-let ast_pkg_formula_items (t : Lexer.t) (l : value list) : OpamFilter.filtered_formula =
-  let rec parse_list l =
-    let rec aux (v : value) : OpamFilter.filtered_formula =
-      match v.pelem with
-      | String _ | Option _ ->
-        let a, cs = ast_option_pair v in
-        Atom (ast_pkgname t a, ast_filtered_constraints t cs)
-      | Group g -> Block (parse_list g)
-      | Logop (`Or, a, b) -> Or (aux a, aux b)
-      | Logop (`And, a, b) -> And (aux a, aux b)
-      | _ -> field_error t "expected pkg-formula"
-    in
-    OpamFormula.ands (List.map l ~f:aux)
-  in
-  parse_list l
-;;
-
-let ast_feature (t : Lexer.t) (v : value) =
-  let rec depth (v : value) =
-    match v.pelem with
-    | Option (x, _) -> 1 + depth x
-    | _ -> 0
-  in
-  let rec wrap n (v : value) : value =
-    if n <= 0 then v else wrap (n - 1) { pos = Loc.none; pelem = Option (v, []) }
-  in
-  match (wrap (2 - depth v) v).pelem with
-  | Option ({ pelem = Option (a, b); _ }, [ c ]) ->
-    let var =
-      match Dune_lang.Package_variable_name.of_string_opt (ast_ident t a) with
-      | Some v -> v
-      | None -> field_error t "empty variable name"
-    in
-    let formula = ast_pkg_formula_items t b in
-    let doc = ast_string t c in
-    var, formula, doc
-  | _ -> field_error t "expected feature"
-;;
-
 let ast_depexts (t : Lexer.t) (v : value) =
   let ast_syspkgs v =
     ast_map_list t (fun x -> ast_try t OpamFile.Sys_pkg.of_string (ast_string t x)) v
@@ -1372,147 +1302,10 @@ let ast_os_constraint (t : Lexer.t) (v : value) =
   parse_list (ast_list_items v)
 ;;
 
-let parse_rare_field (t : Lexer.t) key_id (opam : OpamFile.OPAM.t) : OpamFile.OPAM.t =
-  match key_id with
-  | 20 -> { opam with run_test = parse_commands t }
-  | 22 -> { opam with remove = parse_commands t }
-  | 35 ->
-    skip_value t;
-    opam
-  | 40 -> { opam with deprecated_build_test = parse_commands t }
-  | 41 -> { opam with deprecated_build_doc = parse_commands t }
-  | _ ->
-    let v = parse_value_null_pos t in
-    (match key_id with
-     | 0 -> { opam with name = Some (ast_pkgname t v) }
-     | 1 ->
-       { opam with
-         version = Some (ast_try t OpamPackage.Version.of_string (ast_string_tr t v))
-       }
-     | 15 -> { opam with conflict_class = ast_map_list ~depth:1 t (ast_pkgname t) v }
-     | 17 ->
-       let flags =
-         ast_map_list ~depth:1 t (fun x -> OpamFile.pkg_flag_of_string (ast_ident t x)) v
-         |> List.filter ~f:(function
-           | OpamFile.Pkgflag_Unknown _ -> false
-           | _ -> true)
-       in
-       { opam with flags = Stdlib.List.sort_uniq Stdlib.compare (flags @ opam.flags) }
-     | 18 -> { opam with env = ast_map_list ~depth:2 t (ast_env_binding t) v }
-     | 23 -> { opam with substs = ast_map_list ~depth:1 t (ast_basename t) v }
-     | 24 ->
-       { opam with
-         patches =
-           ast_map_list
-             ~depth:1
-             t
-             (fun x ->
-                let a, b = ast_option_pair x in
-                ast_basename t a, ast_opt_filter t b)
-             v
-       }
-     | 25 -> { opam with build_env = ast_map_list ~depth:2 t (ast_env_binding t) v }
-     | 26 -> { opam with features = ast_map_list ~depth:1 t (ast_feature t) v }
-     | 27 ->
-       { opam with
-         messages =
-           ast_map_list
-             ~depth:1
-             t
-             (fun x ->
-                let a, b = ast_option_pair x in
-                ast_string_tr t a, ast_opt_filter t b)
-             v
-       }
-     | 28 ->
-       { opam with
-         post_messages =
-           ast_map_list
-             ~depth:1
-             t
-             (fun x ->
-                let a, b = ast_option_pair x in
-                ast_string_tr t a, ast_opt_filter t b)
-             v
-       }
-     | 29 -> { opam with depexts = ast_depexts t v }
-     | 30 ->
-       { opam with
-         libraries =
-           ast_map_list
-             ~depth:1
-             t
-             (fun x ->
-                let a, b = ast_option_pair x in
-                ast_string t a, ast_opt_filter t b)
-             v
-       }
-     | 31 ->
-       { opam with
-         syntax =
-           ast_map_list
-             ~depth:1
-             t
-             (fun x ->
-                let a, b = ast_option_pair x in
-                ast_string t a, ast_opt_filter t b)
-             v
-       }
-     | 33 ->
-       { opam with
-         pin_depends =
-           ast_map_list
-             ~depth:2
-             t
-             (ast_pair
-                t
-                (fun a -> ast_try t OpamPackage.of_string (ast_string t a))
-                (ast_url t))
-             v
-       }
-     | 34 ->
-       { opam with
-         extra_files =
-           Some (ast_map_list ~depth:2 t (ast_pair t (ast_basename t) (ast_hash t)) v)
-       }
-     | 36 -> { opam with ocaml_version = Some (ast_ocaml_version t v) }
-     | 37 -> { opam with os = ast_os_constraint t v }
-     | 38 -> { opam with descr = Some (OpamFile.Descr.create (ast_string_tr t v)) }
-     | 39 ->
-       let parse_opt_basename = function
-         | [] -> None
-         | [ x ] -> Some (ast_basename t x)
-         | _ -> field_error t "expected basename"
-       in
-       { opam with
-         extra_sources =
-           ast_map_list
-             ~depth:2
-             t
-             (fun item ->
-                let (u, b), h =
-                  ast_pair
-                    t
-                    (fun a ->
-                       let u, bs = ast_option_pair a in
-                       ast_url t u, parse_opt_basename bs)
-                    (ast_hash t)
-                    item
-                in
-                let base =
-                  match b with
-                  | Some b -> b
-                  | None -> OpamUrl.basename u
-                in
-                base, OpamFile.URL.create ~checksum:[ h ] u)
-             v
-       }
-     | _ ->
-       Code_error.raise "Unexpected rare opam field key_id" [ "key_id", Dyn.int key_id ])
-;;
-
-let bad_format_file filename msg =
-  raise (OpamFile.Bad_format (Some (loc_of_filename filename), msg))
+let synopsis_of_descr s =
+  match String.lsplit2 s ~on:'\n' with
+  | None -> String.trim s
+  | Some (head, _) -> String.trim head
 ;;
 
 type opam_state =
@@ -1522,30 +1315,124 @@ type opam_state =
   ; mutable opam_version : string option
   ; mutable opam_version_2_1 : bool
   ; mutable synopsis : string option
-  ; mutable descr_body : string option
-  ; mutable maintainer : string list
-  ; mutable author : string list
-  ; mutable author_fallback : string list option
-  ; mutable license : string list
+  ; mutable descr_synopsis : string option
   ; mutable tags : string list
-  ; mutable homepage : string list
-  ; mutable doc : string list
-  ; mutable bug_reports : string list
   ; mutable depends : OpamFilter.filtered_formula
   ; mutable depopts : OpamFilter.filtered_formula
   ; mutable conflicts : OpamFilter.filtered_formula
   ; mutable available : OpamFilter.t
+  ; mutable ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option
+  ; mutable os : (bool * string) OpamFormula.formula
   ; mutable build : OpamFile.command list
   ; mutable install : OpamFile.command list
-  ; mutable dev_repo : OpamUrl.t option
   ; mutable url : OpamFile.URL.t option
-  ; mutable extensions : value String.Map.t
+  ; mutable x_subpath : value option
+  ; mutable x_locked : value option
   ; mutable extra_sources : (string * OpamFile.URL.t) list
   ; mutable format_errors : (string * OpamFile.bad_format) list
   ; mutable trap_exceptions : bool
   ; mutable cur_key_id : int
   ; mutable cur_val_start : int
   }
+
+let parse_rare_field (t : Lexer.t) (st : opam_state) key_id : unit =
+  let opam = st.rare_opam in
+  match key_id with
+  | 20 | 22 | 26 | 27 | 28 | 30 | 31 | 34 | 35 | 40 | 41 -> skip_value t
+  | _ ->
+    let v = parse_value_null_pos t in
+    (match key_id with
+     | 0 -> st.rare_opam <- { opam with name = Some (ast_pkgname t v) }
+     | 1 ->
+       st.rare_opam
+       <- { opam with
+            version = Some (ast_try t OpamPackage.Version.of_string (ast_string_tr t v))
+          }
+     | 15 ->
+       st.rare_opam
+       <- { opam with conflict_class = ast_map_list ~depth:1 t (ast_pkgname t) v }
+     | 17 ->
+       let flags =
+         ast_map_list ~depth:1 t (fun x -> OpamFile.pkg_flag_of_string (ast_ident t x)) v
+         |> List.filter ~f:(function
+           | OpamFile.Pkgflag_Unknown _ -> false
+           | _ -> true)
+       in
+       st.rare_opam
+       <- { opam with flags = Stdlib.List.sort_uniq Stdlib.compare (flags @ opam.flags) }
+     | 18 ->
+       st.rare_opam <- { opam with env = ast_map_list ~depth:2 t (ast_env_binding t) v }
+     | 23 ->
+       st.rare_opam <- { opam with substs = ast_map_list ~depth:1 t (ast_basename t) v }
+     | 24 ->
+       st.rare_opam
+       <- { opam with
+            patches =
+              ast_map_list
+                ~depth:1
+                t
+                (fun x ->
+                   let a, b = ast_option_pair x in
+                   ast_basename t a, ast_opt_filter t b)
+                v
+          }
+     | 25 ->
+       st.rare_opam
+       <- { opam with build_env = ast_map_list ~depth:2 t (ast_env_binding t) v }
+     | 29 -> st.rare_opam <- { opam with depexts = ast_depexts t v }
+     | 33 ->
+       st.rare_opam
+       <- { opam with
+            pin_depends =
+              ast_map_list
+                ~depth:2
+                t
+                (ast_pair
+                   t
+                   (fun a -> ast_try t OpamPackage.of_string (ast_string t a))
+                   (ast_url t))
+                v
+          }
+     | 36 -> st.ocaml_version <- Some (ast_ocaml_version t v)
+     | 37 -> st.os <- ast_os_constraint t v
+     | 38 -> st.descr_synopsis <- Some (synopsis_of_descr (ast_string_tr t v))
+     | 39 ->
+       let parse_opt_basename = function
+         | [] -> None
+         | [ x ] -> Some (ast_basename t x)
+         | _ -> field_error t "expected basename"
+       in
+       st.rare_opam
+       <- { opam with
+            extra_sources =
+              ast_map_list
+                ~depth:2
+                t
+                (fun item ->
+                   let (u, b), h =
+                     ast_pair
+                       t
+                       (fun a ->
+                          let u, bs = ast_option_pair a in
+                          ast_url t u, parse_opt_basename bs)
+                       (ast_hash t)
+                       item
+                   in
+                   let base =
+                     match b with
+                     | Some b -> b
+                     | None -> OpamUrl.basename u
+                   in
+                   base, OpamFile.URL.create ~checksum:[ h ] u)
+                v
+          }
+     | _ ->
+       Code_error.raise "Unexpected rare opam field key_id" [ "key_id", Dyn.int key_id ])
+;;
+
+let bad_format_file filename msg =
+  raise (OpamFile.Bad_format (Some (loc_of_filename filename), msg))
+;;
 
 let[@inline] is_seen (st : opam_state) key_id =
   if key_id < 30
@@ -1692,24 +1579,19 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; opam_version = None
     ; opam_version_2_1 = false
     ; synopsis = None
-    ; descr_body = None
-    ; maintainer = []
-    ; author = []
-    ; author_fallback = None
-    ; license = []
+    ; descr_synopsis = None
     ; tags = []
-    ; homepage = []
-    ; doc = []
-    ; bug_reports = []
     ; depends = OpamFormula.Empty
     ; depopts = OpamFormula.Empty
     ; conflicts = OpamFormula.Empty
     ; available = OpamFilter.FBool true
+    ; ocaml_version = None
+    ; os = Empty
     ; build = []
     ; install = []
-    ; dev_repo = None
     ; url = None
-    ; extensions = String.Map.empty
+    ; x_subpath = None
+    ; x_locked = None
     ; extra_sources = []
     ; format_errors = []
     ; trap_exceptions = false
@@ -1735,9 +1617,16 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
              let val_start = t.stop_pos in
              Lexer.next t;
              if key_id = 45
-             then (
-               let k = Bytes.sub_string_unchecked buf ~pos:item_start ~len:item_len in
-               st.extensions <- String.Map.set st.extensions k (parse_value_ast t))
+             then
+               if
+                 item_len = 9
+                 && Bytes.equal_string_unchecked buf ~pos:item_start ~len:9 "x-subpath"
+               then st.x_subpath <- Some (parse_value_ast t)
+               else if
+                 item_len = 8
+                 && Bytes.equal_string_unchecked buf ~pos:item_start ~len:8 "x-locked"
+               then st.x_locked <- Some (parse_value_ast t)
+               else skip_value t
              else if key_id = 42
              then parse_opam_version_field t st ~is_first ~item_start ~val_start
              else if key_id < 0 || key_id >= 42 || is_seen st key_id
@@ -1756,15 +1645,8 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                st.cur_val_start <- val_start;
                match key_id with
                | 2 -> st.synopsis <- Some (expect_stripped_string t)
-               | 3 -> st.descr_body <- Some (expect_stripped_string t)
-               | 4 -> st.maintainer <- parse_list_depth1 t expect_string
-               | 5 -> st.author <- parse_list_depth1 t expect_string
-               | 6 -> st.author_fallback <- Some (parse_list_depth1 t expect_string)
-               | 7 -> st.license <- parse_list_depth1 t expect_string
+               | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 32 -> skip_value t
                | 8 -> st.tags <- parse_list_depth1 t expect_string
-               | 9 -> st.homepage <- parse_list_depth1 t expect_string
-               | 10 -> st.doc <- parse_list_depth1 t expect_string
-               | 11 -> st.bug_reports <- parse_list_depth1 t expect_string
                | 12 -> st.depends <- parse_pkg_formula ~conj:true t
                | 13 -> st.depopts <- parse_pkg_formula ~conj:false t
                | 14 -> st.conflicts <- parse_pkg_formula ~conj:false t
@@ -1786,8 +1668,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                  st.available <- f
                | 19 -> st.build <- parse_commands t
                | 21 -> st.install <- parse_commands t
-               | 32 -> st.dev_repo <- Some (parse_url_tok None t)
-               | _ -> st.rare_opam <- parse_rare_field t key_id st.rare_opam))
+               | _ -> parse_rare_field t st key_id))
            else (
              match t.kind with
              | Lbrace | String | String_triple | String_slow ->
@@ -1821,30 +1702,11 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
         v_opt;
       Option.value v_opt ~default:OpamFile.OPAM.format_version
   in
-  let author =
-    match st.author_fallback with
-    | None -> st.author
-    | Some af ->
-      if List.is_empty st.author
-      then af
-      else (
-        st.format_errors
-        <- ("author", (Some (loc_of_filename filename), "multiple \"authors:\" fields"))
-           :: st.format_errors;
-        st.author)
-  in
   let base = st.rare_opam in
-  let descr =
-    match base.descr with
-    | Some _ as d -> d
-    | None ->
-      (match st.synopsis, st.descr_body with
-       | None, None -> None
-       | s, b ->
-         Some
-           (OpamFile.Descr.make
-              ~synopsis:(Option.value s ~default:"")
-              ~body:(Option.value b ~default:"")))
+  let synopsis =
+    match st.descr_synopsis with
+    | Some _ as s -> s
+    | None -> st.synopsis
   in
   let depopts =
     if not (is_seen st 13)
@@ -1856,13 +1718,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     then st.conflicts
     else OpamFile.OPAM.cleanup_conflicts opam_version st.conflicts
   in
-  let dev_repo =
-    match st.dev_repo with
-    | None -> None
-    | Some u ->
-      let u' = OpamFile.OPAM.cleanup_dev_repo opam_version u in
-      if u' == u then st.dev_repo else Some u'
-  in
   let extra_sources =
     match st.extra_sources with
     | [] -> base.extra_sources
@@ -1872,6 +1727,10 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
   let flags = OpamFile.OPAM.flags_of_tags ~init:base.flags st.tags in
   OpamFile.OPAM.post_parse
     ~filename
+    ~ocaml_version:st.ocaml_version
+    ~os:st.os
+    ~x_subpath:st.x_subpath
+    ~x_locked:st.x_locked
     { base with
       opam_version
     ; depends = st.depends
@@ -1882,17 +1741,8 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; build = st.build
     ; install = st.install
     ; extra_sources
-    ; dev_repo
-    ; maintainer = st.maintainer
-    ; author
-    ; license = st.license
-    ; tags = st.tags
-    ; homepage = st.homepage
-    ; doc = st.doc
-    ; bug_reports = st.bug_reports
-    ; extensions = st.extensions
     ; url = st.url
-    ; descr
+    ; synopsis
     ; format_errors = st.format_errors
     }
 ;;

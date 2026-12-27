@@ -389,8 +389,7 @@ module Exclusions = struct
   ;;
 
   let matcher l =
-    let re = lazy (Re.compile (Re.whole_string (Re.alt (List.map l ~f:Re.Posix.re)))) in
-    fun name -> Re.execp (Lazy.force re) name
+    Re.execp (Re.compile (Re.whole_string (Re.alt (List.map l ~f:Re.Posix.re))))
   ;;
 
   let is_excluded_dir_name = matcher names
@@ -451,6 +450,12 @@ let%expect_test "watch exclusion patterns" =
   test "dir/_esy.ml";
   test "_darcs";
   test "dir/_darcs/patches";
+  test "_darcs_foo";
+  test "dir/_darcs.ml";
+  test "file~";
+  test "dir/file~";
+  test "dir~/file";
+  test "file~1";
   [%expect
     {|
     should_exclude(file.ml) = false
@@ -496,6 +501,12 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(dir/_esy.ml) = false
     should_exclude(_darcs) = true
     should_exclude(dir/_darcs/patches) = true
+    should_exclude(_darcs_foo) = false
+    should_exclude(dir/_darcs.ml) = false
+    should_exclude(file~) = true
+    should_exclude(dir/file~) = true
+    should_exclude(dir~/file) = false
+    should_exclude(file~1) = false
     |}]
 ;;
 
@@ -509,16 +520,42 @@ let%expect_test "excluded names" =
   in
   List.iter
     ~f:test
-    [ "file.ml"; ".git"; "_opam"; ".#file"; "#file#"; "file~"; "4913"; "#12345" ];
+    [ "file.ml"
+    ; ".git"
+    ; ".gitignore"
+    ; ".hg"
+    ; "_darcs"
+    ; "_esy"
+    ; "_opam"
+    ; "_opam_foo"
+    ; ".#file"
+    ; "#file#"
+    ; "#file"
+    ; "file~"
+    ; "file~1"
+    ; "4913"
+    ; "4913.ml"
+    ; "84913"
+    ; "#12345"
+    ];
   [%expect
     {|
     file.ml: dir = false, file = false
     .git: dir = true, file = true
+    .gitignore: dir = false, file = false
+    .hg: dir = true, file = true
+    _darcs: dir = true, file = true
+    _esy: dir = true, file = true
     _opam: dir = true, file = true
+    _opam_foo: dir = false, file = false
     .#file: dir = true, file = true
     #file#: dir = false, file = true
+    #file: dir = false, file = false
     file~: dir = false, file = true
+    file~1: dir = false, file = false
     4913: dir = false, file = true
+    4913.ml: dir = false, file = false
+    84913: dir = false, file = false
     #12345: dir = false, file = false
     |}]
 ;;

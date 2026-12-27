@@ -61,7 +61,35 @@ reusing the listing of lib:
   Success
   $ wait_for_watch_build_summary 3
 
+BUG: A directory whose name matches a file-only watcher exclusion (such as
+"dir~", "#dir#", or "4913") is not skipped by `is_excluded_dir_name`, yet the
+file watcher drops its deletion event, leaving a stale parent directory listing:
+
+  $ mkdir "../dep/lib/dir~"
+  $ touch "../dep/lib/dir~/x.ml"
+  $ touch ../dep/lib/d.ml
+  $ with_timeout dune rpc flush-file-watcher --wait
+  $ build "$target"
+  Success
+  $ wait_for_watch_build_summary 4
+
+  $ rm -rf "../dep/lib/dir~"
+  $ touch ../dep/e.ml
+  $ with_timeout dune rpc flush-file-watcher --wait
+  $ build "$target"
+  Failure
+  [1]
+  $ wait_for_watch_build_summary 5
+
   $ stop_dune
   Success, waiting for filesystem changes...
   Success, waiting for filesystem changes...
   Success, waiting for filesystem changes...
+  Success, waiting for filesystem changes...
+  File "dune.lock/foo.pkg", line 5, characters 3-182:
+  5 |    file://$TESTCASE_ROOT/project/../dep)))
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Unable to read
+  $TESTCASE_ROOT/project/../dep/lib/dir~
+  stat($TESTCASE_ROOT/project/../dep/lib/dir~): No such file or directory
+  Had 1 error, waiting for filesystem changes...

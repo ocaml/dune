@@ -502,7 +502,7 @@ let move_real_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t
         then rename_optional_file ~src:(map_real_path t target) ~dst:target)
       ~dir:(fun target ->
         let src_dir = map_real_path t target in
-        (match Path.Untracked.stat (Path.build target) with
+        (match Path.Untracked.lstat (Path.build target) with
          | Error (Unix.ENOENT, _, _) -> ()
          | Error e ->
            User_error.raise

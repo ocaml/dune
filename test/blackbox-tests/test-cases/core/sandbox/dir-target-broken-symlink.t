@@ -19,6 +19,8 @@ present at the destination in _build instead of failing with raw rename ENOTDIR.
   2 |  (targets (dir d))
   3 |  (deps (sandbox always))
   4 |  (action (system "mkdir d && ln -s nonexistent ../../../default/d")))
-  Error:
-  rename(_build/.sandbox/$HASH/default/d): Not a directory
+  Error: Target _build/default/d of kind "symbolic link" already exists in the
+  build directory
+  Hint: delete this file manually or check the permissions of the parent
+  directory of this file
   [1]

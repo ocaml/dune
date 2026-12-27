@@ -190,7 +190,7 @@ let hex = ['0'-'9' 'a'-'f' 'A'-'F']
 let ichar = alpha | digit | ['_' '-']
 let id = ichar* alpha ichar*
 let ident = (id | '_') ('+' (id | '_'))* (':' id)?
-let int = '-'? ['0'-'9' '_']+
+let int = '-'? ['0'-'9'] ['0'-'9' '_']*
 
 rule token t = parse
 | space+ | eol | '#' [^ '\n']* { token t lexbuf }
@@ -232,8 +232,11 @@ rule token t = parse
 | int {
     let sp = lexbuf.lex_start_pos in
     let len = lexbuf.lex_curr_pos - sp in
-    record t lexbuf Int;
-    t.int_val <- int_of_string (Bytes.sub_string lexbuf.lex_buffer sp len)
+    match int_of_string_opt (Bytes.sub_string lexbuf.lex_buffer sp len) with
+    | Some n ->
+      record t lexbuf Int;
+      t.int_val <- n
+    | None -> error t lexbuf "integer overflow"
   }
 | ident { record t lexbuf Ident_scoped }
 | eof { record t lexbuf Eof }

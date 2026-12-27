@@ -320,13 +320,13 @@ let%expect_test "bug: lexer int rule steals _ and raises uncaught Failure" =
    | exception exn -> Printf.printf "parse x: _: EXN %s\n" (Printexc.to_string exn));
   [%expect
     {|
-    underscore: EXN Failure("int_of_string")
-    underscore-zero: EXN Failure("int_of_string")
-    underscore-one: EXN Failure("int_of_string")
-    double-underscore: EXN Failure("int_of_string")
-    minus-underscore: EXN Failure("int_of_string")
-    int-overflow: EXN Failure("int_of_string")
-    parse x: _: EXN Failure("int_of_string")
+    underscore: OK _
+    underscore-zero: Parse_error Parse error
+    underscore-one: Parse_error Parse error
+    double-underscore: Parse_error Parse error
+    minus-underscore: Parse_error '-' is not a valid token
+    int-overflow: Parse_error integer overflow
+    parse x: _: OK x: _
     |}]
 ;;
 

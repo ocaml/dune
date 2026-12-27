@@ -278,26 +278,6 @@ let store_artifacts ~mode ~rule_digest targets : Store_artifacts_result.t Fiber.
 module File_restore = struct
   exception E of Digest.t Targets.Produced.t Restore_result.t
 
-  module Unwind : sig
-    type t
-
-    val make : unit -> t
-    val push : t -> (unit -> unit) -> unit
-    val unwind : t -> unit
-  end = struct
-    type t = (unit -> unit) list ref
-
-    let make () = ref []
-    let push t f = t := f :: !t
-
-    let unwind t =
-      List.iter !t ~f:(fun f ->
-        try f () with
-        | _ -> ());
-      t := []
-    ;;
-  end
-
   let hardlink ~src ~dst =
     try link_even_if_there_are_too_many_links_already ~src ~dst with
     | Unix.Unix_error (Unix.ENOENT, _, _) -> raise_notrace (E Not_found_in_cache)
@@ -323,32 +303,42 @@ module File_restore = struct
   ;;
 
   let create_all_or_none (mode : Mode.t) (artifacts : _ Targets.Produced.t) =
-    let unwind = Unwind.make () in
+    let created_files = ref [] in
+    let created_dirs = ref [] in
     let rec mk_dir (dir : Path.Local.t) =
-      (match Path.Local.parent dir with
-       | Some parent when not (Path.Local.is_root parent) -> mk_dir parent
-       | Some _ | None -> ());
-      let path = Path.build (Path.Build.append_local artifacts.root dir) in
-      if not (Fpath.exists (Path.to_string path))
-      then (
-        (try Path.mkdir_p path with
-         | Unix.Unix_error _ as exn -> raise_notrace (E (Error exn)));
-        Unwind.push unwind (fun () -> Unix.rmdir (Path.to_string path)))
+      let path = Path.Build.append_local artifacts.root dir |> Path.Build.to_string in
+      match Fpath.mkdir path with
+      | `Created -> created_dirs := path :: !created_dirs
+      | `Already_exists -> ()
+      | `Missing_parent_directory ->
+        (match Path.Local.parent dir with
+         | Some parent when not (Path.Local.is_root parent) ->
+           mk_dir parent;
+           mk_dir dir
+         | Some _ | None ->
+           raise_notrace (E (Error (Unix.Unix_error (Unix.ENOENT, "mkdir", path)))))
+      | exception (Unix.Unix_error _ as exn) -> raise_notrace (E (Error exn))
     in
     let mk_file file file_digest =
       let target = Path.Build.append_local artifacts.root file in
       let dst = Path.build target in
       let src = Layout.file_path ~file_digest in
-      (* Registered before the restore, so that a restore that fails partway
-         does not leave a partial file behind. *)
-      Unwind.push unwind (fun () -> Fpath.unlink_no_err (Path.Build.to_string target));
       match mode with
-      | Hardlink -> hardlink ~src ~dst
-      | Copy -> copy ~src ~dst
+      | Hardlink ->
+        hardlink ~src ~dst;
+        created_files := Path.Build.to_string target :: !created_files
+      | Copy ->
+        (* Registered before the copy, so that a copy that fails partway does
+           not leave a partial file behind. *)
+        created_files := Path.Build.to_string target :: !created_files;
+        copy ~src ~dst
     in
     try Targets.Produced.iteri artifacts ~f:mk_file ~d:mk_dir with
     | exn ->
-      Unwind.unwind unwind;
+      List.iter !created_files ~f:Fpath.unlink_no_err;
+      List.iter !created_dirs ~f:(fun dir ->
+        try Unix.rmdir dir with
+        | _ -> ());
       reraise exn
   ;;
 end

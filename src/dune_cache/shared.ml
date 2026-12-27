@@ -379,28 +379,28 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
          result))
 ;;
 
-let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
-  : (Digest.t Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
-  =
-  let* () = Fiber.return () in
-  let restore () = restore_artifacts ~mode ~rule_digest ~target_dir:targets.root in
-  let+ result =
-    match (mode : Mode.t) with
-    | Hardlink ->
-      (* In [Hardlink] mode a restore is a few fast system calls, and the
-         fallback for [EMLINK] uses [Temp], which is not thread safe. *)
-      Fiber.return (restore ())
-    | Copy ->
-      (* Background threads must not force a shared lazy value concurrently.
-         Force the cache directory paths here before handing off to the thread
-         pool. *)
-      ignore (Lazy.force Layout.metadata_storage_dir : Path.t);
-      ignore (Lazy.force Layout.file_storage_dir : Path.t);
-      Dune_scheduler.Scheduler.async_exn restore
+let on_miss ~rule_digest ~targets (reason : Miss_reason.t) =
+  let always_emit =
+    match reason with
+    | Error _ | Rerunning_for_reproducibility_check -> true
+    | _ -> false
   in
-  match result with
-  | Not_found_in_cache -> Hit_or_miss.Miss Miss_reason.Not_found_in_cache
-  | Error exn -> Miss (Error (Printexc.to_string exn))
+  let event () =
+    let reason = Miss_reason.to_string reason in
+    let head = Targets.Validated.head targets in
+    let rule_digest = Dune_digest.to_string rule_digest in
+    Dune_trace.Event.Cache.shared (`Miss reason) ~rule_digest ~head
+  in
+  if always_emit
+  then Dune_trace.always_emit (event ())
+  else Dune_trace.emit ~buffered:true Cache event;
+  None
+;;
+
+let on_restore_result ~rule_digest ~targets = function
+  | Restore_result.Not_found_in_cache ->
+    on_miss ~rule_digest ~targets Miss_reason.Not_found_in_cache
+  | Error exn -> on_miss ~rule_digest ~targets (Error (Printexc.to_string exn))
   | Restored artifacts ->
     (* it's a small departure from the general "debug cache" semantics that
        we're also printing successes, but it can be useful to see successes
@@ -412,46 +412,41 @@ let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Vali
         `Hit
         ~rule_digest:(Dune_digest.to_string rule_digest)
         ~head);
-    Hit_or_miss.Hit artifacts
+    Some artifacts
 ;;
 
-let lookup_impl ~rule_digest ~targets =
-  match !config with
-  | Disabled -> Fiber.return (Hit_or_miss.Miss Miss_reason.Cache_disabled)
-  | Enabled { storage_mode = mode; reproducibility_check } ->
-    if Shared_cache_config.Reproducibility_check.sample reproducibility_check
-    then
-      (* CR-someday amokhov: Here we re-execute the rule, as in Jenga. To make
-          [check_probability] more meaningful, we could first make sure that
-          the shared cache actually does contain an entry for [rule_digest]. *)
-      Fiber.return (Hit_or_miss.Miss Miss_reason.Rerunning_for_reproducibility_check)
-    else try_to_restore_from_shared_cache ~mode ~rule_digest ~targets
+let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
+  : Digest.t Targets.Produced.t option Fiber.t
+  =
+  let restore () = restore_artifacts ~mode ~rule_digest ~target_dir:targets.root in
+  match (mode : Mode.t) with
+  | Hardlink -> Fiber.return (on_restore_result ~rule_digest ~targets (restore ()))
+  | Copy ->
+    (* Background threads must not force a shared lazy value concurrently.
+       Force the cache directory paths here before handing off to the thread
+       pool. *)
+    ignore (Lazy.force Layout.metadata_storage_dir : Path.t);
+    ignore (Lazy.force Layout.file_storage_dir : Path.t);
+    Dune_scheduler.Scheduler.async_exn restore >>| on_restore_result ~rule_digest ~targets
 ;;
 
 let lookup ~can_go_in_shared_cache ~rule_digest ~targets
   : Digest.t Targets.Produced.t option Fiber.t
   =
-  (if can_go_in_shared_cache
-   then lookup_impl ~rule_digest ~targets
-   else Fiber.return (Hit_or_miss.Miss Miss_reason.Cannot_go_in_shared_cache))
-  >>| function
-  | Hit result -> Some result
-  | Miss (reason : Miss_reason.t) ->
-    let always_emit =
-      match reason with
-      | Error _ | Rerunning_for_reproducibility_check -> true
-      | _ -> false
-    in
-    let event () =
-      let reason = Miss_reason.to_string reason in
-      let head = Targets.Validated.head targets in
-      let rule_digest = Dune_digest.to_string rule_digest in
-      Dune_trace.Event.Cache.shared (`Miss reason) ~rule_digest ~head
-    in
-    if always_emit
-    then Dune_trace.always_emit (event ())
-    else Dune_trace.emit ~buffered:true Cache event;
-    None
+  if not can_go_in_shared_cache
+  then Fiber.return (on_miss ~rule_digest ~targets Miss_reason.Cannot_go_in_shared_cache)
+  else (
+    match !config with
+    | Disabled -> Fiber.return (on_miss ~rule_digest ~targets Miss_reason.Cache_disabled)
+    | Enabled { storage_mode = mode; reproducibility_check } ->
+      if Shared_cache_config.Reproducibility_check.sample reproducibility_check
+      then
+        (* CR-someday amokhov: Here we re-execute the rule, as in Jenga. To make
+           [check_probability] more meaningful, we could first make sure that
+           the shared cache actually does contain an entry for [rule_digest]. *)
+        Fiber.return
+          (on_miss ~rule_digest ~targets Miss_reason.Rerunning_for_reproducibility_check)
+      else try_to_restore_from_shared_cache ~mode ~rule_digest ~targets)
 ;;
 
 (* If this function fails to store the rule to the shared cache, it returns

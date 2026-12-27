@@ -29,6 +29,7 @@ Now break the symlink:
   4 |  (action (with-stdout-to out (run cat "$TESTCASE_ROOT/external/link"))))
   Error: File unavailable:
   $TESTCASE_ROOT/external/link
+  Broken symbolic link
   [1]
 
 A fresh build reports the broken symbolic link:

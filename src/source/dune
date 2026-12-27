@@ -5,6 +5,7 @@
   dune_engine
   dune_lang
   dune_pkg
+  dune_scheduler
   re
   dune_rpc
   dune_trace

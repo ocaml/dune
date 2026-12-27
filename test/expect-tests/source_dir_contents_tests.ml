@@ -47,6 +47,6 @@ let%expect_test "mixed directory entries" =
       print_filenames "dirs" (Filename.Array.Map.keys (Dir_contents.dirs contents)));
   [%expect
     {|
-    files: #autosave#, 4913, a.ml, broken-link, file-link
+    files: a.ml, broken-link, file-link
     dirs: .git, dir, dir-link |}]
 ;;

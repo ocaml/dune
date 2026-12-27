@@ -9,6 +9,10 @@ val standard_watch_exclusions : string list
     with this name. *)
 val is_excluded_name : string -> bool
 
+(** Whether the file watcher treats this directory entry name as a temporary
+    file or directory (excluding VCS and package-manager directories). *)
+val is_temp_name : string -> bool
+
 (** Create a new file watcher. *)
 val create
   :  ?fsevents_debounce:Time.Span.t

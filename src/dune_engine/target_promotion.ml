@@ -54,29 +54,31 @@ let promote_target_if_not_up_to_date
   let open Fiber.O in
   (* It is OK to use [Fs_memo.Untracked.file_digest] here because below we use
      the tracked [Fs_memo.file_digest] to subscribe to the promotion result. *)
-  let* promoted =
-    match
-      Fs_memo.Untracked.file_digest (In_source_dir dst)
-      |> Dune_digest.Digest_result.to_option
-    with
-    | Some dst_digest when Digest.equal src_digest dst_digest ->
-      (* CR-someday amokhov: We skip promotion if [src_digest = dst_digest] but
-         this only works if [src] has no artifact substitution placeholders.
-         Artifact substitution changes [dst]'s contents and digest, which makes
-         this equality check ineffective. As a result, Dune currently executes
-         [promote_source] on all such targets on every start-up. We should fix
-         this, perhaps, by making artifact substitution a field of [promote]. *)
-      Fiber.return false
-    | _ ->
-      Dune_trace.emit Promote (fun () -> Dune_trace.Event.Promote.promote src dst);
-      if promote_until_clean then To_delete.add dst;
-      (* The file in the build directory might be read-only if it comes from the
-         shared cache. However, we want the file in the source tree to be
-         writable by the user, so we explicitly set the user writable bit. *)
-      let chmod = Permissions.add Permissions.write in
-      let+ () = promote_source ~chmod ~delete_dst_if_it_is_a_directory:true ~src ~dst in
-      true
-  in
+  match
+    Fs_memo.Untracked.file_digest (In_source_dir dst)
+    |> Dune_digest.Digest_result.to_option
+  with
+  | Some dst_digest when Digest.equal src_digest dst_digest ->
+    (* CR-someday amokhov: We skip promotion if [src_digest = dst_digest] but
+       this only works if [src] has no artifact substitution placeholders.
+       Artifact substitution changes [dst]'s contents and digest, which makes
+       this equality check ineffective. As a result, Dune currently executes
+       [promote_source] on all such targets on every start-up. We should fix
+       this, perhaps, by making artifact substitution a field of [promote]. *)
+    Fiber.return false
+  | _ ->
+    Dune_trace.emit Promote (fun () -> Dune_trace.Event.Promote.promote src dst);
+    if promote_until_clean then To_delete.add dst;
+    (* The file in the build directory might be read-only if it comes from the
+       shared cache. However, we want the file in the source tree to be
+       writable by the user, so we explicitly set the user writable bit. *)
+    let chmod = Permissions.add Permissions.write in
+    let+ () = promote_source ~chmod ~delete_dst_if_it_is_a_directory:true ~src ~dst in
+    true
+;;
+
+let subscribe_to_promoted_target ~dst ~promoted =
+  let open Fiber.O in
   let+ dst_digest_result =
     Memo.run (Fs_memo.file_digest ~force_update:promoted (In_source_dir dst))
   in
@@ -175,19 +177,34 @@ let promote ~(targets : _ Targets.Produced.t) ~(promote : Rule.Promote.t) ~promo
       | Until_clean -> true
       | Unlimited -> false
     in
-    Targets.Produced.all_files_seq targets
-    |> Fiber.parallel_iter_seq ~f:(fun (src, src_digest) ->
-      match selected_for_promotion src with
-      | false -> Fiber.return ()
-      | true ->
-        let dst = relocate src in
-        let src = Path.Build.append_local targets.root src in
-        promote_target_if_not_up_to_date
-          ~src
-          ~src_digest
-          ~dst
-          ~promote_source
-          ~promote_until_clean)
+    let files =
+      Targets.Produced.all_files_seq targets
+      |> Seq.filter_map ~f:(fun (src, src_digest) ->
+        match selected_for_promotion src with
+        | false -> None
+        | true -> Some (Path.Build.append_local targets.root src, src_digest, relocate src))
+      |> List.of_seq
+    in
+    (* Workaround for an underlying [Fs_memo] bug: subscribing to a promoted
+       file via [Fs_memo.file_digest] registers a file-watcher watch on its
+       parent directory, so interleaving file writes with subscriptions can
+       race and emit spurious self-inflicted file-watcher events for sibling
+       targets in newly created directories. Finish all promotions before
+       subscribing to their digests. *)
+    let* promoted_files =
+      Fiber.parallel_map files ~f:(fun (src, src_digest, dst) ->
+        let+ promoted =
+          promote_target_if_not_up_to_date
+            ~src
+            ~src_digest
+            ~dst
+            ~promote_source
+            ~promote_until_clean
+        in
+        dst, promoted)
+    in
+    Fiber.parallel_iter promoted_files ~f:(fun (dst, promoted) ->
+      subscribe_to_promoted_target ~dst ~promoted)
   in
   (* There can be some files or directories left over from earlier builds, so we
      need to remove them from [targets]. *)

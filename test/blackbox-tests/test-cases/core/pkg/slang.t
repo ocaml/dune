@@ -77,6 +77,27 @@ Tests for has_undefined_var:
   $ test_action '(run echo (if (has_undefined_var (when %{pkg-self:not_a_variable} foo)) foo bar))'
   foo
 
+Compound blangs (not, and, or) containing slang forms inside a slang context
+such as catch_undefined_var currently fail to decode:
+  $ test_action '(run echo (catch_undefined_var (not (has_undefined_var %{pkg-self:name})) false))'
+  File "dune.lock/test.pkg", line 2, characters 45-81:
+  2 | (install (run echo (catch_undefined_var (not (has_undefined_var %{pkg-self:name})) false)))
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Unexpected list
+  [1]
+  $ test_action '(run echo (catch_undefined_var (not (has_undefined_var %{pkg-self:not_a_variable})) false))'
+  File "dune.lock/test.pkg", line 2, characters 45-91:
+  2 | (install (run echo (catch_undefined_var (not (has_undefined_var %{pkg-self:not_a_variable})) false)))
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Unexpected list
+  [1]
+  $ test_action '(run echo (catch_undefined_var (and (has_undefined_var %{pkg-self:not_a_variable}) true) false))'
+  File "dune.lock/test.pkg", line 2, characters 45-91:
+  2 | (install (run echo (catch_undefined_var (and (has_undefined_var %{pkg-self:not_a_variable}) true) false)))
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Unexpected list
+  [1]
+
 Test conversion from blang to string:
   $ test_action '(run echo (and (= (concat foo bar) foobar)))'
   true

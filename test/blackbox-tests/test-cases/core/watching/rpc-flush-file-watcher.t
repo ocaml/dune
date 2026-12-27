@@ -77,6 +77,10 @@ the test can query the server without racing its startup.
   Error: flush-file-watcher is only available in watch mode
   [1]
 
+  $ with_timeout dune rpc simulate-file-watcher-queue-overflow --wait
+  Error: queue overflow simulation is only available in watch mode
+  [1]
+
   $ touch "$RELEASE"
   $ if wait_for_pid_to_exit_with_timeout "$BATCH_PID" 200; then
   >   wait "$BATCH_PID"

@@ -7,7 +7,7 @@ We shouldn't copy files that aren't sources
   $ cd $src
 
 Should we include node_modules in this list?
-  $ mkdir .git .hg _darcs _esy _opam _build .#dir node_modules
+  $ mkdir .git .hg _darcs _esy _opam _build .#dir dir~ node_modules
 
 We include an empty file because of a bug that prevents us from copying empty directories
   $ find . -type d -exec touch {}/file \;

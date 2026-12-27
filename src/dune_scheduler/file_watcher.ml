@@ -365,14 +365,15 @@ module Exclusions = struct
     ; {|\.git|}
     ; {|\.hg|}
     ; {|_darcs|}
-    ; {|\.#.*|} (* Such files can be created by Emacs and also Dune itself. *)
+    ; {|\.#[^/]*|} (* Such files can be created by Emacs and also Dune itself. *)
     ]
   ;;
 
-  (* Names of files only. *)
+  (* Names of files only (descendants under a matching directory are not
+     excluded, though events on the directory itself still are). *)
   let file_names =
-    [ {|.*~|}
-    ; {|#[^#]*#|} (* Emacs autosave files *)
+    [ {|[^/]*~|}
+    ; {|#[^#/]*#|} (* Emacs autosave files *)
     ; {|4913|} (* https://github.com/neovim/neovim/issues/3460 *)
     ]
   ;;
@@ -388,17 +389,15 @@ module Exclusions = struct
     @ [ {|:/windows|} ]
   ;;
 
-  let matcher l =
-    Re.execp (Re.compile (Re.whole_string (Re.alt (List.map l ~f:Re.Posix.re))))
+  let is_excluded_name =
+    Re.execp
+      (Re.compile
+         (Re.whole_string (Re.alt (List.map (names @ file_names) ~f:Re.Posix.re))))
   ;;
-
-  let is_excluded_dir_name = matcher names
-  let is_excluded_file_name = matcher (names @ file_names)
 end
 
 let standard_watch_exclusions = Exclusions.paths
-let is_excluded_dir_name = Exclusions.is_excluded_dir_name
-let is_excluded_file_name = Exclusions.is_excluded_file_name
+let is_excluded_name = Exclusions.is_excluded_name
 
 let%expect_test "watch exclusion patterns" =
   let should_exclude =
@@ -419,6 +418,7 @@ let%expect_test "watch exclusion patterns" =
   test "#file#";
   test "dir/#file#";
   test "dir/#subdir#/file";
+  test "#a/b#";
   test "#12345";
   test "dir/#12345";
   test "#12345.ml";
@@ -470,6 +470,7 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(#file#) = true
     should_exclude(dir/#file#) = true
     should_exclude(dir/#subdir#/file) = false
+    should_exclude(#a/b#) = false
     should_exclude(#12345) = true
     should_exclude(dir/#12345) = true
     should_exclude(#12345.ml) = false
@@ -511,13 +512,7 @@ let%expect_test "watch exclusion patterns" =
 ;;
 
 let%expect_test "excluded names" =
-  let test name =
-    Printf.printf
-      "%s: dir = %b, file = %b\n"
-      name
-      (is_excluded_dir_name name)
-      (is_excluded_file_name name)
-  in
+  let test name = Printf.printf "%s: %b\n" name (is_excluded_name name) in
   List.iter
     ~f:test
     [ "file.ml"
@@ -540,23 +535,23 @@ let%expect_test "excluded names" =
     ];
   [%expect
     {|
-    file.ml: dir = false, file = false
-    .git: dir = true, file = true
-    .gitignore: dir = false, file = false
-    .hg: dir = true, file = true
-    _darcs: dir = true, file = true
-    _esy: dir = true, file = true
-    _opam: dir = true, file = true
-    _opam_foo: dir = false, file = false
-    .#file: dir = true, file = true
-    #file#: dir = false, file = true
-    #file: dir = false, file = false
-    file~: dir = false, file = true
-    file~1: dir = false, file = false
-    4913: dir = false, file = true
-    4913.ml: dir = false, file = false
-    84913: dir = false, file = false
-    #12345: dir = false, file = false
+    file.ml: false
+    .git: true
+    .gitignore: false
+    .hg: true
+    _darcs: true
+    _esy: true
+    _opam: true
+    _opam_foo: false
+    .#file: true
+    #file#: true
+    #file: false
+    file~: true
+    file~1: false
+    4913: true
+    4913.ml: false
+    84913: false
+    #12345: false
     |}]
 ;;
 

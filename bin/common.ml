@@ -1240,9 +1240,7 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
          (match trace_config with
           | `Default ->
             let path = Path.to_string trace in
-            (match Fpath.rename_exn path (path ^ ".old") with
-             | () -> ()
-             | exception Unix.Unix_error _ -> ())
+            ignore (Fpath.rename ~src:path ~dst:(path ^ ".old") : (unit, _) result)
           | `User_specified _ -> ());
          let stats = Dune_trace.Out.create (`Path trace) in
          Dune_trace.set_global stats ~path:trace;

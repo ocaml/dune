@@ -405,11 +405,11 @@ module Atomic_tmpfile = struct
           | () -> Ok path
           | exception Unix.Unix_error (EEXIST, _, _) -> Error `Retry)
       in
-      (match Fpath.rename_exn temp_path dst with
-       | () -> ()
-       | exception exn ->
+      (match Fpath.rename ~src:temp_path ~dst with
+       | Ok () -> ()
+       | Error err ->
          Fpath.unlink_no_err temp_path;
-         Exn.reraise exn)
+         Fpath.rename_error_to_unix_error ~src:temp_path err |> Unix_error.Detailed.raise)
   ;;
 end
 

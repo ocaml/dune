@@ -390,12 +390,13 @@ let create_real
 let rename_optional_file ~src ~dst =
   let src = Path.Build.to_string src in
   let dst = Path.Build.to_string dst in
-  match Unix.rename src dst with
-  | () -> ()
-  | exception Unix.Unix_error ((ENOENT | ENOTDIR), _, _) ->
+  match Fpath.rename ~src ~dst with
+  | Ok () -> ()
+  | Error (`Not_found | `Not_a_dir) ->
     (match Unix.unlink dst with
      | exception Unix.Unix_error (ENOENT, _, _) -> ()
      | () -> ())
+  | Error err -> Fpath.rename_error_to_unix_error ~src err |> Unix_error.Detailed.raise
 ;;
 
 let register_snapshot_promotion t (targets : Targets.Validated.t) ~old_snapshot =

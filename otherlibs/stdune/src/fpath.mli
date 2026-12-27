@@ -48,6 +48,15 @@ type unlink_status =
 (** Unlink and return error, if any. *)
 val unlink : string -> unlink_status
 
+type rename_error =
+  [ `Not_found
+  | `Not_a_dir
+  | `Cross_device
+  | `Other of Unix_error.Detailed.t
+  ]
+
+val rename : src:string -> dst:string -> (unit, rename_error) result
+val rename_error_to_unix_error : src:string -> rename_error -> Unix_error.Detailed.t
 val rename_exn : string -> string -> unit
 
 type rename_noreplace_result =

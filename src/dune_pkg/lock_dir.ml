@@ -1437,11 +1437,14 @@ module Write_disk = struct
     match check_existing_lock_dir src, check_existing_lock_dir dst with
     | Ok `Is_existing_lock_dir, Ok `Non_existant ->
       fun () ->
-        (match Unix.rename (Path.to_string src) (Path.to_string dst) with
-         | () -> ()
-         | exception Unix.Unix_error (Unix.EXDEV, _, _) ->
+        let src_s = Path.to_string src in
+        (match Fpath.rename ~src:src_s ~dst:(Path.to_string dst) with
+         | Ok () -> ()
+         | Error `Cross_device ->
            safely_copy_lock_dir_when_dst_non_existant ~dst src;
-           Path.rm_rf src)
+           Path.rm_rf src
+         | Error err ->
+           Fpath.rename_error_to_unix_error ~src:src_s err |> Unix_error.Detailed.raise)
     | Ok `Non_existant, Ok `Non_existant -> Fun.const ()
     | _, Ok `Is_existing_lock_dir ->
       let error_reason_pp =

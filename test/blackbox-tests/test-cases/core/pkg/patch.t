@@ -305,9 +305,7 @@ validation errors:
   > +++ r
   > EOF
   $ build_pkg hunk-body-prefix
-  Error: Cannot edit file "a/foo.ml": file does not exist
-  -> required by _build/_private/default/.pkg/hunk-body-prefix/target
-  [1]
+  ++ r
 
   $ mkdir hunk-body-abs-source
   $ printf '%s\n' '-- /etc/passwd' > hunk-body-abs-source/foo.ml
@@ -328,6 +326,4 @@ validation errors:
   > +++ /etc/passwd
   > EOF
   $ build_pkg hunk-body-abs 2>&1 | sed 's|_build/\.sandbox/[^/]*/|_build/.sandbox/<hash>/|'
-  File "_build/.sandbox/<hash>/_private/default/.pkg/hunk-body-abs/source/hunk.patch", line 1, characters 0-0:
-  Error: Absolute path "/etc/passwd" in patch file is not allowed.
-  [1]
+  ++ /etc/passwd

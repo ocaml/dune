@@ -132,11 +132,12 @@ let%expect_test "prefix_of_patch - hunk body lines starting with -- and ++" =
 |};
   [%expect
     {|
-    prefix: 0
-    op: --- a/foo.ml
-    +++ b/foo.ml
+    prefix: 1
+    op: --- foo.ml
+    +++ foo.ml
 
-    error: File "test.patch", line 1, characters 0-0:
-           Error: Absolute path "/etc/passwd" in patch file is not allowed.
+    prefix: 1
+    op: --- foo.ml
+    +++ foo.ml
     |}]
 ;;

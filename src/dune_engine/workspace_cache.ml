@@ -245,6 +245,45 @@ module Rule_cache = struct
     ; generation = 0
     }
   ;;
+
+  (* Take the maximum invalidation generation along the path to the root. *)
+  let invalidation_generation invalidated_subtrees path =
+    let rec loop path acc =
+      let acc =
+        match Path.Build.Table.find invalidated_subtrees path with
+        | None -> acc
+        | Some generation -> Int.max acc generation
+      in
+      match Path.Build.parent path with
+      | None -> acc
+      | Some path -> loop path acc
+    in
+    loop path 0
+  ;;
+
+  let compact t =
+    if Path.Build.Table.length t.invalidated_subtrees > 0
+    then (
+      let stale = ref [] in
+      Path.Build.Table.iteri t.digests ~f:(fun path ({ generation; _ } as d) ->
+        if generation < invalidation_generation t.invalidated_subtrees path
+        then stale := (path, d) :: !stale);
+      List.iter !stale ~f:(fun (path, { generation; siblings; _ }) ->
+        Path.Build.Table.remove t.digests path;
+        Targets.Produced.iter_files siblings ~f:(fun file (_ : Digest.t) ->
+          let sib = Path.Build.append_local siblings.root file in
+          match Path.Build.Table.find t.digests sib with
+          | Some { generation = sib_gen; _ } when sib_gen = generation ->
+            Path.Build.Table.remove t.digests sib
+          | Some _ | None -> ());
+        let head = Targets.Produced.head siblings in
+        match Path.Build.Table.find t.rules head with
+        | Some { Entry.targets_digest; _ }
+          when Digest.equal targets_digest (Targets.Produced.digest siblings) ->
+          Path.Build.Table.remove t.rules head
+        | Some _ | None -> ());
+      Path.Build.Table.clear t.invalidated_subtrees)
+  ;;
 end
 
 type t =
@@ -311,7 +350,9 @@ let dump () =
     Console.Status_line.with_overlay
       (Live (fun () -> Pp.hbox (Pp.text "Saving workspace cache...")))
       ~f:(fun () ->
-        P.dump file (get ());
+        let t = get () in
+        Rule_cache.compact t.rule_cache;
+        P.dump file t;
         Fpath.unlink_no_err (Path.to_string old_digest_file)))
 ;;
 

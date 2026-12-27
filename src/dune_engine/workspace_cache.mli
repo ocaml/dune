@@ -84,6 +84,8 @@ module Rule_cache : sig
          generation of all of its parents. *)
     ; mutable generation : int
     }
+
+  val invalidation_generation : int Path.Build.Table.t -> Path.Build.t -> int
 end
 
 val file : Path.t

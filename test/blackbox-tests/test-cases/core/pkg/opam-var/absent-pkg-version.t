@@ -27,9 +27,9 @@ context:
   Solution for dune.lock:
   - test-version-var.0.0.1
 
-The variable resolves to empty string in string interpolation and false in
-filter context at solve time. Commands with always-false conditions are removed,
-and commands with always-true conditions have their filters removed:
+The variable resolves to empty string in string interpolation and undefined in
+filter context at solve time (so both `absent:version` and `!absent:version`
+propagate undefined to false and are removed):
 
   $ cat dune.lock/test-version-var.0.0.1.pkg
   (version 0.0.1)
@@ -41,9 +41,6 @@ and commands with always-true conditions have their filters removed:
        (run echo "")
        (run echo "this is a long line to force breaking ")
        (run echo no)
-       (run echo "no version")
-       (run echo "negated comparison")
-       (run echo "negated true and undef")
        (run echo "negated false and undef")
        (run echo "true or undef"))))))
 
@@ -88,35 +85,29 @@ absent:version)` should run:
        (when %{pkg:dep:installed} (run echo "dep:installed | absent:version"))
        (when
         (not %{pkg:dep:installed})
-        (run echo "!(dep:installed | absent:version)"))
-       (run echo "!(dep:installed & absent:version)")
+        (run echo "!(dep:installed & absent:version)"))
        (when %{pkg-self:installed} (run echo "installed | absent:version"))
        (when
         (not %{pkg-self:installed})
-        (run echo "!(installed | absent:version)"))
-       (run echo "!(installed & absent:version)")
+        (run echo "!(installed & absent:version)"))
        (when
         (not %{pkg-self:installed})
         (run echo "!((installed | absent:version) & installed)"))
        (when
-        (not
-         (and_absorb_undefined_var %{pkg-self:installed} %{pkg:dep:installed}))
+        (not %{pkg:dep:installed})
         (run echo "!((installed | absent:version) & dep:installed)"))
        (run
         echo
         args:
         (when (catch_undefined_var %{pkg:dep:installed} false) a)
-        b
-        c))))))
+        (when (catch_undefined_var (not %{pkg:dep:installed}) false) b)
+        (when (catch_undefined_var (not %{pkg-self:installed}) false) c)))))))
   
   (depends
    (all_platforms (dep)))
 
   $ build_pkg test-dynamic-and-absent
   dep:installed | absent:version
-  !(dep:installed & absent:version)
-  !(installed | absent:version)
   !(installed & absent:version)
   !((installed | absent:version) & installed)
-  !((installed | absent:version) & dep:installed)
-  args: a b c
+  args: a c

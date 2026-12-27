@@ -221,3 +221,44 @@ let%expect_test _ =
   |> print_dyn;
   [%expect {| [] |}]
 ;;
+
+let%expect_test "Meta.pp backslash escaping round-trip" =
+  let test var value =
+    let entry = Meta.Rule { var; predicates = []; action = Set; value } in
+    let printed = Format.asprintf "%a" Pp.to_fmt (Meta.pp [ entry ]) in
+    printfn "printed: %s" printed;
+    match Meta.of_string printed ~name:None with
+    | simp ->
+      let parsed =
+        match String.Map.find simp.vars var with
+        | Some { set_rules = [ r ]; add_rules = [] } -> r.value
+        | _ -> Code_error.raise "unexpected parsed var" []
+      in
+      printfn "parsed:  %S (equal=%b)" parsed (String.equal value parsed)
+    | exception User_error.E msg ->
+      printfn
+        "error:   %s"
+        (Format.asprintf "%a" Pp.to_fmt (User_message.pp msg) |> String.trim)
+  in
+  test "description" {|C:\foo\bar|};
+  test "description" {|trailing\|};
+  test "description" {|quote\"|};
+  test "requires" {|a\b|};
+  test "requires" {|a\|};
+  [%expect
+    {|
+    printed: description = "C:\foo\bar"
+    parsed:  "C:foobar" (equal=false)
+    printed: description = "trailing\"
+    error:   File "", line 1, characters 25-25:
+    Error: unterminated string
+    printed: description = "quote\\""
+    error:   File "", line 1, characters 24-24:
+    Error: unterminated string
+    printed: requires = "a\b"
+    parsed:  "ab" (equal=false)
+    printed: requires = "a\"
+    error:   File "", line 1, characters 15-15:
+    Error: unterminated string
+    |}]
+;;

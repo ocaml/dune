@@ -9,9 +9,8 @@ module Plugin =
 
 module Request = Plugin.Request
 
-let s = Sexp.atom_or_quoted_string
-let form name args = Sexp.List (Sexp.atom name :: args)
-let error ~loc fmt = Printf.ksprintf (Dune_rules_plugin.error ~loc) fmt
+let s = Sexp.string
+let form = Sexp.form
 
 let dir_files req =
   let open Query.O in
@@ -48,10 +47,7 @@ let check_sh req =
   in
   match scripts with
   | [] ->
-    error
-      ~loc:(Request.loc req)
-      "No .sh scripts found in %s"
-      (Path.to_string (Request.dir req))
+    Request.errorf req "No .sh scripts found in %s" (Path.to_string (Request.dir req))
   | _ :: _ ->
     let bash_rules =
       List.map scripts ~f:(fun script ->
@@ -99,7 +95,7 @@ let read_dune_project req =
   let open Query.O in
   let+ contents = Query.file_contents dune_project in
   match contents with
-  | None -> error ~loc:(Request.loc req) "Missing %s" (Path.to_string dune_project)
+  | None -> Request.errorf req "Missing %s" (Path.to_string dune_project)
   | Some contents -> parse_dune_project contents
 ;;
 
@@ -114,7 +110,7 @@ let opam_templates req ~from =
        packages, files)
   in
   let existing_files = String.Set.of_list files in
-  let from = s from in
+  let from = s (Path.Filename.to_string from) in
   String.Map.to_list_filter_map packages ~f:(fun pkg _deps ->
     let target = pkg ^ ".opam.template" in
     if String.Set.mem existing_files target
@@ -170,7 +166,8 @@ let cram_packages req ~applies_to ~packages =
   let packages =
     List.map packages ~f:(fun (loc, pkg) ->
       if not (String.Map.mem workspace_deps pkg)
-      then error ~loc "Unknown workspace package %S in cram-packages" pkg;
+      then
+        Dune_rules_plugin.errorf ~loc "Unknown workspace package %S in cram-packages" pkg;
       pkg)
   in
   let pkg_deps =
@@ -216,14 +213,14 @@ let cram_c_library req ~name =
     match List.filter files ~f:(String.ends_with ~suffix) with
     | [ file ] -> file
     | [] ->
-      error
-        ~loc:(Request.loc req)
+      Request.errorf
+        req
         "No *%s file found in %s"
         suffix
         (Path.to_string (Request.dir req))
     | _ :: _ :: _ ->
-      error
-        ~loc:(Request.loc req)
+      Request.errorf
+        req
         "Multiple *%s files found in %s"
         suffix
         (Path.to_string (Request.dir req))
@@ -266,23 +263,22 @@ let bench_mains req ~exclude =
     | Some { Query.Dir_contents.files; sub_dirs } ->
       let from_files =
         List.filter_map files ~f:(fun file ->
-          match String.drop_suffix (Path.Filename.to_string file) ~suffix:"_bench.ml" with
+          match Path.Filename.drop_suffix file ~suffix:"_bench.ml" with
           | Some "" | None -> None
           | Some prefix -> Some (prefix ^ "_bench"))
       in
       let from_dirs =
         List.filter_map sub_dirs ~f:(fun dir ->
-          let name = Path.Filename.to_string dir in
-          if String.ends_with ~suffix:"_bench" name && String.length name > 6
-          then Some name
-          else None)
+          match Path.Filename.drop_suffix dir ~suffix:"_bench" with
+          | Some "" | None -> None
+          | Some _ -> Some (Path.Filename.to_string dir))
       in
       String.Set.diff (String.Set.of_list (from_files @ from_dirs)) exclude
   in
   if String.Set.is_empty libs
   then
-    error
-      ~loc:(Request.loc req)
+    Request.errorf
+      req
       "No *_bench benchmarks found in %s"
       (Path.to_string (Request.dir req))
   else
@@ -304,7 +300,7 @@ let bench_mains req ~exclude =
 module Command = struct
   type t =
     | Check_sh
-    | Opam_templates of string
+    | Opam_templates of Path.Filename.t
     | Github_workflows of (string * string * string list) list
     | Empty_mli of string list
     | Cram_packages of
@@ -318,45 +314,41 @@ end
 
 let decode_command =
   let open Sexp.Decoder in
-  let repeat1_list p = repeat1 p >>| Nonempty_list.to_list in
   let strings = repeat1_list string in
-  let* cmd =
-    enum
-      [ "check-sh", return Command.Check_sh
-      ; ( "opam-templates"
-        , let+ from = string in
-          Command.Opam_templates from )
-      ; ( "github-workflows"
-        , let+ entries =
-            repeat1_list
-              (enter
-                 (let+ target = string
-                  and+ input = string
-                  and+ extra_args = repeat string in
-                  target, input, extra_args))
-          in
-          Command.Github_workflows entries )
-      ; ( "empty-mli"
-        , let+ modules = strings in
-          Command.Empty_mli modules )
-      ; ( "cram-packages"
-        , fields
-            (let+ applies_to = field_o "applies_to" strings
-             and+ packages = field "packages" (repeat1_list (located string)) in
-             Command.Cram_packages { applies_to; packages }) )
-      ; ( "cram-windows"
-        , let+ tests = strings in
-          Command.Cram_windows tests )
-      ; ( "cram-c-library"
-        , let+ name = string in
-          Command.Cram_c_library name )
-      ; ( "bench-mains"
-        , fields
-            (let+ exclude = field ~default:[] "exclude" strings in
-             Command.Bench_mains { exclude }) )
-      ]
-  in
-  cmd
+  command
+    [ "check-sh", return Command.Check_sh
+    ; ( "opam-templates"
+      , let+ from = filename in
+        Command.Opam_templates from )
+    ; ( "github-workflows"
+      , let+ entries =
+          repeat1_list
+            (enter
+               (let+ target = string
+                and+ input = string
+                and+ extra_args = repeat string in
+                target, input, extra_args))
+        in
+        Command.Github_workflows entries )
+    ; ( "empty-mli"
+      , let+ modules = strings in
+        Command.Empty_mli modules )
+    ; ( "cram-packages"
+      , fields
+          (let+ applies_to = field_o "applies_to" strings
+           and+ packages = field "packages" (repeat1_list (located string)) in
+           Command.Cram_packages { applies_to; packages }) )
+    ; ( "cram-windows"
+      , let+ tests = strings in
+        Command.Cram_windows tests )
+    ; ( "cram-c-library"
+      , let+ name = string in
+        Command.Cram_c_library name )
+    ; ( "bench-mains"
+      , fields
+          (let+ exclude = field ~default:[] "exclude" strings in
+           Command.Bench_mains { exclude }) )
+    ]
 ;;
 
 let rules req =

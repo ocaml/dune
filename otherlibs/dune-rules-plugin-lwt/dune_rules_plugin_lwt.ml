@@ -4,6 +4,7 @@ module Sexp = Dune_rules_plugin.Sexp
 module Query = Dune_rules_plugin.Query
 
 let error = Dune_rules_plugin.error
+let errorf = Dune_rules_plugin.errorf
 
 module Chan = struct
   type t = Lwt_io.input_channel * Lwt_io.output_channel

@@ -26,6 +26,5 @@ re-running the rule.
 
   $ rm -rf _build
   $ dune build output
-  running
   $ cat _build/default/output/file
   hello

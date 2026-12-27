@@ -16,6 +16,10 @@ context:
   >   [ "echo" "new version" ] {absent:version >= "1.0"}
   >   [ "echo" "has version" ] {absent:version}
   >   [ "echo" "no version" ] {!absent:version}
+  >   [ "echo" "negated comparison" ] {!(absent:version = "1.0")}
+  >   [ "echo" "negated true and undef" ] {!(true & absent:version)}
+  >   [ "echo" "negated false and undef" ] {!(false & absent:version)}
+  >   [ "echo" "true or undef" ] {true | absent:version}
   > ]
   > EOF
 
@@ -37,4 +41,8 @@ and commands with always-true conditions have their filters removed:
        (run echo "")
        (run echo "this is a long line to force breaking ")
        (run echo no)
-       (run echo "no version"))))))
+       (run echo "no version")
+       (run echo "negated comparison")
+       (run echo "negated true and undef")
+       (run echo "negated false and undef")
+       (run echo "true or undef"))))))

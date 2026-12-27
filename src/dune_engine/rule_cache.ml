@@ -34,47 +34,70 @@ module Database = struct
     Targets.Validated.iter targets ~file:remove ~dir:remove
   ;;
 
+  (* Take the maximum invalidation generation along the path to the root. *)
+  let invalidation_generation invalidated_subtrees path =
+    let rec loop path acc =
+      let acc =
+        match Path.Build.Table.find invalidated_subtrees path with
+        | None -> acc
+        | Some generation -> Int.max acc generation
+      in
+      match Path.Build.parent path with
+      | None -> acc
+      | Some path -> loop path acc
+    in
+    loop path 0
+  ;;
+
+  let is_generation_valid t path ~generation =
+    Path.Build.Table.length t.Workspace_cache.Rule_cache.invalidated_subtrees = 0
+    || generation >= invalidation_generation t.invalidated_subtrees path
+  ;;
+
   let remove_target path =
     Fs_memo.Source_file_copy_cache.remove path;
     let t = Workspace_cache.rule_cache () in
     Workspace_cache.mark_dirty ();
     match Path.Build.Table.find t.digests path with
     | None -> ()
-    | Some { digest = _; siblings; _ } ->
+    | Some { digest = _; siblings; generation } ->
       let head = Targets.Produced.head siblings in
-      Path.Build.Table.remove t.rules head;
-      Targets.Produced.iter_files siblings ~f:(fun path (_ : Digest.t) ->
-        let path = Path.Build.append_local siblings.root path in
-        Path.Build.Table.remove t.digests path)
+      let is_same_entry (entry : Workspace_cache.Rule_cache.digest) =
+        phys_equal entry.siblings siblings && entry.generation = generation
+      in
+      let head_still_matches =
+        is_generation_valid t head ~generation
+        &&
+        match Path.Build.Table.find t.digests head with
+        | Some entry -> is_same_entry entry
+        | None ->
+          Path.Build.Table.mem t.rules head
+          && not
+               (Targets.Produced.all_files_seq siblings
+                |> Seq.exists (fun (rel, _) ->
+                  let p = Path.Build.append_local siblings.root rel in
+                  match Path.Build.Table.find t.digests p with
+                  | Some entry -> not (is_same_entry entry)
+                  | None -> false))
+      in
+      if head_still_matches then Path.Build.Table.remove t.rules head;
+      Targets.Produced.iter_files siblings ~f:(fun rel (_ : Digest.t) ->
+        let p = Path.Build.append_local siblings.root rel in
+        match Path.Build.Table.find t.digests p with
+        | Some entry when is_same_entry entry -> Path.Build.Table.remove t.digests p
+        | None | Some _ -> ())
   ;;
 
-  let digest =
-    (* Take the maximum invalidation generation along the path to the root. *)
-    let invalidation_generation invalidated_subtrees path =
-      let rec loop path acc =
-        let acc =
-          match Path.Build.Table.find invalidated_subtrees path with
-          | None -> acc
-          | Some generation -> Int.max acc generation
-        in
-        match Path.Build.parent path with
-        | None -> acc
-        | Some path -> loop path acc
-      in
-      loop path 0
-    in
-    fun path ->
-      let t = Workspace_cache.rule_cache () in
-      match Path.Build.Table.find t.digests path with
-      | None -> None
-      | Some ({ generation; _ } as digest) ->
-        if
-          Path.Build.Table.length t.invalidated_subtrees = 0
-          || generation >= invalidation_generation t.invalidated_subtrees path
-        then Some digest
-        else (
-          remove_target path;
-          None)
+  let digest path =
+    let t = Workspace_cache.rule_cache () in
+    match Path.Build.Table.find t.digests path with
+    | None -> None
+    | Some ({ generation; _ } as digest) ->
+      if is_generation_valid t path ~generation
+      then Some digest
+      else (
+        remove_target path;
+        None)
   ;;
 
   let remove_subtree root =

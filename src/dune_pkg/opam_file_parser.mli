@@ -20,7 +20,7 @@
       in [OpamPp], but the exact error wording/order in [format_errors] and the
       private [URL.errors] field may differ. *)
 
-exception Parse_error of OpamParserTypes.pos * string
+exception Parse_error of Stdune.Loc.t * string
 
 val parse : filename:string -> string -> OpamParserTypes.opamfile
 val parse_value : filename:string -> string -> OpamParserTypes.value

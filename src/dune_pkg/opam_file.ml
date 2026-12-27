@@ -3,27 +3,6 @@ open OpamParserTypes
 
 type t = opamfile
 
-let loc_of_opam_pos
-      ({ filename; start = start_line, start_column; stop = stop_line, stop_column } :
-        OpamParserTypes.pos)
-  =
-  let start =
-    { Lexing.pos_fname = filename
-    ; pos_lnum = start_line
-    ; pos_bol = 0
-    ; pos_cnum = start_column
-    }
-  in
-  let stop =
-    { Lexing.pos_fname = filename
-    ; pos_lnum = stop_line
-    ; pos_bol = 0
-    ; pos_cnum = stop_column
-    }
-  in
-  Loc.create ~start ~stop
-;;
-
 let opam_file_of_string_exn ~contents path =
   let filename = Path.to_absolute_filename path in
   try Opam_file_parser.parse_opam_file ~contents ~filename with
@@ -31,12 +10,8 @@ let opam_file_of_string_exn ~contents path =
     User_error.raise
       ~loc:(Loc.in_file path)
       [ Pp.text "unexpected version"; Pp.text message ]
-  | OpamFile.Bad_format (pos, message) ->
-    let loc =
-      match pos with
-      | None -> Loc.in_file path
-      | Some pos -> loc_of_opam_pos pos
-    in
+  | OpamFile.Bad_format (loc, message) ->
+    let loc = Option.value loc ~default:(Loc.in_file path) in
     User_error.raise ~loc [ Pp.text "unable to parse opam file"; Pp.text message ]
 ;;
 
@@ -60,8 +35,7 @@ let opam_file_with ~package ~url opam_file =
 
 let parse_gen entry ~filename contents =
   try entry ~filename contents with
-  | Opam_file_parser.Parse_error (pos, msg) ->
-    User_error.raise ~loc:(loc_of_opam_pos pos) [ Pp.text msg ]
+  | Opam_file_parser.Parse_error (loc, msg) -> User_error.raise ~loc [ Pp.text msg ]
 ;;
 
 let parse = parse_gen Opam_file_parser.parse
@@ -75,8 +49,6 @@ let get_field_with_pos t name =
 ;;
 
 let get_field t name = get_field_with_pos t name |> Option.map ~f:fst
-let nopos : pos = { filename = ""; start = 0, 0; stop = 0, 0 }
-(* Null position *)
 
 let existing_variables t =
   List.fold_left ~init:String.Set.empty t.file_contents ~f:(fun acc l ->
@@ -86,8 +58,8 @@ let existing_variables t =
 ;;
 
 module Create = struct
-  let string s = { pelem = String s; pos = nopos }
-  let list f xs = { pelem = List (List.map ~f xs); pos = nopos }
+  let string s = { pelem = String s; pos = Loc.none }
+  let list f xs = { pelem = List (List.map ~f xs); pos = Loc.none }
   let string_list xs = list string xs
 
   let normalise_field_order =
@@ -152,7 +124,7 @@ module Create = struct
   let of_bindings vars ~file =
     let file_contents =
       List.map vars ~f:(fun (var, value) ->
-        { pelem = Variable (var, value); pos = nopos })
+        { pelem = Variable (var, value); pos = Loc.none })
     in
     let file_name = Path.to_string file in
     { file_contents; file_name }
@@ -186,7 +158,7 @@ let load_opam_file_with_contents ~contents:opam_file_string file name =
       get_field_with_pos opam name
     in
     match value.pelem with
-    | String s -> Some (loc_of_opam_pos pos, s)
+    | String s -> Some (pos, s)
     | _ -> None
   in
   let get_one name = get_one_with_loc name >>| snd in

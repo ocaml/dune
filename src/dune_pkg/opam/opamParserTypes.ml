@@ -35,21 +35,11 @@ type env_update_op = Dune_lang.Action.Env_update.Op.t =
   | EqColon (** [=:] *)
   | EqPlusEq (** [=+=] *)
 
-(** Source file positions *)
-type file_name = string
-
-(** Full position *)
-type pos =
-  { filename : file_name
-  ; start : int * int (* line, column *)
-  ; stop : int * int (* line, column *)
-  }
-
-(** [with_pos] type, used for all units, embedding the element [pelem] and
-    its position [pos] *)
+(** [with_pos] type, used for AST nodes, embedding the element [pelem] and
+    its location [pos] *)
 type 'a with_pos =
   { pelem : 'a
-  ; pos : pos
+  ; pos : Stdune.Loc.t
   }
 
 (** Base values *)
@@ -89,19 +79,5 @@ and opamfile_item = opamfile_item_kind with_pos
 (** A file is a list of items and the filename *)
 type opamfile =
   { file_contents : opamfile_item list (** Content of the file *)
-  ; file_name : file_name (** Name of the disk file this record was loaded from *)
+  ; file_name : string (** Name of the disk file this record was loaded from *)
   }
-
-let pos_null = { filename = ""; start = -1, -1; stop = -1, -1 }
-let pos_file filename = { filename; start = -1, -1; stop = -1, -1 }
-
-let string_of_pos pos =
-  let check x = if x >= 0 then string_of_int x else "-" in
-  Printf.sprintf
-    "%s:%s:%s-%s:%s:"
-    pos.filename
-    (check (fst pos.start))
-    (check (snd pos.start))
-    (check (fst pos.stop))
-    (check (snd pos.stop))
-;;

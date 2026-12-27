@@ -57,6 +57,6 @@ val next : t -> unit
 val rewind : t -> int -> unit
 val lexeme : t -> string
 val str_val : t -> string
-val current_pos : t -> OpamParserTypes.pos
-val pos_of_offsets : t -> int -> int -> OpamParserTypes.pos
-val line_col_of_offset : t -> int -> int * int
+val current_pos : t -> Stdune.Loc.t
+val pos_of_offsets : t -> int -> int -> Stdune.Loc.t
+val lexing_pos_of_offset : t -> int -> Lexing.position

@@ -4,7 +4,7 @@ module Lexer = Opam_file_lexer
 module OpamUrl = Dune_lang.Url
 module Kind = Lexer.Kind
 
-exception Parse_error of OpamParserTypes.pos * string
+exception Parse_error of Loc.t * string
 exception Field_error of int * int * string
 
 let parse_error (t : Lexer.t) msg =
@@ -46,22 +46,20 @@ let nopatch v =
      | Stdlib.Scanf.Scan_failure _ | Failure _ | End_of_file -> 0, 0)
 ;;
 
-let[@inline] span_pos (t : Lexer.t) (a : pos) (b : pos) : pos =
-  { filename = t.filename; start = a.start; stop = b.stop }
+let loc_of_filename filename = Loc.of_lexbuf_loc (Lexbuf.Loc.in_file ~fname:filename)
+
+let[@inline] span_pos (t : Lexer.t) (a : Loc.t) (b : Loc.t) : Loc.t =
+  if t.null_pos then Loc.none else Loc.span a b
 ;;
 
-let[@inline] start_lc (t : Lexer.t) =
-  if t.null_pos then 0, 0 else Lexer.line_col_of_offset t t.start_pos
+let[@inline] start_pos_of_curr (t : Lexer.t) =
+  if t.null_pos then Lexing.dummy_pos else Lexer.lexing_pos_of_offset t t.start_pos
 ;;
 
-let[@inline] pos_to_curr (t : Lexer.t) sl sc : pos =
+let[@inline] pos_to_curr (t : Lexer.t) start : Loc.t =
   if t.null_pos
-  then pos_null
-  else
-    { filename = t.filename
-    ; start = sl, sc
-    ; stop = Lexer.line_col_of_offset t t.stop_pos
-    }
+  then Loc.none
+  else Loc.create ~start ~stop:(Lexer.lexing_pos_of_offset t t.stop_pos)
 ;;
 
 let[@inline] is_ident (k : Kind.t) =
@@ -184,10 +182,10 @@ and parse_pfx_ast (t : Lexer.t) : value =
     parse_opt_tail t { pos = span_pos t op_pos a.pos; pelem = Prefix_relop (op_kind, a) }
   | (Lpar | Lbracket) as k ->
     let stop_kind : Kind.t = if k == Lpar then Rpar else Rbracket in
-    let sl, sc = start_lc t in
+    let start = start_pos_of_curr t in
     Lexer.next t;
     let vs = parse_values_ast t stop_kind in
-    let p = pos_to_curr t sl sc in
+    let p = pos_to_curr t start in
     Lexer.next t;
     let pelem = if k == Lpar then Group vs else List vs in
     parse_opt_tail t { pos = p; pelem }
@@ -202,10 +200,10 @@ and parse_pfx_ast (t : Lexer.t) : value =
 and parse_opt_tail (t : Lexer.t) (v : value) : value =
   let acc = ref v in
   while t.kind == Lbrace do
-    let lb_sl, lb_sc = start_lc t in
+    let start = start_pos_of_curr t in
     Lexer.next t;
     let vs = parse_values_ast t Kind.Rbrace in
-    let opts_pos = pos_to_curr t lb_sl lb_sc in
+    let opts_pos = pos_to_curr t start in
     Lexer.next t;
     acc := { pos = span_pos t !acc.pos opts_pos; pelem = Option (!acc, vs) }
   done;
@@ -234,10 +232,10 @@ and[@tail_mod_cons] parse_values_ast (t : Lexer.t) (stop_kind : Kind.t) : value 
 ;;
 
 let rec parse_section_after_kind (t : Lexer.t) k k_pos section_name : opamfile_item =
-  let lb_sl, lb_sc = start_lc t in
+  let start = start_pos_of_curr t in
   Lexer.next t;
   let items = parse_items_ast t Kind.Rbrace in
-  let items_pos = pos_to_curr t lb_sl lb_sc in
+  let items_pos = pos_to_curr t start in
   Lexer.next t;
   { pos = span_pos t k_pos items_pos
   ; pelem = Section { section_kind = k; section_name; section_items = items }
@@ -1134,7 +1132,7 @@ let ast_unwrap_list_depth expected_depth (v : value) =
     | _ -> 0
   in
   let rec wrap n (v : value) : value =
-    if n <= 0 then v else wrap (n - 1) { pos = pos_null; pelem = List [ v ] }
+    if n <= 0 then v else wrap (n - 1) { pos = Loc.none; pelem = List [ v ] }
   in
   wrap (expected_depth - depth v) v
 ;;
@@ -1285,7 +1283,7 @@ let ast_feature (t : Lexer.t) (v : value) =
     | _ -> 0
   in
   let rec wrap n (v : value) : value =
-    if n <= 0 then v else wrap (n - 1) { pos = pos_null; pelem = Option (v, []) }
+    if n <= 0 then v else wrap (n - 1) { pos = Loc.none; pelem = Option (v, []) }
   in
   match (wrap (2 - depth v) v).pelem with
   | Option ({ pelem = Option (a, b); _ }, [ c ]) ->
@@ -1514,7 +1512,7 @@ let parse_rare_field (t : Lexer.t) key_id (opam : OpamFile.OPAM.t) : OpamFile.OP
 ;;
 
 let bad_format_file filename msg =
-  raise (OpamFile.Bad_format (Some (pos_file filename), msg))
+  raise (OpamFile.Bad_format (Some (loc_of_filename filename), msg))
 ;;
 
 type opam_state =
@@ -1819,7 +1817,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     | v_opt ->
       validate_opam_version
         ~format_version:OpamFile.OPAM.format_version
-        ~pos:(pos_file filename)
+        ~pos:(loc_of_filename filename)
         v_opt;
       Option.value v_opt ~default:OpamFile.OPAM.format_version
   in
@@ -1831,7 +1829,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
       then af
       else (
         st.format_errors
-        <- ("author", (Some (pos_file filename), "multiple \"authors:\" fields"))
+        <- ("author", (Some (loc_of_filename filename), "multiple \"authors:\" fields"))
            :: st.format_errors;
         st.author)
   in
@@ -1936,7 +1934,7 @@ let parse_dot_config ~contents ~filename
     validate_opam_version
       ~optional:true
       ~format_version:OpamFile.OPAM.format_version
-      ~pos:(pos_file filename)
+      ~pos:(loc_of_filename filename)
       opam_version;
     List.find_map file.file_contents ~f:(function
       | { pelem =

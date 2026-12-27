@@ -1,7 +1,7 @@
 open Import
 include Dune_lang.Package_dependency
 
-let nopos pelem = { OpamParserTypes.pelem; pos = Opam_file.nopos }
+let nopos pelem = { OpamParserTypes.pelem; pos = Loc.none }
 
 module Convert_from_opam_error = struct
   type t =

@@ -31,17 +31,9 @@ type env_update_op = Dune_lang.Action.Env_update.Op.t =
   | EqColon
   | EqPlusEq
 
-type file_name = string
-
-type pos =
-  { filename : file_name
-  ; start : int * int
-  ; stop : int * int
-  }
-
 type 'a with_pos =
   { pelem : 'a
-  ; pos : pos
+  ; pos : Stdune.Loc.t
   }
 
 type value_kind =
@@ -74,9 +66,5 @@ and opamfile_item = opamfile_item_kind with_pos
 
 type opamfile =
   { file_contents : opamfile_item list
-  ; file_name : file_name
+  ; file_name : string
   }
-
-val pos_null : pos
-val pos_file : file_name -> pos
-val string_of_pos : pos -> string

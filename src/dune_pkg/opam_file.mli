@@ -27,7 +27,6 @@ val parse : filename:string -> string -> t
 (** Parse just a value *)
 val parse_value : filename:string -> string -> value
 
-val nopos : OpamParserTypes.pos
 val existing_variables : t -> String.Set.t
 
 module Create : sig

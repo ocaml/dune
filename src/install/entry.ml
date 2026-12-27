@@ -272,15 +272,7 @@ module Expanded = struct
       Io.read_file_exn ~binary:true path
       |> Dune_pkg.Opam_file.parse ~filename:(Path.to_string path)
     in
-    let fail { filename = pos_fname; start; stop } msg =
-      let position_of_loc (pos_lnum, pos_cnum) =
-        { Lexing.pos_fname; pos_lnum; pos_bol = 0; pos_cnum }
-      in
-      let start = position_of_loc start in
-      let stop = position_of_loc stop in
-      let loc = Loc.create ~start ~stop in
-      User_error.raise ~loc [ Pp.text msg ]
-    in
+    let fail loc msg = User_error.raise ~loc [ Pp.text msg ] in
     List.concat_map file.file_contents ~f:(function
       | { pelem = Variable (section, files); pos } ->
         (match Section.of_string section with

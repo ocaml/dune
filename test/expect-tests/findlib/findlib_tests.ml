@@ -247,18 +247,15 @@ let%expect_test "Meta.pp backslash escaping round-trip" =
   test "requires" {|a\|};
   [%expect
     {|
-    printed: description = "C:\foo\bar"
-    parsed:  "C:foobar" (equal=false)
-    printed: description = "trailing\"
-    error:   File "", line 1, characters 25-25:
-    Error: unterminated string
-    printed: description = "quote\\""
-    error:   File "", line 1, characters 24-24:
-    Error: unterminated string
-    printed: requires = "a\b"
-    parsed:  "ab" (equal=false)
-    printed: requires = "a\"
-    error:   File "", line 1, characters 15-15:
-    Error: unterminated string
+    printed: description = "C:\\foo\\bar"
+    parsed:  "C:\\foo\\bar" (equal=true)
+    printed: description = "trailing\\"
+    parsed:  "trailing\\" (equal=true)
+    printed: description = "quote\\\""
+    parsed:  "quote\\\"" (equal=true)
+    printed: requires = "a\\b"
+    parsed:  "a\\b" (equal=true)
+    printed: requires = "a\\"
+    parsed:  "a\\" (equal=true)
     |}]
 ;;

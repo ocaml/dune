@@ -41,6 +41,11 @@ let%quick_test ("digest serialization round trip" [@config quick_test_config]) =
   assert (Blake3_mini.Digest.compare digest same_digest = 0);
   assert (Blake3_mini.Digest.hash digest = Blake3_mini.Digest.hash same_digest);
   assert (String.equal (Blake3_mini.Digest.to_binary digest) binary);
+  let buf = Bytes.make 20 '\xaa' in
+  Blake3_mini.Digest.blit_to_bytes digest ~dst:buf ~dst_pos:2;
+  assert (String.equal (Bytes.sub_string buf 0 2) "\xaa\xaa");
+  assert (String.equal (Bytes.sub_string buf 2 16) binary);
+  assert (String.equal (Bytes.sub_string buf 18 2) "\xaa\xaa");
   assert (String.equal (Blake3_mini.Digest.to_hex digest) (Stdlib.Digest.to_hex binary))
 ;;
 

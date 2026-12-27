@@ -5,6 +5,7 @@ module Digest : sig
   val equal : t -> t -> bool
   val compare : t -> t -> int
   val to_binary : t -> string
+  val blit_to_bytes : t -> dst:bytes -> dst_pos:int -> unit
   val to_hex : t -> string
   val of_hex : string -> t option
 end

@@ -11,10 +11,14 @@ module Digest = struct
 
   let hash { first; _ } = Int64.to_int (Int64.bits_of_float first)
 
-  let to_binary { first; second } =
+  let blit_to_bytes { first; second } ~dst ~dst_pos =
+    Bytes.set_int64_ne dst dst_pos (Int64.bits_of_float first);
+    Bytes.set_int64_ne dst (dst_pos + 8) (Int64.bits_of_float second)
+  ;;
+
+  let to_binary digest =
     let result = Bytes.create 16 in
-    Bytes.set_int64_ne result 0 (Int64.bits_of_float first);
-    Bytes.set_int64_ne result 8 (Int64.bits_of_float second);
+    blit_to_bytes digest ~dst:result ~dst_pos:0;
     Bytes.unsafe_to_string result
   ;;
 

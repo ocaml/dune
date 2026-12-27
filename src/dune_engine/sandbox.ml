@@ -502,7 +502,7 @@ let move_real_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t
         then rename_optional_file ~src:(map_real_path t target) ~dst:target)
       ~dir:(fun target ->
         let src_dir = map_real_path t target in
-        (match Path.Untracked.stat (Path.build target) with
+        (match Path.Untracked.lstat (Path.build target) with
          | Error (Unix.ENOENT, _, _) -> ()
          | Error e ->
            User_error.raise
@@ -522,8 +522,11 @@ let move_real_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t
                  (Path.Build.to_string_maybe_quoted target)
                  (File_kind.to_string_hum st_kind)
              ]);
-        if Fpath.exists (Path.Build.to_string src_dir)
-        then Unix.rename (Path.Build.to_string src_dir) (Path.Build.to_string target))
+        let src = Path.Build.to_string src_dir in
+        match Fpath.rename ~src ~dst:(Path.Build.to_string target) with
+        | Ok () | Error `Not_found -> ()
+        | Error err ->
+          Fpath.rename_error_to_unix_error ~src err |> Unix_error.Detailed.raise)
   in
   let stop = Time.now () in
   Dune_trace.emit ~buffered:true Sandbox (fun () ->

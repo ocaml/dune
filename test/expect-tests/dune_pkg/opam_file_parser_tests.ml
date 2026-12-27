@@ -405,3 +405,79 @@ patches: ["..\\escape.patch"]|};
     backslash-escape: OK substs=[] patches=[..\escape.patch] extra=[] errs=[]
     |}]
 ;;
+
+let%expect_test
+    "bug: OpamFilter interpolation, resolve_ident_raw, and Package_variable_name.decode"
+  =
+  let catch label f =
+    match f () with
+    | s -> Printf.printf "%s: OK %s\n" label s
+    | exception Code_error.E e ->
+      Printf.printf "%s: Code_error %s\n" label (Dyn.to_string (Code_error.to_dyn e))
+    | exception User_error.E msg ->
+      Printf.printf "%s: User_error %s\n" label (User_message.to_string msg)
+    | exception exn -> Printf.printf "%s: EXN %s\n" label (Printexc.to_string exn)
+  in
+  let empty_env _ = None in
+  catch "eval_to_bool-empty-var" (fun () ->
+    string_of_bool
+      (OpamFilter.eval_to_bool
+         ~default:false
+         empty_env
+         (FOp (FString "%{}%", Eq, FString "x"))));
+  catch "partial_eval-empty-var" (fun () ->
+    OpamFilter.to_string (OpamFilter.partial_eval empty_env (FString "%{foo:}%")));
+  catch "expand_string-empty-var" (fun () ->
+    OpamFilter.expand_string empty_env "%{?yes:no}%");
+  let show_fident label s =
+    catch label (fun () ->
+      let pkgs, var, conv = OpamFilter.filter_ident_of_string s in
+      let pkgs =
+        List.map pkgs ~f:(function
+          | None -> "_"
+          | Some p -> Dune_lang.Package_name.to_string p)
+        |> String.concat ~sep:"+"
+      in
+      let conv =
+        match conv with
+        | None -> "None"
+        | Some (t, f) -> Printf.sprintf "Some(%S,%S)" t f
+      in
+      Printf.sprintf
+        "pkgs=[%s] var=%S conv=%s"
+        pkgs
+        (Dune_lang.Package_variable_name.to_string var)
+        conv)
+  in
+  show_fident "opam22-converter" "?conf-g++:installed?yes:no:";
+  show_fident "opam22-extra-colon" "?foo:bar:baz:";
+  let env_b_true
+        ({ OpamFilter.Full_variable.scope; variable } : OpamFilter.Full_variable.t)
+    =
+    match scope, Dune_lang.Package_variable_name.to_string variable with
+    | Package p, "flag" when String.equal (Dune_lang.Package_name.to_string p) "b" ->
+      Some (OpamFilter.S "true")
+    | _ -> None
+  in
+  catch "resolve-a+b" (fun () ->
+    OpamFilter.expand_string env_b_true "%{a+b:flag?yes:no}%");
+  catch "resolve-b+a" (fun () ->
+    OpamFilter.expand_string env_b_true "%{b+a:flag?yes:no}%");
+  catch "var-decode-empty" (fun () ->
+    let ast = Dune_sexp.Parser.parse_string ~fname:"<test>" ~mode:Single {|""|} in
+    let v =
+      Dune_sexp.Decoder.parse Dune_lang.Package_variable_name.decode Univ_map.empty ast
+    in
+    Dune_lang.Package_variable_name.to_string v);
+  [%expect
+    {|
+    eval_to_bool-empty-var: EXN Failure("Variable name can't be empty")
+    partial_eval-empty-var: EXN Failure("Variable name can't be empty")
+    expand_string-empty-var: EXN Failure("Variable name can't be empty")
+    opam22-converter: OK pkgs=[conf-g++] var="installed?yes:no" conv=None
+    opam22-extra-colon: OK pkgs=[foo] var="bar:baz" conv=None
+    resolve-a+b: OK yes
+    resolve-b+a: OK no
+    var-decode-empty: Code_error ("Invalid Variable_name.t", { s = "" })
+    |}]
+;;

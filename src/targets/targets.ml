@@ -186,8 +186,10 @@ module Produced = struct
       (* mapping directory name -> 'a dir_contents *)
     }
 
-  let is_empty_dir_conts { files; subdirs } =
-    Filename.Array.Map.is_empty files && Filename.Array.Map.is_empty subdirs
+  let rec is_empty_dir_conts { files; subdirs } =
+    Filename.Array.Map.is_empty files
+    && not
+         (Filename.Array.Map.exists subdirs ~f:(fun dir -> not (is_empty_dir_conts dir)))
   ;;
 
   type 'a t =

@@ -133,7 +133,9 @@ module Make (S : S) :
            | Some leaf -> Map.add_exn acc k (Leaf leaf))
         | Map m ->
           let path = Nonempty_list.to_list path in
-          Map.add_exn acc k (Map (base ~path ~f m)))
+          (match non_empty_map (base ~path ~f m) with
+           | None -> acc
+           | Some m -> Map.add_exn acc k m))
     in
     let rec loop path x y =
       match x, y with

@@ -456,6 +456,10 @@ let%expect_test "watch exclusion patterns" =
   test "dir/file~";
   test "dir~/file";
   test "file~1";
+  test "file.swp";
+  test "dir/.file.ml.swp";
+  test "dir.swp/file";
+  test "file.swp1";
   [%expect
     {|
     should_exclude(file.ml) = false
@@ -508,6 +512,10 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(dir/file~) = true
     should_exclude(dir~/file) = false
     should_exclude(file~1) = false
+    should_exclude(file.swp) = false
+    should_exclude(dir/.file.ml.swp) = false
+    should_exclude(dir.swp/file) = false
+    should_exclude(file.swp1) = false
     |}]
 ;;
 
@@ -528,6 +536,8 @@ let%expect_test "excluded names" =
     ; "#file"
     ; "file~"
     ; "file~1"
+    ; "file.swp"
+    ; "file.swp1"
     ; "4913"
     ; "4913.ml"
     ; "84913"
@@ -548,6 +558,8 @@ let%expect_test "excluded names" =
     #file: false
     file~: true
     file~1: false
+    file.swp: false
+    file.swp1: false
     4913: true
     4913.ml: false
     84913: false

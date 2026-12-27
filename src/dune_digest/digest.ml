@@ -320,7 +320,11 @@ module Manual = struct
        | None -> repr_cases t rest value)
   ;;
 
-  let digest t value = feed_string t (Blake3_mini.Digest.to_binary value)
+  let digest t value =
+    if t.pos + 16 > buffer_length then flush t;
+    Blake3_mini.Digest.blit_to_bytes value ~dst:t.buffer ~dst_pos:t.pos;
+    t.pos <- t.pos + 16
+  ;;
 
   let get t =
     match

@@ -1702,11 +1702,9 @@ let rule ?loc { Action_builder.With_targets.build; targets } =
 ;;
 
 let source_files root ~loc =
-  let skip_dir = function
-    | ".hg" | ".git" | "_darcs" | "_opam" | "_build" | "_esy" -> true
-    | _ -> false
-  in
-  let skip_file = String.starts_with ~prefix:".#" in
+  (* Skip what the file watcher ignores, such as editor temporary files.
+     Otherwise we would not notice when they are deleted and keep a stale
+     listing in watch mode. *)
   let rec loop path =
     let full_path = Path.Outside_build_dir.append_local root path in
     Fs_memo.dir_contents full_path
@@ -1728,9 +1726,12 @@ let source_files root ~loc =
           (* TODO handle links and cycles correctly *)
           let name_s = Filename.to_string name in
           let relative = Path.Local.relative_fname path name in
-          match kind with
-          | S_DIR -> if skip_dir name_s then Skip else Right relative
-          | _ -> if skip_file name_s then Skip else Left relative)
+          if File_watcher.is_excluded_name name_s
+          then Skip
+          else (
+            match kind with
+            | S_DIR -> if String.equal name_s "_build" then Skip else Right relative
+            | _ -> Left relative))
       in
       let+ subdir_files =
         Memo.map_reduce

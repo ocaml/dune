@@ -354,27 +354,50 @@ let create_should_exclude_predicate ~watch_exclusions =
   Re.execp (Re.compile (Re.alt (List.map watch_exclusions ~f:Re.Posix.re)))
 ;;
 
-let standard_watch_exclusions =
-  [ {|^_opam(/|$)|}
-  ; {|/_opam(/|$)|}
-  ; {|^_esy(/|$)|}
-  ; {|/_esy(/|$)|}
-  ; {|^\.#.*|} (* Such files can be created by Emacs and also Dune itself. *)
-  ; {|/\.#.*|}
-  ; {|~$|}
-  ; {|^#[^#]*#$|}
-  ; {|/#[^#]*#$|}
-  ; {|^#[0-9]+$|} (* Linux O_TMPFILE synthetic inotify names (#<inode>). *)
-  ; {|/#[0-9]+$|}
-  ; {|^4913$|} (* https://github.com/neovim/neovim/issues/3460 *)
-  ; {|/4913$|}
-  ; {|^\.git(/|$)|}
-  ; {|/\.git(/|$)|}
-  ; {|^\.hg(/|$)|}
-  ; {|/\.hg(/|$)|}
-  ; {|:/windows|}
-  ]
-;;
+(* Regular expressions for single path components that the file watcher
+   ignores. *)
+module Exclusions = struct
+  (* Names of files and directories. Everything under an excluded directory is
+     excluded too. *)
+  let names =
+    [ {|_opam|}
+    ; {|_esy|}
+    ; {|\.git|}
+    ; {|\.hg|}
+    ; {|_darcs|}
+    ; {|\.#[^/]*|} (* Such files can be created by Emacs and also Dune itself. *)
+    ]
+  ;;
+
+  (* Names of files only (descendants under a matching directory are not
+     excluded, though events on the directory itself still are). *)
+  let file_names =
+    [ {|[^/]*~|}
+    ; {|#[^#/]*#|} (* Emacs autosave files *)
+    ; {|4913|} (* https://github.com/neovim/neovim/issues/3460 *)
+    ]
+  ;;
+
+  (* Linux O_TMPFILE synthetic inotify names (#<inode>). These never show up
+     in a directory listing. *)
+  let synthetic_names = [ {|#[0-9]+|} ]
+  let in_path ~suffix re = [ "^" ^ re ^ suffix; "/" ^ re ^ suffix ]
+
+  let paths =
+    List.concat_map names ~f:(in_path ~suffix:"(/|$)")
+    @ List.concat_map (file_names @ synthetic_names) ~f:(in_path ~suffix:"$")
+    @ [ {|:/windows|} ]
+  ;;
+
+  let is_excluded_name =
+    Re.execp
+      (Re.compile
+         (Re.whole_string (Re.alt (List.map (names @ file_names) ~f:Re.Posix.re))))
+  ;;
+end
+
+let standard_watch_exclusions = Exclusions.paths
+let is_excluded_name = Exclusions.is_excluded_name
 
 let%expect_test "watch exclusion patterns" =
   let should_exclude =
@@ -395,6 +418,7 @@ let%expect_test "watch exclusion patterns" =
   test "#file#";
   test "dir/#file#";
   test "dir/#subdir#/file";
+  test "#a/b#";
   test "#12345";
   test "dir/#12345";
   test "#12345.ml";
@@ -424,6 +448,14 @@ let%expect_test "watch exclusion patterns" =
   test "_esy/foo";
   test "_esy_foo";
   test "dir/_esy.ml";
+  test "_darcs";
+  test "dir/_darcs/patches";
+  test "_darcs_foo";
+  test "dir/_darcs.ml";
+  test "file~";
+  test "dir/file~";
+  test "dir~/file";
+  test "file~1";
   [%expect
     {|
     should_exclude(file.ml) = false
@@ -438,6 +470,7 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(#file#) = true
     should_exclude(dir/#file#) = true
     should_exclude(dir/#subdir#/file) = false
+    should_exclude(#a/b#) = false
     should_exclude(#12345) = true
     should_exclude(dir/#12345) = true
     should_exclude(#12345.ml) = false
@@ -467,6 +500,58 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(_esy/foo) = true
     should_exclude(_esy_foo) = false
     should_exclude(dir/_esy.ml) = false
+    should_exclude(_darcs) = true
+    should_exclude(dir/_darcs/patches) = true
+    should_exclude(_darcs_foo) = false
+    should_exclude(dir/_darcs.ml) = false
+    should_exclude(file~) = true
+    should_exclude(dir/file~) = true
+    should_exclude(dir~/file) = false
+    should_exclude(file~1) = false
+    |}]
+;;
+
+let%expect_test "excluded names" =
+  let test name = Printf.printf "%s: %b\n" name (is_excluded_name name) in
+  List.iter
+    ~f:test
+    [ "file.ml"
+    ; ".git"
+    ; ".gitignore"
+    ; ".hg"
+    ; "_darcs"
+    ; "_esy"
+    ; "_opam"
+    ; "_opam_foo"
+    ; ".#file"
+    ; "#file#"
+    ; "#file"
+    ; "file~"
+    ; "file~1"
+    ; "4913"
+    ; "4913.ml"
+    ; "84913"
+    ; "#12345"
+    ];
+  [%expect
+    {|
+    file.ml: false
+    .git: true
+    .gitignore: false
+    .hg: true
+    _darcs: true
+    _esy: true
+    _opam: true
+    _opam_foo: false
+    .#file: true
+    #file#: true
+    #file: false
+    file~: true
+    file~1: false
+    4913: true
+    4913.ml: false
+    84913: false
+    #12345: false
     |}]
 ;;
 

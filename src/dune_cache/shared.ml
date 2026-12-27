@@ -160,34 +160,36 @@ let deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir =
        might happen if the trimmer has just deleted [path_in_cache]. In this
        rare case, this function fails with an [Error], and so we might end up
        with some duplicates in the workspace. *)
-    let temp_file =
-      Temp.String_path.try_paths
-        ~dir:(Path.to_string temp_dir)
-        ~prefix:"dune"
-        ~suffix:"dedup"
-        ~f:(fun dst ->
-          match
-            link_even_if_there_are_too_many_links_already
-              ~src:path_in_cache
-              ~dst:(Path.of_string dst)
-          with
-          | () -> Ok dst
-          | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Retry)
-    in
+    Temp.String_path.try_paths
+      ~dir:(Path.to_string temp_dir)
+      ~prefix:"dune"
+      ~suffix:"dedup"
+      ~f:(fun dst ->
+        match
+          link_even_if_there_are_too_many_links_already
+            ~src:path_in_cache
+            ~dst:(Path.of_string dst)
+        with
+        | () -> Ok dst
+        | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Retry)
+  with
+  | exception e -> Store_result.Error e
+  | temp_file ->
     (* Now we can simply rename the temporary file into the target, knowing that
        the original target remains in place if the renaming fails.
 
        One curious case to think about is if the file in the cache happens to
        have the same inode as the file in the workspace. In that case this
        deduplication should be a no-op, but the [rename] operation has a quirk
-       where [temp_file] can remain on disk. Cleaning up [temp_file] in
-       [finally] handles both that case and rename failures. *)
-    Exn.protect
-      ~f:(fun () -> Fpath.rename_exn temp_file (Path.to_string path_in_build_dir))
-      ~finally:(fun () -> Fpath.unlink_no_err temp_file)
-  with
-  | exception e -> Store_result.Error e
-  | () -> Already_present
+       where [temp_file] can remain on disk. Cleaning up [temp_file] afterward
+       handles both that case and rename failures. *)
+    let res = Fpath.rename ~src:temp_file ~dst:(Path.to_string path_in_build_dir) in
+    Fpath.unlink_no_err temp_file;
+    (match res with
+     | Ok () -> Already_present
+     | Error err ->
+       let err, syscall, arg = Fpath.rename_error_to_unix_error ~src:temp_file err in
+       Store_result.Error (Unix.Unix_error (err, syscall, arg)))
 ;;
 
 let copy_to_temp_file ~temp_dir ~src =

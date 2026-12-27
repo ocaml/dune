@@ -4,10 +4,13 @@ module Optimistically = struct
   let rename ~src ~dst =
     let src' = Path.to_string src in
     let dst' = Path.to_string dst in
-    try Unix.rename src' dst' with
-    | Unix.Unix_error (Unix.ENOENT, _, _) ->
+    match Fpath.rename ~src:src' ~dst:dst' with
+    | Ok () -> ()
+    | Error `Not_found ->
       Path.mkdir_p (Path.parent_exn dst);
-      Unix.rename src' dst'
+      Fpath.rename_exn src' dst'
+    | Error err ->
+      Fpath.rename_error_to_unix_error ~src:src' err |> Unix_error.Detailed.raise
   ;;
 
   let rename_noreplace ~src ~dst =

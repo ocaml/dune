@@ -206,13 +206,12 @@ let open_atomic target =
       ~suffix:"tmp"
       ()
   in
-  match Unix.rename tmp_path target with
-  | () -> fd
-  | exception exn ->
-    let bt = Printexc.get_raw_backtrace () in
+  match Fpath.rename ~src:tmp_path ~dst:target with
+  | Ok () -> fd
+  | Error err ->
     Fpath.unlink_no_err tmp_path;
     Fd.close fd;
-    Exn.raise_with_backtrace exn bt
+    Fpath.rename_error_to_unix_error ~src:tmp_path err |> Unix_error.Detailed.raise
 ;;
 
 let open_path path =

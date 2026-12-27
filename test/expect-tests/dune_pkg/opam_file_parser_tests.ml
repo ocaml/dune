@@ -156,7 +156,9 @@ extra-source "a.tar.gz" {
     "kitchen-sink: pkg=%s flags=%d extra_sources=%s depexts=%d env=%d\n"
     (OpamPackage.to_string (OpamFile.OPAM.package opam))
     (List.length (OpamFile.OPAM.flags opam))
-    (OpamFile.OPAM.extra_sources opam |> List.map ~f:fst |> String.concat ~sep:",")
+    (OpamFile.OPAM.extra_sources opam
+     |> List.map ~f:(fun (p, _) -> Path.Local.to_string p)
+     |> String.concat ~sep:",")
     (List.length (OpamFile.OPAM.depexts opam))
     (List.length (OpamFile.OPAM.env opam));
   (* 3. Legacy opam 1.2 fields: ocaml-version, os, author, descr, depexts v1, build-test, build-doc *)

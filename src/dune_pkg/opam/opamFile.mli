@@ -96,10 +96,10 @@ module OPAM : sig
     ; env : env_update list
     ; build : command list
     ; install : command list
-    ; substs : string list
-    ; patches : (string * OpamFilter.t option) list
+    ; substs : Stdune.Path.Local.t list
+    ; patches : (Stdune.Path.Local.t * OpamFilter.t option) list
     ; build_env : env_update list
-    ; extra_sources : (string * URL.t) list
+    ; extra_sources : (Stdune.Path.Local.t * URL.t) list
     ; depexts : (Sys_pkg.Set.t * OpamFilter.t) list
     ; pin_depends : (OpamPackage.t * Dune_lang.Url.t) list
     ; url : URL.t option
@@ -115,17 +115,17 @@ module OPAM : sig
   val name : t -> Dune_lang.Package_name.t
   val package : t -> OpamPackage.t
   val available : t -> OpamFilter.t
-  val substs : t -> string list
+  val substs : t -> Stdune.Path.Local.t list
   val build_env : t -> env_update list
   val build : t -> command list
   val install : t -> command list
   val depends : t -> OpamFilter.filtered_formula
   val depopts : t -> OpamFilter.filtered_formula
   val depexts : t -> (Sys_pkg.Set.t * OpamFilter.t) list
-  val extra_sources : t -> (string * URL.t) list
+  val extra_sources : t -> (Stdune.Path.Local.t * URL.t) list
   val conflicts : t -> OpamFilter.filtered_formula
   val conflict_class : t -> Dune_lang.Package_name.t list
-  val patches : t -> (string * OpamFilter.t option) list
+  val patches : t -> (Stdune.Path.Local.t * OpamFilter.t option) list
   val flags : t -> package_flag list
   val has_flag : package_flag -> t -> bool
   val env : t -> env_update list

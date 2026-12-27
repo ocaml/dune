@@ -120,7 +120,7 @@ let compare_channels =
 
 let copy_channels =
   let buf_len = 65536 in
-  let global_buf = Bytes.create buf_len in
+  let cached_buf = Atomic.make Bytes.empty in
   let rec loop buf ic oc =
     match input ic buf 0 buf_len with
     | 0 -> ()
@@ -128,17 +128,14 @@ let copy_channels =
       output oc buf 0 n;
       loop buf ic oc
   in
-  let busy = ref false in
   fun ic oc ->
-    if !busy
-    then loop (Bytes.create buf_len) ic oc
-    else (
-      busy := true;
-      match loop global_buf ic oc with
-      | () -> busy := false
-      | exception exn ->
-        busy := false;
-        Exn.reraise exn)
+    let buf =
+      let buf = Atomic.exchange cached_buf Bytes.empty in
+      if Bytes.length buf = 0 then Bytes.create buf_len else buf
+    in
+    Exn.protect
+      ~f:(fun () -> loop buf ic oc)
+      ~finally:(fun () -> Atomic.set cached_buf buf)
 ;;
 
 let setup_copy ~overwrite ?(chmod = Fun.id) ~src ~dst () =

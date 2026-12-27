@@ -56,7 +56,7 @@ type simple_arg =
 
 type arg = simple_arg * OpamFilter.t option
 type command = arg list * OpamFilter.t option
-type env_update = string * OpamParserTypes.env_update_op * string * string option
+type env_update = string * OpamParserTypes.env_update_op * string
 
 module URL : sig
   type t

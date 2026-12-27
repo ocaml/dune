@@ -210,11 +210,10 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
   let basename h b = M.string h b in
   let filter h f = M.string h (OpamFilter.to_string f) in
   let filtered_formula h f = M.string h (OpamFilter.string_of_filtered_formula f) in
-  let env_update h (var, op, value, comment) =
+  let env_update h (var, op, value) =
     M.string h var;
     M.string h (OpamPrinter.env_update_op op);
-    M.string h value;
-    M.option h ~f:M.string comment
+    M.string h value
   in
   let command h (args, flt) =
     M.list h args ~f:(fun h (arg, arg_flt) ->

@@ -28,11 +28,7 @@ let packages_in_repo ~query repo =
          | None -> find_newest rest
          | Some resolved_pkg ->
            let opam_file = Resolved_package.opam_file resolved_pkg in
-           let avoid =
-             List.exists opam_file.flags ~f:(function
-               | OpamFile.Pkgflag_AvoidVersion -> true
-               | _ -> false)
-           in
+           let avoid = OpamFile.OPAM.has_flag Pkgflag_AvoidVersion opam_file in
            if avoid then find_newest rest else Fiber.return (Some (version, resolved_pkg)))
     in
     let+ newest = find_newest versions in

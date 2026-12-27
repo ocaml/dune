@@ -20,32 +20,8 @@ let not_fatal = function
   | _ -> true
 ;;
 
-let nopatch_version v =
-  try
-    let i = Stdlib.String.index v '.' in
-    let i = Stdlib.String.index_from v (i + 1) '.' in
-    Stdlib.String.sub v 0 i
-  with
-  | Not_found ->
-    let rec f i =
-      if i >= String.length v
-      then v
-      else (
-        match v.[i] with
-        | '0' .. '9' | '.' -> f (i + 1)
-        | _ -> Stdlib.String.sub v 0 i)
-    in
-    f 0
-;;
-
-let nopatch v =
-  let s = nopatch_version v in
-  try Stdlib.Scanf.sscanf s "%u.%u%!" (fun maj min -> maj, min) with
-  | Stdlib.Scanf.Scan_failure _ | Failure _ | End_of_file ->
-    (try Stdlib.Scanf.sscanf s "%u%!" (fun maj -> maj, 0) with
-     | Stdlib.Scanf.Scan_failure _ | Failure _ | End_of_file -> 0, 0)
-;;
-
+let nopatch_version = OpamPrinter.nopatch_version
+let nopatch = OpamPrinter.nopatch
 let loc_of_filename filename = Loc.of_lexbuf_loc (Lexbuf.Loc.in_file ~fname:filename)
 
 let[@inline] span_pos (t : Lexer.t) (a : Loc.t) (b : Loc.t) : Loc.t =
@@ -1222,9 +1198,9 @@ let ast_env_binding (t : Lexer.t) (v : value) : OpamFile.env_update =
   | [ { pelem = Relop (Dune_lang.Relop.Eq, { pelem = Ident i; _ }, { pelem = String s; _ })
       ; _
       }
-    ] -> i, OpamParserTypes.Eq, s, None
+    ] -> i, OpamParserTypes.Eq, s
   | [ { pelem = Env_binding ({ pelem = Ident i; _ }, op, { pelem = String s; _ }); _ } ]
-    -> i, op, s, None
+    -> i, op, s
   | _ -> field_error t "expected env-binding"
 ;;
 

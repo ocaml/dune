@@ -188,7 +188,7 @@ let opam_string_to_slang ~packages_in_solution ~package ~loc opam_string =
   |> Slang.concat
 ;;
 
-let opam_env_update_to_env_update (var, env_op, value_string, _) : _ Action.Env_update.t =
+let opam_env_update_to_env_update (var, env_op, value_string) : _ Action.Env_update.t =
   { Action.Env_update.op = env_op
   ; var = Env.Var.of_string var
   ; value = String_with_vars.make_text Loc.none value_string
@@ -493,11 +493,7 @@ let opam_package_to_lock_file_pkg_single
       | None -> false
       | Some url -> List.is_empty (OpamFile.URL.checksum url)
     in
-    let avoid =
-      List.exists opam_file.flags ~f:(function
-        | OpamFile.Pkgflag_AvoidVersion -> true
-        | _ -> false)
-    in
+    let avoid = OpamFile.OPAM.has_flag Pkgflag_AvoidVersion opam_file in
     { Lock_dir.Pkg_info.name; version; dev; avoid; source; extra_sources }
   in
   let depends =

@@ -139,7 +139,7 @@ type simple_arg =
 
 type arg = simple_arg * OpamFilter.t option
 type command = arg list * OpamFilter.t option
-type env_update = string * OpamParserTypes.env_update_op * string * string option
+type env_update = string * OpamParserTypes.env_update_op * string
 
 module URL = struct
   let back_to_forward =
@@ -257,20 +257,7 @@ module OPAM = struct
   let available t = t.available
   let flags t = t.flags
   let has_flag f t = List.mem f t.flags
-
-  let env (t : t) =
-    List.map
-      (fun env ->
-         match t.name, env with
-         | Some name, (var, op, value, None) ->
-           ( var
-           , op
-           , value
-           , Some ("Updated by package " ^ Dune_lang.Package_name.to_string name) )
-         | _, b -> b)
-      t.env
-  ;;
-
+  let env (t : t) = t.env
   let build t = t.build
   let install t = t.install
   let substs t = t.substs

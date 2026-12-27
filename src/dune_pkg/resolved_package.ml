@@ -212,7 +212,7 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
   let filtered_formula h f = M.string h (OpamFilter.string_of_filtered_formula f) in
   let env_update h (var, op, value, comment) =
     M.string h var;
-    M.string h (OpamPrinter.FullPos.env_update_op_kind op);
+    M.string h (OpamPrinter.env_update_op op);
     M.string h value;
     M.option h ~f:M.string comment
   in
@@ -286,7 +286,7 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
   M.list h ~f:M.string opam.bug_reports;
   M.list h (String.Map.to_list opam.extensions) ~f:(fun h (k, v) ->
     M.string h k;
-    M.string h (OpamPrinter.FullPos.value v));
+    M.string h (OpamPrinter.value v));
   M.option h ~f:file_url opam.url;
   M.option h opam.descr ~f:(fun h d -> M.string h (OpamFile.Descr.full d));
   M.option h opam.extra_files ~f:(fun h xs ->

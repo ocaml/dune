@@ -5,7 +5,7 @@ module Parser = Dune_pkg.Opam_file_parser
 let check_opam_file name contents =
   let filename = Printf.sprintf "/%s.opam" name in
   let ast = Parser.parse ~filename contents in
-  let printed = OpamPrinter.FullPos.opamfile ast in
+  let printed = OpamPrinter.opamfile ast in
   ignore (Parser.parse ~filename printed);
   let opam = Parser.parse_opam_file ~contents ~filename in
   assert (List.is_empty (OpamFile.OPAM.format_errors opam));
@@ -225,9 +225,9 @@ let%expect_test "parse_value round-trips through OpamPrinter" =
   in
   List.iter cases ~f:(fun s ->
     let v = Parser.parse_value ~filename:"<val>" s in
-    let printed = OpamPrinter.FullPos.value v in
+    let printed = OpamPrinter.value v in
     let v2 = Parser.parse_value ~filename:"<val>" printed in
-    assert (String.equal printed (OpamPrinter.FullPos.value v2));
+    assert (String.equal printed (OpamPrinter.value v2));
     Printf.printf "%s\n" printed);
   [%expect
     {|

@@ -1,11 +1,11 @@
 open Import
-open OpamParserTypes.FullPos
+open OpamParserTypes
 
 type t = opamfile
 
 let loc_of_opam_pos
       ({ filename; start = start_line, start_column; stop = stop_line, stop_column } :
-        OpamParserTypes.FullPos.pos)
+        OpamParserTypes.pos)
   =
   let start =
     { Lexing.pos_fname = filename
@@ -75,54 +75,6 @@ let get_field_with_pos t name =
 ;;
 
 let get_field t name = get_field_with_pos t name |> Option.map ~f:fst
-
-let absolutify_positions ~file_contents t =
-  let bols = ref [ 0 ] in
-  String.iteri file_contents ~f:(fun i ch -> if ch = '\n' then bols := (i + 1) :: !bols);
-  let bols = Array.of_rev_list !bols in
-  let map_pos { filename; start = start_line, start_col; stop = stop_line, stop_col } =
-    let start = start_line, bols.(start_line - 1) + start_col in
-    let stop = stop_line, bols.(stop_line - 1) + stop_col in
-    { filename; start; stop }
-  in
-  let repos pelem pos = { pelem; pos = map_pos pos } in
-  let rec map_value = function
-    | { pelem = Bool x; pos } -> repos (Bool x) pos
-    | { pelem = Int x; pos } -> repos (Int x) pos
-    | { pelem = String x; pos } -> repos (String x) pos
-    | { pelem = Relop (x, y, z); pos } -> repos (Relop (x, map_value y, map_value z)) pos
-    | { pelem = Prefix_relop (x, y); pos } -> repos (Prefix_relop (x, map_value y)) pos
-    | { pelem = Logop (x, y, z); pos } -> repos (Logop (x, map_value y, map_value z)) pos
-    | { pelem = Pfxop (x, y); pos } -> repos (Pfxop (x, map_value y)) pos
-    | { pelem = Ident x; pos } -> repos (Ident x) pos
-    | { pelem = List xs; pos } ->
-      let pelem = List.map xs.pelem ~f:map_value in
-      let xs = { pelem; pos = map_pos xs.pos } in
-      repos (List xs) pos
-    | { pelem = Group xs; pos } ->
-      let pelem = List.map xs.pelem ~f:map_value in
-      let xs = { pelem; pos = map_pos xs.pos } in
-      repos (Group xs) pos
-    | { pelem = Option (x, ys); pos } ->
-      let pelem = List.map ys.pelem ~f:map_value in
-      let ys = { pelem; pos = map_pos ys.pos } in
-      repos (Option (map_value x, ys)) pos
-    | { pelem = Env_binding (x, y, z); pos } ->
-      repos (Env_binding (map_value x, y, map_value z)) pos
-  in
-  let rec map_section s =
-    let { pelem; pos } = s.section_items in
-    let pelem = List.map pelem ~f:map_item in
-    let pos = map_pos pos in
-    let section_items = { pelem; pos } in
-    { s with section_items }
-  and map_item = function
-    | { pelem = Section s; pos } -> repos (Section (map_section s)) pos
-    | { pelem = Variable (s, v); pos } -> repos (Variable (s, map_value v)) pos
-  in
-  { file_contents = List.map t.file_contents ~f:map_item; file_name = t.file_name }
-;;
-
 let nopos : pos = { filename = ""; start = 0, 0; stop = 0, 0 }
 (* Null position *)
 
@@ -252,14 +204,11 @@ let load_opam_file_with_contents ~contents:opam_file_string file name =
     match value.pelem with
     | String s -> Some [ s ]
     | List l ->
-      List.fold_left
-        l.pelem
-        ~init:(Some [])
-        ~f:(fun acc (v : OpamParserTypes.FullPos.value) ->
-          let* acc = acc in
-          match v.pelem with
-          | String s -> Some (s :: acc)
-          | _ -> None)
+      List.fold_left l.pelem ~init:(Some []) ~f:(fun acc (v : OpamParserTypes.value) ->
+        let* acc = acc in
+        match v.pelem with
+        | String s -> Some (s :: acc)
+        | _ -> None)
       >>| List.rev
     | _ -> None
   in

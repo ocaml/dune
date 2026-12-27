@@ -1,4 +1,4 @@
-(** Fast opam file lexer/parser producing [OpamParserTypes.FullPos] and
+(** Fast opam file lexer/parser producing [OpamParserTypes] and
     [OpamFile.OPAM.t] values without ocamlyacc or [OpamPp] combinator overhead.
 
     {2 Known immaterial incompatibilities with [OpamBaseParser] / [OpamPp]}
@@ -20,10 +20,10 @@
       in [OpamPp], but the exact error wording/order in [format_errors] and the
       private [URL.errors] field may differ. *)
 
-exception Parse_error of OpamParserTypes.FullPos.pos * string
+exception Parse_error of OpamParserTypes.pos * string
 
-val parse : filename:string -> string -> OpamParserTypes.FullPos.opamfile
-val parse_value : filename:string -> string -> OpamParserTypes.FullPos.value
+val parse : filename:string -> string -> OpamParserTypes.opamfile
+val parse_value : filename:string -> string -> OpamParserTypes.value
 val parse_opam_file : contents:string -> filename:string -> OpamFile.OPAM.t
 
 val parse_dot_config

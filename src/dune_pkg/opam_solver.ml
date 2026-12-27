@@ -437,10 +437,7 @@ module Solver = struct
 
       let string_of_version_formula =
         OpamFormula.string_of_formula (fun (rel, v) ->
-          Printf.sprintf
-            "%s %s"
-            (OpamPrinter.FullPos.relop_kind rel)
-            (OpamPackage.Version.to_string v))
+          Printf.sprintf "%s %s" (OpamPrinter.relop rel) (OpamPackage.Version.to_string v))
       ;;
 
       let to_string = function

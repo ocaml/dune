@@ -1499,25 +1499,23 @@ module Install_action = struct
           | s -> s
           | exception OpamFile.Bad_format (pos, message) ->
             let loc =
-              Option.map
-                pos
-                ~f:(fun { OpamParserTypes.FullPos.filename = _; start; stop } ->
-                  let file_contents = Io.read_file_exn config_file in
-                  let bols = ref [ 0 ] in
-                  String.iteri file_contents ~f:(fun i ch ->
-                    if ch = '\n' then bols := (i + 1) :: !bols);
-                  let bols = Array.of_rev_list !bols in
-                  let make_pos (line, column) =
-                    let pos_bol = bols.(line - 1) in
-                    { Lexing.pos_fname = filename
-                    ; pos_lnum = line
-                    ; pos_bol
-                    ; pos_cnum = pos_bol + column
-                    }
-                  in
-                  let start = make_pos start in
-                  let stop = make_pos stop in
-                  Loc.create ~start ~stop)
+              Option.map pos ~f:(fun { OpamParserTypes.filename = _; start; stop } ->
+                let file_contents = Io.read_file_exn config_file in
+                let bols = ref [ 0 ] in
+                String.iteri file_contents ~f:(fun i ch ->
+                  if ch = '\n' then bols := (i + 1) :: !bols);
+                let bols = Array.of_rev_list !bols in
+                let make_pos (line, column) =
+                  let pos_bol = bols.(line - 1) in
+                  { Lexing.pos_fname = filename
+                  ; pos_lnum = line
+                  ; pos_bol
+                  ; pos_cnum = pos_bol + column
+                  }
+                in
+                let start = make_pos start in
+                let stop = make_pos stop in
+                Loc.create ~start ~stop)
             in
             let message_with_loc =
               (* The location is inlined b/c the original config file is going

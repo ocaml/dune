@@ -1,10 +1,10 @@
 open Stdune
-open OpamParserTypes.FullPos
+open OpamParserTypes
 module Lexer = Opam_file_lexer
 module OpamUrl = Dune_lang.Url
 module Kind = Lexer.Kind
 
-exception Parse_error of OpamParserTypes.FullPos.pos * string
+exception Parse_error of OpamParserTypes.pos * string
 exception Field_error of int * int * string
 
 let parse_error (t : Lexer.t) msg =
@@ -96,7 +96,7 @@ let[@inline] is_value_cont (k : Kind.t) =
 
 let[@inline] is_atom_value_cont (k : Kind.t) = is_value_cont k || is_relop k || is_envop k
 
-let[@inline] relop_of_kind (k : Kind.t) : relop_kind =
+let[@inline] relop_of_kind (k : Kind.t) : relop =
   match k with
   | Relop_eq -> Dune_lang.Relop.Eq
   | Relop_neq -> Neq
@@ -107,7 +107,7 @@ let[@inline] relop_of_kind (k : Kind.t) : relop_kind =
   | _ -> Code_error.raise "Opam_file_parser.relop_of_kind" []
 ;;
 
-let[@inline] envop_of_kind (k : Kind.t) : env_update_op_kind =
+let[@inline] envop_of_kind (k : Kind.t) : env_update_op =
   match k with
   | Envop_pluseq -> PlusEq
   | Envop_eqplus -> EqPlus
@@ -118,7 +118,7 @@ let[@inline] envop_of_kind (k : Kind.t) : env_update_op_kind =
 ;;
 
 (* ========================================================================= *)
-(* Layer 1: Syntax AST parser (OpamParserTypes.FullPos)                      *)
+(* Layer 1: Syntax AST parser (OpamParserTypes)                              *)
 (* ========================================================================= *)
 
 let[@inline] parse_atom_ast (t : Lexer.t) : value =

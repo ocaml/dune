@@ -73,14 +73,15 @@ let%expect_test "IO metrics are attributed to the operation being measured" =
 
 let%expect_test "writing a descriptor records IO metrics" =
   let dir = Temp.create Dir ~prefix:"io-metrics" ~suffix:"test" in
-  Temp.with_temp_file_fd
-    ~dir
-    ~prefix:"file"
-    ~suffix:"test"
-    ~f:(fun result ->
-      let _, fd = Result.ok_exn result in
-      measure_write (fun () -> Io.write_fd fd "contents" |> Result.ok_exn))
-    ();
+  let _, fd =
+    Temp.String_path.temp_file_fd
+      ~dir:(Path.to_string dir)
+      ~prefix:"file"
+      ~suffix:"test"
+      ()
+  in
+  Exn.protectx fd ~finally:Fd.close ~f:(fun fd ->
+    measure_write (fun () -> Io.write_fd fd "contents" |> Result.ok_exn));
   [%expect
     {|
     { file_write_count = 1

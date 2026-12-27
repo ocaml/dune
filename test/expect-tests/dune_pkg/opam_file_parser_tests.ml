@@ -870,3 +870,59 @@ synopsis: "bar"|}
     late-v21-span: Bad_format @ 2:0-3:8 (opam-version must be the first non-comment line)
     |}]
 ;;
+
+let%expect_test "bug: OpamFormula.map_up_formula and to_atom_formula" =
+  let opam =
+    Parser.parse_opam_file
+      ~contents:
+        {|opam-version: "2.0"
+depends: [ ("local_a" | "local_b") "ext" ]|}
+      ~filename:"/formula.opam"
+  in
+  let removed =
+    Dependency_formula.remove_packages
+      (Dependency_formula.of_filtered_formula (OpamFile.OPAM.depends opam))
+      (Dune_lang.Package_name.Set.of_list
+         [ Dune_lang.Package_name.of_string "local_a"
+         ; Dune_lang.Package_name.of_string "local_b"
+         ])
+  in
+  Printf.printf
+    "remove_packages: %s\n"
+    (Dyn.to_string (Dependency_formula.to_dyn removed));
+  let calls = ref 0 in
+  ignore
+    (OpamFormula.map_up_formula
+       (fun x ->
+          incr calls;
+          x)
+       (Atom "a"));
+  Printf.printf "map_up_formula calls on Atom: %d\n" !calls;
+  let opam_undef =
+    Parser.parse_opam_file
+      ~contents:
+        {|opam-version: "2.0"
+depends: [ "foo" { >= undef1 & < undef2 } ]|}
+      ~filename:"/undef.opam"
+  in
+  let filtered =
+    OpamFilter.filter_deps
+      ~build:true
+      ~post:false
+      ~dev:false
+      ~default:false
+      (OpamFile.OPAM.depends opam_undef)
+  in
+  let atom_names =
+    OpamFormula.atoms filtered
+    |> List.map ~f:(fun (n, _) -> Dune_lang.Package_name.to_string n)
+    |> String.concat ~sep:","
+  in
+  Printf.printf "undef-version-atoms: [%s]\n" atom_names;
+  [%expect
+    {|
+    remove_packages: And [ Block Empty; Atom ("ext", Empty) ]
+    map_up_formula calls on Atom: 2
+    undef-version-atoms: []
+    |}]
+;;

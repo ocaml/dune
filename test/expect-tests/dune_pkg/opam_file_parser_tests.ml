@@ -523,7 +523,7 @@ let%expect_test "bug: Dune_lang.Url.split_url and Source.kind URL handling" =
     |}]
 ;;
 
-let%expect_test "bug: Opam_repo.all_packages_versions_map with non-opam package names" =
+let%expect_test "Opam_repo.all_packages_versions_map ignores non-opam package names" =
   let dir = Path.of_string "opam_repo_invalid_pkg_name" in
   Path.rm_rf dir;
   let pkg_dir = Path.relative dir "packages/foo/foo.1.0" in
@@ -547,11 +547,10 @@ let%expect_test "bug: Opam_repo.all_packages_versions_map with non-opam package 
   [%expect
     {|
     "foo": OK count=1
-    ".": EXN Failure("OpamPackage.of_string")
-    "..": EXN Failure("OpamPackage.of_string")
-    "../../x": EXN Error: path outside the workspace: ../../x from packages
-
-    "/abs": Code_error ("Local.relative: received absolute path", { t = "packages"; path = "/abs" })
+    ".": OK count=0
+    "..": OK count=0
+    "../../x": OK count=0
+    "/abs": OK count=0
     |}]
 ;;
 

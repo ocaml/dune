@@ -253,32 +253,26 @@ let store_to_cache ~mode ~temp_dir artifacts =
         Store_result.combine results result)
 ;;
 
-let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
+let store_artifacts ~mode ~rule_digest targets : Store_artifacts_result.t Fiber.t =
   compute_digests_in_build_dir ~targets
   >>= function
   | Error exn -> Fiber.return (Store_artifacts_result.Error (exn, None))
   | Ok artifacts ->
     let temp_dir = Lazy.force Layout.temp_dir in
-    let store () = store_to_cache ~mode ~temp_dir artifacts in
+    let store () =
+      match store_to_cache ~mode ~temp_dir artifacts with
+      | (Store_result.Error _ | Will_not_store_due_to_non_determinism _) as result ->
+        result
+      | (Stored | Already_present) as result ->
+        Store_result.combine result (store_metadata ~mode ~rule_digest artifacts)
+    in
     (match (mode : Mode.t) with
      | Hardlink -> Fiber.return (store ())
      | Copy ->
        ignore (Lazy.force Layout.file_storage_dir : Path.t);
+       ignore (Lazy.force Layout.metadata_storage_dir : Path.t);
        Dune_scheduler.Scheduler.async_exn store)
     >>| Store_artifacts_result.of_store_result ~artifacts
-;;
-
-let store_artifacts ~mode ~rule_digest targets : Store_artifacts_result.t Fiber.t =
-  let+ result = store_skipping_metadata ~mode ~targets in
-  match result with
-  | (Error _ | Will_not_store_due_to_non_determinism _) as res -> res
-  | Stored artifacts ->
-    store_metadata ~mode ~rule_digest artifacts
-    |> Store_result.combine Stored
-    |> Store_artifacts_result.of_store_result ~artifacts
-  | Already_present artifacts ->
-    store_metadata ~mode ~rule_digest artifacts
-    |> Store_artifacts_result.of_store_result ~artifacts
 ;;
 
 module File_restore = struct
@@ -495,33 +489,33 @@ let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
     Fiber.return None
   | Ok targets ->
     store_artifacts ~mode ~rule_digest targets
-    >>= (function
+    >>| (function
      | Stored targets_and_digests ->
        Log.info "cache store success" [ "hex", Dyn.string hex ];
-       Fiber.return (Some targets_and_digests)
+       Some targets_and_digests
      | Already_present targets_and_digests ->
        Log.info "cache store skipped: already present" [ "hex", Dyn.string hex ];
-       Fiber.return (Some targets_and_digests)
+       Some targets_and_digests
      | Error (Unix.Unix_error (Unix.EXDEV, _, file), artifacts) ->
        (* We cannot hardlink across partitions so we kindly let the user know
-            that they should use copy cache instead. *)
+         that they should use copy cache instead. *)
        Log.info
          "cache store error"
          [ "hex", Dyn.string hex
          ; "file", Dyn.string file
          ; "reason", Dyn.string "cannot link between file systems"
          ];
-       Fiber.return artifacts
+       artifacts
      | Error (exn, artifacts) ->
        Log.info "cache store error" [ "error", Dyn.string (Printexc.to_string exn) ];
-       Fiber.return artifacts
+       artifacts
      | Will_not_store_due_to_non_determinism (targets_and_digests, sexp) ->
        (* CR-someday amokhov: We should systematically log all warnings. *)
        Log.info
          "cache store non-deterministic"
          [ "sexp", Dyn.string (Sexp.to_string sexp) ];
        User_warning.emit [ pp_error (Sexp.to_string sexp) ];
-       Fiber.return (Some targets_and_digests))
+       Some targets_and_digests)
 ;;
 
 module File_digest = struct

@@ -304,10 +304,14 @@ let rec simplify = function
      | Has_undefined_var t ->
        (match simplify t with
         | Form (_, Blang (Const _)) -> Form (loc, Blang (Const false))
+        | Undefined -> Form (loc, Blang (Const true))
+        | Literal sw when Option.is_some (String_with_vars.text_only sw) ->
+          Form (loc, Blang (Const false))
         | t -> Form (loc, Has_undefined_var t))
      | Catch_undefined_var { value; fallback } ->
        (match simplify value with
         | Form (_, Blang (Const _)) as value -> value
+        | Undefined -> simplify fallback
         | value -> Form (loc, Catch_undefined_var { value; fallback = simplify fallback }))
      | And_absorb_undefined_var blangs ->
        (match

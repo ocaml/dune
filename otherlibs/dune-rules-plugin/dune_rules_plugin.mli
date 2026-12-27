@@ -94,14 +94,8 @@ module Query : sig
     val ( and+ ) : 'a t -> 'b t -> ('a * 'b) t
   end
 
-  (** The source directory containing the invocation. *)
-  val directory : Path.t t
-
   (** The build profile active for the invocation's context. *)
   val profile : string t
-
-  (** The root directory of the enclosing [dune-project]. *)
-  val project_root : Path.t t
 
   (** Look up a variable from the target context's [ocamlc -config] output (for
       example ["version"], ["os_type"], or ["system"]), or [None] if the

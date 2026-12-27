@@ -569,13 +569,10 @@ module Registry = struct
     else Ok path
   ;;
 
-  let eval_query ~dir ~project ~context = function
-    | Protocol.Query.Directory -> Memo.return (Ok (Protocol.Query.Response.Directory dir))
-    | Profile ->
+  let eval_query ~context = function
+    | Protocol.Query.Profile ->
       let+ profile = Per_context.profile context in
       Ok (Protocol.Query.Response.Profile (Profile.to_string profile))
-    | Project_root ->
-      Memo.return (Ok (Protocol.Query.Response.Project_root (Dune_project.root project)))
     | Ocaml_config name ->
       let* ctx = Context.DB.get context in
       let+ ocaml = Context.ocaml ctx in
@@ -685,7 +682,7 @@ module Registry = struct
            let* result = Fiber.Ivar.read response_ivar in
            Process.finish_load_rules process ~loc result)
       | Query { queries; reply } ->
-        let* results = Memo.parallel_map queries ~f:(eval_query ~dir ~project ~context) in
+        let* results = Memo.parallel_map queries ~f:(eval_query ~context) in
         let response =
           match Result.List.all results with
           | Ok answers -> Ok answers

@@ -65,29 +65,12 @@ module Query = struct
     let ( and+ ) = both
   end
 
-  let directory =
-    Leaf
-      ( Protocol.Query.Directory
-      , function
-        | Protocol.Query.Response.Directory dir -> dir
-        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for directory" )
-  ;;
-
   let profile =
     Leaf
       ( Protocol.Query.Profile
       , function
         | Protocol.Query.Response.Profile profile -> profile
         | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for profile" )
-  ;;
-
-  let project_root =
-    Leaf
-      ( Protocol.Query.Project_root
-      , function
-        | Protocol.Query.Response.Project_root root -> root
-        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for project_root"
-      )
   ;;
 
   let ocaml_config name =

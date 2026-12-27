@@ -190,3 +190,21 @@ let toplevel_subdirs t =
   | Nontrivial t ->
     if t.default then Infinite else Finite (Filename.Set.of_keys t.exceptions)
 ;;
+
+let%expect_test "is_subset with default = true" =
+  let p s = Path.Local.of_string s in
+  let a = singleton (p "a") in
+  let b = singleton (p "b") in
+  let not_a = negate a in
+  let not_b = negate b in
+  let not_ab = negate (union a b) in
+  Printf.printf "a <= ~b: %b\n" (is_subset a ~of_:not_b);
+  Printf.printf "~a <= ~{a,b}: %b\n" (is_subset not_a ~of_:not_ab);
+  Printf.printf "~{a,b} <= ~a: %b\n" (is_subset not_ab ~of_:not_a);
+  [%expect
+    {|
+    a <= ~b: false
+    ~a <= ~{a,b}: true
+    ~{a,b} <= ~a: false
+    |}]
+;;

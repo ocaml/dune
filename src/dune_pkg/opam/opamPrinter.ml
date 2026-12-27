@@ -11,24 +11,26 @@
 
 open OpamParserTypes
 
+let nopatch_version v =
+  try
+    let i = String.index v '.' in
+    let i = String.index_from v (i + 1) '.' in
+    String.sub v 0 i
+  with
+  | Not_found ->
+    let rec f i =
+      if i >= String.length v
+      then v
+      else (
+        match String.get v i with
+        | '0' .. '9' | '.' -> f (i + 1)
+        | _ -> String.sub v 0 i)
+    in
+    f 0
+;;
+
 let nopatch v =
-  let s =
-    try
-      let i = String.index v '.' in
-      let i = String.index_from v (i + 1) '.' in
-      String.sub v 0 i
-    with
-    | Not_found ->
-      let rec f i =
-        if i >= String.length v
-        then v
-        else (
-          match String.get v i with
-          | '0' .. '9' | '.' -> f (i + 1)
-          | _ -> String.sub v 0 i)
-      in
-      f 0
-  in
+  let s = nopatch_version v in
   try Scanf.sscanf s "%u.%u%!" (fun maj min -> maj, min) with
   | Scanf.Scan_failure _ | Failure _ | End_of_file ->
     (try Scanf.sscanf s "%u%!" (fun maj -> maj, 0) with

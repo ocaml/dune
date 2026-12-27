@@ -135,22 +135,73 @@ CAMLprim value blake3_mini_fd(value v_fd) {
   CAMLreturn(v_ret);
 }
 
-CAMLprim value blake3_mini_file_with_size(value v_path) {
 #ifdef _WIN32
-  caml_failwith("blake3_mini_file_with_size is not implemented on Windows");
+#include <windows.h>
+
+typedef DWORD blake3_err_t;
+
+static blake3_err_t blake3_hash_file(const char_os *path, blake3_hasher *hasher,
+                                     intnat *size_out,
+                                     const char **err_op_out) {
+  /* FILE_SHARE_DELETE ensures the main thread can delete the file while it is
+     being hashed in a background thread (see #8243). */
+  HANDLE h = CreateFileW(
+      path, GENERIC_READ,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+      OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+  if (h == INVALID_HANDLE_VALUE) {
+    *err_op_out = "open";
+    return GetLastError();
+  }
+
+  blake3_err_t err = 0;
+  const char *err_op = NULL;
+  intnat size = 0;
+  char buffer[UNIX_BUFFER_SIZE];
+  DWORD bytes_read = 0;
+
+  while (1) {
+    if (!ReadFile(h, buffer, (DWORD)sizeof(buffer), &bytes_read, NULL)) {
+      DWORD e = GetLastError();
+      if (e == ERROR_BROKEN_PIPE) {
+        break;
+      }
+      err = e;
+      err_op = "read";
+      break;
+    }
+    if (bytes_read == 0) {
+      break;
+    }
+    size += (intnat)bytes_read;
+    blake3_hasher_update(hasher, buffer, bytes_read);
+  }
+
+  if (!CloseHandle(h) && err == 0) {
+    err = GetLastError();
+    err_op = "close";
+  }
+
+  *size_out = size;
+  *err_op_out = err_op;
+  return err;
+}
+
+static inline void blake3_raise_os_error(blake3_err_t err, const char *op,
+                                         value v_path) {
+  win32_maperr(err);
+  uerror(op, v_path);
+}
 #else
-  CAMLparam1(v_path);
-  CAMLlocal3(v_digest, v_size, v_result);
-  caml_unix_check_path(v_path, "open");
-  char_os *path = caml_stat_strdup_to_os(String_val(v_path));
-  blake3_hasher hasher;
-  blake3_hasher_init(&hasher);
+typedef int blake3_err_t;
+
+static blake3_err_t blake3_hash_file(const char_os *path, blake3_hasher *hasher,
+                                     intnat *size_out,
+                                     const char **err_op_out) {
   int err = 0;
   const char *err_op = NULL;
   int fd = -1;
   intnat size = 0;
-
-  caml_release_runtime_system();
 
   while (1) {
     fd = open(path, O_RDONLY | O_CLOEXEC);
@@ -158,9 +209,8 @@ CAMLprim value blake3_mini_file_with_size(value v_path) {
       break;
   }
   if (fd == -1) {
-    err = errno;
-    err_op = "open";
-    goto done;
+    *err_op_out = "open";
+    return errno;
   }
 
   char buffer[UNIX_BUFFER_SIZE];
@@ -177,7 +227,7 @@ CAMLprim value blake3_mini_file_with_size(value v_path) {
       break;
     } else {
       size += bytes_read;
-      blake3_hasher_update(&hasher, buffer, bytes_read);
+      blake3_hasher_update(hasher, buffer, bytes_read);
     }
   }
 
@@ -186,12 +236,58 @@ CAMLprim value blake3_mini_file_with_size(value v_path) {
     err_op = "close";
   }
 
-done:
+  *size_out = size;
+  *err_op_out = err_op;
+  return err;
+}
+
+static inline void blake3_raise_os_error(blake3_err_t err, const char *op,
+                                         value v_path) {
+  errno = err;
+  uerror(op, v_path);
+}
+#endif
+
+CAMLprim value blake3_mini_file(value v_path) {
+  CAMLparam1(v_path);
+  CAMLlocal1(v_digest);
+  caml_unix_check_path(v_path, "open");
+  char_os *path = caml_stat_strdup_to_os(String_val(v_path));
+  blake3_hasher hasher;
+  blake3_hasher_init(&hasher);
+  intnat size = 0;
+  const char *err_op = NULL;
+
+  caml_release_runtime_system();
+  blake3_err_t err = blake3_hash_file(path, &hasher, &size, &err_op);
   caml_acquire_runtime_system();
+
   caml_stat_free(path);
   if (err != 0) {
-    errno = err;
-    uerror(err_op, v_path);
+    blake3_raise_os_error(err, err_op, v_path);
+  }
+
+  v_digest = alloc_hash(&hasher);
+  CAMLreturn(v_digest);
+}
+
+CAMLprim value blake3_mini_file_with_size(value v_path) {
+  CAMLparam1(v_path);
+  CAMLlocal3(v_digest, v_size, v_result);
+  caml_unix_check_path(v_path, "open");
+  char_os *path = caml_stat_strdup_to_os(String_val(v_path));
+  blake3_hasher hasher;
+  blake3_hasher_init(&hasher);
+  intnat size = 0;
+  const char *err_op = NULL;
+
+  caml_release_runtime_system();
+  blake3_err_t err = blake3_hash_file(path, &hasher, &size, &err_op);
+  caml_acquire_runtime_system();
+
+  caml_stat_free(path);
+  if (err != 0) {
+    blake3_raise_os_error(err, err_op, v_path);
   }
 
   v_digest = alloc_hash(&hasher);
@@ -200,7 +296,6 @@ done:
   Store_field(v_result, 0, v_digest);
   Store_field(v_result, 1, v_size);
   CAMLreturn(v_result);
-#endif
 }
 
 static void blake3_mini_finalize(value v_t) {

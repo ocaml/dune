@@ -21,6 +21,20 @@ let%expect_test "file with size" =
   [%expect {| 7a7d692dfca02a756fea9a8a77903807 11 |}]
 ;;
 
+let%expect_test "file" =
+  let file_hash = Blake3_mini.file "somefile" in
+  printf "file: %s\n" (Blake3_mini.Digest.to_hex file_hash);
+  (match Blake3_mini.file "does-not-exist" with
+   | _ -> printf "unexpected success\n"
+   | exception Unix.Unix_error (ENOENT, op, path) ->
+     printf "missing file error: %s %s\n" op path);
+  [%expect
+    {|
+    file: 7a7d692dfca02a756fea9a8a77903807
+    missing file error: open does-not-exist
+    |}]
+;;
+
 let read_file name =
   let chan = open_in name in
   let size = in_channel_length chan in

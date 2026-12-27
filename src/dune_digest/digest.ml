@@ -13,30 +13,12 @@ module C = Comparable.Make (T)
 module Set = C.Set
 module Map = C.Map
 
-let open_for_digest file =
-  (* On Windows, if this function is invoked in a background thread,
-     if can happen that the file is not properly closed.
-     [O_SHARE_DELETE] ensures that the main thread can delete it even if it
-     is still open. See #8243. *)
-  Unix.openfile file [ Unix.O_RDONLY; O_SHARE_DELETE; O_CLOEXEC ] 0
-  |> Fd.unsafe_of_unix_file_descr
-;;
-
-let digest_and_close_fd fd =
-  let start = Counter.Timer.start () in
-  let res =
-    Exn.protectx
-      fd
-      ~f:(fun fd -> Blake3_mini.fd (Fd.unsafe_to_unix_file_descr fd))
-      ~finally:Fd.close
-  in
-  Counter.Timer.stop Metrics.Digest.File.time start;
-  res
-;;
-
 let file file =
   Counter.incr Metrics.Digest.File.count;
-  open_for_digest file |> digest_and_close_fd
+  let start = Counter.Timer.start () in
+  let res = Blake3_mini.file file in
+  Counter.Timer.stop Metrics.Digest.File.time start;
+  res
 ;;
 
 let file_async =

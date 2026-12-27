@@ -214,57 +214,66 @@ module Source_file_copy = struct
     let src_path = Path.source src in
     let dst_path = Path.build dst in
     Rule_cache.remove_target dst;
-    Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
     (match remove_target_file dst with
      | Ok () -> ()
      | Error exn -> Exn.reraise exn);
-    (match
-       Io.copy_file
-         ~overwrite:false
-         ~chmod:(Permissions.remove Permissions.write)
-         ~src:src_path
-         ~dst:dst_path
-         ()
-     with
-     | Ok () -> ()
-     | Error `Src_missing -> raise_unavailable src No_such_file
-     | Error `Src_is_a_dir -> raise_unavailable src (Unexpected_kind S_DIR)
-     | Error (`Src_error exn) -> raise_unavailable src (Digest_result.Error.of_exn exn)
-     | Error `Dst_is_a_dir ->
-       User_error.raise
-         [ Pp.textf
-             "Failed to copy source file %s to %s: target is a directory"
-             (Path.Source.to_string_maybe_quoted src)
-             (Path.Build.to_string_maybe_quoted dst)
-         ]
-     | Error (`Other exn) -> raise exn);
-    let dst_stats =
-      match Stat.stat (Path.to_string dst_path) with
-      | stats -> stats
-      | exception Unix.Unix_error (e, _, _) ->
-        User_error.raise
-          [ Pp.textf
-              "Failed to copy source file %s to %s: %s"
-              (Path.Source.to_string_maybe_quoted src)
-              (Path.Build.to_string_maybe_quoted dst)
-              (Unix.error_message e)
-          ]
+    let run () =
+      Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
+      (match
+         Io.copy_file
+           ~overwrite:false
+           ~chmod:(Permissions.remove Permissions.write)
+           ~src:src_path
+           ~dst:dst_path
+           ()
+       with
+       | Ok () -> ()
+       | Error `Src_missing -> raise_unavailable src No_such_file
+       | Error `Src_is_a_dir -> raise_unavailable src (Unexpected_kind S_DIR)
+       | Error (`Src_error exn) -> raise_unavailable src (Digest_result.Error.of_exn exn)
+       | Error `Dst_is_a_dir ->
+         User_error.raise
+           [ Pp.textf
+               "Failed to copy source file %s to %s: target is a directory"
+               (Path.Source.to_string_maybe_quoted src)
+               (Path.Build.to_string_maybe_quoted dst)
+           ]
+       | Error (`Other exn) -> raise exn);
+      let dst_stats =
+        match Stat.stat (Path.to_string dst_path) with
+        | stats -> stats
+        | exception Unix.Unix_error (e, _, _) ->
+          User_error.raise
+            [ Pp.textf
+                "Failed to copy source file %s to %s: %s"
+                (Path.Source.to_string_maybe_quoted src)
+                (Path.Build.to_string_maybe_quoted dst)
+                (Unix.error_message e)
+            ]
+      in
+      let dst_digest =
+        match
+          Digest.Stats_for_digest.of_time_stat dst_stats
+          |> Digest.path_with_stats ~allow_dirs:false dst_path
+        with
+        | Ok digest -> digest
+        | Error (Unix_error error) -> Unix_error.Detailed.raise error
+        | Error Unexpected_kind ->
+          let { Stat.kind; _ } = dst_stats in
+          User_error.raise
+            [ Pp.textf
+                "Expected source copy target %s to be a file, but got %s"
+                (Path.to_string_maybe_quoted dst_path)
+                (File_kind.to_string_hum kind)
+            ]
+      in
+      dst_stats, dst_digest
     in
     let open Fiber.O in
-    let+ dst_digest =
-      Digest.Stats_for_digest.of_time_stat dst_stats
-      |> Digest.path_with_stats_async ~allow_dirs:false dst_path
-      >>| function
-      | Ok digest -> digest
-      | Error (Unix_error error) -> Unix_error.Detailed.raise error
-      | Error Unexpected_kind ->
-        let { Stat.kind; _ } = dst_stats in
-        User_error.raise
-          [ Pp.textf
-              "Expected source copy target %s to be a file, but got %s"
-              (Path.to_string_maybe_quoted dst_path)
-              (File_kind.to_string_hum kind)
-          ]
+    let+ dst_stats, dst_digest =
+      match Config.(get background_digests) with
+      | `Disabled -> Fiber.return (run ())
+      | `Enabled -> Scheduler.async_exn run
     in
     Fs_memo.Source_file_copy_cache.store ~src ~dst ~src_stats ~dst_stats ~dst_digest;
     dst_digest

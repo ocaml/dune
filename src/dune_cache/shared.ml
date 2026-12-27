@@ -523,13 +523,14 @@ module File_digest = struct
 
   let refresh path =
     let open Digest_result.Error in
-    match Unix.lstat (Path.Build.to_string path) with
+    let path_s = Path.Build.to_string path in
+    match Unix.lstat path_s with
     | exception Unix.Unix_error (ENOENT, _, _) -> Fiber.return (Error No_such_file)
     | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn))
     | stats ->
       (match stats.st_kind with
        | S_LNK ->
-         (match Unix.stat (Path.Build.to_string path) with
+         (match Unix.stat path_s with
           | stats -> refresh_async stats path
           | exception Unix.Unix_error (ENOENT, _, _) ->
             Fiber.return (Error Broken_symlink)
@@ -539,10 +540,13 @@ module File_digest = struct
          if perm = stats.st_perm
          then refresh_async stats path
          else (
-           match Unix.chmod (Path.Build.to_string path) perm with
-           | () -> refresh_async { stats with st_perm = perm } path
+           match Unix.chmod path_s perm with
+           | () ->
+             (* [remove_write_permissions] only clears write bits, leaving the
+                execute bits read by [Digest.Stats_for_digest] unchanged. *)
+             refresh_async stats path
            | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn)))
-       | _ -> refresh_async stats path)
+       | kind -> Fiber.return (Error (Unexpected_kind kind)))
   ;;
 end
 

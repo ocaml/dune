@@ -940,8 +940,8 @@ depends: [ "foo" { >= undef | < "2.0" } ]|};
     {|
     remove_packages: And [ Block Empty; Atom ("ext", Empty) ]
     map_up_formula calls on Atom: 2
-    undef-and-atoms: []
+    undef-and-atoms: [foo]
     undef-and-constrained: [foo(<2.0)]
-    undef-or-atoms: [foo(<2.0)]
+    undef-or-atoms: [foo]
     |}]
 ;;

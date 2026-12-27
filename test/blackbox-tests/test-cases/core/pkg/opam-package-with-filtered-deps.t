@@ -56,12 +56,15 @@ dependency and remain satisfied during lockfile generation:
   $ solve undef-and-only
   Solution for dune.lock:
   - undef-and-only.0.0.1
+  - undef-foo.1.0
 
   $ cat ${default_lock_dir}/undef-and-only.0.0.1.pkg
   (version 0.0.1)
+  
+  (depends
+   (all_platforms (undef-foo)))
 
   $ solve undef-or 2>&1 | grep -E 'Solution|- undef|Internal error|Dependencies of package|Unsatisfied_version_constraint'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Dependencies of package can't be satisfied from packages in solution",
-         [ Unsatisfied_version_constraint
-  [1]
+  Solution for dune.lock:
+  - undef-bar.3.0
+  - undef-or.0.0.1

@@ -198,9 +198,25 @@ let dnf_of_formula t =
 let to_atom_formula (t : t) : atom formula =
   map
     (fun (x, c) ->
-       match c with
-       | Empty -> Atom (x, None)
-       | cs -> map (fun c -> Atom (x, Some c)) cs)
+       let rec aux = function
+         | Empty -> None
+         | Atom vc -> Some (Atom (x, Some vc))
+         | Block f ->
+           (match aux f with
+            | None -> None
+            | Some f -> Some (Block f))
+         | And (a, b) ->
+           (match aux a, aux b with
+            | None, r | r, None -> r
+            | Some a, Some b -> Some (And (a, b)))
+         | Or (a, b) ->
+           (match aux a, aux b with
+            | None, _ | _, None -> None
+            | Some a, Some b -> Some (Or (a, b)))
+       in
+       match aux c with
+       | None -> Atom (x, None)
+       | Some f -> f)
     t
 ;;
 

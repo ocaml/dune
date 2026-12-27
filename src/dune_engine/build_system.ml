@@ -275,21 +275,27 @@ module Source_file_copy = struct
     Memo.of_reproducible_fiber
     @@
     let src_stats = stat_source src in
-    let start = Time.now () in
-    let emit result =
-      let stop = Time.now () in
-      Dune_trace.emit Source_copy (fun () ->
-        Dune_trace.Event.source_copy ~src ~dst ~start ~stop ~result)
-    in
-    match Fs_memo.Source_file_copy_cache.find ~src ~dst ~src_stats with
-    | Some digest ->
-      emit `Cached;
-      Fiber.return digest
-    | None ->
-      let open Fiber.O in
-      let+ digest = copy_and_digest ~src ~dst ~src_stats in
-      emit `Copied;
-      digest
+    match Dune_trace.enabled Source_copy with
+    | false ->
+      (match Fs_memo.Source_file_copy_cache.find ~src ~dst ~src_stats with
+       | Some digest -> Fiber.return digest
+       | None -> copy_and_digest ~src ~dst ~src_stats)
+    | true ->
+      let start = Time.now () in
+      let emit result =
+        let stop = Time.now () in
+        Dune_trace.emit Source_copy (fun () ->
+          Dune_trace.Event.source_copy ~src ~dst ~start ~stop ~result)
+      in
+      (match Fs_memo.Source_file_copy_cache.find ~src ~dst ~src_stats with
+       | Some digest ->
+         emit `Cached;
+         Fiber.return digest
+       | None ->
+         let open Fiber.O in
+         let+ digest = copy_and_digest ~src ~dst ~src_stats in
+         emit `Copied;
+         digest)
   ;;
 end
 

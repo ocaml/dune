@@ -13,6 +13,30 @@
 
 open OpamParserTypes.FullPos
 
+type bad_format = pos option * string
+
+exception Bad_format of bad_format
+exception Bad_version of bad_format
+
+val bad_format : ?pos:pos -> ('a, unit, string, 'b) format4 -> 'a
+val bad_version : ?pos:pos -> ('a, unit, string, 'b) format4 -> 'a
+val string_of_bad_format : ?file:string -> exn -> string
+
+module Sys_pkg : sig
+  type t
+
+  val compare : t -> t -> int
+  val equal : t -> t -> bool
+  val of_string : string -> t
+  val to_string : t -> string
+
+  module Set : sig
+    include Set.S with type elt = t
+
+    val to_list_map : (elt -> 'b) -> t -> 'b list
+  end
+end
+
 type package_flag =
   | Pkgflag_LightUninstall
   | Pkgflag_Verbose
@@ -93,7 +117,7 @@ module OPAM : sig
     ; extra_sources : (string * URL.t) list
     ; messages : (string * OpamFilter.t option) list
     ; post_messages : (string * OpamFilter.t option) list
-    ; depexts : (OpamSysPkg.Set.t * OpamFilter.t) list
+    ; depexts : (Sys_pkg.Set.t * OpamFilter.t) list
     ; libraries : (string * OpamFilter.t option) list
     ; syntax : (string * OpamFilter.t option) list
     ; dev_repo : Dune_lang.Url.t option
@@ -110,7 +134,7 @@ module OPAM : sig
     ; descr : Descr.t option
     ; extra_files : (string * Checksum.t) list option
     ; locked : string option
-    ; format_errors : (string * OpamPp.bad_format) list
+    ; format_errors : (string * bad_format) list
     ; ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option
     ; os : (bool * string) OpamFormula.formula
     ; deprecated_build_test : command list
@@ -131,7 +155,7 @@ module OPAM : sig
   val install : t -> command list
   val depends : t -> OpamFilter.filtered_formula
   val depopts : t -> OpamFilter.filtered_formula
-  val depexts : t -> (OpamSysPkg.Set.t * OpamFilter.t) list
+  val depexts : t -> (Sys_pkg.Set.t * OpamFilter.t) list
   val extra_sources : t -> (string * URL.t) list
   val extensions : t -> value Stdune.String.Map.t
   val conflicts : t -> OpamFilter.filtered_formula
@@ -145,7 +169,7 @@ module OPAM : sig
   val url : t -> URL.t option
   val get_url : t -> Dune_lang.Url.t option
   val locked : t -> string option
-  val format_errors : t -> (string * OpamPp.bad_format) list
+  val format_errors : t -> (string * bad_format) list
   val dev_repo : t -> Dune_lang.Url.t option
   val pin_depends : t -> (OpamPackage.t * Dune_lang.Url.t) list
   val with_name : OpamPackage.Name.t -> t -> t
@@ -158,7 +182,7 @@ module OPAM : sig
   val with_install : command list -> t -> t
   val with_extensions : value Stdune.String.Map.t -> t -> t
   val with_url : URL.t -> t -> t
-  val with_format_errors : (string * OpamPp.bad_format) list -> t -> t
+  val with_format_errors : (string * bad_format) list -> t -> t
   val flags_of_tags : init:package_flag list -> string list -> package_flag list
 
   val cleanup_depopts

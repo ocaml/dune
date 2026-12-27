@@ -13,6 +13,77 @@ open OpamParserTypes.FullPos
 open OpamFormula
 open OpamFilter
 
+type bad_format = pos option * string
+
+exception Bad_version of bad_format
+exception Bad_format of bad_format
+
+let bad_format ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_format (pos, str))) fmt
+let bad_version ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_version (pos, str))) fmt
+
+let string_of_bad_format ?file e =
+  match e, file with
+  | Bad_version (None, msg), Some filename
+  | Bad_format (None, msg), Some filename
+  | Bad_version (Some { filename; start = -1, -1; stop = -1, -1 }, msg), _
+  | Bad_format (Some { filename; start = -1, -1; stop = -1, -1 }, msg), _ ->
+    Printf.sprintf "In %s:\n%s" filename msg
+  | Bad_version (Some pos, msg), _ | Bad_format (Some pos, msg), _ ->
+    Printf.sprintf "At %s:\n%s" (string_of_pos pos) msg
+  | Bad_version (None, msg), None | Bad_format (None, msg), None ->
+    Printf.sprintf "Input error:\n%s" msg
+  | _ -> Printexc.to_string e
+;;
+
+let () =
+  Printexc.register_printer (function
+    | (Bad_version _ | Bad_format _) as e -> Some (string_of_bad_format ?file:None e)
+    | _ -> None)
+;;
+
+module Sys_pkg = struct
+  type t = string
+
+  let of_string s = s
+  let to_string s = s
+
+  let compare s1 s2 =
+    let l1 = String.length s1
+    and l2 = String.length s2 in
+    let len = min l1 l2 in
+    let rec aux i =
+      if i < len
+      then (
+        let c1 = s1.[i]
+        and c2 = s2.[i] in
+        match Char.compare (Char.lowercase_ascii c1) (Char.lowercase_ascii c2) with
+        | 0 ->
+          (match Char.compare c1 c2 with
+           | 0 -> aux (i + 1)
+           | c -> c)
+        | c -> c)
+      else if l1 < l2
+      then -1
+      else if l1 > l2
+      then 1
+      else 0
+    in
+    aux 0
+  ;;
+
+  let equal s r = compare s r = 0
+
+  module Set = struct
+    include Set.Make (struct
+        type nonrec t = t
+
+        let compare = compare
+      end)
+
+    let to_list_map f set = fold (fun x acc -> f x :: acc) set []
+  end
+end
+
 type package_flag =
   | Pkgflag_LightUninstall
   | Pkgflag_Verbose
@@ -145,7 +216,7 @@ module OPAM = struct
     ; extra_sources : (string * URL.t) list
     ; messages : (string * OpamFilter.t option) list
     ; post_messages : (string * OpamFilter.t option) list
-    ; depexts : (OpamSysPkg.Set.t * OpamFilter.t) list
+    ; depexts : (Sys_pkg.Set.t * OpamFilter.t) list
     ; libraries : (string * OpamFilter.t option) list
     ; syntax : (string * OpamFilter.t option) list
     ; dev_repo : Dune_lang.Url.t option
@@ -162,7 +233,7 @@ module OPAM = struct
     ; descr : Descr.t option
     ; extra_files : (string * Checksum.t) list option
     ; locked : string option
-    ; format_errors : (string * OpamPp.bad_format) list
+    ; format_errors : (string * bad_format) list
     ; ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option
     ; os : (bool * string) OpamFormula.formula
     ; deprecated_build_test : command list
@@ -223,7 +294,7 @@ module OPAM = struct
   ;;
 
   let check name = function
-    | None -> OpamPp.bad_format "Field '%s:' is required" name
+    | None -> bad_format "Field '%s:' is required" name
     | Some n -> n
   ;;
 
@@ -443,8 +514,7 @@ module OPAM = struct
           | None -> None
         in
         add_minimal_opam_version v_2_1 { t with url }
-      | Some { pos; _ } ->
-        OpamPp.bad_format ~pos "Field %s must be a string" subpath_xfield
+      | Some { pos; _ } -> bad_format ~pos "Field %s must be a string" subpath_xfield
       | None -> t)
   ;;
 
@@ -458,7 +528,7 @@ module OPAM = struct
       match Stdune.String.Map.find t.extensions locked_xfield with
       | Some { pelem = String locked; _ } ->
         add_minimal_opam_version v_2_1 { t with locked = Some locked }
-      | Some { pos; _ } -> OpamPp.bad_format ~pos "Field %s must be a bool" locked_xfield
+      | Some { pos; _ } -> bad_format ~pos "Field %s must be a bool" locked_xfield
       | None -> if t.locked = None then t else { t with locked = None })
   ;;
 
@@ -480,7 +550,7 @@ module OPAM = struct
       if t.ocaml_version = None && t.os = Empty then t else handle_deprecated_available t
     in
     if not (check_url_subpath_ok t)
-    then OpamPp.bad_format ~pos:(pos_file filename) "%s" url_subpath_errmsg;
+    then bad_format ~pos:(pos_file filename) "%s" url_subpath_errmsg;
     if Stdune.String.Map.is_empty t.extensions
     then t
     else if

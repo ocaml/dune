@@ -463,7 +463,7 @@ let depexts_to_conditional_external_dependencies ~packages_in_solution package d
     in
     let+ () = Option.some_if (not (Slang.Blang.equal condition Slang.Blang.false_)) () in
     let external_package_names =
-      OpamSysPkg.Set.to_list_map OpamSysPkg.to_string sys_pkgs
+      OpamFile.Sys_pkg.Set.to_list_map OpamFile.Sys_pkg.to_string sys_pkgs
     in
     let enabled_if =
       if Slang.Blang.equal condition Slang.Blang.true_
@@ -641,7 +641,7 @@ let opam_package_to_lock_file_pkg_single
         |> List.concat_map ~f:(fun (sys_pkgs, filter) ->
           let env = Solver_env.to_env solver_env ~local:false in
           if OpamFilter.eval_to_bool ~default:false env filter
-          then OpamSysPkg.Set.to_list_map OpamSysPkg.to_string sys_pkgs
+          then OpamFile.Sys_pkg.Set.to_list_map OpamFile.Sys_pkg.to_string sys_pkgs
           else [])
       in
       if List.is_empty external_package_names

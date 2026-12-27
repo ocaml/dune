@@ -1152,7 +1152,7 @@ let validate_opam_version ?(optional = false) ~format_version ~pos v =
   in
   if not ok
   then
-    OpamPp.bad_version
+    OpamFile.bad_version
       ~pos
       "unsupported or missing file format version; should be %s or older"
       format_version
@@ -1338,8 +1338,8 @@ let ast_feature (t : Lexer.t) (v : value) =
 
 let ast_depexts (t : Lexer.t) (v : value) =
   let ast_syspkgs v =
-    ast_map_list t (fun x -> ast_try t OpamSysPkg.of_string (ast_string t x)) v
-    |> OpamSysPkg.Set.of_list
+    ast_map_list t (fun x -> ast_try t OpamFile.Sys_pkg.of_string (ast_string t x)) v
+    |> OpamFile.Sys_pkg.Set.of_list
   in
   try
     ast_map_list
@@ -1550,7 +1550,7 @@ let parse_rare_field (t : Lexer.t) key_id (opam : OpamFile.OPAM.t) : OpamFile.OP
 ;;
 
 let bad_format_file filename msg =
-  raise (OpamPp.Bad_format (Some (pos_file filename), msg))
+  raise (OpamFile.Bad_format (Some (pos_file filename), msg))
 ;;
 
 type opam_state =
@@ -1579,7 +1579,7 @@ type opam_state =
   ; mutable url : OpamFile.URL.t option
   ; mutable extensions : value String.Map.t
   ; mutable extra_sources : (string * OpamFile.URL.t) list
-  ; mutable format_errors : (string * OpamPp.bad_format) list
+  ; mutable format_errors : (string * OpamFile.bad_format) list
   ; mutable trap_exceptions : bool
   ; mutable cur_key_id : int
   ; mutable cur_val_start : int
@@ -1637,7 +1637,8 @@ let[@inline never] parse_opam_version_slow
           in
           Option.iter err ~f:(fun msg ->
             raise
-              (OpamPp.Bad_format (Some (Lexer.pos_of_offsets t item_start t.stop_pos), msg))));
+              (OpamFile.Bad_format
+                 (Some (Lexer.pos_of_offsets t item_start t.stop_pos), msg))));
         if is_2_0 then some_format_version else Some s))
   in
   if Option.is_some st.opam_version
@@ -1840,14 +1841,14 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
             :: st.format_errors
      done
    with
-   | (OpamPp.Bad_format _ | OpamPp.Bad_version _) as e -> raise e
+   | (OpamFile.Bad_format _ | OpamFile.Bad_version _) as e -> raise e
    | Parse_error (pos, msg) ->
-     if not st.trap_exceptions then raise (OpamPp.Bad_format (Some pos, msg))
+     if not st.trap_exceptions then raise (OpamFile.Bad_format (Some pos, msg))
    | Lexer.Error msg ->
      if not st.trap_exceptions
      then
        raise
-         (OpamPp.Bad_format (Some (Lexer.pos_of_offsets t t.start_pos t.stop_pos), msg)));
+         (OpamFile.Bad_format (Some (Lexer.pos_of_offsets t t.start_pos t.stop_pos), msg)));
   let opam_version =
     match st.opam_version with
     | Some v when v == OpamFile.OPAM.format_version -> v
@@ -1941,7 +1942,7 @@ let parse_dot_config ~contents ~filename
   =
   let file =
     try parse ~filename contents with
-    | Parse_error (pos, msg) -> raise (OpamPp.Bad_format (Some pos, msg))
+    | Parse_error (pos, msg) -> raise (OpamFile.Bad_format (Some pos, msg))
   in
   let parse_var_contents (v : value) : OpamVariable.variable_contents =
     match v.pelem with
@@ -1951,14 +1952,15 @@ let parse_dot_config ~contents ~filename
       L
         (List.map items ~f:(function
            | { pelem = String s; _ } -> s
-           | { pos; _ } -> raise (OpamPp.Bad_format (Some pos, "expected string"))))
-    | _ -> raise (OpamPp.Bad_format (Some v.pos, "expected bool, string or string list"))
+           | { pos; _ } -> raise (OpamFile.Bad_format (Some pos, "expected string"))))
+    | _ ->
+      raise (OpamFile.Bad_format (Some v.pos, "expected bool, string or string list"))
   in
   let parse_vars items =
     List.map items ~f:(function
       | { pelem = Variable (k, v); _ } ->
         OpamVariable.of_string k.pelem, parse_var_contents v
-      | { pos; _ } -> raise (OpamPp.Bad_format (Some pos, "expected variable binding")))
+      | { pos; _ } -> raise (OpamFile.Bad_format (Some pos, "expected variable binding")))
   in
   let opam_version =
     List.find_map file.file_contents ~f:(function

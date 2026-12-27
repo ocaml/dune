@@ -268,8 +268,8 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
   msg_list h opam.messages;
   msg_list h opam.post_messages;
   M.list h opam.depexts ~f:(fun h (pkgs, flt) ->
-    M.list h (OpamSysPkg.Set.elements pkgs) ~f:(fun h p ->
-      M.string h (OpamSysPkg.to_string p));
+    M.list h (OpamFile.Sys_pkg.Set.elements pkgs) ~f:(fun h p ->
+      M.string h (OpamFile.Sys_pkg.to_string p));
     filter h flt);
   msg_list h opam.libraries;
   msg_list h opam.syntax;

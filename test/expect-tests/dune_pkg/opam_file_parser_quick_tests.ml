@@ -3,7 +3,6 @@ open Base_quickcheck.Export
 module Parser = Dune_pkg.Opam_file_parser
 module OpamFile = Dune_pkg.OpamFile
 module OpamParserTypes = Dune_pkg.OpamParserTypes
-module OpamPp = Dune_pkg.OpamPp
 module OpamPrinter = Dune_pkg.OpamPrinter
 
 let quick_test_config =
@@ -27,8 +26,8 @@ let parse_value s =
 
 let parse_opam ~filename s =
   try Ok (Parser.parse_opam_file ~contents:s ~filename) with
-  | OpamPp.Bad_version (_, msg) -> Error (`Version msg)
-  | OpamPp.Bad_format (_, msg) -> Error (`Format msg)
+  | OpamFile.Bad_version (_, msg) -> Error (`Version msg)
+  | OpamFile.Bad_format (_, msg) -> Error (`Format msg)
   | Failure msg -> Error (`Other msg)
 ;;
 

@@ -388,8 +388,8 @@ let%expect_test "Module_trie.merge prunes empty submaps" =
   Dune_tests_common.print_dyn (Module_trie.to_dyn Dyn.int all_dropped);
   [%expect
     {|
-    map { "C" : 5; "D" : map { "A" : map {}; "C" : map { "B" : 13 } } }
-    all_dropped empty=false
-    map { "D" : map { "A" : map {}; "C" : map {} } }
+    map { "C" : 5; "D" : map { "C" : map { "B" : 13 } } }
+    all_dropped empty=true
+    map {}
     |}]
 ;;

@@ -152,7 +152,11 @@ module Manual = struct
     t.pos <- t.pos + 8
   ;;
 
-  let int t value = int64 t (Int64.of_int value)
+  let int t value =
+    if t.pos + 8 > buffer_length then flush t;
+    Stdlib.Bytes.set_int64_le t.buffer t.pos (Int64.of_int value);
+    t.pos <- t.pos + 8
+  ;;
 
   let bool t value =
     if t.pos >= buffer_length then flush t;
@@ -191,9 +195,16 @@ module Manual = struct
       f t x
   ;;
 
+  let rec iter_list t f = function
+    | [] -> ()
+    | x :: xs ->
+      f t x;
+      iter_list t f xs
+  ;;
+
   let list t ~f xs =
     int t (List.length xs);
-    List.iter xs ~f:(f t)
+    iter_list t f xs
   ;;
 
   let rec sexp t = function
@@ -254,11 +265,15 @@ module Manual = struct
          repr t r x)
     | List r ->
       int t 6;
-      list t ~f:(fun t x -> repr t r x) value
+      int t (List.length value);
+      repr_list t r value
     | Array r ->
       int t 7;
-      int t (Array.length value);
-      Array.iter value ~f:(repr t r)
+      let len = Array.length value in
+      int t len;
+      for i = 0 to len - 1 do
+        repr t r (Array.unsafe_get value i)
+      done
     | Pair (left, right) ->
       int t 8;
       let left_value, right_value = value in
@@ -288,12 +303,26 @@ module Manual = struct
         "Digest.repr does not support Repr.abstract"
         [ "repr", Dyn.string "<abstract>" ]
 
+  and repr_list : type a. t -> a Repr.t -> a list -> unit =
+    fun t r -> function
+    | [] -> ()
+    | x :: xs ->
+      repr t r x;
+      repr_list t r xs
+
+  and repr_fields_loop : type a. t -> a Repr.field list -> a -> unit =
+    fun t fields value ->
+    match fields with
+    | [] -> ()
+    | Repr.Field { name; repr = r; get; mutable_ = _ } :: rest ->
+      string t name;
+      repr t r (get value);
+      repr_fields_loop t rest value
+
   and repr_fields : type a. t -> a Repr.field list -> a -> unit =
     fun t fields value ->
     int t (List.length fields);
-    List.iter fields ~f:(fun (Repr.Field { name; repr = r; get; mutable_ = _ }) ->
-      string t name;
-      repr t r (get value))
+    repr_fields_loop t fields value
 
   and repr_cases : type a. t -> a Repr.case list -> a -> unit =
     fun t cases value ->

@@ -24,5 +24,7 @@ clear broken-symlink user error instead of a raw stat ENOENT error.
   5 |  (target out)
   6 |  (deps link (sandbox always))
   7 |  (action (bash "touch out")))
-  Error: stat(_build/default/link): No such file or directory
+  Error: Failed to sandbox file _build/default/link because it is a broken
+  symbolic link
+  Hint: Re-run Dune to delete the stale artifact, or manually delete this file
   [1]

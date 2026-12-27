@@ -291,24 +291,22 @@ module Cached_digest = struct
       | None -> refresh path
     ;;
 
-    let invalidate_cached_timestamp (cache : t) ~table path =
+    let invalidate_cached_timestamp ~table path =
       let path = Path.outside_build_dir path in
-      match Path.Table.find table path with
-      | None -> ()
-      | Some (entry : _ file) ->
-        (* Make [stats_checked] unequal to [cache.checked_key] so that [peek]
-         is forced to re-[stat] the [path]. *)
-        entry.stats_checked <- cache.checked_key - 1
+      if Path.Table.mem table path
+      then (
+        Workspace_cache.mark_dirty ();
+        Path.Table.remove table path)
     ;;
 
     let invalidate_cached_timestamp_file path =
-      let ({ table; _ } as cache : t) = Lazy.force cache in
-      invalidate_cached_timestamp cache ~table path
+      let ({ table; _ } : t) = Lazy.force cache in
+      invalidate_cached_timestamp ~table path
     ;;
 
     let invalidate_cached_timestamp_dirs path =
-      let ({ dir_contents = table; _ } as cache : t) = Lazy.force cache in
-      invalidate_cached_timestamp cache ~table path
+      let ({ dir_contents = table; _ } : t) = Lazy.force cache in
+      invalidate_cached_timestamp ~table path
     ;;
 
     let readdir =

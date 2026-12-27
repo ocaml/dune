@@ -1,4 +1,4 @@
-val package_name : OpamPackage.Name.t -> Dyn.t
+val package_name : Dune_lang.Package_name.t -> Dyn.t
 val package : OpamPackage.t -> Dyn.t
 val relop : OpamFormula.relop -> Dyn.t
 val variable : Dune_lang.Package_variable_name.t -> Dyn.t

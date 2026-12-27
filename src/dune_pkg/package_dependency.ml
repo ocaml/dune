@@ -170,13 +170,12 @@ let opam_depend { name; constraint_ } =
 ;;
 
 let to_opam_filtered_formula { name; constraint_ } =
-  let opam_package_name = Package_name.to_opam_package_name name in
   let condition =
     match constraint_ with
     | None -> OpamFormula.Empty
     | Some constraint_ -> Constraint.to_opam_condition constraint_
   in
-  OpamFormula.Atom (opam_package_name, condition)
+  OpamFormula.Atom (name, condition)
 ;;
 
 let list_of_opam_disjunction loc filtered_formula =
@@ -186,7 +185,6 @@ let list_of_opam_disjunction loc filtered_formula =
     |> List.map ~f:(fun (filtered_formula : OpamFilter.filtered_formula) ->
       match filtered_formula with
       | Atom (name, condition) ->
-        let name = Package_name.of_opam_package_name name in
         (match Constraint.opt_of_opam_condition condition with
          | Ok constraint_ -> { name; constraint_ }
          | Error error -> raise (E error))

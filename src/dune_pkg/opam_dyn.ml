@@ -17,7 +17,10 @@ let relop : Dune_lang.Relop.t -> Dyn.t = function
 ;;
 
 let variable variable_ = Dyn.string (Dune_lang.Package_variable_name.to_string variable_)
-let package_name package_name_ = Dyn.string (OpamPackage.Name.to_string package_name_)
+
+let package_name package_name_ =
+  Dyn.string (Dune_lang.Package_name.to_string package_name_)
+;;
 
 let rec filter (filter_ : OpamFilter.t) =
   match filter_ with

@@ -97,12 +97,12 @@ end
 module OPAM : sig
   type t =
     { opam_version : string
-    ; name : OpamPackage.Name.t option
+    ; name : Dune_lang.Package_name.t option
     ; version : OpamPackage.Version.t option
     ; depends : OpamFilter.filtered_formula
     ; depopts : OpamFilter.filtered_formula
     ; conflicts : OpamFilter.filtered_formula
-    ; conflict_class : OpamPackage.Name.t list
+    ; conflict_class : Dune_lang.Package_name.t list
     ; available : OpamFilter.t
     ; flags : package_flag list
     ; env : env_update list
@@ -147,7 +147,7 @@ module OPAM : sig
   val empty : t
   val create : OpamPackage.t -> t
   val equal : t -> t -> bool
-  val name : t -> OpamPackage.Name.t
+  val name : t -> Dune_lang.Package_name.t
   val package : t -> OpamPackage.t
   val available : t -> OpamFilter.t
   val substs : t -> string list
@@ -160,7 +160,7 @@ module OPAM : sig
   val extra_sources : t -> (string * URL.t) list
   val extensions : t -> value Stdune.String.Map.t
   val conflicts : t -> OpamFilter.filtered_formula
-  val conflict_class : t -> OpamPackage.Name.t list
+  val conflict_class : t -> Dune_lang.Package_name.t list
   val patches : t -> (string * OpamFilter.t option) list
   val author : t -> string list
   val flags : t -> package_flag list
@@ -173,12 +173,12 @@ module OPAM : sig
   val format_errors : t -> (string * bad_format) list
   val dev_repo : t -> Dune_lang.Url.t option
   val pin_depends : t -> (OpamPackage.t * Dune_lang.Url.t) list
-  val with_name : OpamPackage.Name.t -> t -> t
+  val with_name : Dune_lang.Package_name.t -> t -> t
   val with_version : OpamPackage.Version.t -> t -> t
   val with_depends : OpamFilter.filtered_formula -> t -> t
   val with_depopts : OpamFilter.filtered_formula -> t -> t
   val with_conflicts : OpamFilter.filtered_formula -> t -> t
-  val with_conflict_class : OpamPackage.Name.t list -> t -> t
+  val with_conflict_class : Dune_lang.Package_name.t list -> t -> t
   val with_build : command list -> t -> t
   val with_install : command list -> t -> t
   val with_extensions : value Stdune.String.Map.t -> t -> t

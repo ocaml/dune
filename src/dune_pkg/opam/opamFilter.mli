@@ -20,7 +20,7 @@ module Full_variable : sig
   type scope =
     | Global
     | Self
-    | Package of OpamPackage.Name.t
+    | Package of Dune_lang.Package_name.t
 
   type t =
     { scope : scope
@@ -35,7 +35,7 @@ end
 type env = Full_variable.t -> variable_contents option
 
 type fident =
-  OpamPackage.Name.t option list
+  Dune_lang.Package_name.t option list
   * Dune_lang.Package_variable_name.t
   * (string * string) option
 
@@ -55,7 +55,7 @@ type 'a filter_or_constraint =
   | Constraint of (OpamFormula.relop * 'a)
 
 type condition = t filter_or_constraint OpamFormula.formula
-type filtered_formula = (OpamPackage.Name.t * condition) OpamFormula.formula
+type filtered_formula = (Dune_lang.Package_name.t * condition) OpamFormula.formula
 
 val filter_ident_of_string : string -> fident
 

@@ -98,8 +98,7 @@ let dedup_package_names package_names =
 
 let formula_to_package_names version_by_package_name opam_formula =
   let check_conjunction conjunction =
-    Result.List.map conjunction ~f:(fun (opam_package_name, version_constraint_opt) ->
-      let package_name = Package_name.of_opam_package_name opam_package_name in
+    Result.List.map conjunction ~f:(fun (package_name, version_constraint_opt) ->
       match Package_name.Map.find version_by_package_name package_name with
       | None ->
         (* this package wasn't part of the solution so the current
@@ -146,10 +145,7 @@ let formula_to_package_names version_by_package_name opam_formula =
   match satisfied_or_error_hint_per_conjunction with
   | Error hints -> Error (`Formula_could_not_be_satisfied hints)
   | Ok satisfied_conjunction ->
-    let package_names_from_conjunctions =
-      List.map satisfied_conjunction ~f:(fun (opam_package_name, _) ->
-        Package_name.of_opam_package_name opam_package_name)
-    in
+    let package_names_from_conjunctions = List.map satisfied_conjunction ~f:fst in
     let package_names =
       (* If a package name appeared in multiple conjunctions then it
          will be duplicated in [package_names_from_conjunctions]. *)
@@ -190,8 +186,7 @@ let formula_to_package_names_allow_missing version_by_package_name opam_formula 
   List.filter_map cnf_terms ~f:(fun disjunction ->
     (* Take the first term of the disjunction that is part of the set of packages in the
        solution, if any. *)
-    List.find_map disjunction ~f:(fun (opam_package_name, version_constraint_opt) ->
-      let package_name = Package_name.of_opam_package_name opam_package_name in
+    List.find_map disjunction ~f:(fun (package_name, version_constraint_opt) ->
       Package_name.Map.find version_by_package_name package_name
       |> Option.bind ~f:(fun version_in_solution ->
         if

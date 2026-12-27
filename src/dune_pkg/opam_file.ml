@@ -1,4 +1,4 @@
-open Stdune
+open Import
 open OpamParserTypes.FullPos
 
 type t = opamfile

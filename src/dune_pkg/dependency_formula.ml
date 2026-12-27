@@ -15,11 +15,7 @@ let remove_packages (v : OpamFilter.filtered_formula) pkgs =
   OpamFormula.map_up_formula
     (function
       | Atom (name, _condition) as a ->
-        if
-          let name = Package_name.of_opam_package_name name in
-          Package_name.Set.mem pkgs name
-        then Empty
-        else a
+        if Package_name.Set.mem pkgs name then Empty else a
       | x -> x)
     v
 ;;
@@ -28,11 +24,7 @@ exception Found of Package_name.t
 
 let any_package_name (v : OpamFilter.filtered_formula) =
   try
-    OpamFormula.iter
-      (fun (name, _condition) ->
-         let name = Package_name.of_opam_package_name name in
-         raise_notrace (Found name))
-      v;
+    OpamFormula.iter (fun (name, _condition) -> raise_notrace (Found name)) v;
     None
   with
   | Found name -> Some name

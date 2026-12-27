@@ -23,7 +23,7 @@ module Full_variable = struct
   type scope =
     | Global
     | Self
-    | Package of OpamPackage.Name.t
+    | Package of Dune_lang.Package_name.t
 
   module T = struct
     type t =
@@ -36,7 +36,7 @@ module Full_variable = struct
         match scope with
         | Global -> ""
         | Self -> "_:"
-        | Package p -> OpamPackage.Name.to_string p ^ ":"
+        | Package p -> Dune_lang.Package_name.to_string p ^ ":"
       in
       prefix ^ Var.to_string variable
     ;;
@@ -45,7 +45,7 @@ module Full_variable = struct
       match scope, fv.scope with
       | Global, Global | Self, Self -> Var.compare variable fv.variable
       | Package n, Package m ->
-        (match Stdune.Ordering.of_int (OpamPackage.Name.compare n m) with
+        (match Dune_lang.Package_name.compare n m with
          | Eq -> Var.compare variable fv.variable
          | c -> c)
       | Global, _ | _, Self -> Gt
@@ -60,7 +60,7 @@ module Full_variable = struct
 end
 
 type env = Full_variable.t -> variable_contents option
-type fident = OpamPackage.Name.t option list * Var.t * (string * string) option
+type fident = Dune_lang.Package_name.t option list * Var.t * (string * string) option
 
 type t =
   | FBool of bool
@@ -78,7 +78,7 @@ type 'a filter_or_constraint =
   | Constraint of (OpamFormula.relop * 'a)
 
 type condition = t filter_or_constraint OpamFormula.formula
-type filtered_formula = (OpamPackage.Name.t * condition) OpamFormula.formula
+type filtered_formula = (Dune_lang.Package_name.t * condition) OpamFormula.formula
 
 let var_of_string s =
   match Var.of_string_opt s with
@@ -95,7 +95,7 @@ let filter_ident_of_string s =
     then (
       match Stdune.String.lsplit2 (String.sub s 1 (len - 2)) ~on:':' with
       | Some (pkg, var) when var <> "" ->
-        Some ([ Some (OpamPackage.Name.of_string pkg) ], var_of_string var, None)
+        Some ([ Some (OpamPackage.name_of_opam_string pkg) ], var_of_string var, None)
       | _ -> None)
     else None
   in
@@ -110,7 +110,7 @@ let filter_ident_of_string s =
          |> List.filter (fun x -> not (Stdune.String.is_empty x))
          |> List.map (function
            | "_" -> None
-           | s -> Some (OpamPackage.Name.of_string s))
+           | s -> Some (OpamPackage.name_of_opam_string s))
        in
        (match Stdune.String.rsplit2 p ~on:'?' with
         | None -> get_names p, var_of_string last, None
@@ -141,7 +141,7 @@ let to_string ?custom t =
            (List.map
               (function
                 | None -> "_"
-                | Some p -> OpamPackage.Name.to_string p)
+                | Some p -> Dune_lang.Package_name.to_string p)
               pkgs)
          ^ (if pkgs <> [] then ":" else "")
          ^ Var.to_string var
@@ -438,7 +438,7 @@ let string_of_filtered_formula =
       | Filter f -> to_string f)
   in
   OpamFormula.string_of_formula (function
-    | n, Empty -> OpamPackage.Name.to_string n
+    | n, Empty -> Dune_lang.Package_name.to_string n
     | n, c ->
       let paren =
         match c with
@@ -447,7 +447,7 @@ let string_of_filtered_formula =
       in
       Printf.sprintf
         "%s %s%s%s"
-        (OpamPackage.Name.to_string n)
+        (Dune_lang.Package_name.to_string n)
         (if paren then "{" else "")
         (string_of_constraint c)
         (if paren then "}" else ""))

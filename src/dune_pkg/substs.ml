@@ -47,9 +47,7 @@ let package_variable self ({ scope; variable = name } : OpamFilter.Full_variable
     then Variable.Package { Package_variable.scope = Self; name }
     else Variable.Global name
   | Self -> Variable.Package { Package_variable.scope = Package self; name }
-  | Package p ->
-    Variable.Package
-      { Package_variable.scope = Package (Package_name.of_opam_package_name p); name }
+  | Package p -> Variable.Package { Package_variable.scope = Package p; name }
 ;;
 
 let subst env self ~src ~dst =

@@ -11,7 +11,7 @@
 
 type relop = Dune_lang.Relop.t
 type version_constraint = relop * OpamPackage.Version.t
-type atom = OpamPackage.Name.t * version_constraint option
+type atom = Dune_lang.Package_name.t * version_constraint option
 type 'a conjunction = 'a list
 type 'a disjunction = 'a list
 type 'a cnf = 'a list list
@@ -119,7 +119,7 @@ let rec fold_right f i = function
 ;;
 
 type version_formula = version_constraint formula
-type t = (OpamPackage.Name.t * version_formula) formula
+type t = (Dune_lang.Package_name.t * version_formula) formula
 
 let rec eval atom = function
   | Empty -> true

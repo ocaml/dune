@@ -104,6 +104,50 @@ let%expect_test "digest with hasher" =
   [%expect {| 7a7d692dfca02a756fea9a8a77903807 |}]
 ;;
 
+let%expect_test "digest string" =
+  let digest = Blake3_mini.string somefile in
+  printf "%s\n" (Blake3_mini.Digest.to_hex digest);
+  let empty = Blake3_mini.string "" in
+  let hasher = Blake3_mini.create () in
+  printf
+    "empty matches: %b\n"
+    (Blake3_mini.Digest.equal empty (Blake3_mini.digest hasher));
+  [%expect
+    {|
+    7a7d692dfca02a756fea9a8a77903807
+    empty matches: true
+    |}]
+;;
+
+let%expect_test "digest_hex_with_bool matches string of hex and suffix" =
+  let check digest b =
+    let expected =
+      Blake3_mini.string (Blake3_mini.Digest.to_hex digest ^ if b then "\001" else "\000")
+    in
+    let actual = Blake3_mini.digest_hex_with_bool digest b in
+    Blake3_mini.Digest.equal actual expected
+  in
+  let d = digest_of_hex "000102030405060708090a0b0c0d0e0f" in
+  let nan_bits = digest_of_hex "7ff8000000000001deadbeefcafebabe" in
+  printf
+    "matches: %b %b %b %b\n"
+    (check d false)
+    (check d true)
+    (check nan_bits false)
+    (check nan_bits true);
+  printf
+    "distinct: %b\n"
+    (not
+       (Blake3_mini.Digest.equal
+          (Blake3_mini.digest_hex_with_bool d false)
+          (Blake3_mini.digest_hex_with_bool d true)));
+  [%expect
+    {|
+    matches: true true true true
+    distinct: true
+    |}]
+;;
+
 let%expect_test "digest in pieces" =
   let hasher = Blake3_mini.create () in
   let slice_len = 10 in

@@ -67,6 +67,39 @@ static inline value alloc_hash(blake3_hasher *hasher) {
   return v_ret;
 }
 
+CAMLprim value blake3_mini_string(value v_s) {
+  CAMLparam1(v_s);
+  CAMLlocal1(v_ret);
+
+  blake3_hasher hasher;
+  blake3_hasher_init(&hasher);
+  blake3_hasher_update(&hasher, String_val(v_s), caml_string_length(v_s));
+  v_ret = alloc_hash(&hasher);
+
+  CAMLreturn(v_ret);
+}
+
+CAMLprim value blake3_mini_digest_hex_with_bool(value v_digest, value v_bool) {
+  CAMLparam2(v_digest, v_bool);
+  CAMLlocal1(v_ret);
+
+  static const char hex_digits[16] = "0123456789abcdef";
+  const uint8_t *raw = (const uint8_t *)Op_val(v_digest);
+  uint8_t buf[BLAKE3_MINI_DIGEST_SIZE * 2 + 1];
+  for (int i = 0; i < BLAKE3_MINI_DIGEST_SIZE; i++) {
+    buf[2 * i] = hex_digits[raw[i] >> 4];
+    buf[2 * i + 1] = hex_digits[raw[i] & 0x0f];
+  }
+  buf[BLAKE3_MINI_DIGEST_SIZE * 2] = Bool_val(v_bool) ? 1 : 0;
+
+  blake3_hasher hasher;
+  blake3_hasher_init(&hasher);
+  blake3_hasher_update(&hasher, buf, sizeof(buf));
+  v_ret = alloc_hash(&hasher);
+
+  CAMLreturn(v_ret);
+}
+
 CAMLprim value blake3_mini_fd(value v_fd) {
   CAMLparam1(v_fd);
 #ifdef _WIN32

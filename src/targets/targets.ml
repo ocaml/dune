@@ -601,6 +601,14 @@ module Produced = struct
         errors := (path, e) :: !errors;
         None
     in
+    let d path =
+      match d with
+      | None -> ()
+      | Some d ->
+        (match d path with
+         | Ok () -> ()
+         | Error e -> errors := (path, e) :: !errors)
+    in
     let rec aux path { files; subdirs } =
       let files =
         Filename.Array.Map.filter_mapi files ~f:(fun file _ ->
@@ -609,14 +617,9 @@ module Produced = struct
       let subdirs =
         Filename.Array.Map.mapi subdirs ~f:(fun dir subdirs_contents ->
           let dir = Path.Build.relative_fname path dir in
+          d dir;
           aux dir subdirs_contents)
       in
-      (match d with
-       | None -> ()
-       | Some f ->
-         (match f path with
-          | Ok () -> ()
-          | Error e -> errors := (path, e) :: !errors));
       { files; subdirs }
     in
     let result = { root; contents = aux root contents } in

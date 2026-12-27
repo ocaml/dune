@@ -729,6 +729,7 @@ end
 (* Watching and invalidating paths. *)
 module Watcher : sig
   val init : dune_file_watcher:Dune_scheduler.File_watcher.t option -> Memo.Invalidation.t
+  val enabled : unit -> bool
 
   (* Watch a path. You should call this function *before* accessing the file
      system to prevent possible races.
@@ -782,6 +783,12 @@ end = struct
        can be called multiple times. Since these tests don't use the file watcher,
        it shouldn't be a problem. *)
   let state = ref (Waiting_for_file_watcher [])
+
+  let enabled () =
+    match !state with
+    | No_file_watcher -> false
+    | Waiting_for_file_watcher _ | File_watcher _ -> true
+  ;;
 
   (* CR-someday aalekseyev: For [watch_path] to work correctly we need to ensure
      that the parent directory of [path] exists. That's certainly not guaranteed
@@ -1095,12 +1102,15 @@ let dir_contents ?(force_update = false) path =
    [with_lexbuf_from_file], so perhaps we could just replace this more general
    function with two simpler ones that can be cached independently. *)
 let tracking_file_digest path =
-  let+ () = Watcher.watch ~try_to_watch_via_parent:true path in
-  (* This is a bit of a hack. By reading [file_digest], we cause the [path] to
-     be recorded in the [Fs_cache.Untracked.file_digest], so the build will be
-     restarted if the digest changes. *)
-  let (_ : Digest_result.t) = Fs_cache.read Fs_cache.Untracked.file_digest path in
-  ()
+  if not (Watcher.enabled ())
+  then Memo.return ()
+  else
+    let+ () = Watcher.watch ~try_to_watch_via_parent:true path in
+    (* This is a bit of a hack. By reading [file_digest], we cause the [path] to
+       be recorded in the [Fs_cache.Untracked.file_digest], so the build will be
+       restarted if the digest changes. *)
+    let (_ : Digest_result.t) = Fs_cache.read Fs_cache.Untracked.file_digest path in
+    ()
 ;;
 
 let with_lexbuf_from_file path ~f =

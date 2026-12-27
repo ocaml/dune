@@ -481,3 +481,44 @@ let%expect_test
     var-decode-empty: Code_error ("Invalid Variable_name.t", { s = "" })
     |}]
 ;;
+
+let%expect_test "bug: Dune_lang.Url.split_url and Source.kind URL handling" =
+  let wayback = "https://web.archive.org/web/20230101/https://example.com/a.tar.gz" in
+  (match OpamUrl.of_string wayback with
+   | u -> Printf.printf "Url.of_string wayback: OK %s\n" (OpamUrl.to_string u)
+   | exception OpamUrl.Parse_error msg ->
+     Printf.printf "Url.of_string wayback: Parse_error %s\n" msg);
+  let opam =
+    Parser.parse_opam_file
+      ~contents:(Printf.sprintf "opam-version: \"2.0\"\nurl { src: %S }\n" wayback)
+      ~filename:"/wayback.opam"
+  in
+  Printf.printf
+    "parse_opam_file wayback: OK %s\n"
+    (OpamFile.OPAM.url opam
+     |> Option.map ~f:(fun u -> OpamUrl.to_string (OpamFile.URL.url u))
+     |> Option.value ~default:"NONE");
+  let git_nested = OpamUrl.of_string "git://host/prefix/https://other" in
+  Printf.printf "git nested: transport=%S path=%S\n" git_nested.transport git_nested.path;
+  let rel_file_src =
+    { Source.url = Loc.none, OpamUrl.of_string "file://relative/path"
+    ; checksum = None
+    ; subpath = None
+    }
+  in
+  (match Source.kind rel_file_src with
+   | `Fetch -> Printf.printf "Source.kind relative file://: Fetch\n"
+   | `Directory_or_archive p ->
+     Printf.printf "Source.kind relative file://: Dir %s\n" (Path.External.to_string p)
+   | exception Code_error.E e ->
+     Printf.printf
+       "Source.kind relative file://: Code_error %s\n"
+       (Dyn.to_string (Code_error.to_dyn e)));
+  [%expect
+    {|
+    Url.of_string wayback: Parse_error unsupported version control system https
+    parse_opam_file wayback: OK https://web.archive.org/web/20230101/https://example.com/a.tar.gz
+    git nested: transport="host/prefix/https" path="other"
+    Source.kind relative file://: Code_error ("Path.External.of_string: relative path given", { t = "relative/path" })
+    |}]
+;;

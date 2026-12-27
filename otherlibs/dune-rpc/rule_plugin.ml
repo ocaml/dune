@@ -395,6 +395,18 @@ let response =
 ;;
 
 let instance_id_env_var = "DUNE_RULES_PLUGIN_ID"
+
+let where_from_env () =
+  match Where.of_env Env.initial with
+  | Ok where -> where
+  | Error `Missing ->
+    invalid_arg
+      (Printf.sprintf
+         "%s is not set; this program must be started by Dune"
+         (Env.Var.to_string Where.env_var))
+  | Error (`Exn exn) -> raise exn
+;;
+
 let user_error ~loc msg = Stdune.User_error.raise ~loc [ Stdune.Pp.text msg ]
 
 let user_error_of_exn = function

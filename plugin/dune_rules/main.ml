@@ -372,12 +372,7 @@ let rules req =
 ;;
 
 let () =
-  let where =
-    match Dune_rpc.Private.Where.of_env Env.initial with
-    | Ok where -> where
-    | Error `Missing -> invalid_arg "this program must be started by Dune"
-    | Error (`Exn exn) -> raise exn
-  in
+  let where = Dune_rules_plugin.where_from_env () in
   let config =
     { Scheduler.Config.concurrency = 1
     ; print_ctrl_c_warning = false

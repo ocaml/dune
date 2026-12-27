@@ -113,6 +113,7 @@ module Query : sig
 end
 
 val instance_id_env_var : string
+val where_from_env : unit -> Where.t
 val user_error : loc:Loc.t -> string -> _
 val user_error_of_exn : exn -> Stdune.User_message.t option
 val user_message_to_string : Stdune.User_message.t -> string

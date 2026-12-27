@@ -98,18 +98,10 @@ let decode =
     >>| (fun (loc, x) -> Form (loc, x))
     <|> decode_literal
     <|>
-    (* The decoders for the blang and slang DSLs are mutually recursive
-       since blang expressions can appear as the conditions in slang
-       expressions and slang expressions can be compared in blang
-       expressions, and also produce blang literals. When encountering
-       a form which is not valid syntax for slang nor blang each
-       decoder will attempt to invoke the other leading to infinite
-       recursion. to prevent this, only attempt to parse [literal _] values
-       when the blang parser parses literals.*)
-    let+ loc, x =
-      located
-        (Blang.Ast.decode ~override_decode_bare_literal:(Some decode_literal) decode)
-    in
+    (* Bare literals are already handled by [decode_literal] above, so only
+       decode compound blang forms here to avoid infinite recursion on
+       unrecognized forms. *)
+    let+ loc, x = located (Blang.Ast.decode_compound decode) in
     Form (loc, Blang x))
 ;;
 

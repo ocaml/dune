@@ -32,15 +32,18 @@ module Ast : sig
   (** [map_string f t] applies [f] to each string value inside [t]. *)
   val map_string : f:('a -> 'b) -> 'a t -> 'b t
 
-  (** The [override_decode_bare_literal] argument is an alternative parser that
-      if provided, will be used to parse string literals for the [Expr _]
-      constructor. This is intended to prevent infinite recursion when parsing
-      blangs whose ['string] type is another DSL which is mutually recursive
-      with blang (e.g. slang). *)
+  (** The [override_decode_bare_literal] argument is an alternative parser that,
+      if provided, is used to parse string literals for the [Expr _]
+      constructor (e.g. to reject non-boolean bare literals in package
+      [enabled_if]). *)
   val decode
     :  override_decode_bare_literal:'string Decoder.t option
     -> 'string Decoder.t
     -> 'string t Decoder.t
+
+  (** Decode a compound blang form ([and], [or], [not], or a comparison)
+      without falling back to a bare literal. *)
+  val decode_compound : 'string Decoder.t -> 'string t Decoder.t
 
   val encode : 'string Encoder.t -> 'string t Encoder.t
 end

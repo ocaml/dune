@@ -41,8 +41,8 @@ Ignore sub so _build/default/sub is deleted:
   Success
   $ test ! -e _build/default/sub/input
 
-Touch sub/input while slow-out is running. Because _build/default/sub/input is
-still in source_file_copy_targets, watch mode cancels and restarts slow-out:
+Touch sub/input while slow-out is running. Because _build/default/sub/input was
+pruned from source_file_copy_targets, watch mode does not cancel slow-out:
 
   $ dune rpc build --wait slow-out > .#build 2>&1 &
   $ PID=$!
@@ -54,6 +54,6 @@ still in source_file_copy_targets, watch mode cancels and restarts slow-out:
   $ cat .#build
   Success
   $ wc -l < "$sync_dir/runs" | tr -d ' '
-  2
+  1
 
   $ stop_dune_quiet

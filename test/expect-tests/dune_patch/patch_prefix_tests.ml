@@ -139,3 +139,46 @@ let%expect_test "prefix_of_patch - delete without prefix" =
     parsed: 1
     |}]
 ;;
+
+let%expect_test "prefix_of_patch - hunk body lines starting with -- and ++" =
+  let show_ops patch =
+    match
+      Dune_patch.For_tests.parse_patches
+        ~loc:Loc.none
+        ~patch_file:(Path.of_string "test.patch")
+        patch
+    with
+    | patches ->
+      let p = Dune_patch.For_tests.prefix_of_patch ~patch_loc:Loc.none patch in
+      printfn "prefix: %d" p;
+      List.iter patches ~f:(fun (patch : Patch.t) ->
+        Format.printf "op: %a@." Patch.pp_operation patch.operation)
+    | exception User_error.E msg ->
+      Format.printf "error: %a@." Pp.to_fmt (User_message.pp msg)
+  in
+  show_ops
+    {|diff --git a/foo.ml b/foo.ml
+--- a/foo.ml
++++ b/foo.ml
+@@ -1,1 +1,1 @@
+--- t
++++ r
+|};
+  show_ops
+    {|diff --git a/foo.ml b/foo.ml
+--- a/foo.ml
++++ b/foo.ml
+@@ -1,1 +1,1 @@
+--- /etc/passwd
++++ /etc/passwd
+|};
+  [%expect
+    {|
+    prefix: 0
+    op: --- a/foo.ml
+    +++ b/foo.ml
+
+    error: File "test.patch", line 1, characters 0-0:
+           Error: Absolute path "/etc/passwd" in patch file is not allowed.
+    |}]
+;;

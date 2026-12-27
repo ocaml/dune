@@ -298,3 +298,34 @@ url {
     url.subpath 2.0: The url.subpath field is not allowed in files with `opam-version` <= 2.0
     |}]
 ;;
+
+let%expect_test "bug: lexer int rule steals _ and raises uncaught Failure" =
+  let show_value label s =
+    match Parser.parse_value ~filename:"<val>" s with
+    | v -> Printf.printf "%s: OK %s\n" label (OpamPrinter.value v)
+    | exception Parser.Parse_error (_, msg) ->
+      Printf.printf "%s: Parse_error %s\n" label msg
+    | exception exn -> Printf.printf "%s: EXN %s\n" label (Printexc.to_string exn)
+  in
+  show_value "underscore" "_";
+  show_value "underscore-zero" "_0";
+  show_value "underscore-one" "_1";
+  show_value "double-underscore" "__";
+  show_value "minus-underscore" "-_";
+  show_value "int-overflow" "99999999999999999999";
+  (match Parser.parse ~filename:"a.opam" "x: _" with
+   | f -> Printf.printf "parse x: _: OK %s\n" (OpamPrinter.opamfile f)
+   | exception Parser.Parse_error (_, msg) ->
+     Printf.printf "parse x: _: Parse_error %s\n" msg
+   | exception exn -> Printf.printf "parse x: _: EXN %s\n" (Printexc.to_string exn));
+  [%expect
+    {|
+    underscore: EXN Failure("int_of_string")
+    underscore-zero: EXN Failure("int_of_string")
+    underscore-one: EXN Failure("int_of_string")
+    double-underscore: EXN Failure("int_of_string")
+    minus-underscore: EXN Failure("int_of_string")
+    int-overflow: EXN Failure("int_of_string")
+    parse x: _: EXN Failure("int_of_string")
+    |}]
+;;

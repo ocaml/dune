@@ -651,3 +651,37 @@ File "src/dune_threaded_console/dune_threaded_console.ml", line 9, characters 17
 ; severity = Error None
 } |}]
 ;;
+
+let%expect_test "overflowing integers in locations and warning codes" =
+  let cases =
+    [ {|File "a.ml", line 99999999999999999999:|}
+    ; {|File "a
+b.ml", line 99999999999999999999:|}
+    ; {|File "a.ml", lines 1-99999999999999999999:|}
+    ; {|File "a.ml", line 1, characters 0-99999999999999999999:|}
+    ; {|File "a.ml", line 1:
+Warning 99999999999999999999 [unused-var]: msg|}
+    ; {|File "a.ml", line 1:
+Error (warning 99999999999999999999 [unused-var]): msg|}
+    ]
+  in
+  List.iter cases ~f:(fun input ->
+    try
+      let reports = Ocamlc_loc.parse input in
+      let raw = Ocamlc_loc.parse_raw input in
+      printfn
+        "ok: parse=%s raw=%s"
+        (Dyn.to_string (Dyn.list Ocamlc_loc.dyn_of_report reports))
+        (Dyn.to_string (Ocamlc_loc.dyn_of_raw raw))
+    with
+    | exn -> printfn "raised: %s" (Printexc.to_string exn));
+  [%expect
+    {|
+    raised: Failure("int_of_string")
+    raised: Failure("int_of_string")
+    raised: Failure("int_of_string")
+    raised: Failure("int_of_string")
+    raised: Failure("int_of_string")
+    raised: Failure("int_of_string")
+    |}]
+;;

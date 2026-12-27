@@ -275,6 +275,12 @@ module Rule_cache = struct
     || generation >= invalidation_generation t.invalidated_subtrees path
   ;;
 
+  (* We intentionally do not prune [t.rules] here. Rebuilding an existing
+     directory target overwrites its [t.rules] entry in place, and deleted file
+     targets are removed via [Rule_cache.remove_target]. Only permanently
+     deleted subtrees leave orphaned [Entry.t] records, and pruning them would
+     require storing a generation on every [Entry.t] and scanning [t.rules] on
+     every compaction. *)
   let compact t =
     if Path.Build.Table.length t.invalidated_subtrees > 0
     then (

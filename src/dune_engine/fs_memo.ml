@@ -124,16 +124,32 @@ module Cached_digest = struct
     done
   ;;
 
+  let last_verified_now = ref (Time.of_ns 0)
+  let verified_max_timestamp = ref (Time.of_ns 0)
+  let recent_files : Path.t list ref = ref []
+  let recent_dirs : Path.t list ref = ref []
+  let recent_source_copies : Path.Build.t list ref = ref []
+
+  let record_timestamp (cache : t) ~recent key ts =
+    cache.max_timestamp <- Time.max cache.max_timestamp ts;
+    match Time.compare ts !last_verified_now with
+    | Lt -> verified_max_timestamp := Time.max !verified_max_timestamp ts
+    | Eq | Gt -> recent := key :: !recent
+  ;;
+
+  let record_source_file_copy_timestamp (cache : t) dst ts =
+    record_timestamp cache ~recent:recent_source_copies dst ts
+  ;;
+
   let delete_very_recent_entries () =
     let cache = Lazy.force cache in
     if !Clflags.wait_for_filesystem_clock then wait_for_fs_clock_to_advance ();
     let now = get_current_filesystem_time () in
-    (* We can only trust digests with timestamps in the past. We had issues in
-       the past with file systems having a slow internal clock, where we cached
-       digests too aggressively. *)
-    match Time.compare cache.max_timestamp now with
-    | Lt -> ()
-    | Eq | Gt ->
+    let trace_enabled = Dune_trace.enabled Digest in
+    let full_scan () =
+      recent_files := [];
+      recent_dirs := [];
+      recent_source_copies := [];
       let max_timestamp = ref (Time.of_ns 0) in
       let filter (data : _ file) =
         let mtime = Stats.mtime data.stats in
@@ -143,7 +159,7 @@ module Cached_digest = struct
           true
         | Gt | Eq -> false
       in
-      (match Dune_trace.enabled Digest with
+      (match trace_enabled with
        | false ->
          Path.Table.filter_inplace cache.table ~f:filter;
          Path.Table.filter_inplace cache.dir_contents ~f:filter
@@ -186,7 +202,73 @@ module Cached_digest = struct
                    data.src_stats <- None);
                true)
              else false);
+      last_verified_now := now;
+      verified_max_timestamp := !max_timestamp;
       cache.max_timestamp <- !max_timestamp
+    in
+    (* We can only trust digests with timestamps in the past. We had issues in
+       the past with file systems having a slow internal clock, where we cached
+       digests too aggressively. *)
+    match Time.compare now !last_verified_now with
+    | Lt -> full_scan ()
+    | Eq | Gt ->
+      (match Time.compare cache.max_timestamp now with
+       | Lt ->
+         recent_files := [];
+         recent_dirs := [];
+         recent_source_copies := [];
+         last_verified_now := now;
+         verified_max_timestamp := cache.max_timestamp
+       | Eq | Gt ->
+         if Time.to_ns !last_verified_now = 0
+         then full_scan ()
+         else (
+           let files = !recent_files in
+           let dirs = !recent_dirs in
+           let source_copies = !recent_source_copies in
+           recent_files := [];
+           recent_dirs := [];
+           recent_source_copies := [];
+           let dropped = ref [] in
+           let prune_table table paths =
+             List.iter paths ~f:(fun path ->
+               match Path.Table.find table path with
+               | None -> ()
+               | Some (data : _ file) ->
+                 let mtime = Stats.mtime data.stats in
+                 (match Time.compare mtime now with
+                  | Lt -> verified_max_timestamp := Time.max !verified_max_timestamp mtime
+                  | Eq | Gt ->
+                    Path.Table.remove table path;
+                    if trace_enabled then dropped := path :: !dropped))
+           in
+           prune_table cache.table files;
+           prune_table cache.dir_contents dirs;
+           (match !dropped with
+            | [] -> ()
+            | _ :: _ ->
+              Dune_trace.emit ~buffered:true Digest (fun () ->
+                Dune_trace.Event.Digest.dropped_stale_mtimes !dropped ~fs_now:now));
+           let copies = Workspace_cache.source_file_copies () in
+           List.iter source_copies ~f:(fun dst ->
+             match Path.Build.Table.find copies dst with
+             | None -> ()
+             | Some
+                 ({ Workspace_cache.Source_file_copy.src_stats; generation; _ } as data)
+               ->
+               if Workspace_cache.is_generation_valid dst ~generation
+               then
+                 Option.iter src_stats ~f:(fun src_stats ->
+                   let timestamp = Stats.newest_timestamp src_stats in
+                   match Time.compare timestamp now with
+                   | Lt ->
+                     verified_max_timestamp := Time.max !verified_max_timestamp timestamp
+                   | Eq | Gt ->
+                     Workspace_cache.mark_dirty ();
+                     data.src_stats <- None)
+               else Path.Build.Table.remove copies dst);
+           last_verified_now := now;
+           cache.max_timestamp <- !verified_max_timestamp))
   ;;
 
   let () =
@@ -203,13 +285,13 @@ module Cached_digest = struct
     delete_very_recent_entries ()
   ;;
 
-  let set_max_timestamp (cache : t) (stat : Stat.t) =
-    cache.max_timestamp <- Time.max cache.max_timestamp stat.mtime
+  let set_max_timestamp (cache : t) ~recent path (stat : Stat.t) =
+    record_timestamp cache ~recent path stat.mtime
   ;;
 
-  let set_with_stat (cache : t) ~table path contents stat =
+  let set_with_stat (cache : t) ~table ~recent path contents stat =
     Workspace_cache.mark_dirty ();
-    set_max_timestamp cache stat;
+    set_max_timestamp cache ~recent path stat;
     Path.Table.set
       table
       path
@@ -230,7 +312,7 @@ module Cached_digest = struct
       let result = digest_path_with_stats path stats in
       Result.iter result ~f:(fun digest ->
         let ({ table; _ } as cache : t) = Lazy.force cache in
-        set_with_stat cache ~table path digest stats);
+        set_with_stat cache ~table ~recent:recent_files path digest stats);
       result
     in
     fun path ->
@@ -240,7 +322,7 @@ module Cached_digest = struct
         | Error error -> Error error)
   ;;
 
-  let peek (cache : t) ~table path ~f ~emit =
+  let peek (cache : t) ~table ~recent path ~f ~emit =
     match Path.Table.find table path with
     | None -> None
     | Some (x : _ file) ->
@@ -279,7 +361,7 @@ module Cached_digest = struct
                    ~old_stats:x.stats
                    ~new_stats:reduced_stats;
                  Workspace_cache.mark_dirty ();
-                 set_max_timestamp cache stats;
+                 set_max_timestamp cache ~recent path stats;
                  x.contents <- contents;
                  x.stats <- reduced_stats;
                  x.stats_checked <- cache.checked_key);
@@ -294,6 +376,7 @@ module Cached_digest = struct
         peek
           cache
           ~table
+          ~recent:recent_files
           path
           ~f:digest_path_with_stats
           ~emit:(fun path ~old_contents ~new_contents ~old_stats ~new_stats ->
@@ -353,6 +436,7 @@ module Cached_digest = struct
             peek
               cache
               ~table
+              ~recent:recent_dirs
               path
               ~f:(fun path _stat -> readdir path)
               ~emit:(fun path ~old_contents ~new_contents ~old_stats ~new_stats ->
@@ -372,7 +456,7 @@ module Cached_digest = struct
              | stat ->
                let contents = readdir path in
                Result.iter contents ~f:(fun contents ->
-                 set_with_stat cache ~table path contents stat);
+                 set_with_stat cache ~table ~recent:recent_dirs path contents stat);
                contents)
         with
         | Ok s -> Ok s
@@ -426,8 +510,10 @@ module Source_file_copy_cache = struct
     let src_stats = Cached_digest.Stats.of_stat src_stats in
     let dst_stats = Cached_digest.Stats.of_stat dst_stats in
     let cache = Lazy.force Cached_digest.cache in
-    cache.max_timestamp
-    <- Time.max cache.max_timestamp (Cached_digest.Stats.newest_timestamp src_stats);
+    Cached_digest.record_source_file_copy_timestamp
+      cache
+      dst
+      (Cached_digest.Stats.newest_timestamp src_stats);
     Workspace_cache.mark_dirty ();
     Path.Build.Table.set
       (Workspace_cache.source_file_copies ())

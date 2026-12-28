@@ -120,3 +120,58 @@ the `pin-depends` stanza in `dep_b`:
 
   $ dune exec ./main.exe
   AB
+
+When two pinned packages assign the same transitive package to different URLs,
+the error reports the already-assigned URL rather than the incoming URL:
+
+  $ mkdir _pin_1 _pin_2
+  $ cat > _pin_1/dune-project << EOF
+  > (lang dune 3.22)
+  > (pin
+  >  (url file://$PWD/_dep_c)
+  >  (package (name dep_a)))
+  > (package
+  >  (name pin_1)
+  >  (depends dep_a))
+  > EOF
+  $ cat > _pin_2/dune-project << EOF
+  > (lang dune 3.22)
+  > (pin
+  >  (url file://$PWD/_dep_a)
+  >  (package (name dep_a)))
+  > (package
+  >  (name pin_2)
+  >  (depends dep_a))
+  > EOF
+
+  $ cat > dune-project <<EOF
+  > (lang dune 3.22)
+  > (pin
+  >  (url file://$PWD/_pin_1)
+  >  (package (name pin_1)))
+  > (pin
+  >  (url file://$PWD/_pin_2)
+  >  (package (name pin_2)))
+  > (package
+  >  (name main)
+  >  (depends pin_1 pin_2))
+  > EOF
+
+  $ dune pkg lock 2>&1 | dune_cmd subst "$PWD" '$PWD'
+  File "dune-project", line 4, characters 1-23:
+  4 |  (package (name pin_1)))
+       ^^^^^^^^^^^^^^^^^^^^^^
+  Error: package dep_a is assigned more than once
+  it's already assigned to
+  file://$PWD/_dep_a
+  at:
+  dune-project:4
+  prefix
+     URL
+     file://$PWD/_pin_1
+     for package pin_1 in dune-project:4
+  stack
+     URL
+     file://$PWD/_pin_2
+     for package pin_2 in dune-project:7
+  [1]

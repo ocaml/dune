@@ -699,7 +699,7 @@ x-locked: true|}
     empty-commands: build=1 install=1
     v2.0.1-x-subpath: subpath=None avail=true
     v2.0.1-url-subpath: OK subpath=pkg
-    flags-of-tags: [unknown,avoid-version,avoid-version]
+    flags-of-tags: [avoid-version]
     dup-x-subpath: OK subpath=ok errs=[]
     x-locked-bool: Bad_format: Field x-locked must be a bool
     |}]

@@ -371,13 +371,16 @@ module OPAM = struct
   ;;
 
   let flags_of_tags ~init tags =
-    List.fold_left
-      (fun flags tag ->
-         match flag_of_tag tag with
-         | Some flag -> flag :: flags
-         | None -> flags)
-      init
-      tags
+    let flags =
+      List.fold_left
+        (fun flags tag ->
+           match flag_of_tag tag with
+           | Some (Pkgflag_Unknown _) | None -> flags
+           | Some flag -> flag :: flags)
+        init
+        tags
+    in
+    Stdlib.List.sort_uniq Stdlib.compare flags
   ;;
 
   let handle_deprecated_available ~ocaml_version ~os t =

@@ -317,6 +317,7 @@ let decode s =
       | len :: rest ->
         let len = parse_int len in
         let s = String.concat rest ~sep:":" in
+        if len < 0 || len > String.length s then fail ();
         for i = len to String.length s - 1 do
           if s.[i] <> '%' then fail ()
         done;
@@ -324,16 +325,30 @@ let decode s =
     in
     match rest with
     | "vcs-describe" :: rest ->
-      let path = Path.Source.of_string (read_string_payload rest) in
-      Vcs_describe path
+      let raw = read_string_payload rest in
+      if not (Filename.is_relative raw) then fail ();
+      (match Path.Local.parse_string_result raw with
+       | Error `Outside_the_workspace -> fail ()
+       | Ok local -> Vcs_describe (Path.Source.of_local local))
     | "location" :: kind :: rest ->
-      let name = Package.Name.of_string (read_string_payload rest) in
-      let kind = Option.value_exn (Section.of_string kind) in
+      let name =
+        match Package.Name.of_string_opt (read_string_payload rest) with
+        | None -> fail ()
+        | Some name -> name
+      in
+      let kind =
+        match Section.of_string kind with
+        | None -> fail ()
+        | Some kind -> kind
+      in
       Location (kind, name)
     | "configpath" :: "sourceroot" :: _ -> Configpath Sourceroot
     | "configpath" :: "stdlib" :: _ -> Configpath Stdlib
     | "hardcoded_ocaml_path" :: _ -> Hardcoded_ocaml_path
-    | "repeat" :: repeat :: rest -> Repeat (parse_int repeat, read_string_payload rest)
+    | "repeat" :: repeat :: rest ->
+      let repeat = parse_int repeat in
+      if repeat < 0 then fail ();
+      Repeat (repeat, read_string_payload rest)
     | _ -> fail ()
   with
   | exception Exit -> None

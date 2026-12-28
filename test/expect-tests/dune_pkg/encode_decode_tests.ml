@@ -612,6 +612,11 @@ let%expect_test
        in
        Printf.printf "%s: OK extras=[%s]\n" label (String.concat ~sep:"," extras)
      | Error msg -> Printf.printf "%s: User_error %s\n" label (User_message.to_string msg)
+     | exception User_error.E msg ->
+       Printf.printf
+         "%s: User_error %s\n"
+         label
+         (String.trim (User_message.to_string msg))
      | exception Code_error.E e ->
        Printf.printf "%s: Code_error %s\n" label (Dyn.to_string (Code_error.to_dyn e)));
     Path.rm_rf dir
@@ -619,10 +624,18 @@ let%expect_test
   test "abs" "/etc/passwd";
   test "root-empty" "";
   test "root-dot" ".";
+  test "win-drive" "C:/foo";
+  test "backslash" "dir\\foo";
+  test "backslash-escape" "..\\escape";
+  test "slash-escape" "../escape";
   [%expect
     {|
     abs: Code_error ("Local.relative: received absolute path", { t = "."; path = "/etc/passwd" })
     root-empty: OK extras=[.]
     root-dot: OK extras=[.]
+    win-drive: OK extras=[C:/foo]
+    backslash: OK extras=[dir\foo]
+    backslash-escape: OK extras=[..\escape]
+    slash-escape: User_error path outside the workspace: ../escape from .
     |}]
 ;;

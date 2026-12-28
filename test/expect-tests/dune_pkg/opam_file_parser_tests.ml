@@ -366,6 +366,34 @@ patches: ["dir\\foo.patch"]|};
     "backslash-escape"
     {|opam-version: "2.0"
 patches: ["..\\escape.patch"]|};
+  test
+    "win-drive-slash"
+    {|opam-version: "2.0"
+patches: ["C:/foo.patch"]|};
+  test
+    "win-drive-backslash"
+    {|opam-version: "2.0"
+patches: ["C:\\foo.patch"]|};
+  test
+    "win-drive-rel"
+    {|opam-version: "2.0"
+patches: ["C:foo.patch"]|};
+  test
+    "digit-colon"
+    {|opam-version: "2.0"
+patches: ["1:foo.patch"]|};
+  test
+    "leading-backslash"
+    {|opam-version: "2.0"
+patches: ["\\foo.patch"]|};
+  test
+    "root-dot-slash"
+    {|opam-version: "2.0"
+patches: ["./"]|};
+  test
+    "root-a-dotdot"
+    {|opam-version: "2.0"
+patches: ["a/.."]|};
   [%expect
     {|
     abs-patch: Code_error ("Local.relative: received absolute path", { t = "."; path = "/etc/passwd" })
@@ -376,6 +404,13 @@ patches: ["..\\escape.patch"]|};
     root-extra-source: OK substs=[] patches=[] extra=[.] errs=[]
     backslash-patch: OK substs=[] patches=[dir\foo.patch] extra=[] errs=[]
     backslash-escape: OK substs=[] patches=[..\escape.patch] extra=[] errs=[]
+    win-drive-slash: OK substs=[] patches=[C:/foo.patch] extra=[] errs=[]
+    win-drive-backslash: OK substs=[] patches=[C:\foo.patch] extra=[] errs=[]
+    win-drive-rel: OK substs=[] patches=[C:foo.patch] extra=[] errs=[]
+    digit-colon: OK substs=[] patches=[1:foo.patch] extra=[] errs=[]
+    leading-backslash: OK substs=[] patches=[\foo.patch] extra=[] errs=[]
+    root-dot-slash: OK substs=[] patches=[.] extra=[] errs=[]
+    root-a-dotdot: OK substs=[] patches=[.] extra=[] errs=[]
     |}]
 ;;
 

@@ -35,3 +35,27 @@ The lockfile should contain the patch action.
 
   $ build_pkg with-patch 
   This is right
+
+Absolute patch paths in opam files and extra_sources paths in lockfiles should
+be rejected cleanly instead of crashing:
+
+  $ mkpkg abs-patch <<EOF
+  > patches: ["/etc/passwd"]
+  > EOF
+  $ solve abs-patch 2>&1 | grep -E 'Solution|- abs-patch|Internal error|Local.relative|Error:'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+             "(\"Local.relative: received absolute path\", { t = \".\"; path = \"/etc/passwd\" })"
+  [1]
+
+  $ rm -rf ${default_lock_dir}
+  $ make_lockdir
+  $ make_lockpkg abs-extra <<EOF
+  > (version 0.0.1)
+  > (extra_sources
+  >  ("/etc/passwd"
+  >   (fetch (url http://example.com/a))))
+  > EOF
+  $ dune describe pkg lock 2>&1 | grep -E 'Internal error|Local.relative|Error:'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+    ("Local.relative: received absolute path",
+  [1]

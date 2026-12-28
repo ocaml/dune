@@ -175,8 +175,3 @@ block so the dependency hash matches the simplified formula:
   > EOF
   $ dune describe pkg dependency-hash > hash-ext-block.txt
   $ diff hash-ext.txt hash-ext-block.txt
-  1c1
-  < b2d7c00ef831b1d560623cf3f9c04755
-  ---
-  > 75eeb9c795db01669fe723c853c139bd
-  [1]

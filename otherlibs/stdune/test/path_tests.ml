@@ -906,3 +906,69 @@ let%expect_test "external relative dot-slash only" =
   external_relative "/root" "./";
   [%expect {| /root |}]
 ;;
+
+let%expect_test "Path.map_extension dropping extension" =
+  let test p =
+    match
+      Path.map_extension p ~f:(fun _ -> Filename.Extension.Or_empty.of_string_exn "")
+    with
+    | p -> print_dyn (Path.to_dyn p)
+    | exception Code_error.E _ -> print_endline "raised Code_error"
+  in
+  test (Path.of_string "foo.ml");
+  test (Path.of_string "_build/default/foo.ml");
+  test (Path.of_string "/abs/foo.ml");
+  [%expect
+    {|
+    In_source_tree "foo"
+    In_build_dir "default/foo"
+    External "/abs/foo"
+    |}]
+;;
+
+let%expect_test "Path.drop_prefix from Path.root" =
+  Path.drop_prefix (Path.of_string "foo/bar") ~prefix:Path.root
+  |> Dyn.option Path.Local.to_dyn
+  |> print_dyn;
+  Path.drop_prefix Path.root ~prefix:Path.root
+  |> Dyn.option Path.Local.to_dyn
+  |> print_dyn;
+  Path.drop_prefix (Path.of_string "_build/default/foo") ~prefix:Path.root
+  |> Dyn.option Path.Local.to_dyn
+  |> print_dyn;
+  Path.drop_prefix (Path.of_string "/abs/foo") ~prefix:Path.root
+  |> Dyn.option Path.Local.to_dyn
+  |> print_dyn;
+  [%expect
+    {|
+    Some "foo/bar"
+    Some "."
+    Some "_build/default/foo"
+    None
+    |}]
+;;
+
+let%expect_test "Path.External.is_descendant on self and trailing slash" =
+  let check b ~of_ =
+    Printf.printf
+      "%b\n"
+      (Path.External.is_descendant
+         (Path.External.of_string b)
+         ~of_:(Path.External.of_string of_))
+  in
+  check "/foo" ~of_:"/foo";
+  check "/foo/bar" ~of_:"/foo/";
+  check "/foo/" ~of_:"/foo/";
+  check "/foo" ~of_:"/foo/";
+  check "/foo/" ~of_:"/foo";
+  check "/foobar" ~of_:"/foo";
+  [%expect
+    {|
+    true
+    true
+    true
+    true
+    true
+    false
+    |}]
+;;

@@ -3,14 +3,19 @@
  (modules
   :standard
   \
+  ansi_color_quick_tests
   appendable_list_quick_tests
+  array_sorted_quick_tests
   bin_tests
   bytes_quick_tests
   fd_tests
+  loc_quick_tests
   path_external_build_tests
+  path_quick_tests
   path_tests
   proc_linux_tests
   sendfile_tests
+  string_quick_tests
   top_closure_quick_tests)
  (inline_tests)
  (libraries stdune dune_tests_common unix)
@@ -41,6 +46,20 @@
  (optional)
  (inline_tests)
  (libraries stdune base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))
+
+(library
+ (name stdune_quick_tests)
+ (modules
+  ansi_color_quick_tests
+  array_sorted_quick_tests
+  loc_quick_tests
+  path_quick_tests
+  string_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries stdune dyn dune_tests_common base ppx_inline_test.config)
  (preprocess
   (pps ppx_quick_test)))
 

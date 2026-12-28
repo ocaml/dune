@@ -43,3 +43,19 @@ let%expect_test "List.hash distinguishes length and identity" =
     962
     |}]
 ;;
+
+let%expect_test "List.for_all2 reports length mismatch even after false element" =
+  let show = function
+    | Ok b -> Printf.printf "Ok %b\n" b
+    | Error `Length_mismatch -> print_endline "Error Length_mismatch"
+  in
+  show (List.for_all2 [ 1; 2 ] [ 0 ] ~f:Int.equal);
+  show (List.for_all2 [ 1; 2 ] [ 1 ] ~f:Int.equal);
+  show (List.for_all2 [ 1 ] [ 0; 2 ] ~f:Int.equal);
+  [%expect
+    {|
+    Error Length_mismatch
+    Error Length_mismatch
+    Error Length_mismatch
+    |}]
+;;

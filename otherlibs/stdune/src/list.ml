@@ -223,7 +223,12 @@ let unzip l = fold_right ~init:([], []) ~f:(fun (x, y) (xs, ys) -> x :: xs, y ::
 let rec for_all2 x y ~f =
   match x, y with
   | [], [] -> Ok true
-  | x :: xs, y :: ys -> if f x y then for_all2 xs ys ~f else Ok false
+  | x :: xs, y :: ys ->
+    if f x y
+    then for_all2 xs ys ~f
+    else if Stdlib.(ListLabels.compare_lengths xs ys = 0)
+    then Ok false
+    else Error `Length_mismatch
   | _, _ -> Error `Length_mismatch
 ;;
 

@@ -69,15 +69,6 @@ module Same_line_loc = struct
   let[@inline] lnum t = (t lsr shift_lnum) land field_mask
   let[@inline] start_cnum t = (t lsr shift_start_cnum) land field_mask
   let[@inline] stop_cnum t = (t lsr shift_stop_cnum) land field_mask
-
-  let set_start_to_stop t =
-    let bol = bol t in
-    let lnum = lnum t in
-    let stop_cnum = stop_cnum t in
-    (* this can be optimized more if necessary *)
-    create ~bol ~lnum ~start_cnum:stop_cnum ~stop_cnum
-  ;;
-
   let[@inline] small_enough int = int >= 0 && int <= field_mask
 
   let[@inline] to_loc t ~fname:pos_fname =

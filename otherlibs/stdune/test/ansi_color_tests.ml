@@ -429,3 +429,17 @@ let%expect_test "supports_color" =
     isatty=true  FORCE_COLOR="" CLICOLOR_FORCE="1"   -> true
     |}]
 ;;
+
+let%expect_test "RGB24.of_int discards upper bits" =
+  let a = Ansi_color.RGB24.of_int 0x01123456 in
+  let b = Ansi_color.RGB24.make ~red:0x12 ~green:0x34 ~blue:0x56 in
+  Printf.printf
+    "to_int=0x%x equal_to_int=%b neg_masked=%b\n"
+    (Ansi_color.RGB24.to_int a)
+    (Int.equal (Ansi_color.RGB24.to_int a) (Ansi_color.RGB24.to_int b))
+    (Int.equal (Ansi_color.RGB24.to_int (Ansi_color.RGB24.of_int (-1))) 0xFFFFFF);
+  [%expect
+    {|
+    to_int=0x123456 equal_to_int=true neg_masked=true
+    |}]
+;;

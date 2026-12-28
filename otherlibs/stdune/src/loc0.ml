@@ -28,7 +28,11 @@ let to_lexbuf_loc = function
     Compact_position.Same_line_loc.to_loc loc ~fname:pos_fname
 ;;
 
-let in_file ~fname = In_file fname
+let in_file ~fname =
+  if Stdlib.String.equal fname Lexbuf.Position.none.pos_fname
+  then No_loc
+  else In_file fname
+;;
 
 let of_lexbuf_loc loc =
   if Lexbuf.Loc.(equal none loc)
@@ -136,11 +140,9 @@ let map_pos t ~f = to_lexbuf_loc t |> Lexbuf.Loc.map_pos ~f |> of_lexbuf_loc
 
 let set_start_to_stop = function
   | (No_loc | In_file _) as t -> t
-  | Lexbuf_loc loc -> of_lexbuf_loc { loc with start = loc.stop }
-  | Same_file t -> Same_file { t with start = t.stop }
-  | Same_line t ->
-    let loc = Compact_position.Same_line_loc.set_start_to_stop t.loc in
-    Same_line { t with loc }
+  | t ->
+    let stop = stop t in
+    of_lexbuf_loc { start = stop; stop }
 ;;
 
 let start_pos_cnum = function

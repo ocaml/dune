@@ -175,6 +175,34 @@ let expand_version { scope; _ } ~(source : Dune_lang.Template.Pform.t) s =
          ])
 ;;
 
+(* Libraries of [dir] whose [enabled_if] is false. Their modules have no
+   artifacts, so mention them when a module cannot be found. *)
+let disabled_libraries ~dir =
+  let open Memo.O in
+  Dune_load.stanzas_in_dir dir
+  >>= function
+  | None -> Memo.return []
+  | Some dune_file ->
+    let* scope = Scope.DB.find_by_dir dir
+    and* stanzas = Dune_file.stanzas dune_file in
+    Memo.List.filter_map stanzas ~f:(fun stanza ->
+      match Stanza.repr stanza with
+      | Library.T lib ->
+        let name = Library.best_name lib in
+        let src_dir = Path.drop_optional_build_context_src_exn (Path.build dir) in
+        Lib.DB.find_lib_id_even_when_hidden
+          (Scope.libs scope)
+          (Local (Library.to_lib_id ~src_dir lib))
+        >>= (function
+         | None -> Memo.return None
+         | Some lib ->
+           Lib_info.enabled (Lib.info lib)
+           >>| (function
+            | Disabled_because_of_enabled_if -> Some name
+            | Normal | Optional -> None))
+      | _ -> Memo.return None)
+;;
+
 let expand_artifact =
   let lookup_artifacts ~dir ~for_ =
     let lookup = Fdecl.get lookup_artifacts in
@@ -236,7 +264,15 @@ let expand_artifact =
            | None -> lookup_module ~for_:Compilation_mode.Melange)
       in
       (match module_ with
-       | None -> does_not_exist ~what:"Module" (Module_reference.to_string reference)
+       | None ->
+         let* disabled = Action_builder.of_memo (disabled_libraries ~dir) in
+         User_error.raise
+           ~loc
+           (Pp.textf "Module %s does not exist." (Module_reference.to_string reference)
+            :: List.map disabled ~f:(fun name ->
+              Pp.textf
+                "Library %S in this directory is disabled by its enabled_if field."
+                (Lib_name.to_string name)))
        | Some (for_, obj_dir, m) ->
          let cmi_kind =
            match for_ with

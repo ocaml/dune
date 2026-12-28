@@ -1,4 +1,5 @@
-Using an optional library whose dependencies are unavailable. See #12544.
+Using an optional library whose dependencies are unavailable. The error names
+the dependency that is unavailable. See #12544.
 
   $ make_dune_project 3.0
   $ mkdir lib
@@ -22,6 +23,7 @@ Using an optional library whose dependencies are unavailable. See #12544.
                   ^^^
   Error: Library "foo" in _build/default/lib is hidden (optional with
   unavailable dependencies).
+  lib/dune:4: Library "doesnotexist" not found.
   -> required by _build/default/.main.eobjs/native/dune__exe__Main.cmx
   -> required by _build/default/main.exe
   [1]
@@ -41,6 +43,7 @@ A missing ppx runtime dependency:
                   ^^^
   Error: Library "foo" in _build/default/lib is hidden (optional with
   unavailable dependencies).
+  lib/dune:4: Library "doesnotexist" not found.
   -> required by _build/default/.main.eobjs/native/dune__exe__Main.cmx
   -> required by _build/default/main.exe
   [1]

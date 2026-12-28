@@ -62,6 +62,13 @@ let push_frames { stack_frames; message = _ } f =
 
 let error_to_memo error = push_frames error (fun () -> raise (User_error.E error.message))
 
+let error_repr =
+  Repr.view User_message.repr ~to_:(fun { message; stack_frames = _ } -> message)
+;;
+
+let error_message { message; stack_frames = _ } = message
+let fail_with_stack error message = Error { error with message }
+
 let raise_error_with_stack_trace { message; stack_frames } =
   match
     Dune_util.Report_error.format_memo_stack (List.map stack_frames ~f:Lazy.force)

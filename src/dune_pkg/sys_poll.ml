@@ -145,8 +145,11 @@ let os_version ~android_release ~os ~os_release_fields ~path =
        run_capture_line ~path ~prog:"sw_vers" ~args:[ "-productVersion" ]
        >>| Option.bind ~f:norm
      | Some "win32" ->
-       let major, minor, build, _ = get_windows_version () in
-       Some (Printf.sprintf "%d.%d.%d" major minor build) |> Fiber.return
+       if Sys.win32
+       then (
+         let major, minor, build, _ = get_windows_version () in
+         Some (Printf.sprintf "%d.%d.%d" major minor build) |> Fiber.return)
+       else Fiber.return None
      | Some "cygwin" ->
        run_capture_line ~path ~prog:"cmd" ~args:[ "/C"; "ver" ]
        >>| Option.bind ~f:(fun s ->

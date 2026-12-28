@@ -110,4 +110,4 @@ os-version:
   >     fi
   >     ;;
   > esac
-  Error: exception Failure("Windows stubs are only allowed to be called on
+  ok

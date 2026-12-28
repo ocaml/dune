@@ -707,7 +707,7 @@ x-locked: true|}
     depexts-single: depexts=0 errs=[depexts: expected pair]
     depexts-mixed: depexts=0 errs=[depexts: expected list]
     depexts-v1-unbracketed: depexts=0 errs=[depexts: expected pair]
-    empty-commands: build=1 install=1
+    empty-commands: build=0 install=0
     filtered-empty-command: build=1 errs=[]
     v2.0.1-x-subpath: subpath=None avail=true
     v2.0.1-url-subpath: OK subpath=pkg

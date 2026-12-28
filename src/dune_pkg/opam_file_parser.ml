@@ -909,6 +909,16 @@ let parse_commands (t : Lexer.t) : OpamFile.command list =
       Lexer.next t;
       if is_value_cont t.kind then field_error t "unexpected continuation";
       res)
+    else if t.kind == Rbracket
+    then (
+      Lexer.next t;
+      let res =
+        match parse_opt_filter_brace t with
+        | Some _ as f -> [ [], f ]
+        | None -> []
+      in
+      if is_value_cont t.kind then field_error t "unexpected continuation";
+      res)
     else [ parse_command_list_inner t ])
   else [ [ parse_arg t ], None ]
 ;;

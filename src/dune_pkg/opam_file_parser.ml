@@ -919,9 +919,9 @@ let parse_section_header (t : Lexer.t) =
 ;;
 
 let skip_bad_field (t : Lexer.t) ~is_unknown ~k ~item_start =
-  skip_value t;
+  let v = parse_value_ast t in
   let prefix = if is_unknown then "Invalid field " else "Duplicate field " in
-  mk_err t k item_start t.stop_pos (prefix ^ k)
+  mk_err t k item_start (Loc.stop v.pos).pos_cnum (prefix ^ k)
 ;;
 
 let skip_section_err (t : Lexer.t) name item_start msg =
@@ -1200,60 +1200,73 @@ let parse_rare_field (t : Lexer.t) (st : opam_state) key_id : unit =
   | 20 | 22 | 26 | 27 | 28 | 30 | 31 | 34 | 35 | 36 | 37 -> skip_value t
   | _ ->
     let v = parse_value_null_pos t in
-    (match key_id with
-     | 0 -> st.rare_opam <- { opam with name = Some (ast_pkgname t v) }
-     | 1 ->
-       st.rare_opam
-       <- { opam with
-            version = Some (ast_try t OpamPackage.Version.of_string (ast_string_tr t v))
-          }
-     | 15 ->
-       st.rare_opam
-       <- { opam with conflict_class = ast_map_list ~depth:1 t (ast_pkgname t) v }
-     | 17 ->
-       let flags =
-         ast_map_list ~depth:1 t (fun x -> OpamFile.pkg_flag_of_string (ast_ident t x)) v
-         |> List.filter ~f:(function
-           | OpamFile.Pkgflag_Unknown _ -> false
-           | _ -> true)
-       in
-       st.rare_opam
-       <- { opam with flags = Stdlib.List.sort_uniq Stdlib.compare (flags @ opam.flags) }
-     | 18 ->
-       st.rare_opam <- { opam with env = ast_map_list ~depth:2 t (ast_env_binding t) v }
-     | 23 ->
-       st.rare_opam <- { opam with substs = ast_map_list ~depth:1 t (ast_local_path t) v }
-     | 24 ->
-       st.rare_opam
-       <- { opam with
-            patches =
-              ast_map_list
-                ~depth:1
-                t
-                (fun x ->
-                   let a, b = ast_option_pair x in
-                   ast_local_path t a, ast_opt_filter t b)
-                v
-          }
-     | 25 ->
-       st.rare_opam
-       <- { opam with build_env = ast_map_list ~depth:2 t (ast_env_binding t) v }
-     | 29 -> st.rare_opam <- { opam with depexts = ast_depexts t v }
-     | 33 ->
-       st.rare_opam
-       <- { opam with
-            pin_depends =
-              ast_map_list
-                ~depth:2
-                t
-                (ast_pair
-                   t
-                   (fun a -> ast_try t OpamPackage.of_string (ast_string t a))
-                   (ast_url t))
-                v
-          }
-     | _ ->
-       Code_error.raise "Unexpected rare opam field key_id" [ "key_id", Dyn.int key_id ])
+    (try
+       match key_id with
+       | 0 -> st.rare_opam <- { opam with name = Some (ast_pkgname t v) }
+       | 1 ->
+         st.rare_opam
+         <- { opam with
+              version = Some (ast_try t OpamPackage.Version.of_string (ast_string_tr t v))
+            }
+       | 15 ->
+         st.rare_opam
+         <- { opam with conflict_class = ast_map_list ~depth:1 t (ast_pkgname t) v }
+       | 17 ->
+         let flags =
+           ast_map_list
+             ~depth:1
+             t
+             (fun x -> OpamFile.pkg_flag_of_string (ast_ident t x))
+             v
+           |> List.filter ~f:(function
+             | OpamFile.Pkgflag_Unknown _ -> false
+             | _ -> true)
+         in
+         st.rare_opam
+         <- { opam with
+              flags = Stdlib.List.sort_uniq Stdlib.compare (flags @ opam.flags)
+            }
+       | 18 ->
+         st.rare_opam <- { opam with env = ast_map_list ~depth:2 t (ast_env_binding t) v }
+       | 23 ->
+         st.rare_opam
+         <- { opam with substs = ast_map_list ~depth:1 t (ast_local_path t) v }
+       | 24 ->
+         st.rare_opam
+         <- { opam with
+              patches =
+                ast_map_list
+                  ~depth:1
+                  t
+                  (fun x ->
+                     let a, b = ast_option_pair x in
+                     ast_local_path t a, ast_opt_filter t b)
+                  v
+            }
+       | 25 ->
+         st.rare_opam
+         <- { opam with build_env = ast_map_list ~depth:2 t (ast_env_binding t) v }
+       | 29 -> st.rare_opam <- { opam with depexts = ast_depexts t v }
+       | 33 ->
+         st.rare_opam
+         <- { opam with
+              pin_depends =
+                ast_map_list
+                  ~depth:2
+                  t
+                  (ast_pair
+                     t
+                     (fun a -> ast_try t OpamPackage.of_string (ast_string t a))
+                     (ast_url t))
+                  v
+            }
+       | _ ->
+         Code_error.raise "Unexpected rare opam field key_id" [ "key_id", Dyn.int key_id ]
+     with
+     | Field_error (_, _, msg) ->
+       Lexer.rewind t st.cur_val_start;
+       let v = parse_value_ast t in
+       raise (Field_error ((Loc.start v.pos).pos_cnum, (Loc.stop v.pos).pos_cnum, msg)))
 ;;
 
 let bad_format_file filename msg =
@@ -1294,6 +1307,7 @@ let[@inline never] parse_opam_version_slow
       then (
         st.opam_version_2_1 <- parsed_ver >= (2, 1);
         st.trap_exceptions <- parsed_ver > (2, 1));
+      let val_stop = t.stop_pos in
       Lexer.next t;
       if is_atom_value_cont t.kind
       then (
@@ -1312,8 +1326,7 @@ let[@inline never] parse_opam_version_slow
           in
           Option.iter err ~f:(fun msg ->
             raise
-              (OpamFile.Bad_format
-                 (Some (Lexer.pos_of_offsets t item_start t.stop_pos), msg))));
+              (OpamFile.Bad_format (Some (Lexer.pos_of_offsets t item_start val_stop), msg))));
         if is_2_0 then some_format_version else Some s))
   in
   if Option.is_some st.opam_version

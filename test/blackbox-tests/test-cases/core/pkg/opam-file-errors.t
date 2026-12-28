@@ -48,9 +48,9 @@ non-comment line:
   Reason: File "x.opam", line 2, characters 0-24:
   Error: opam-version must be the first non-comment line
   
-  File "x.opam", lines 2-3, characters 0-33:
+  File "x.opam", line 2, characters 0-24:
   2 | opam-version: "2.1~rc.1"
-  3 | synopsis: "bar"
+      ^^^^^^^^^^^^^^^^^^^^^^^^
   Error: unable to parse opam file
   opam-version must be the first non-comment line
   [1]
@@ -69,9 +69,9 @@ only rather than bleeding into the following field:
   Reason: File "x.opam", line 2, characters 0-19:
   Error: opam-version must be the first non-comment line
   
-  File "x.opam", lines 2-3, characters 0-28:
+  File "x.opam", line 2, characters 0-19:
   2 | opam-version: "2.1"
-  3 | synopsis: "bar"
+      ^^^^^^^^^^^^^^^^^^^
   Error: unable to parse opam file
   opam-version must be the first non-comment line
   [1]

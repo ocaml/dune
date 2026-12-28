@@ -889,9 +889,9 @@ synopsis: "bar"|}
     dup-nonstring-2.1: Parse_error opam-version cannot be repeated
     opt-2.1: OK
     opam_file_loc: is_relative=true suffix=true
-    bad-name-span: name @ 3:0-3:8 (expected string)
-    late-v21-span: Bad_format @ 2:0-3:8 (opam-version must be the first non-comment line)
-    skip-bad-field-span: unknown-foo @ 2:0-3:8 (Invalid field unknown-foo)
+    bad-name-span: name @ 2:6-2:9 (expected string)
+    late-v21-span: Bad_format @ 2:0-2:19 (opam-version must be the first non-comment line)
+    skip-bad-field-span: unknown-foo @ 2:0-2:16 (Invalid field unknown-foo)
     |}]
 ;;
 

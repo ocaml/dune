@@ -163,7 +163,7 @@ the error reports the already-assigned URL rather than the incoming URL:
        ^^^^^^^^^^^^^^^^^^^^^^
   Error: package dep_a is assigned more than once
   it's already assigned to
-  file://$PWD/_dep_a
+  file://$PWD/_dep_c
   at:
   dune-project:4
   prefix

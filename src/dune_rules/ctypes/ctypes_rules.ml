@@ -335,7 +335,8 @@ let gen_rules ~cctx ~(buildable : Buildable.t) ~loc ~scope ~dir ~sctx =
   let cflags =
     match ctypes.build_flags_resolver with
     | Vendored { c_flags; c_library_flags = _ } ->
-      Foreign_rules.foreign_flags sctx ~dir ~expander ~flags:c_flags ~language:C
+      (* [build_c_program] already passes the standard flags. *)
+      Expander.expand_and_eval_set expander c_flags ~standard:(Action_builder.return [])
     | Pkg_config ->
       Pkg_config.Query.read
         ~loc

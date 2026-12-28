@@ -1,6 +1,6 @@
 Dune passes the standard C flags when it compiles the program that generates
 the ctypes types. If the vendored c_flags also contain :standard, the standard
-flags are passed twice to that program. See #6481.
+flags are still passed only once to that program. See #6481.
 
   $ cp ../example-bindings/function_description.ml \
   >   ../example-bindings/type_description.ml stubgen/
@@ -19,5 +19,5 @@ compiler:
   >   | { target: (.args.target_files[0] | split("/") | last)
   >     , markers: [.args.process_args[] | select(. == "-DSTANDARD_MARKER")] | length
   >     }'
-  {"target":"examplelib__c_cout_generated_types.exe","markers":2}
+  {"target":"examplelib__c_cout_generated_types.exe","markers":1}
   {"target":"examplelib__c_cout_generated_functions__Function_description__Functions.o","markers":1}

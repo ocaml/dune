@@ -163,3 +163,18 @@ file+git
   - testpkg.0.0.1
   $ showpkg
   (version 0.0.1)
+
+Non-local rsync backends (e.g. rsync://) fail with an unsupported backend error
+when fetched:
+
+  $ rm -rf ${default_lock_dir}
+  $ make_lockdir
+  $ make_lockpkg remote-rsync <<EOF
+  > (version 0.0.1)
+  > (source
+  >  (fetch
+  >   (url rsync://example.com/foo)))
+  > EOF
+  $ build_pkg remote-rsync 2>&1 | grep -E 'Internal error|fetch_local:|Error:'
+  Error: Unsupported backend: rsync
+  [1]

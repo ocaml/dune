@@ -377,6 +377,7 @@ let fetch ~unpack ~checksum ~target ~url:(url_loc, url) =
            let* rev_store = Rev_store.get in
            fetch_git rev_store ~target ~url:(url_loc, url)
          | `http -> fetch_curl ~unpack ~checksum ~target url
+         | `rsync when not (OpamUrl.is_local url) -> unsupported_backend url.transport
          | `rsync ->
            if not unpack
            then

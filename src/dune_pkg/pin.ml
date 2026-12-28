@@ -341,7 +341,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
               (Package_name.to_string package.name)
           ; Pp.textf
               "it's already assigned to %s at:"
-              (OpamUrl.to_string (snd package.url))
+              (OpamUrl.to_string (snd assigned.url))
           ; Pp.verbatim (Loc.to_file_colon_line assigned.loc)
           ; Pp.text "prefix"
           ; Stack.pp prefix

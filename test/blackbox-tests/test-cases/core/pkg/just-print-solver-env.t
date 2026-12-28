@@ -73,3 +73,18 @@ Add some build contexts with different environments
   - with-test = local
   - with-doc = none
   - with-dev-setup = local
+
+An empty variable name in solver_env should report a user error instead of
+crashing:
+
+  $ cat >dune-workspace <<EOF
+  > (lang dune 3.8)
+  > (lock_dir
+  >  (path dune.lock)
+  >  (solver_env
+  >   ("" foo)))
+  > EOF
+  $ dune pkg print-solver-env 2>&1 | grep -E 'Error:|Internal error|Invalid Variable_name'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+    ("Invalid Variable_name.t", { s = "" })
+  [1]

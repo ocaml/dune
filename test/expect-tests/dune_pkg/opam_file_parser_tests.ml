@@ -450,7 +450,11 @@ let%expect_test
         conv)
   in
   show_fident "opam22-converter" "?conf-g++:installed?yes:no:";
+  show_fident "opam22-converter-colon" "?conf-g++:installed?-rpath:/usr/lib::";
   show_fident "opam22-extra-colon" "?foo:bar:baz:";
+  show_fident "opam22-missing-colon" "?foo:bar?yes:";
+  show_fident "opam22-var-colon" "?foo:bar:baz?yes:no:";
+  show_fident "opam22-empty-var" "?foo:?yes:no:";
   let env_b_true
         ({ OpamFilter.Full_variable.scope; variable } : OpamFilter.Full_variable.t)
     =
@@ -475,7 +479,11 @@ let%expect_test
     partial_eval-empty-var: EXN Failure("Variable name can't be empty")
     expand_string-empty-var: EXN Failure("Variable name can't be empty")
     opam22-converter: OK pkgs=[conf-g++] var="installed?yes:no" conv=None
+    opam22-converter-colon: OK pkgs=[conf-g++] var="installed?-rpath:/usr/lib:" conv=None
     opam22-extra-colon: OK pkgs=[foo] var="bar:baz" conv=None
+    opam22-missing-colon: OK pkgs=[foo] var="bar?yes" conv=None
+    opam22-var-colon: OK pkgs=[foo] var="bar:baz?yes:no" conv=None
+    opam22-empty-var: OK pkgs=[foo] var="?yes:no" conv=None
     resolve-a+b: OK yes
     resolve-b+a: OK no
     var-decode-empty: Code_error ("Invalid Variable_name.t", { s = "" })

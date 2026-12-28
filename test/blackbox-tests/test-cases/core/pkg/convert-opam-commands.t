@@ -345,3 +345,24 @@ preserved between opam and dune.
   (depends
    (all_platforms
     (foo bar)))
+
+Opam 2.2 %{?pkg:var?iftrue:iffalse:}% interpolations (including ":" inside
+iftrue):
+  $ mkpkg opam22-converter <<EOF
+  > depends: [ "foo" ]
+  > build: [
+  >   [ "echo" "%{?foo:installed?-rpath:/usr/lib::}%" ]
+  > ]
+  > EOF
+  $ solve opam22-converter
+  Solution for dune.lock:
+  - foo.0.0.1
+  - opam22-converter.0.0.1
+  $ cat ${default_lock_dir}/opam22-converter.0.0.1.pkg
+  (version 0.0.1)
+  
+  (build
+   (all_platforms ((action (run echo %{pkg:foo:installed?-rpath:/usr/lib:})))))
+  
+  (depends
+   (all_platforms (foo)))

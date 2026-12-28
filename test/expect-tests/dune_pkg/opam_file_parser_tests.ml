@@ -898,31 +898,50 @@ depends: [ ("local_a" | "local_b") "ext" ]|}
           x)
        (Atom "a"));
   Printf.printf "map_up_formula calls on Atom: %d\n" !calls;
-  let opam_undef =
-    Parser.parse_opam_file
-      ~contents:
-        {|opam-version: "2.0"
-depends: [ "foo" { >= undef1 & < undef2 } ]|}
-      ~filename:"/undef.opam"
+  let show_filtered_atoms label contents =
+    let opam = Parser.parse_opam_file ~contents ~filename:"/undef.opam" in
+    let filtered =
+      OpamFilter.filter_deps
+        ~build:true
+        ~post:false
+        ~dev:false
+        ~default:false
+        (OpamFile.OPAM.depends opam)
+    in
+    let atoms =
+      OpamFormula.atoms filtered
+      |> List.map ~f:(fun (n, vc) ->
+        let name = Dune_lang.Package_name.to_string n in
+        match vc with
+        | None -> name
+        | Some (op, v) ->
+          Printf.sprintf
+            "%s(%s%s)"
+            name
+            (OpamPrinter.relop op)
+            (OpamPackage.Version.to_string v))
+      |> String.concat ~sep:","
+    in
+    Printf.printf "%s: [%s]\n" label atoms
   in
-  let filtered =
-    OpamFilter.filter_deps
-      ~build:true
-      ~post:false
-      ~dev:false
-      ~default:false
-      (OpamFile.OPAM.depends opam_undef)
-  in
-  let atom_names =
-    OpamFormula.atoms filtered
-    |> List.map ~f:(fun (n, _) -> Dune_lang.Package_name.to_string n)
-    |> String.concat ~sep:","
-  in
-  Printf.printf "undef-version-atoms: [%s]\n" atom_names;
+  show_filtered_atoms
+    "undef-and-atoms"
+    {|opam-version: "2.0"
+depends: [ "foo" { >= undef1 & < undef2 } ]|};
+  show_filtered_atoms
+    "undef-and-constrained"
+    {|opam-version: "2.0"
+depends: [ "foo" { >= undef & < "2.0" } ]|};
+  show_filtered_atoms
+    "undef-or-atoms"
+    {|opam-version: "2.0"
+depends: [ "foo" { >= undef | < "2.0" } ]|};
   [%expect
     {|
     remove_packages: And [ Block Empty; Atom ("ext", Empty) ]
     map_up_formula calls on Atom: 2
-    undef-version-atoms: []
+    undef-and-atoms: []
+    undef-and-constrained: [foo(<2.0)]
+    undef-or-atoms: [foo(<2.0)]
     |}]
 ;;

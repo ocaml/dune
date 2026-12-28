@@ -776,6 +776,8 @@ foo: "bar"|};
     (OpamPrinter.nopatch_version "2.1~rc.1")
     maj
     min;
+  let huge_maj, huge_min = OpamPrinter.nopatch "9223372036854775810.0" in
+  Printf.printf "nopatch huge: saturated=%b min=%d\n" (huge_maj = max_int) huge_min;
   (match
      Parser.parse
        ~filename:"rc.opam"
@@ -895,8 +897,9 @@ synopsis: "bar"|}
     {|
     dot-config-1.2: OK [foo="bar"]
     dot-config-versionless-2.0: OK [foo="bar"]
-    nopatch 2.1~rc.1: str="2.1~rc" pair=(0,0)
-    late-2.1~rc.1: OK (should reject)
+    nopatch 2.1~rc.1: str="2.1" pair=(2,1)
+    nopatch huge: saturated=true min=0
+    late-2.1~rc.1: Parse_error opam-version must be the first non-comment line
     elided-list: "a: \"1\"\n\nc: \"2\""
     crlf-roundtrip: printed="\"\"\"\na\r\nb\"\"\"" reparsed="\na\nb"
     dup-nonstring-2.1: parse OK, printer EXN Invalid_argument("OpamPrinter.items")

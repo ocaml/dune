@@ -33,3 +33,24 @@ Handle the case where opam's parser rejects the file.
   Error: unable to parse opam file
   Parse error
   [1]
+
+Dotted prerelease versions > 2.0 (such as 2.1~rc.1) must still be the first
+non-comment line:
+  $ cat > x.opam <<EOF
+  > name: "x"
+  > opam-version: "2.1~rc.1"
+  > synopsis: "bar"
+  > EOF
+  $ dune pkg lock
+  File "x.opam", line 1, characters 0-0:
+  Warning: Unable to read opam file. Some information about this package such
+  as its version will be ignored.
+  Reason: File "x.opam", line 2, characters 0-24:
+  Error: opam-version must be the first non-comment line
+  
+  File "$TESTCASE_ROOT/x.opam", lines 2-3, characters 0-33:
+  2 | opam-version: "2.1~rc.1"
+  3 | synopsis: "bar"
+  Error: unable to parse opam file
+  opam-version must be the first non-comment line
+  [1]

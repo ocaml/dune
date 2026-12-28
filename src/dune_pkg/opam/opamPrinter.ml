@@ -11,30 +11,41 @@
 
 open OpamParserTypes
 
+let scan_digits s start len =
+  let rec loop i acc =
+    if i < len
+    then (
+      match String.unsafe_get s i with
+      | '0' .. '9' as c ->
+        let d = Char.code c - 48 in
+        let acc = if acc > (max_int - d) / 10 then max_int else (acc * 10) + d in
+        loop (i + 1) acc
+      | _ -> i, acc)
+    else i, acc
+  in
+  loop start 0
+;;
+
+let nopatch_end v =
+  let len = String.length v in
+  let i1, maj = scan_digits v 0 len in
+  if i1 = 0
+  then 0, 0, 0
+  else if i1 < len && String.unsafe_get v i1 = '.'
+  then (
+    let i2, min = scan_digits v (i1 + 1) len in
+    if i2 = i1 + 1 then i1, maj, 0 else i2, maj, min)
+  else i1, maj, 0
+;;
+
 let nopatch_version v =
-  try
-    let i = String.index v '.' in
-    let i = String.index_from v (i + 1) '.' in
-    String.sub v 0 i
-  with
-  | Not_found ->
-    let rec f i =
-      if i >= String.length v
-      then v
-      else (
-        match String.get v i with
-        | '0' .. '9' | '.' -> f (i + 1)
-        | _ -> String.sub v 0 i)
-    in
-    f 0
+  let stop, _, _ = nopatch_end v in
+  if stop = String.length v then v else String.sub v 0 stop
 ;;
 
 let nopatch v =
-  let s = nopatch_version v in
-  try Scanf.sscanf s "%u.%u%!" (fun maj min -> maj, min) with
-  | Scanf.Scan_failure _ | Failure _ | End_of_file ->
-    (try Scanf.sscanf s "%u%!" (fun maj -> maj, 0) with
-     | Scanf.Scan_failure _ | Failure _ | End_of_file -> 0, 0)
+  let _, maj, min = nopatch_end v in
+  maj, min
 ;;
 
 let relop : Dune_lang.Relop.t -> string = function

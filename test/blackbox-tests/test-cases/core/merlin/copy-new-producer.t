@@ -16,6 +16,19 @@ action. Look up the old source after each change.
   $ lookup '(rule (action (write-file foo.ml "")))'
    (UNIT_NAME foo)
 
+An ocamllex rule replaces the intermediate copy. The old source still
+resolves to foo.ml through bar.ml, unlike in a fresh build.
+
+  $ chain='(rule (action (copy# bar.ml foo.ml)))'
+  $ lookup "$chain (rule (action (copy# first.txt bar.ml)))"
+   (UNIT_NAME foo__Bar)
+  $ echo 'rule token = parse eof { () }' > bar.mll
+  $ lookup "$chain (ocamllex bar)"
+   (UNIT_NAME foo)
+  $ mv _build _with_copies
+  $ lookup "$chain (ocamllex bar)"
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+
 Both copy_files and a handwritten source can preserve the exact bytes
 of the generated file, including its line directive.
 

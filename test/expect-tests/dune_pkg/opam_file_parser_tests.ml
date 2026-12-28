@@ -901,7 +901,7 @@ synopsis: "bar"|}
     nopatch huge: saturated=true min=0
     late-2.1~rc.1: Parse_error opam-version must be the first non-comment line
     elided-list: "a: \"1\"\n\nc: \"2\""
-    crlf-roundtrip: printed="\"\"\"\na\r\nb\"\"\"" reparsed="\na\nb"
+    crlf-roundtrip: printed="\"\"\"\na\\r\nb\"\"\"" reparsed="\na\r\nb"
     dup-nonstring-2.1: parse OK, printer EXN Invalid_argument("OpamPrinter.items")
     opt-2.1: Parse_error opam-version cannot be repeated
     opam_file_loc: is_relative=false suffix=true

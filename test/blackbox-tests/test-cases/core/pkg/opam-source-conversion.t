@@ -176,6 +176,5 @@ when fetched:
   >   (url rsync://example.com/foo)))
   > EOF
   $ build_pkg remote-rsync 2>&1 | grep -E 'Internal error|fetch_local:|Error:'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("fetch_local: url should be file://", { url = "rsync://example.com/foo" })
+  Error: Unsupported backend: rsync
   [1]

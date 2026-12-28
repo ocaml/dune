@@ -87,3 +87,27 @@ crashing:
   $ dune pkg print-solver-env 2>&1 | grep -E 'Error:|Internal error|Invalid Variable_name'
   Error: "" is an invalid variable name.
   [1]
+
+Overriding os to win32 on non-Windows does not fall through to uname -r for
+os-version:
+
+  $ cat >dune-workspace <<EOF
+  > (lang dune 3.8)
+  > (lock_dir
+  >  (path dune.lock))
+  > EOF
+  $ case "$(uname -s)" in
+  >   MINGW*|MSYS*|CYGWIN*) echo "ok" ;;
+  >   *)
+  >     out=$(env -u DUNE_CONFIG__OS_VERSION DUNE_CONFIG__OS=win32 dune pkg print-solver-env 2>&1)
+  >     status=$?
+  >     if [ $status -ne 0 ]; then
+  >       printf '%s\n' "$out" | grep -E 'Internal error|Windows stubs'
+  >     elif printf '%s\n' "$out" | grep -q os-version; then
+  >       echo "leaked-os-version"
+  >     else
+  >       echo "ok"
+  >     fi
+  >     ;;
+  > esac
+  Error: exception Failure("Windows stubs are only allowed to be called on

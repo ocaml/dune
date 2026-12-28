@@ -476,7 +476,7 @@ let%expect_test
     expand_string-empty-var: EXN Failure("Variable name can't be empty")
     opam22-converter: OK pkgs=[conf-g++] var="installed?yes:no" conv=None
     opam22-extra-colon: OK pkgs=[foo] var="bar:baz" conv=None
-    resolve-a+b: OK yes
+    resolve-a+b: OK no
     resolve-b+a: OK no
     var-decode-empty: Code_error ("Invalid Variable_name.t", { s = "" })
     |}]

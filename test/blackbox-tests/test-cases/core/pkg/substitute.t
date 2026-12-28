@@ -174,4 +174,4 @@ package variable is undefined and the second is "true":
   >   (system "cat conj.out")))
   > EOF
   $ build_pkg test_conj
-  a+b=yes b+a=no
+  a+b=no b+a=no

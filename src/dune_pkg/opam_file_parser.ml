@@ -1110,17 +1110,20 @@ let validate_opam_version ?(optional = false) ~format_version ~pos v =
 
 (* AST helpers for rare/deprecated OPAM fields *)
 let ast_unwrap_list_depth expected_depth (v : value) =
-  let rec depth (v : value) =
-    match v.pelem with
-    | List [] -> 1
-    | List (x :: _) -> 1 + depth x
-    | Option (x, _) -> depth x
-    | _ -> 0
-  in
-  let rec wrap n (v : value) : value =
-    if n <= 0 then v else wrap (n - 1) { pos = Loc.none; pelem = List [ v ] }
-  in
-  wrap (expected_depth - depth v) v
+  match v.pelem with
+  | List [] -> v
+  | _ ->
+    let rec depth (v : value) =
+      match v.pelem with
+      | List [] -> 1
+      | List (x :: _) -> 1 + depth x
+      | Option (x, _) -> depth x
+      | _ -> 0
+    in
+    let rec wrap n (v : value) : value =
+      if n <= 0 then v else wrap (n - 1) { pos = Loc.none; pelem = List [ v ] }
+    in
+    wrap (expected_depth - depth v) v
 ;;
 
 let ast_list_items (v : value) =

@@ -299,7 +299,7 @@ url {
     |}]
 ;;
 
-let%expect_test "bug: lexer int rule steals _ and raises uncaught Failure" =
+let%expect_test "lexer int rule does not steal _ and rejects integer overflow" =
   let show_value label s =
     match Parser.parse_value ~filename:"<val>" s with
     | v -> Printf.printf "%s: OK %s\n" label (OpamPrinter.value v)
@@ -320,13 +320,13 @@ let%expect_test "bug: lexer int rule steals _ and raises uncaught Failure" =
    | exception exn -> Printf.printf "parse x: _: EXN %s\n" (Printexc.to_string exn));
   [%expect
     {|
-    underscore: EXN Failure("int_of_string")
-    underscore-zero: EXN Failure("int_of_string")
-    underscore-one: EXN Failure("int_of_string")
-    double-underscore: EXN Failure("int_of_string")
-    minus-underscore: EXN Failure("int_of_string")
-    int-overflow: EXN Failure("int_of_string")
-    parse x: _: EXN Failure("int_of_string")
+    underscore: OK _
+    underscore-zero: Parse_error Parse error
+    underscore-one: Parse_error Parse error
+    double-underscore: Parse_error Parse error
+    minus-underscore: Parse_error '-' is not a valid token
+    int-overflow: Parse_error integer literal overflow
+    parse x: _: OK x: _
     |}]
 ;;
 

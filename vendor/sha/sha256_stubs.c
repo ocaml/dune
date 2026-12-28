@@ -25,12 +25,14 @@
 
 #define GET_CTX_STRUCT(a) ((struct sha256_ctx *) a)
 
+#define WSIZE_FOR(t) ((sizeof(t) + sizeof(value) - 1) / sizeof(value))
+
 CAMLexport value stub_sha256_init(value unit)
 {
 	CAMLparam1(unit);
 	CAMLlocal1(result);
 
-	result = caml_alloc(sizeof(struct sha256_ctx), Abstract_tag);
+	result = caml_alloc(WSIZE_FOR(struct sha256_ctx), Abstract_tag);
 	sha256_init(GET_CTX_STRUCT(result));
 
 	CAMLreturn(result);
@@ -50,7 +52,7 @@ CAMLprim value stub_sha256_finalize(value ctx)
 	CAMLparam1(ctx);
 	CAMLlocal1(result);
 
-	result = caml_alloc(sizeof(sha256_digest), Abstract_tag);
+	result = caml_alloc(WSIZE_FOR(sha256_digest), Abstract_tag);
 	sha256_finalize(GET_CTX_STRUCT(ctx), (sha256_digest *) result);
 
 	CAMLreturn(result);

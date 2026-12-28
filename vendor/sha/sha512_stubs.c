@@ -25,12 +25,14 @@
 
 #define GET_CTX_STRUCT(a) ((struct sha512_ctx *) a)
 
+#define WSIZE_FOR(t) ((sizeof(t) + sizeof(value) - 1) / sizeof(value))
+
 CAMLexport value stub_sha512_init(value unit)
 {
 	CAMLparam1(unit);
 	CAMLlocal1(result);
 
-	result = caml_alloc(sizeof(struct sha512_ctx), Abstract_tag);
+	result = caml_alloc(WSIZE_FOR(struct sha512_ctx), Abstract_tag);
 	sha512_init(GET_CTX_STRUCT(result));
 
 	CAMLreturn(result);
@@ -50,7 +52,7 @@ CAMLprim value stub_sha512_finalize(value ctx)
 	CAMLparam1(ctx);
 	CAMLlocal1(result);
 
-	result = caml_alloc(sizeof(sha512_digest), Abstract_tag);
+	result = caml_alloc(WSIZE_FOR(sha512_digest), Abstract_tag);
 	sha512_finalize(GET_CTX_STRUCT(ctx), (sha512_digest *) result);
 
 	CAMLreturn(result);

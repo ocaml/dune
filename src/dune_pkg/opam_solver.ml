@@ -1,6 +1,6 @@
 (*
    This file includes code from the 0install library. It is distributed under
-   the LGPL-2.1-or-later licence. See src/sdune_pkg/COPYING.md for the full
+   the LGPL-2.1-or-later licence. See src/dune_pkg/COPYING for the full
    license.
 
    Copyright (C) 2013, Thomas Leonard

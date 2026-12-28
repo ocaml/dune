@@ -124,7 +124,7 @@ val without_test : t -> t
     increasing priority order and with variables in [unset] removed.
 
     The default variables are:
-    - ["opam-version"], set to the version of opam vendored in Dune;
+    - ["opam-version"], set to [OpamFile.OPAM.current_version];
     - ["post"], set to ["true"].
 
     The values absent from [qualifiers] default to:

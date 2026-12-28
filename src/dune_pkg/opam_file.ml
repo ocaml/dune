@@ -4,7 +4,7 @@ open OpamParserTypes
 type t = opamfile
 
 let opam_file_of_string_exn ~contents path =
-  let filename = Path.to_absolute_filename path in
+  let filename = Path.to_string path in
   try Opam_file_parser.parse_opam_file ~contents ~filename with
   | OpamFile.Bad_version (_, message) ->
     User_error.raise

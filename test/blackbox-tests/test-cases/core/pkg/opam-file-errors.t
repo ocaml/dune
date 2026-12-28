@@ -27,7 +27,7 @@ Handle the case where opam's parser rejects the file.
   Reason: File "x.opam", line 3, characters 10-11:
   Error: Parse error
   
-  File "$TESTCASE_ROOT/x.opam", line 3, characters 10-11:
+  File "x.opam", line 3, characters 10-11:
   3 |   "a" { < ("0.1" & "0.2") }
                 ^
   Error: unable to parse opam file
@@ -48,7 +48,7 @@ non-comment line:
   Reason: File "x.opam", line 2, characters 0-24:
   Error: opam-version must be the first non-comment line
   
-  File "$TESTCASE_ROOT/x.opam", lines 2-3, characters 0-33:
+  File "x.opam", lines 2-3, characters 0-33:
   2 | opam-version: "2.1~rc.1"
   3 | synopsis: "bar"
   Error: unable to parse opam file

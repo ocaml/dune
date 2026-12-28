@@ -18,6 +18,30 @@ line directive. Merlin still associates input.txt with foo.ml.
   $ query_ocaml_merlin_pp input.txt | grep -E 'UNIT_NAME|ERROR'
    (UNIT_NAME foo)
 
+Overwriting an intermediate after it was read must not change the origin
+of the file that consumed it.
+
+  $ cat > dune <<EOF
+  > (library (name foo))
+  > (rule
+  >  (action
+  >   (progn
+  >    (copy# input.txt tmp)
+  >    (copy# tmp foo.ml)
+  >    (run cp %{dep:other.txt} tmp))))
+  > EOF
+  $ dune build .merlin-conf/lib-foo foo.ml
+  $ cat _build/default/foo.ml
+  # 1 "tmp"
+  # 1 "input.txt"
+  let value = 1
+  $ cat _build/default/tmp
+  let value = 2
+  $ query_ocaml_merlin_pp input.txt | grep -E 'UNIT_NAME|ERROR'
+   (UNIT_NAME foo)
+  $ query_ocaml_merlin_pp tmp | grep -E 'UNIT_NAME|ERROR'
+   (UNIT_NAME foo)
+
 A command that leaves the copy intact should not drop the mapping.
 
   $ cat > dune <<EOF

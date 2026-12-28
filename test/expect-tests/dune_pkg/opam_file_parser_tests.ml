@@ -646,6 +646,17 @@ install: []|}
        (List.length (OpamFile.OPAM.build opam))
        (List.length (OpamFile.OPAM.install opam))
    | Error e -> Printf.printf "empty-commands: %s\n" e);
+  (match
+     parse
+       {|opam-version: "2.0"
+build: [] { dev }|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "filtered-empty-command: build=%d errs=[%s]\n"
+       (List.length (OpamFile.OPAM.build opam))
+       (show_errs opam)
+   | Error e -> Printf.printf "filtered-empty-command: %s\n" e);
   (* 4. opam-version 2.0.1 vs url.subpath and x-subpath *)
   (match
      parse
@@ -720,7 +731,8 @@ x-locked: true|}
     depexts-single: depexts=0 errs=[depexts: expected pair]
     depexts-mixed: depexts=0 errs=[depexts: expected list]
     depexts-v1-unbracketed: depexts=0 errs=[depexts: expected pair]
-    empty-commands: build=1 install=1
+    empty-commands: build=0 install=0
+    filtered-empty-command: build=1 errs=[]
     v2.0.1-x-subpath: subpath=None avail=true
     v2.0.1-url-subpath: OK subpath=pkg
     flags-of-tags: [avoid-version]

@@ -79,3 +79,29 @@ Partial conflicts are ignored:
   Error: Files _build/default/test.t and _build/default/test.t.corrected
   differ.
   [1]
+
+Conflict markers in a comment starting with a single space after command output
+must report a location starting at the comment, not at the preceding output:
+
+  $ cat >test.t <<EOF
+  >   $ echo hi
+  >   hi
+  >  note
+  > <<<<<<<
+  > A
+  > =======
+  > B
+  > >>>>>>>
+  > EOF
+
+  $ dune runtest test.t
+  File "test.t", lines 3-8, characters 0-33:
+  3 |  note
+  4 | <<<<<<<
+  5 | A
+  6 | =======
+  7 | B
+  8 | >>>>>>>
+  Error: Conflict marker found. Please remove it or set (conflict_markers
+  allow)
+  [1]

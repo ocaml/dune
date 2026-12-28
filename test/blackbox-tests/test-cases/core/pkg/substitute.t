@@ -148,3 +148,30 @@ Modifying this variable should not trigger a rebuild:
 
   $ export FOOBAR=1
   $ build_pkg test 2>&1
+
+A package conjunction %{a+b:flag?yes:no}% must stay undefined when the first
+package variable is undefined and the second is "true":
+
+  $ make_lockpkg conj_b <<'EOF'
+  > (version 0.0.1)
+  > (build
+  >  (system "\| cat >conj_b.config <<EOF
+  >          "\| opam-version: "2.0"
+  >          "\| variables { flag: "true" }
+  >          "\| EOF
+  >  ))
+  > EOF
+  $ cat >test-source/conj.in <<'EOF'
+  > a+b=%{conj_a+conj_b:flag?yes:no}% b+a=%{conj_b+conj_a:flag?yes:no}%
+  > EOF
+  $ make_lockpkg test_conj <<EOF
+  > (version 0.0.1)
+  > (source (copy $PWD/test-source))
+  > (depends conj_b)
+  > (build
+  >  (progn
+  >   (substitute conj.in conj.out)
+  >   (system "cat conj.out")))
+  > EOF
+  $ build_pkg test_conj
+  a+b=yes b+a=no

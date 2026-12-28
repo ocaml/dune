@@ -16,6 +16,29 @@ action. Look up the old source after each change.
   $ lookup '(rule (action (write-file foo.ml "")))'
    (UNIT_NAME foo)
 
+Replacing the output after dropping the workspace cache, after removing a
+former sibling, or after deleting the file should also forget the old source.
+
+  $ replacement='(rule (action (write-file foo.ml "")))'
+  $ lookup "$copy"
+   (UNIT_NAME foo)
+  $ mv _build/.db _old-db
+  $ echo '(rule (action (write-file marker "")))' >> dune
+  $ dune build marker
+  $ query_ocaml_merlin_pp first.txt | grep -E 'UNIT_NAME|ERROR'
+   (UNIT_NAME foo)
+  $ lookup "$replacement"
+   (UNIT_NAME foo)
+  $ lookup '(rule (action (progn (write-file a "") (copy# first.txt foo.ml))))'
+   (UNIT_NAME foo)
+  $ lookup "$replacement"
+   (UNIT_NAME foo)
+  $ lookup "$copy"
+   (UNIT_NAME foo)
+  $ mv _build/default/foo.ml _old-output
+  $ lookup "$replacement"
+   (UNIT_NAME foo)
+
 An ocamllex rule replaces the intermediate copy. The old source still
 resolves to foo.ml through bar.ml, unlike in a fresh build.
 

@@ -94,7 +94,7 @@ binding should be used:
   $ build_pkg usetwice 2>&1 | grep 'Map.of_list_exn\|x:'
   x: first
 
-Bug: unsupported opam-version in .config escapes as an internal crash:
+Unsupported opam-version in .config is reported as a user error:
 
   $ make_lockpkg badver <<'EOF'
   > (version 0.0.1)
@@ -106,8 +106,42 @@ Bug: unsupported opam-version in .config escapes as an internal crash:
   >  ))
   > EOF
 
-  $ build_pkg badver 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:' | dune_cmd subst '_build/\.sandbox/[^/]+/' '_build/.sandbox/$HASH/' | head -n 3
-  Error: exception In
-  _build/.sandbox/$HASH/_private/default/.pkg/badver/source/badver.config:
-  unsupported or missing file format version; should be 2.0 or older
+  $ build_pkg badver 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:'
+  Error:
+  File $REDACTED:
+  Error parsing badver.config
+  Reason: unsupported or missing file format version; should be 2.0 or older
+  -> required by _build/_private/default/.pkg/badver/target
   [1]
+
+Opam 1.2 .config files ignore the opam-version header, and versionless 2.0
+.config files accept a variables {} section:
+
+  $ make_lockpkg cfg12 <<'EOF'
+  > (version 0.0.1)
+  > (build
+  >  (system "\| cat >cfg12.config <<EOF
+  >          "\| opam-version: "1.2"
+  >          "\| x: "from12"
+  >          "\| EOF
+  >  ))
+  > EOF
+
+  $ make_lockpkg cfg20nover <<'EOF'
+  > (version 0.0.1)
+  > (build
+  >  (system "\| cat >cfg20nover.config <<EOF
+  >          "\| variables { x: "from20" }
+  >          "\| EOF
+  >  ))
+  > EOF
+
+  $ make_lockpkg usecfgs <<'EOF'
+  > (version 0.0.1)
+  > (depends cfg12 cfg20nover)
+  > (build
+  >  (system "echo %{pkg:cfg12:x} %{pkg:cfg20nover:x}"))
+  > EOF
+
+  $ build_pkg usecfgs 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:'
+  from12 from20

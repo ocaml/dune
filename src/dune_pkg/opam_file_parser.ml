@@ -1771,15 +1771,25 @@ let parse_dot_config ~contents ~filename
     | _ ->
       raise (OpamFile.Bad_format (Some v.pos, "expected bool, string or string list"))
   in
-  let parse_vars items =
-    List.map items ~f:(function
+  let parse_vars ~skip_opam_version items =
+    List.filter_map items ~f:(function
+      | { pelem = Variable ("opam-version", _); _ } when skip_opam_version -> None
       | { pelem = Variable (k, v); _ } ->
-        Dune_lang.Package_variable_name.of_string k, parse_var_contents v
+        Some (Dune_lang.Package_variable_name.of_string k, parse_var_contents v)
       | { pos; _ } -> raise (OpamFile.Bad_format (Some pos, "expected variable binding")))
   in
   let opam_version =
     List.find_map file.file_contents ~f:(function
       | { pelem = Variable ("opam-version", { pelem = String s; _ }); _ } -> Some s
+      | _ -> None)
+  in
+  let find_variables_section () =
+    List.find_map file.file_contents ~f:(function
+      | { pelem =
+            Section
+              { section_kind = "variables"; section_name = None; section_items = items }
+        ; _
+        } -> Some (parse_vars ~skip_opam_version:false items)
       | _ -> None)
   in
   match opam_version with
@@ -1789,13 +1799,10 @@ let parse_dot_config ~contents ~filename
       ~format_version:OpamFile.OPAM.format_version
       ~pos:(loc_of_filename filename)
       opam_version;
-    List.find_map file.file_contents ~f:(function
-      | { pelem =
-            Section
-              { section_kind = "variables"; section_name = None; section_items = items }
-        ; _
-        } -> Some (parse_vars items)
-      | _ -> None)
-    |> Option.value ~default:[]
-  | _ -> parse_vars file.file_contents
+    Option.value (find_variables_section ()) ~default:[]
+  | None ->
+    (match find_variables_section () with
+     | Some vars -> vars
+     | None -> parse_vars ~skip_opam_version:false file.file_contents)
+  | Some _ -> parse_vars ~skip_opam_version:true file.file_contents
 ;;

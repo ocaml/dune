@@ -273,3 +273,26 @@ An escaping `x-subpath` is rejected when locking:
   File "$TESTCASE_ROOT/mock-opam-repository/packages/bad-subpath/bad-subpath.0.0.1/opam", line 1, characters 0-0:
   Error: subpath "../sub" points outside of the source
   [1]
+
+Duplicate x-subpath fields should keep the first value rather than silently
+overwriting it:
+
+  $ rm -rf ${default_lock_dir}
+  $ mkpkg dup-subpath <<EOF
+  > x-subpath: "sub"
+  > x-subpath: "nested/pkg"
+  > url {
+  >   src: "http://0.0.0.0:1/mono.tar.gz"
+  >   checksum: "$checksum"
+  > }
+  > EOF
+  $ solve_project <<EOF
+  > (lang dune 3.26)
+  > (package
+  >  (name x)
+  >  (depends dup-subpath))
+  > EOF
+  Solution for dune.lock:
+  - dup-subpath.0.0.1
+  $ grep subpath ${default_lock_dir}/dup-subpath.0.0.1.pkg
+    (subpath nested/pkg)))

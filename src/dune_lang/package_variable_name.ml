@@ -120,7 +120,7 @@ let check_typo_underscore_instead_of_dash =
 
 let decode =
   let open Decoder in
-  let+ loc, t = located (string >>| of_string) in
+  let+ loc, t = decode_loc in
   check_typo_underscore_instead_of_dash loc t;
   t
 ;;

@@ -478,7 +478,7 @@ let%expect_test
     opam22-extra-colon: OK pkgs=[foo] var="bar:baz" conv=None
     resolve-a+b: OK yes
     resolve-b+a: OK no
-    var-decode-empty: Code_error ("Invalid Variable_name.t", { s = "" })
+    var-decode-empty: User_error "" is an invalid variable name.
     |}]
 ;;
 

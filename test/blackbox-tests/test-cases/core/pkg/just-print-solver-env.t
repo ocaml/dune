@@ -85,6 +85,5 @@ crashing:
   >   ("" foo)))
   > EOF
   $ dune pkg print-solver-env 2>&1 | grep -E 'Error:|Internal error|Invalid Variable_name'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Invalid Variable_name.t", { s = "" })
+  Error: "" is an invalid variable name.
   [1]

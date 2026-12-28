@@ -114,18 +114,7 @@ Unsupported opam-version in .config is reported as a user error:
   -> required by _build/_private/default/.pkg/badver/target
   [1]
 
-Opam 1.2 .config files ignore the opam-version header, and versionless 2.0
-.config files accept a variables {} section:
-
-  $ make_lockpkg cfg12 <<'EOF'
-  > (version 0.0.1)
-  > (build
-  >  (system "\| cat >cfg12.config <<EOF
-  >          "\| opam-version: "1.2"
-  >          "\| x: "from12"
-  >          "\| EOF
-  >  ))
-  > EOF
+Versionless 2.0 .config files accept a variables {} section:
 
   $ make_lockpkg cfg20nover <<'EOF'
   > (version 0.0.1)
@@ -138,10 +127,10 @@ Opam 1.2 .config files ignore the opam-version header, and versionless 2.0
 
   $ make_lockpkg usecfgs <<'EOF'
   > (version 0.0.1)
-  > (depends cfg12 cfg20nover)
+  > (depends cfg20nover)
   > (build
-  >  (system "echo %{pkg:cfg12:x} %{pkg:cfg20nover:x}"))
+  >  (system "echo %{pkg:cfg20nover:x}"))
   > EOF
 
   $ build_pkg usecfgs 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:'
-  from12 from20
+  from20

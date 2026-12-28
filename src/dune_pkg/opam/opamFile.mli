@@ -140,7 +140,6 @@ module OPAM : sig
   val with_install : command list -> t -> t
   val with_url : URL.t -> t -> t
   val with_format_errors : (string * bad_format) list -> t -> t
-  val flags_of_tags : init:package_flag list -> string list -> package_flag list
 
   val cleanup_depopts
     :  string

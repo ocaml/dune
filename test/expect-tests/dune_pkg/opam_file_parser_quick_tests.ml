@@ -341,8 +341,7 @@ module Gen_opam = struct
       ; (str_val >>| fun s -> "maintainer: [" ^ s ^ "]")
       ; (str_val >>| fun s -> "authors: [" ^ s ^ "]")
       ; (str_val >>| fun s -> "license: " ^ s)
-      ; (of_list [ {|"tag1"|}; {|"flags:plugin"|}; {|"flags:compiler"|} ]
-         >>| fun t -> "tags: [" ^ t ^ "]")
+      ; return {|tags: ["tag1"]|}
       ; (str_val >>| fun s -> "homepage: " ^ s)
       ; (str_val >>| fun s -> "doc: [" ^ s ^ "]")
       ; (str_val >>| fun s -> "bug-reports: " ^ s)
@@ -380,10 +379,7 @@ module Gen_opam = struct
          "features: [feat {" ^ inner ^ "} {\"desc\"}]")
       ; return {|messages: ["msg" {os = "linux"}]|}
       ; return {|post-messages: ["post" {failure}]|}
-      ; of_list
-          [ {|depexts: [["libfoo"] {os-family = "debian"}]|}
-          ; {|depexts: [[["debian"] ["libfoo"]]]|}
-          ]
+      ; return {|depexts: [["libfoo"] {os-family = "debian"}]|}
       ; return {|libraries: ["lib1" {true}]|}
       ; return {|syntax: ["syn1"]|}
       ; of_list

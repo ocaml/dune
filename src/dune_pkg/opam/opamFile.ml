@@ -318,12 +318,6 @@ module OPAM = struct
       { t with available })
   ;;
 
-  let flag_of_tag tag =
-    match Stdune.String.drop_prefix ~prefix:"flags:" tag with
-    | Some s -> Some (pkg_flag_of_string s)
-    | None -> None
-  ;;
-
   let v_1_2 = "1.2"
   let v_2_1 = "2.1"
 
@@ -368,19 +362,6 @@ module OPAM = struct
           | And (a, b) -> Or (a, b)
           | f -> f)
         conflicts
-  ;;
-
-  let flags_of_tags ~init tags =
-    let flags =
-      List.fold_left
-        (fun flags tag ->
-           match flag_of_tag tag with
-           | Some (Pkgflag_Unknown _) | None -> flags
-           | Some flag -> flag :: flags)
-        init
-        tags
-    in
-    Stdlib.List.sort_uniq Stdlib.compare flags
   ;;
 
   let handle_deprecated_available ~ocaml_version ~os t =

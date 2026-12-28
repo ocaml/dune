@@ -1229,34 +1229,13 @@ let ast_depexts (t : Lexer.t) (v : value) =
     ast_map_list t (fun x -> ast_try t OpamFile.Sys_pkg.of_string (ast_string t x)) v
     |> OpamFile.Sys_pkg.Set.of_list
   in
-  try
-    ast_map_list
-      ~depth:2
-      t
-      (fun item ->
-         let a, b = ast_option_pair item in
-         ast_syspkgs a, ast_filter t b)
-      v
-  with
-  | Field_error _ ->
-    let rec filter_of_taglist : string list -> OpamFilter.t = function
-      | [] -> FBool true
-      | [ s ] -> FString s
-      | s :: r -> FAnd (FString s, filter_of_taglist r)
-    in
-    ast_map_list
-      ~depth:3
-      t
-      (fun item ->
-         let tags, pkgs =
-           ast_pair
-             t
-             (fun a -> filter_of_taglist (ast_map_list t (ast_string t) a))
-             ast_syspkgs
-             item
-         in
-         pkgs, tags)
-      v
+  ast_map_list
+    ~depth:2
+    t
+    (fun item ->
+       let a, b = ast_option_pair item in
+       ast_syspkgs a, ast_filter t b)
+    v
 ;;
 
 let ast_ocaml_version (t : Lexer.t) (v : value) =
@@ -1312,7 +1291,6 @@ type opam_state =
   ; mutable opam_version_2_1 : bool
   ; mutable synopsis : string option
   ; mutable descr_synopsis : string option
-  ; mutable tags : string list
   ; mutable depends : OpamFilter.filtered_formula
   ; mutable depopts : OpamFilter.filtered_formula
   ; mutable conflicts : OpamFilter.filtered_formula
@@ -1586,7 +1564,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; opam_version_2_1 = false
     ; synopsis = None
     ; descr_synopsis = None
-    ; tags = []
     ; depends = OpamFormula.Empty
     ; depopts = OpamFormula.Empty
     ; conflicts = OpamFormula.Empty
@@ -1663,8 +1640,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                st.cur_val_start <- val_start;
                match key_id with
                | 2 -> st.synopsis <- Some (expect_stripped_string t)
-               | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 32 -> skip_value t
-               | 8 -> st.tags <- parse_list_depth1 t expect_string
+               | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 32 -> skip_value t
                | 12 -> st.depends <- parse_pkg_formula ~conj:true t
                | 13 -> st.depopts <- parse_pkg_formula ~conj:false t
                | 14 -> st.conflicts <- parse_pkg_formula ~conj:false t
@@ -1742,7 +1718,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     | [ _ ] as l -> l
     | entries -> List.sort entries ~compare:(fun (x, _) (y, _) -> Path.Local.compare x y)
   in
-  let flags = OpamFile.OPAM.flags_of_tags ~init:base.flags st.tags in
   OpamFile.OPAM.post_parse
     ~filename
     ~ocaml_version:st.ocaml_version
@@ -1755,7 +1730,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; depopts
     ; conflicts
     ; available = st.available
-    ; flags
     ; build = st.build
     ; install = st.install
     ; extra_sources
@@ -1764,8 +1738,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; format_errors = st.format_errors
     }
 ;;
-
-let v_1_3_dev3 = "1.3~dev3"
 
 let parse_dot_config ~contents ~filename
   : (Dune_lang.Package_variable_name.t * OpamFilter.variable_contents) list
@@ -1786,11 +1758,10 @@ let parse_dot_config ~contents ~filename
     | _ ->
       raise (OpamFile.Bad_format (Some v.pos, "expected bool, string or string list"))
   in
-  let parse_vars ~skip_opam_version items =
-    List.filter_map items ~f:(function
-      | { pelem = Variable ("opam-version", _); _ } when skip_opam_version -> None
+  let parse_vars items =
+    List.map items ~f:(function
       | { pelem = Variable (k, v); _ } ->
-        Some (Dune_lang.Package_variable_name.of_string k, parse_var_contents v)
+        Dune_lang.Package_variable_name.of_string k, parse_var_contents v
       | { pos; _ } -> raise (OpamFile.Bad_format (Some pos, "expected variable binding")))
   in
   let opam_version =
@@ -1798,26 +1769,17 @@ let parse_dot_config ~contents ~filename
       | { pelem = Variable ("opam-version", { pelem = String s; _ }); _ } -> Some s
       | _ -> None)
   in
-  let find_variables_section () =
-    List.find_map file.file_contents ~f:(function
-      | { pelem =
-            Section
-              { section_kind = "variables"; section_name = None; section_items = items }
-        ; _
-        } -> Some (parse_vars ~skip_opam_version:false items)
-      | _ -> None)
-  in
-  match opam_version with
-  | Some v when Dune_lang.OpamVersionCompare.compare v v_1_3_dev3 > 0 ->
-    validate_opam_version
-      ~optional:true
-      ~format_version:OpamFile.OPAM.format_version
-      ~pos:(loc_of_filename filename)
-      opam_version;
-    Option.value (find_variables_section ()) ~default:[]
-  | None ->
-    (match find_variables_section () with
-     | Some vars -> vars
-     | None -> parse_vars ~skip_opam_version:false file.file_contents)
-  | Some _ -> parse_vars ~skip_opam_version:true file.file_contents
+  validate_opam_version
+    ~optional:true
+    ~format_version:OpamFile.OPAM.format_version
+    ~pos:(loc_of_filename filename)
+    opam_version;
+  List.find_map file.file_contents ~f:(function
+    | { pelem =
+          Section
+            { section_kind = "variables"; section_name = None; section_items = items }
+      ; _
+      } -> Some (parse_vars items)
+    | _ -> None)
+  |> Option.value ~default:[]
 ;;

@@ -170,9 +170,6 @@ author: "Legacy Author"
 descr: "Legacy synopsis\n\nLegacy body line 1\nLegacy body line 2"
 ocaml-version: [>= "4.08.0" & < "5.0.0"]
 os: [! "win32"]
-depexts: [
-  [["debian"] ["libfoo-dev"]]
-]
 dev-repo: "https://github.com/example/legacy.git"
 build-test: [["make" "test"]]
 build-doc: [["make" "doc"]]
@@ -203,7 +200,7 @@ build-doc: [["make" "doc"]]
   [%expect
     {|
     standard: synopsis="Fast, portable, and opinionated build system" deps=ocaml & dune & alcotest & odoc & (foo | bar) avail=arch != "arm32" & (os = "linux" | os = "macos") url=https://github.com/ocaml/dune/releases/download/3.16.0/dune-3.16.0.tbz checksums=2
-    kitchen-sink: pkg=kitchen-sink.1.2.3~beta+1 flags=5 extra_sources=a.tar.gz,z.tar.gz depexts=2 env=6
+    kitchen-sink: pkg=kitchen-sink.1.2.3~beta+1 flags=3 extra_sources=a.tar.gz,z.tar.gz depexts=2 env=6
     legacy: synopsis="Legacy synopsis" avail=os != "win32" & ocaml-version >= "4.08.0" & ocaml-version < "5.0.0"
     escapes: synopsis="line1line2 \n\t\r\b\"\\' AB" subpath=sub/dir avail=opam-version >= "2.1"
     |}]
@@ -619,10 +616,6 @@ depexts: [ "git" {os = "linux"} ]|}
       , {|opam-version: "2.0"
 depexts: [ ["foo"] {os = "linux"} "bar" {os = "macos"} ]|}
       )
-    ; ( "depexts-v1-unbracketed"
-      , {|opam-version: "1.2"
-depexts: [ [ "ubuntu" ["libfoo"] ] ]|}
-      )
     ]
     ~f:(fun (label, contents) ->
       match parse contents with
@@ -687,22 +680,7 @@ url {
         |> Option.bind ~f:OpamFile.URL.subpath
         |> Option.value ~default:"None")
    | Error e -> Printf.printf "v2.0.1-url-subpath: %s\n" e);
-  (* 5. flags_of_tags leaks Pkgflag_Unknown and duplicates *)
-  (match
-     parse
-       {|opam-version: "2.0"
-flags: [avoid-version]
-tags: ["flags:avoid-version" "flags:unknown"]|}
-   with
-   | Ok opam ->
-     let flags =
-       OpamFile.OPAM.flags opam
-       |> List.map ~f:OpamFile.string_of_pkg_flag
-       |> String.concat ~sep:","
-     in
-     Printf.printf "flags-of-tags: [%s]\n" flags
-   | Error e -> Printf.printf "flags-of-tags: %s\n" e);
-  (* 6. duplicate x-subpath and x-locked error message *)
+  (* 5. duplicate x-subpath and x-locked error message *)
   (match
      parse
        {|opam-version: "2.0"
@@ -755,14 +733,12 @@ x-locked: true|}
   [%expect
     {|
     empty-lists: depexts=0 errs=[]
-    depexts-single: depexts=0 errs=[depexts: expected pair]
+    depexts-single: depexts=0 errs=[depexts: expected string]
     depexts-mixed: depexts=0 errs=[depexts: expected list]
-    depexts-v1-unbracketed: depexts=0 errs=[depexts: expected pair]
     empty-commands: build=0 install=0
     filtered-empty-command: build=1 errs=[]
     v2.0.1-x-subpath: subpath=None avail=true
     v2.0.1-url-subpath: OK subpath=pkg
-    flags-of-tags: [avoid-version]
     dup-x-subpath: Bad_format: Field x-subpath must be a string
     dup-x-subpath-valid: subpath=first errs=[x-subpath: Duplicate field x-subpath]
     dup-x-locked-valid: avail=opam-version >= "2.1" errs=[x-locked: Duplicate field x-locked]
@@ -793,10 +769,6 @@ let%expect_test
     | exception OpamFile.Bad_version (_, msg) ->
       Printf.printf "%s: Bad_version %s\n" label msg
   in
-  show_dot_config
-    "dot-config-1.2"
-    {|opam-version: "1.2"
-foo: "bar"|};
   show_dot_config "dot-config-versionless-2.0" {|variables { foo: "bar" }|};
   (* OpamPrinter.nopatch_version / nopatch on dotted prerelease *)
   let maj, min = OpamPrinter.nopatch "2.1~rc.1" in
@@ -924,7 +896,6 @@ synopsis: "bar"|}
      Printf.printf "late-v21-span: Bad_version @ %s (%s)\n" (show_loc loc) m);
   [%expect
     {|
-    dot-config-1.2: OK [foo="bar"]
     dot-config-versionless-2.0: OK [foo="bar"]
     nopatch 2.1~rc.1: str="2.1" pair=(2,1)
     nopatch huge: saturated=true min=0

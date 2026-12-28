@@ -352,5 +352,7 @@ error instead of crashing:
   > build: [ "echo" "%{foo:}%" ]
   > EOF
   $ solve with-empty-var-interpolation 2>&1 | grep -E 'Error:|Internal error|Variable name|The variable interpolation:|%\{foo:\}%'
-  Error: exception Failure("Variable name can't be empty")
+  Error: Encountered malformed variable interpolation while processing commands
+  The variable interpolation:
+  %{foo:}%
   [1]

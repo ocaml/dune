@@ -163,6 +163,17 @@ let opam_raw_fident_to_slang ~loc ~packages_in_solution ~for_string_interp raw_i
 ;;
 
 let opam_string_to_slang ~packages_in_solution ~package ~loc opam_string =
+  let malformed other =
+    User_error.raise
+      ~loc
+      [ Pp.textf
+          "Encountered malformed variable interpolation while processing commands for \
+           package %s."
+          (OpamPackage.to_string package)
+      ; Pp.text "The variable interpolation:"
+      ; Pp.text other
+      ]
+  in
   Re.Seq.split_full OpamFilter.string_interp_regex opam_string
   |> Seq.map ~f:(function
     | `Text text -> Slang.text text
@@ -173,17 +184,13 @@ let opam_string_to_slang ~packages_in_solution ~package ~loc opam_string =
          when String.starts_with ~prefix:"%{" interp
               && String.ends_with ~suffix:"}%" interp ->
          let ident = String.sub ~pos:2 ~len:(String.length interp - 4) interp in
-         opam_raw_fident_to_slang ~loc ~packages_in_solution ~for_string_interp:true ident
-       | other ->
-         User_error.raise
-           ~loc
-           [ Pp.textf
-               "Encountered malformed variable interpolation while processing commands \
-                for package %s."
-               (OpamPackage.to_string package)
-           ; Pp.text "The variable interpolation:"
-           ; Pp.text other
-           ]))
+         let fident =
+           match OpamFilter.filter_ident_of_string ident with
+           | fident -> fident
+           | exception Failure _ -> malformed interp
+         in
+         opam_fident_to_slang ~loc ~packages_in_solution ~for_string_interp:true fident
+       | other -> malformed other))
   |> List.of_seq
   |> Slang.concat
 ;;

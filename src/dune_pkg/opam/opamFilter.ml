@@ -310,7 +310,9 @@ let expand_string_aux ?(partial = false) ?(escape_value = fun x -> x) ?default e
     then str
     else (
       let fident = String.sub str 2 (String.length str - 4) in
-      resolve_ident ~no_undef_expand:partial env (filter_ident_of_string fident)
+      (match filter_ident_of_string fident with
+       | parsed -> resolve_ident ~no_undef_expand:partial env parsed
+       | exception Failure _ -> FUndef (FString str))
       |> value_string ?default:(default fident)
       |> escape_value)
   in

@@ -755,6 +755,10 @@ module Watcher : sig
 
   (* Invalidate a path after receiving an event from the file watcher. *)
   val invalidate : Path.Outside_build_dir.t -> Memo.Invalidation.t
+
+  (** [created path] watches again the paths that were waiting for [path] to be
+      created, and invalidate them. *)
+  val created : Path.Outside_build_dir.t -> Memo.Invalidation.t
 end = struct
   (* A record of a call to [watch] made while the file watcher was missing. *)
   type watch_record =
@@ -799,36 +803,37 @@ end = struct
     | Waiting_for_file_watcher _ | File_watcher _ -> true
   ;;
 
-  (* CR-someday aalekseyev: For [watch_path] to work correctly we need to ensure
-     that the parent directory of [path] exists. That's certainly not guaranteed
-     by the [Fs_memo] API, so we should do something to make it more robust, but
-     I believe that is masked by the fact that we usually (always?) look at the
-     source directory before looking for files in that directory.
+  (* Paths accessed while the directory to watch for them did not exist.
 
-     It might seem that the [`Does_not_exist] "fall back to the containing dir"
-     trick used below can be extended to fall back all the way to the root, but
-     it can't be because watching the root is not sufficient to receive events
-     for creation of "root/a/b/c" -- for that we need to watch "root/a/b". *)
-  let watch_path watcher path =
+     It maps the currently watch ancestor to tables that map the accessed path
+     to the directory we eventually want to watch. *)
+  let waiting_for_creation : Path.t Path.Outside_build_dir.Table.t Path.Table.t =
+    Path.Table.create ()
+  ;;
+
+  (** [watch_path watcher ~accessed_path dir] watches [dir] to notice changes
+      to [accessed_path].
+
+      If [dir] does not exist yet, it will watch its closest ancestor to notice
+      the potential creation of [dir]. *)
+  let watch_path watcher ~accessed_path path =
     match Dune_scheduler.File_watcher.add_watch watcher path with
     | Ok () -> ()
     | Error `Does_not_exist ->
-      (* If we're at the root of the workspace (or the Unix root) then we can't
-         get [`Does_not_exist] because Dune can't start without a workspace and
-         the Unix root always exists. Hence, the [_exn] below can't raise,
-         except if the user deletes the workspace directory under our feet, in
-         which case all bets are off. *)
-      let containing_dir = Path.parent_exn path in
-      (* If the [path] is absent, we need to wait for it to be created by
-         watching the parent. We still try to add a watch for the [path] itself
-         after that succeeds, in case the [path] was created already before we
-         started watching its parent. *)
-      (match Dune_scheduler.File_watcher.add_watch watcher containing_dir with
-       | Ok () -> ()
-       | Error `Does_not_exist ->
-         Log.info
-           "Attempted to add watch to non-existent directory"
-           [ "path", Dyn.string (Path.to_string containing_dir) ]);
+      let rec watch_ancestor dir =
+        match Path.parent dir with
+        | None -> ()
+        | Some ancestor ->
+          (match Dune_scheduler.File_watcher.add_watch watcher ancestor with
+           | Ok () ->
+             let waiting =
+               Path.Table.find_or_add waiting_for_creation ancestor ~f:(fun _ ->
+                 Path.Outside_build_dir.Table.create 4)
+             in
+             Path.Outside_build_dir.Table.set waiting accessed_path path
+           | Error `Does_not_exist -> watch_ancestor ancestor)
+      in
+      watch_ancestor path;
       (match Dune_scheduler.File_watcher.add_watch watcher path with
        | Error `Does_not_exist | Ok () -> ())
   ;;
@@ -840,7 +845,7 @@ end = struct
     | No_file_watcher -> ()
     | File_watcher dune_file_watcher ->
       let path_to_watch = Path.outside_build_dir path_to_watch in
-      watch_path dune_file_watcher path_to_watch
+      watch_path dune_file_watcher ~accessed_path path_to_watch
   ;;
 
   (* This comment applies to both memoization tables below.
@@ -989,8 +994,30 @@ end = struct
            watch_records
            ~f:(fun { accessed_path; path_to_watch } ->
              let path_to_watch = Path.outside_build_dir path_to_watch in
-             watch_path watcher path_to_watch;
+             watch_path watcher ~accessed_path path_to_watch;
              invalidate accessed_path))
+  ;;
+
+  (** [created path] wakes up watchers that were waiting for a subtree of [path]
+      to appear. *)
+  let created path =
+    match !state with
+    | No_file_watcher | Waiting_for_file_watcher _ -> Memo.Invalidation.empty
+    | File_watcher watcher ->
+      (match Path.Outside_build_dir.parent path with
+       | None -> Memo.Invalidation.empty
+       | Some dir ->
+         let dir = Path.outside_build_dir dir in
+         (match Path.Table.find waiting_for_creation dir with
+          | None -> Memo.Invalidation.empty
+          | Some waiting ->
+            Path.Table.remove waiting_for_creation dir;
+            Path.Outside_build_dir.Table.foldi
+              waiting
+              ~init:Memo.Invalidation.empty
+              ~f:(fun accessed_path path_to_watch invalidation ->
+                watch_path watcher ~accessed_path path_to_watch;
+                Memo.Invalidation.combine invalidation (invalidate accessed_path))))
   ;;
 end
 
@@ -1175,7 +1202,11 @@ let handle_fs_event ({ kind; path } : Dune_scheduler.Event.Fs_memo_event.t)
   | `Outside path ->
     (match kind with
      | File_changed -> Watcher.invalidate path
-     | Created | Deleted | Unknown -> invalidate_path_and_its_parent path)
+     | Created | Unknown ->
+       Memo.Invalidation.combine
+         (invalidate_path_and_its_parent path)
+         (Watcher.created path)
+     | Deleted -> invalidate_path_and_its_parent path)
 ;;
 
 (* Events were lost, so anything we know about the file system may be stale:

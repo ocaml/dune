@@ -721,6 +721,33 @@ url { src: "https://example.com/a.tar.gz" }|}
   (match
      parse
        {|opam-version: "2.0"
+x-subpath: "first"
+x-subpath: "second"
+url { src: "https://example.com/a.tar.gz" }|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "dup-x-subpath-valid: subpath=%s errs=[%s]\n"
+       (OpamFile.OPAM.url opam
+        |> Option.bind ~f:OpamFile.URL.subpath
+        |> Option.value ~default:"None")
+       (show_errs opam)
+   | Error e -> Printf.printf "dup-x-subpath-valid: %s\n" e);
+  (match
+     parse
+       {|opam-version: "2.0"
+x-locked: "first"
+x-locked: "second"|}
+   with
+   | Ok opam ->
+     Printf.printf
+       "dup-x-locked-valid: avail=%s errs=[%s]\n"
+       (OpamFilter.to_string (OpamFile.OPAM.available opam))
+       (show_errs opam)
+   | Error e -> Printf.printf "dup-x-locked-valid: %s\n" e);
+  (match
+     parse
+       {|opam-version: "2.0"
 x-locked: true|}
    with
    | Ok _ -> Printf.printf "x-locked-bool: UNEXPECTED OK\n"
@@ -736,8 +763,10 @@ x-locked: true|}
     v2.0.1-x-subpath: subpath=None avail=true
     v2.0.1-url-subpath: OK subpath=pkg
     flags-of-tags: [avoid-version]
-    dup-x-subpath: OK subpath=ok errs=[]
-    x-locked-bool: Bad_format: Field x-locked must be a bool
+    dup-x-subpath: Bad_format: Field x-subpath must be a string
+    dup-x-subpath-valid: subpath=first errs=[x-subpath: Duplicate field x-subpath]
+    dup-x-locked-valid: avail=opam-version >= "2.1" errs=[x-locked: Duplicate field x-locked]
+    x-locked-bool: Bad_format: Field x-locked must be a string
     |}]
 ;;
 

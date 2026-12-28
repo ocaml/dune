@@ -81,14 +81,18 @@ let escape_string ?(triple = false) s =
   let buf = Buffer.create (len * 2) in
   for i = 0 to len - 1 do
     let c = s.[i] in
-    (match c with
-     | '"'
-       when (not triple)
-            || (i < len - 2 && s.[i + 1] = '"' && s.[i + 2] = '"')
-            || i = len - 1 -> Buffer.add_char buf '\\'
-     | '\\' -> Buffer.add_char buf '\\'
-     | _ -> ());
-    Buffer.add_char buf c
+    match c with
+    | '\r' -> Buffer.add_string buf "\\r"
+    | '"'
+      when (not triple)
+           || (i < len - 2 && s.[i + 1] = '"' && s.[i + 2] = '"')
+           || i = len - 1 ->
+      Buffer.add_char buf '\\';
+      Buffer.add_char buf c
+    | '\\' ->
+      Buffer.add_char buf '\\';
+      Buffer.add_char buf c
+    | _ -> Buffer.add_char buf c
   done;
   Buffer.contents buf
 ;;

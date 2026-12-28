@@ -23,6 +23,10 @@ former sibling, or after deleting the file should also forget the old source.
   $ lookup "$copy"
    (UNIT_NAME foo)
   $ mv _build/.db _old-db
+  $ echo '(rule (action (write-file marker "")))' >> dune
+  $ dune build marker
+  $ query_ocaml_merlin_pp first.txt | grep -E 'UNIT_NAME|ERROR'
+   (UNIT_NAME foo)
   $ lookup "$replacement"
    (UNIT_NAME foo)
   $ lookup '(rule (action (progn (write-file a "") (copy# first.txt foo.ml))))'

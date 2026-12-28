@@ -250,7 +250,7 @@ opam-version: "2.1"|};
    with
    | _ -> Printf.printf "v2.1 opam: UNEXPECTED OK\n"
    | exception OpamFile.Bad_version (_, msg) -> Printf.printf "v2.1 opam: %s\n" msg);
-  (* Reject url.subpath on opam-version 2.0 *)
+  (* Accept url.subpath on opam-version 2.0 *)
   (match
      Parser.parse_opam_file
        ~contents:
@@ -261,7 +261,12 @@ url {
 }|}
        ~filename:"/subpath.opam"
    with
-   | _ -> Printf.printf "url.subpath 2.0: UNEXPECTED OK\n"
+   | opam ->
+     Printf.printf
+       "url.subpath 2.0: OK subpath=%s\n"
+       (OpamFile.OPAM.url opam
+        |> Option.bind ~f:OpamFile.URL.subpath
+        |> Option.value ~default:"None")
    | exception OpamFile.Bad_format (_, msg) -> Printf.printf "url.subpath 2.0: %s\n" msg);
   [%expect
     {|
@@ -273,7 +278,7 @@ url {
     bad-envop: Parse error
     sentinel items: 2
     v2.1 opam: unsupported or missing file format version; should be 2.0 or older
-    url.subpath 2.0: The url.subpath field is not allowed in files with `opam-version` <= 2.0
+    url.subpath 2.0: OK subpath=foo
     |}]
 ;;
 
@@ -758,7 +763,7 @@ x-locked: true|}
     depexts-mixed: [] errs=[depexts: expected list]
     empty-commands: build=0 install=0
     filtered-empty-command: build=1 errs=[]
-    v2.0.1-x-subpath: subpath=None avail=true
+    v2.0.1-x-subpath: subpath=pkg avail=opam-version >= "2.1"
     v2.0.1-url-subpath: OK subpath=pkg
     dup-x-subpath: Bad_format: Field x-subpath must be a string
     dup-x-subpath-valid: subpath=first errs=[x-subpath: Duplicate field x-subpath]

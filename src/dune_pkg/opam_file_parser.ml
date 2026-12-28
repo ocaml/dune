@@ -1690,7 +1690,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     | entries -> List.sort entries ~compare:(fun (x, _) (y, _) -> Path.Local.compare x y)
   in
   OpamFile.OPAM.post_parse
-    ~filename
     ~x_subpath:st.x_subpath
     ~x_locked:st.x_locked
     { base with

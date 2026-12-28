@@ -21,10 +21,6 @@ exception Bad_format of bad_format
 let bad_format ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_format (pos, str))) fmt
 let bad_version ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_version (pos, str))) fmt
 
-let loc_of_filename filename =
-  Stdune.Loc.of_lexbuf_loc (Stdune.Lexbuf.Loc.in_file ~fname:filename)
-;;
-
 let string_of_loc loc =
   let start = Stdune.Loc.start loc in
   let stop = Stdune.Loc.stop loc in
@@ -381,26 +377,8 @@ module OPAM = struct
     | None -> t
   ;;
 
-  let check_url_subpath_ok t =
-    (t.opam_version != format_version
-     && Version_compare.compare t.opam_version format_version > 0)
-    ||
-    match t.url with
-    | None -> true
-    | Some u -> URL.subpath u = None
-  ;;
-
-  let url_subpath_errmsg =
-    "The url.subpath field is not allowed in files with `opam-version` <= 2.0"
-  ;;
-
-  let post_parse ~filename ~x_subpath ~x_locked t =
-    if not (check_url_subpath_ok t)
-    then bad_format ~pos:(loc_of_filename filename) "%s" url_subpath_errmsg;
-    if
-      (x_subpath = None && x_locked = None)
-      || (t.opam_version != format_version
-          && Version_compare.compare t.opam_version format_version > 0)
+  let post_parse ~x_subpath ~x_locked t =
+    if x_subpath = None && x_locked = None
     then t
     else t |> handle_subpath_2_0 x_subpath |> handle_locked x_locked
   ;;

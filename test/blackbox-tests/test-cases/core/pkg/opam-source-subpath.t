@@ -319,7 +319,7 @@ url.subpath should be accepted on 2.0 files:
   Solution for dune.lock:
   - subpath-201.0.0.1
   $ grep subpath ${default_lock_dir}/subpath-201.0.0.1.pkg
-  [1]
+    (subpath sub)))
 
   $ rm -rf ${default_lock_dir}
   $ mkdir -p mock-opam-repository/packages/url-subpath-20/url-subpath-20.0.0.1
@@ -337,7 +337,7 @@ url.subpath should be accepted on 2.0 files:
   >  (name x)
   >  (depends url-subpath-20))
   > EOF
-  File "$TESTCASE_ROOT/mock-opam-repository/packages/url-subpath-20/url-subpath-20.0.0.1/opam", line 1, characters 0-0:
-  Error: unable to parse opam file
-  The url.subpath field is not allowed in files with `opam-version` <= 2.0
-  [1]
+  Solution for dune.lock:
+  - url-subpath-20.0.0.1
+  $ grep subpath ${default_lock_dir}/url-subpath-20.0.0.1.pkg
+    (subpath sub)))

@@ -371,16 +371,31 @@ let pp_predicate p =
      | Neg p -> "-" ^ p)
 ;;
 
+let escape_value s =
+  if
+    not
+      (String.exists s ~f:(function
+         | '\\' | '"' -> true
+         | _ -> false))
+  then s
+  else (
+    let buf = Buffer.create (String.length s) in
+    String.iter s ~f:(function
+      | ('\\' | '"') as c ->
+        Buffer.add_char buf '\\';
+        Buffer.add_char buf c
+      | c -> Buffer.add_char buf c);
+    Buffer.contents buf)
+;;
+
 let pp_print_text s =
   let open Pp.O in
-  Pp.verbatim "\"" ++ Pp.hvbox (Pp.text (String.escape_only '"' s)) ++ Pp.verbatim "\""
+  Pp.verbatim "\"" ++ Pp.hvbox (Pp.text (escape_value s)) ++ Pp.verbatim "\""
 ;;
 
 let pp_print_string s =
   let open Pp.O in
-  Pp.verbatim "\""
-  ++ Pp.hvbox (Pp.verbatim (String.escape_only '"' s))
-  ++ Pp.verbatim "\""
+  Pp.verbatim "\"" ++ Pp.hvbox (Pp.verbatim (escape_value s)) ++ Pp.verbatim "\""
 ;;
 
 let pp_quoted_value var =

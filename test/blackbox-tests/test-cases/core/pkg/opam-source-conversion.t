@@ -178,3 +178,30 @@ when fetched:
   $ build_pkg remote-rsync 2>&1 | grep -E 'Internal error|fetch_local:|Error:'
   Error: Unsupported backend: rsync
   [1]
+
+URLs with nested "://" in paths or queries are preserved:
+
+  $ rm -rf ${default_lock_dir}
+  $ mkpkg testpkg <<EOF
+  > url {
+  >   src: "https://web.archive.org/web/20230101/https://example.com/a.tar.gz"
+  >   checksum: "md5=069aa55d40e548280f92af693f6c625a"
+  > }
+  > EOF
+  $ solve testpkg
+  Solution for dune.lock:
+  - testpkg.0.0.1
+  $ showpkg
+  (version 0.0.1)
+  
+  (source
+   (fetch
+    (url https://web.archive.org/web/20230101/https://example.com/a.tar.gz)
+    (checksum md5=069aa55d40e548280f92af693f6c625a)))
+  $ dune describe pkg lock
+  File "dune.lock/testpkg.0.0.1.pkg", line 5, characters 7-72:
+  5 |   (url https://web.archive.org/web/20230101/https://example.com/a.tar.gz)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  invalid url 
+  unsupported version control system https
+  [1]

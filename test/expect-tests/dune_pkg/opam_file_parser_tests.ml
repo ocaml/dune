@@ -482,7 +482,7 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "bug: Dune_lang.Url.split_url and Source.kind URL handling" =
+let%expect_test "Dune_lang.Url.split_url and bug: Source.kind relative file://" =
   let wayback = "https://web.archive.org/web/20230101/https://example.com/a.tar.gz" in
   (match OpamUrl.of_string wayback with
    | u -> Printf.printf "Url.of_string wayback: OK %s\n" (OpamUrl.to_string u)
@@ -498,8 +498,26 @@ let%expect_test "bug: Dune_lang.Url.split_url and Source.kind URL handling" =
     (OpamFile.OPAM.url opam
      |> Option.map ~f:(fun u -> OpamUrl.to_string (OpamFile.URL.url u))
      |> Option.value ~default:"NONE");
-  let git_nested = OpamUrl.of_string "git://host/prefix/https://other" in
-  Printf.printf "git nested: transport=%S path=%S\n" git_nested.transport git_nested.path;
+  List.iter
+    [ "git nested", "git://host/prefix/https://other"
+    ; "https query", "https://example.com?url=https://other.com/a.tar.gz"
+    ; "https frag", "https://example.com#https://other.com"
+    ; "git query", "git://example.com?url=https://other.com"
+    ; "git frag", "git://example.com#https://other.com"
+    ; "https authority", "https://foo://bar"
+    ; "file backslash", "file://dir\\https://bar"
+    ]
+    ~f:(fun (label, s) ->
+      match OpamUrl.of_string s with
+      | u ->
+        Printf.printf
+          "%s: transport=%S path=%S hash=%s\n"
+          label
+          u.transport
+          u.path
+          (Option.value u.hash ~default:"None")
+      | exception OpamUrl.Parse_error msg ->
+        Printf.printf "%s: Parse_error %s\n" label msg);
   let rel_file_src =
     { Source.url = Loc.none, OpamUrl.of_string "file://relative/path"
     ; checksum = None
@@ -518,7 +536,13 @@ let%expect_test "bug: Dune_lang.Url.split_url and Source.kind URL handling" =
     {|
     Url.of_string wayback: Parse_error unsupported version control system https
     parse_opam_file wayback: OK https://web.archive.org/web/20230101/https://example.com/a.tar.gz
-    git nested: transport="host/prefix/https" path="other"
+    git nested: transport="host/prefix/https" path="other" hash=None
+    https query: Parse_error unsupported version control system https
+    https frag: Parse_error unsupported version control system https
+    git query: transport="example.com?url=https" path="other.com" hash=None
+    git frag: transport="example.com#https" path="other.com" hash=None
+    https authority: Parse_error unsupported version control system https
+    file backslash: Parse_error unsupported version control system file
     Source.kind relative file://: Code_error ("Path.External.of_string: relative path given", { t = "relative/path" })
     |}]
 ;;

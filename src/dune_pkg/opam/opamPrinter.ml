@@ -160,8 +160,6 @@ let value v =
 
 let rec format_item fmt i =
   match i.pelem with
-  | Variable (_, { pelem = List []; _ }) -> ()
-  | Variable (_, { pelem = List [ { pelem = List []; _ } ]; _ }) -> ()
   | Variable (i, { pelem = List l; _ }) ->
     if
       List.exists
@@ -187,6 +185,13 @@ let rec format_item fmt i =
       s.section_items
 
 and format_items fmt is =
+  let is_elided = function
+    | { pelem = Variable (_, { pelem = List [] | List [ { pelem = List []; _ } ]; _ })
+      ; _
+      } -> true
+    | _ -> false
+  in
+  let is = List.filter (fun i -> not (is_elided i)) is in
   Format.pp_open_vbox fmt 0;
   (match is with
    | [] -> ()

@@ -23,4 +23,28 @@ Create the directory, with the file. Dune notices it:
   $ cat _build/default/y
   created
 
+If the directory first appears as a plain file, dune must keep waiting for
+the directory:
+
+  $ cat > dune <<EOF
+  > (rule (target z) (deps $ext/b/x) (action (system "cat $ext/b/x > z")))
+  > EOF
+  $ touch $ext/b
+  $ build z
+  Failure
+  [1]
+
+BUG: dune watches the plain file instead, and does not notice it being replaced
+by the directory:
+
+  $ rm $ext/b
+  $ mkdir $ext/b
+  $ echo created > $ext/b/x
+  $ build z
+  Failure
+  [1]
+  $ cat _build/default/z
+  cat: _build/default/z: No such file or directory
+  [1]
+
   $ stop_dune_quiet

@@ -33,3 +33,16 @@ Handle the case where opam's parser rejects the file.
   Error: unable to parse opam file
   Parse error
   [1]
+
+Dotted prerelease versions > 2.0 (such as 2.1~rc.1) must still be the first
+non-comment line:
+  $ cat > x.opam <<EOF
+  > name: "x"
+  > opam-version: "2.1~rc.1"
+  > synopsis: "bar"
+  > EOF
+  $ dune pkg lock
+  File "x.opam", line 1, characters 0-0:
+  Error: unexpected version
+  unsupported or missing file format version; should be 2.0 or older
+  [1]

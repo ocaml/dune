@@ -1,5 +1,10 @@
 (library
  (name cram_tests)
+ (modules
+  :standard
+  \
+  artifact_substitution_quick_tests
+  module_trie_quick_tests)
  (inline_tests)
  (libraries
   stdune
@@ -13,3 +18,31 @@
   unix)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name artifact_substitution_quick_tests)
+ (modules artifact_substitution_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries
+  stdune
+  dyn
+  fiber
+  dune_scheduler
+  dune_lang
+  dune_rules
+  dune_section
+  dune_tests_common
+  base
+  ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))
+
+(library
+ (name module_trie_quick_tests)
+ (modules module_trie_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries dyn stdune dune_lang dune_rules base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))

@@ -1,6 +1,6 @@
 (library
  (name dune_pkg_unit_tests)
- (modules :standard \ opam_file_parser_quick_tests)
+ (modules :standard \ opam_file_parser_quick_tests dune_pkg_quick_tests)
  (inline_tests
   (deps
    tar-inputs/plaintext.md
@@ -32,6 +32,15 @@
  (optional)
  (inline_tests)
  (libraries stdune dune_pkg base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))
+
+(library
+ (name dune_pkg_quick_tests)
+ (modules dune_pkg_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries dyn stdune dune_lang dune_pkg base ppx_inline_test.config)
  (preprocess
   (pps ppx_quick_test)))
 

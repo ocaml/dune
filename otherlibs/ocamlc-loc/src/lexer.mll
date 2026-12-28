@@ -35,8 +35,11 @@
 
   let parse_range s =
     match String.split_on_char '-' s with
-    | [x; y] -> (int_of_string x, int_of_string y)
-    | _ -> assert false
+    | [x; y] ->
+      (match int_of_string_opt x, int_of_string_opt y with
+       | Some x, Some y -> Some (x, y)
+       | _ -> None)
+    | _ -> None
 }
 
 let blank = [' ' '\t' '\r']*
@@ -74,12 +77,16 @@ and severity = parse
     { Some (Error None, rest) }
   | "Warning" blank (digits as code) blank "[" ([^ ']']+ as name) "]:"
     (blank any as rest)
-    { Some (Warning { code = int_of_string code ; name }, rest)
+    { match int_of_string_opt code with
+      | None -> None
+      | Some code -> Some (Warning { code ; name }, rest)
     }
   | "Error" blank
     "(warning" blank (digits as code) blank "[" ([^ ']']+ as name) "]):"
     (blank any as rest)
-    { Some (Error (Some (Code { code = int_of_string code ; name })), rest)
+    { match int_of_string_opt code with
+      | None -> None
+      | Some code -> Some (Error (Some (Code { code ; name })), rest)
     }
   | "Alert " blank (alert_name as name) ":" blank (any as source)
     {  Some (Alert { name ; source }, "")
@@ -104,28 +111,38 @@ and line = parse
 
 and token = parse
   | (blank as indent) "File \"" ([^ '"']* as path) "\", " blank
-    (("line " (digits as line) | "lines " (range as lines)))
+    (("line " (digits as line_num) | "lines " (range as lines)))
     ("," blank "characters" blank (range as chars))?
     ":" blank ([^ '\n']* as message) newline?
     { let lines =
-        match line, lines with
-        | Some line, None -> Single (int_of_string line)
+        match line_num, lines with
+        | Some l, None ->
+          (match int_of_string_opt l with
+           | Some l -> Some (Single l)
+           | None -> None)
         | None, Some range ->
-          let start, finish = (parse_range range) in
-          Range (start, finish)
+          (match parse_range range with
+           | Some (start, finish) -> Some (Range (start, finish))
+           | None -> None)
         | None, None
-        | Some _, Some _ -> assert false
+        | Some _, Some _ -> None
       in
       let chars =
         match chars with
-        | None -> None
+        | None -> Some None
         | Some chars ->
-          let start, finish = parse_range chars in
-          Some (start, finish)
+          (match parse_range chars with
+           | Some (start, finish) -> Some (Some (start, finish))
+           | None -> None)
       in
-      let indent = String.length indent in
-      let loc = { lines ; path ; chars } in
-      Loc { loc ; indent ; message }
+      match lines, chars with
+      | Some lines, Some chars ->
+        let indent = String.length indent in
+        let loc = { lines ; path ; chars } in
+        Loc { loc ; indent ; message }
+      | _ ->
+        lexbuf.lex_curr_pos <- lexbuf.lex_start_pos;
+        line lexbuf
     }
   | eof { Eof }
   | "" { line lexbuf }

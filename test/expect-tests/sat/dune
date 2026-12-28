@@ -1,6 +1,16 @@
 (library
  (name dune_sat_unit_tests)
+ (modules :standard \ sat_quick_tests)
  (inline_tests)
  (libraries dune_tests_common stdune sat)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name sat_quick_tests)
+ (modules sat_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries stdune sat base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))

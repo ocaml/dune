@@ -26,3 +26,52 @@ Start with an empty build directory but keep the shared cache.
    (UNIT_NAME foo)
   $ query_ocaml_merlin_pp input.txt | grep -E 'UNIT_NAME|ERROR'
   ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+
+A workspace cache hit does not restore a missing copy database either.
+Trace the action and database to distinguish a cache hit from a rebuild.
+
+  $ export DUNE_CACHE=disabled
+  $ mv _build _shared
+  $ lookup () { query_ocaml_merlin_pp input.txt | grep -E 'UNIT_NAME|ERROR'; }
+  $ build_and_trace () {
+  >   DUNE_TRACE=action,persistent dune build foo.ml &&
+  >   trace_jq '.[]
+  >     | select(.args.module == "COPY-LINE-DIRECTIVE-MAP"
+  >              or .args.name == "copy-line-directive")
+  >     | .args.operation // .name'
+  > }
+  $ dune build .merlin-conf/lib-foo foo.ml
+  $ lookup
+   (UNIT_NAME foo)
+  $ mv _build/.copy-db _copy-db
+  $ build_and_trace
+  $ lookup
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+  $ build_and_trace
+
+The same applies when the action copies through a temporary file.
+
+  $ cat > dune <<EOF
+  > (library (name foo))
+  > (rule (target foo.ml) (deps input.txt)
+  >  (action (no-infer (progn (copy# input.txt tmp) (copy# tmp foo.ml)))))
+  > EOF
+  $ dune build foo.ml
+  $ build_and_trace
+  $ lookup
+   (UNIT_NAME foo)
+  $ mv _build/.copy-db _chained
+  $ build_and_trace
+  $ lookup
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+
+A command other than dune build can also produce the copy.
+
+  $ mv _build _last
+  $ echo 'val value : int' > foo.mli
+  $ dune build .merlin-conf/lib-foo
+  $ test ! -e _build/default/foo.ml
+  $ dune ocaml inferred-mli foo.ml
+  $ test -f _build/default/foo.ml
+  $ lookup
+   (UNIT_NAME foo)

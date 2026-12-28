@@ -622,9 +622,30 @@ end = struct
     let ctx = Context.build_context context in
     let* stanzas = Dune_load.dune_files ctx.name in
     let* packages = Dune_load.packages () in
+    (* A public library [<pkg>.opam] is installed in lib/<pkg>/opam, where the
+       opam file of the package would go. Leave the opam file out then. *)
+    let has_opam_sub_library =
+      Dune_file.fold_static_stanzas
+        stanzas
+        ~init:Package.Name.Set.empty
+        ~f:(fun _ stanza acc ->
+          match Stanza.repr stanza with
+          | Library.T ({ visibility = Public _; _ } as lib) ->
+            (match Library.package lib, Library.sub_dir lib with
+             | Some pkg, Some sub_dir
+               when String.equal sub_dir "opam"
+                    || String.starts_with sub_dir ~prefix:"opam/" ->
+               Package.Name.Set.add acc (Package.name pkg)
+             | _ -> acc)
+          | _ -> acc)
+    in
     let+ init =
-      Package_map_traversals.parallel_map packages ~f:(fun _name (pkg : Package.t) ->
-        let* opam_file = Package_paths.opam_file context pkg in
+      Package_map_traversals.parallel_map packages ~f:(fun name (pkg : Package.t) ->
+        let* opam_file =
+          if Package.Name.Set.mem has_opam_sub_library name
+          then Memo.return None
+          else Package_paths.opam_file context pkg
+        in
         let init =
           let file section local_file dst =
             Install.Entry.Unexpanded.make

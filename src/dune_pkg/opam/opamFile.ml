@@ -432,7 +432,7 @@ module OPAM = struct
   let handle_locked x_locked t =
     match x_locked with
     | Some { pelem = String _; _ } -> add_minimal_opam_version v_2_1 t
-    | Some { pos; _ } -> bad_format ~pos "Field x-locked must be a bool"
+    | Some { pos; _ } -> bad_format ~pos "Field x-locked must be a string"
     | None -> t
   ;;
 

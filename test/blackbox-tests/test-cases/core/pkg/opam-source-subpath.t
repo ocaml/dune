@@ -295,4 +295,4 @@ overwriting it:
   Solution for dune.lock:
   - dup-subpath.0.0.1
   $ grep subpath ${default_lock_dir}/dup-subpath.0.0.1.pkg
-    (subpath nested/pkg)))
+    (subpath sub)))

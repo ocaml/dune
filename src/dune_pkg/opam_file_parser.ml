@@ -1624,11 +1624,23 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                if
                  item_len = 9
                  && Bytes.equal_string_unchecked buf ~pos:item_start ~len:9 "x-subpath"
-               then st.x_subpath <- Some (parse_value_ast t)
+               then
+                 if Option.is_some st.x_subpath
+                 then
+                   st.format_errors
+                   <- skip_bad_field t ~is_unknown:false ~k:"x-subpath" ~item_start
+                      :: st.format_errors
+                 else st.x_subpath <- Some (parse_value_ast t)
                else if
                  item_len = 8
                  && Bytes.equal_string_unchecked buf ~pos:item_start ~len:8 "x-locked"
-               then st.x_locked <- Some (parse_value_ast t)
+               then
+                 if Option.is_some st.x_locked
+                 then
+                   st.format_errors
+                   <- skip_bad_field t ~is_unknown:false ~k:"x-locked" ~item_start
+                      :: st.format_errors
+                 else st.x_locked <- Some (parse_value_ast t)
                else skip_value t
              else if key_id = 42
              then parse_opam_version_field t st ~is_first ~item_start ~val_start

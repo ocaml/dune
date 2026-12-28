@@ -763,10 +763,10 @@ x-locked: true|}
     v2.0.1-x-subpath: subpath=None avail=true
     v2.0.1-url-subpath: OK subpath=pkg
     flags-of-tags: [avoid-version]
-    dup-x-subpath: OK subpath=ok errs=[]
-    dup-x-subpath-valid: subpath=second errs=[]
-    dup-x-locked-valid: avail=opam-version >= "2.1" errs=[]
-    x-locked-bool: Bad_format: Field x-locked must be a bool
+    dup-x-subpath: Bad_format: Field x-subpath must be a string
+    dup-x-subpath-valid: subpath=first errs=[x-subpath: Duplicate field x-subpath]
+    dup-x-locked-valid: avail=opam-version >= "2.1" errs=[x-locked: Duplicate field x-locked]
+    x-locked-bool: Bad_format: Field x-locked must be a string
     |}]
 ;;
 

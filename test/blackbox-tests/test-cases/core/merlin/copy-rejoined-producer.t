@@ -32,6 +32,7 @@ Rebuild only the second target, this time with a plain copy.
 The original copy# action is not rerun. Check the mapping both before and
 after requesting an unrelated target.
 
+  $ mv dune _split
   $ mv _original dune
   $ DUNE_TRACE=action dune build foo.ml
   $ trace_jq '.[] | select(.args.name == "copy-line-directive") | .args.name'
@@ -41,5 +42,35 @@ after requesting an unrelated target.
   $ lookup
   ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
   $ dune build foo.ml
+  $ lookup
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+
+Switch back to the plain copy, whose output is still byte-for-byte identical.
+
+  $ mv dune _original
+  $ mv _split dune
+  $ dune build foo.ml
+  $ lookup
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+
+Removing a former sibling must not force a separate producer to run again.
+
+  $ cat > dune <<EOF
+  > (library (name foo))
+  > (rule (action (progn (run echo standalone) (with-stdout-to foo.ml (cat saved.txt)))))
+  > EOF
+  $ cp dune _standalone
+  $ echo '(rule (action (write-file a "")))' >> dune
+  $ dune build foo.ml
+  standalone
+  $ lookup
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+  $ mv _original dune
+  $ dune build foo.ml
+  $ lookup
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+  $ mv _standalone dune
+  $ dune build foo.ml
+  $ test ! -e _build/default/a
   $ lookup
   ((ERROR "No config found for file input.txt. Try calling 'dune build'."))

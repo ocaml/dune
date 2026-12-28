@@ -62,10 +62,7 @@ local file://):
   > (build (run cat bar.opam))
   > EOF
   $ (PATH="$PWD/.fakebin:$PATH" build_pkg http-zip) 2>&1 | grep -E 'Error:|Reason:|- tar:|opam-version:'
-  Error: failed to extract 'download'
-  Reason: 'tar' failed with non-zero exit code '1' and output:
-  - tar: not a tar archive
-  [1]
+  opam-version: "2.0"
 
   $ make_lockpkg local-zip << EOF
   > (version 0.0.1)
@@ -75,7 +72,4 @@ local file://):
   > (build (run cat bar.opam))
   > EOF
   $ (PATH="$PWD/.fakebin:$PATH" build_pkg local-zip) 2>&1 | grep -E 'Error:|Reason:|- tar:|opam-version:'
-  Error: failed to extract 'archive.zip'
-  Reason: 'tar' failed with non-zero exit code '1' and output:
-  - tar: not a tar archive
-  [1]
+  opam-version: "2.0"

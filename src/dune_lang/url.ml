@@ -77,11 +77,14 @@ let split_url =
            [ opt
              @@ seq
                   [ opt
-                    @@ seq
-                         [ group @@ rep @@ diff any (set "+:")
-                         ; alt [ char '+'; str "://" ]
+                    @@ alt
+                         [ seq [ group @@ rep @@ diff any (set "+:/?#\\"); char '+' ]
+                         ; seq
+                             [ group @@ alt [ str "git"; str "hg"; str "darcs" ]
+                             ; str "://"
+                             ]
                          ]
-                  ; group @@ rep @@ diff any (char ':')
+                  ; group @@ rep @@ diff any (set ":/?#\\")
                   ; str "://"
                   ]
            ; group
@@ -94,12 +97,17 @@ let split_url =
   in
   fun u ->
     match Re.Group.all (Re.exec re u) with
-    | [| _; vc; transport; path; suffix; hash |] ->
+    | [| _; vc1; vc2; transport; path; suffix; hash |] ->
       let opt = function
         | "" -> None
         | s -> Some s
       in
-      opt vc, opt transport, path, opt suffix, opt hash
+      let vc =
+        match opt vc1 with
+        | Some _ as vc -> vc
+        | None -> opt vc2
+      in
+      vc, opt transport, path, opt suffix, opt hash
     | _ -> Code_error.raise "Url.split_url: unexpected regex group count" []
 ;;
 
@@ -130,8 +138,9 @@ let looks_like_ssh_path =
   let re =
     Re.(
       compile
+      @@ whole_string
       @@ seq
-           [ group @@ repn (diff any (set "/:")) 2 None
+           [ group @@ repn (diff any (set "/:?#\\")) 2 None
            ; char ':'
            ; opt @@ char '/'
            ; opt
@@ -140,7 +149,6 @@ let looks_like_ssh_path =
                   [ alt [ diff any digit; seq [ rep digit; compl [ digit; char '/' ] ] ]
                   ; rep any
                   ]
-           ; eos
            ])
   in
   fun path ->

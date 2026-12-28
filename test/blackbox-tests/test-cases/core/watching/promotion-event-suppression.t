@@ -9,7 +9,7 @@ but real content changes should still be restored by promotion.
   >   "cat promoted > result; printf 'result\n' >> ../runs"
   $ echo one > original
   $ echo stale > promoted
-  $ start_dune @idle
+  $ start_dune
   $ build result
   Success
   $ cat _build/runs
@@ -48,7 +48,7 @@ artifact. Self-generated events must not promote it again.
   $ printf '%s' '%%DUNE_PLACEHOLDER:36:repeat:1:1:x%%' > input
   $ echo stale > promoted
   $ export DUNE_TRACE=promote
-  $ start_dune @idle
+  $ start_dune
   $ build promoted
   Success
   $ with_timeout dune rpc flush-file-watcher --wait

@@ -42,7 +42,7 @@ checks that promotion happened and the dependent target was updated.
   $ printf old > data
   $ runs="$PWD/runs"
   $ write_promote_and_source_copy_project "$runs"
-  $ start_dune @idle
+  $ start_dune
   $ build result
   Success
   $ cat _build/default/result

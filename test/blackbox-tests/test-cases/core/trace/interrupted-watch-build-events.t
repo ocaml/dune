@@ -29,7 +29,7 @@ own source invalidation.
   > EOF
 
   $ rm -f "$marker"
-  $ start_dune @idle
+  $ start_dune
 
   $ build y
   Success

@@ -58,7 +58,7 @@ cancel it and rebuild using the new contents.
   >          "\| cat data > result
   > )))
   > EOF
-  $ start_dune @idle
+  $ start_dune
   $ dune rpc build --wait result > .#build-output 2>&1 &
   $ BUILD_PID=$!
   $ with_timeout dune_cmd wait-for-file-to-appear "$started"

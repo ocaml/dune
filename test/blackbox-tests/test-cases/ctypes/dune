@@ -34,7 +34,8 @@
   lib-pkg_config.t
   lib-pkg_config-multiple-fd.t
   lib-vendored.t
-  lib-vendored-multiple-fd.t)
+  lib-vendored-multiple-fd.t
+  vendored-standard-flags.t)
  (deps
   example-bindings/function_description.ml
   example-bindings/type_description.ml))

@@ -58,8 +58,9 @@ make dev                   # Full build (bootstraps automatically if needed)
 ```
 
 Note: `dune` refers to `./dune.exe`, which runs `_boot/dune.exe`. If that is
-missing, run `make dev` to create it; there is no need to ask. It is not rebuilt
-when sources change, so to try out your changes by hand, run `make dev` and use
+missing, run `make dev` to create it; there is no need to ask. If it is too old
+to build the current sources, run `make bootstrap`. It is not rebuilt when
+sources change, so to try out your changes by hand, run `make dev` and use
 `_build/install/default/bin/dune`. Cram tests already use the built dune.
 
 ## Project Overview

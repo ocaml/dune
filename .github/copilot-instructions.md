@@ -13,7 +13,7 @@ dune build @install        # Full build
 dune runtest dir/          # Run tests in a directory
 dune runtest dir/test.t    # Run a specific cram test
 dune fmt                   # Auto-format code (run before committing)
-dune promote               # Accept test output changes (ask user first)
+dune promote               # Accept test output changes
 make dev                   # Full build (bootstraps if necessary)
 ```
 

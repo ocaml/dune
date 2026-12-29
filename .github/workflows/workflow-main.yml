@@ -192,11 +192,12 @@ jobs:
 
     # The steps live in ci/opam-ci.sh, which reads the matrix from these
     # variables.
-    env:
+    env: &opam-env
       APT_UPDATE: ${{ matrix.apt_update == true }}
       RUN_TESTS: ${{ matrix.run_tests == true }}
+      MSVC_CC: ${{ matrix.cc }}
 
-    steps:
+    steps: &opam-steps
       - name: Checkout code
         uses: actions/checkout@v7
 
@@ -231,6 +232,8 @@ jobs:
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
+          # setup-ocaml does not key its cache of the switch on the C compiler.
+          cache-prefix: v3${{ matrix.cc && format('-{0}', matrix.cc) || '' }}
 
       - name: Set up opam
         run: bash ci/opam-ci.sh setup 3.26.0

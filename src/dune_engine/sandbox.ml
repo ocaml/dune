@@ -539,23 +539,19 @@ let move_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t) =
   | Sandboxed t -> move_real_targets_to_build_dir t ~skip_files ~targets
 ;;
 
-let failed_to_delete_sandbox dir reason =
-  User_error.raise
-    [ Pp.textf "failed to delete sandbox in %s" (Path.Build.to_string_maybe_quoted dir)
-    ; User_error.reason reason
-    ]
-;;
-
 let destroy_real t =
   let open Fiber.O in
   let+ start, stop, queued =
     maybe_async (fun () ->
       try Path.rm_rf ~chmod:true (Path.build t.dir) with
-      | Sys_error e -> failed_to_delete_sandbox t.dir (Pp.verbatim e)
       | Unix.Unix_error (error, syscall, arg) ->
-        failed_to_delete_sandbox
-          t.dir
-          (Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg)))
+        User_error.raise
+          [ Pp.textf
+              "failed to delete sandbox in %s"
+              (Path.Build.to_string_maybe_quoted t.dir)
+          ; User_error.reason
+              (Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg))
+          ])
   in
   Dune_trace.emit ~buffered:true Sandbox (fun () ->
     Dune_trace.Event.sandbox `Destroy ~start ~stop ~queued t.loc ~dir:t.dir)

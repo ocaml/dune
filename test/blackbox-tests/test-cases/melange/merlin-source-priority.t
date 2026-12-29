@@ -1,5 +1,5 @@
 A Melange source is also copied to another module in the default mode.
-Building the copy changes the legacy result from the source to the copy.
+A single configuration should prefer the source, even after building the copy.
 
   $ make_melange_project 3.25 1.0
   $ export DUNE_CACHE=disabled
@@ -13,9 +13,9 @@ Building the copy changes the legacy result from the source to the copy.
    (UNIT_NAME app__Platform)
   $ dune build copied.ml
   $ query_ocaml_merlin_pp platform.melange.ml | grep UNIT_NAME
-   (UNIT_NAME app__Copied)
+   (UNIT_NAME app__Platform)
 
-Typed lookup reports both modes.
+Requesting all configurations returns both modes.
 
   $ merlin_configurations --json _build/default/.merlin-conf/lib-app \
   >   platform.melange.ml | jq -r '

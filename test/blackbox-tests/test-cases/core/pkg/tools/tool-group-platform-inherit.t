@@ -25,7 +25,8 @@ with the project.
   $ dune tools exec foo 2> /dev/null
   hello from foo
 
-BUG: the tool is run although it is not needed on this platform:
+The tool is not run, as it is not needed on this platform:
 
-  $ dune tools exec bar 2> /dev/null
-  hello from bar
+  $ dune tools exec bar 2>&1 | grep Error
+  Error: The tool group providing "bar" did not install it.
+  [1]

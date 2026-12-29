@@ -73,8 +73,9 @@ CR: The hint for a missing platform leaves them out too.
   
   Dependencies common to all supported platforms:
   - compiler.0.0.1
-  $ dune build @pkg-install 2>&1 | grep Hint
+  $ dune build @pkg-install > output 2>&1
+  [1]
+  $ grep Hint output || cat output
   Hint: Try adding the following to dune-workspace:
   Hint: (lock_dir (solve_for_platforms ((arch x86_64) (os win32))))
   Hint: ...and then rerun 'dune pkg lock'
-  [1]

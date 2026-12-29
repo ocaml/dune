@@ -142,6 +142,7 @@
   cram-windows
   build-with-executable-script-on-windows.t
   installed-binary-windows.t
+  native-paths-windows.t
   install-entry-missing-exe-suffix.t))
 
 (cram

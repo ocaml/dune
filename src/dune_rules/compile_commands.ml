@@ -11,7 +11,7 @@ type entry =
 
 let entry_to_json { directory; file; arguments } : Json.t =
   `Assoc
-    [ "directory", `String (Path.to_string directory)
+    [ "directory", `String (Path.to_absolute_filename directory)
     ; "file", `String (Path.Local.to_string file)
     ; "arguments", `List (List.map arguments ~f:(fun arg -> `String arg))
     ]
@@ -180,6 +180,7 @@ let gen_rules sctx =
          let* entry_builders = Action_builder.of_memo (collect_entries sctx) in
          let+ entries = Action_builder.all entry_builders >>| List.concat in
          Json.to_string (`List (List.map entries ~f:entry_to_json)))
+      |> Action_builder.With_targets.map ~f:(Action.Full.add_can_go_in_shared_cache false)
       |> Super_context.add_rule sctx ~mode ~dir:build_dir
     in
     Rules.Produce.Alias.add_deps

@@ -166,6 +166,10 @@ jobs:
           - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
             os: windows-latest
             run_tests: true
+          ## MSVC (clang-cl): build-only; tests covered by the MSVC entry
+          - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
+            os: windows-latest
+            cc: clang-cl
           ## mingw
           - ocaml-compiler: ocaml-base-compiler.5.5.2,system-mingw
             os: windows-latest
@@ -192,12 +196,12 @@ jobs:
 
     # The steps live in ci/opam-ci.sh, which reads the matrix from these
     # variables.
-    env: &opam-env
+    env:
       APT_UPDATE: ${{ matrix.apt_update == true }}
       RUN_TESTS: ${{ matrix.run_tests == true }}
       MSVC_CC: ${{ matrix.cc }}
 
-    steps: &opam-steps
+    steps:
       - name: Checkout code
         uses: actions/checkout@v7
 

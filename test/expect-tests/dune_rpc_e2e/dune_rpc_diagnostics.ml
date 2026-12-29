@@ -233,10 +233,10 @@ let poll_exn client decl =
   | Error e -> raise (Dune_rpc.Version_error.E e)
 ;;
 
-let request_exn client req n =
+let request_exn ?id client req n =
   Client.Versioned.prepare_request client req
   >>= function
-  | Ok req -> Client.request client req n
+  | Ok req -> Client.request ?id client req n
   | Error e -> raise (Dune_rpc.Version_error.E e)
 ;;
 
@@ -975,8 +975,19 @@ let%expect_test "pending_promotions" =
             in
             printfn "[%s] %s <- %s" kind (sanitize p.source) correction)
       in
+      let promote path =
+        let+ res =
+          request_exn client Request.promote Dune_rpc.Path.(relative dune_root path)
+        in
+        match res with
+        | Ok () -> ()
+        | Error e ->
+          Format.eprintf "Error:@.%s@." (Dyn.to_string (Response.Error.to_dyn e))
+      in
+      ignore (Fpath.mkdir_p "expected" : Fpath.mkdir_p_result);
       files
-        [ "dune-project", "(lang dune 3.0)"
+        [ "dune-project", "(lang dune 3.23)\n(using directory-targets 0.1)"
+        ; "expected/stale", "old"
         ; "x", "old-x"
         ; "y", "old-y"
         ; ( "dune"
@@ -985,6 +996,8 @@ let%expect_test "pending_promotions" =
 (rule (alias foo) (action (diff y y.gen)))
 (rule (with-stdout-to x.gen (echo "new-x")))
 (rule (with-stdout-to y.gen (echo "new-y")))
+(rule (targets (dir actual)) (action (system "mkdir -p actual/empty")))
+(rule (alias dirs) (action (diff expected actual)))
 |}
           )
         ];
@@ -1000,31 +1013,43 @@ let%expect_test "pending_promotions" =
         {|
         [file] $CWD/x <- $CWD/_build/.promotion-staging/x
         [file] $CWD/y <- $CWD/_build/.promotion-staging/y |}];
-      let* res =
-        request_exn client Request.promote Dune_rpc.Path.(relative dune_root "x")
-      in
-      (match res with
-       | Ok () -> ()
-       | Error e ->
-         Format.eprintf "Error:@.%s@." (Dyn.to_string (Response.Error.to_dyn e)));
+      let* () = promote "x" in
       printfn "x after promote: %s" (Io.String_path.read_file_exn "x");
       let* () = print_pending () in
       [%expect
         {|
         x after promote: new-x
         [file] $CWD/y <- $CWD/_build/.promotion-staging/y |}];
-      let* res =
-        request_exn client Request.promote Dune_rpc.Path.(relative dune_root "y")
-      in
-      (match res with
-       | Ok () -> ()
-       | Error e ->
-         Format.eprintf "Error:@.%s@." (Dyn.to_string (Response.Error.to_dyn e)));
+      let* () = promote "y" in
       printfn "y after promote: %s" (Io.String_path.read_file_exn "y");
-      let+ () = print_pending () in
+      let* () = print_pending () in
       [%expect
         {|
         y after promote: new-y
+        <no pending promotions> |}];
+      let* () = dune_build client "(alias dirs)" in
+      let* () = print_pending () in
+      [%expect
+        {|
+        Building (alias dirs)
+        Build (alias dirs) failed
+        [create_directory] $CWD/expected/empty <- none
+        [delete] $CWD/expected/stale <- none |}];
+      let* () = promote "expected/stale" in
+      printfn "stale exists: %b" (Sys.file_exists "expected/stale");
+      printfn "empty exists: %b" (Sys.file_exists "expected/empty");
+      let* () = print_pending () in
+      [%expect
+        {|
+        stale exists: false
+        empty exists: false
+        [create_directory] $CWD/expected/empty <- none |}];
+      let* () = promote "expected/empty" in
+      printfn "empty is a directory: %b" (Sys.is_directory "expected/empty");
+      let+ () = print_pending () in
+      [%expect
+        {|
+        empty is a directory: true
         <no pending promotions> |}])
   in
   run (fun () -> with_dune_watch exec);
@@ -1318,13 +1343,14 @@ let cancellable_slow_action ~started ~cancelled =
   sprintf "(bash %S)" script
 ;;
 
+let show_build label = function
+  | Error (e : Response.Error.t) ->
+    printfn "%s: rpc error: %s" label (Dyn.to_string (Response.Error.to_dyn e))
+  | Ok Dune_rpc.Build_outcome_with_diagnostics.Success -> printfn "%s: succeeded" label
+  | Ok (Failure _) -> printfn "%s: failed" label
+;;
+
 let%expect_test "cancel individual build request without closing session" =
-  let show_build label = function
-    | Error (e : Response.Error.t) ->
-      printfn "%s: rpc error: %s" label (Dyn.to_string (Response.Error.to_dyn e))
-    | Ok Dune_rpc.Build_outcome_with_diagnostics.Success -> printfn "%s: succeeded" label
-    | Ok (Failure _) -> printfn "%s: failed" label
-  in
   let test () =
     let markers = Temp.create Dir ~prefix:"cancel" ~suffix:"markers" |> Path.to_string in
     let marker name = Filename.concat markers name in
@@ -1458,6 +1484,95 @@ let%expect_test "cancel individual build request without closing session" =
     only action cancelled: true
     after: succeeded
     after output: after |}]
+;;
+
+let%expect_test "build cancellation and disconnect are scoped to the RPC session" =
+  let test () =
+    let markers = Temp.create Dir ~prefix:"rpc" ~suffix:"sessions" in
+    let marker name = Path.to_string (Path.relative markers name) in
+    let keep_started = marker "keep-started" in
+    let keep_release = marker "keep-release" in
+    let other_started = marker "other-started" in
+    let other_cancelled = marker "other-cancelled" in
+    let gone_started = marker "gone-started" in
+    let gone_cancelled = marker "gone-cancelled" in
+    let dune_file =
+      sprintf
+        {|
+(rule
+ (target keep)
+ (deps (sandbox none))
+ (action
+  (bash "touch '%s'; while [ ! -e '%s' ]; do sleep 0.01; done; echo keep > keep")))
+
+(rule (target other) (deps (sandbox none)) (action %s))
+(rule (target gone) (deps (sandbox none)) (action %s))
+(rule (target both) (deps keep gone) (action (write-file both "")))
+|}
+        keep_started
+        keep_release
+        (cancellable_slow_action ~started:other_started ~cancelled:other_cancelled)
+        (cancellable_slow_action ~started:gone_started ~cancelled:gone_cancelled)
+    in
+    files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
+    let id = Dune_rpc.Id.make (Atom "same-id") in
+    let cancel_other client =
+      let* cancel =
+        Client.Versioned.prepare_notification
+          client
+          Dune_rpc.Public.Notification.cancel_request
+        >>| function
+        | Ok cancel -> cancel
+        | Error e -> raise (Dune_rpc.Version_error.E e)
+      in
+      let* other, () =
+        Fiber.fork_and_join
+          (fun () -> request_exn ~id client Request.build [ "other" ])
+          (fun () ->
+             let* () = wait_for_file other_started in
+             let* () = Client.notification client cancel id in
+             wait_for_file other_cancelled)
+      in
+      show_build "other" other;
+      let+ ping = request_exn client Request.ping () in
+      printfn
+        "ping after cancel: %s"
+        (match ping with
+         | Ok () -> "ok"
+         | Error _ -> "error")
+    in
+    with_dune_watch ~watch_mode_args:[ "--passive-watch-mode"; "-j"; "2" ] (fun _pid ->
+      run_client (fun client ->
+        let* keep, () =
+          Fiber.fork_and_join
+            (fun () -> request_exn ~id client Request.build [ "keep" ])
+            (fun () ->
+               let* () = wait_for_file keep_started in
+               (* A second session reuses the first session's outstanding request id. *)
+               let* () = with_client cancel_other in
+               (* The disconnecting client needs both [keep] and [gone]. Only
+                  [gone] should be cancelled when that client leaves. *)
+               let+ () =
+                 run_rpc_build_and_disconnect
+                   ~target:"both"
+                   ~ready_file:gone_started
+                   ~cancelled_file:gone_cancelled
+               in
+               Io.String_path.write_file_exn keep_release "")
+        in
+        show_build "keep" keep;
+        printfn
+          "keep output: %s"
+          (String.trim (Io.String_path.read_file_exn "_build/default/keep"));
+        Fiber.return ()))
+  in
+  run test;
+  [%expect
+    {|
+    other: failed
+    ping after cancel: ok
+    keep: succeeded
+    keep output: keep |}]
 ;;
 
 let%expect_test "progress after --stop-on-first-error" =

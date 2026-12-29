@@ -8,6 +8,13 @@ val with_dune_watch
 
 val dune_build : Rpc.Client.t -> string -> unit Fiber.t
 
+(** Close only this connection when the callback returns. *)
+val with_client
+  :  ?handler:Rpc.Client.Handler.t
+  -> (Rpc.Client.t -> 'a Fiber.t)
+  -> 'a Fiber.t
+
+(** Like [with_client], but shut down the server on exit. *)
 val run_client
   :  ?handler:Rpc.Client.Handler.t
   -> (Rpc.Client.t -> 'a Fiber.t)

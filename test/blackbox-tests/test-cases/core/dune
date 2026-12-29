@@ -127,6 +127,14 @@
   (source_tree %{project_root})))
 
 (cram
+ (applies_to vendored-sha-strict-c.t)
+ (enabled_if
+  (and
+   (= %{ocaml-config:ccomp_type} cc)
+   (= %{architecture} amd64)))
+ (deps %{project_root}/vendor/sha/bitfn.h))
+
+(cram
  (applies_to sendfile-fallback-copy-gh8041.t)
  (enabled_if
   (= %{system} linux))

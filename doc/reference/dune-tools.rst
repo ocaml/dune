@@ -74,11 +74,11 @@ The following developer tools are currently supported:
 
    - ``dune utop [DIR]`` discovers libraries in the given directory (defaults to 
      working directory), configures library search paths, and generates a custom 
-     ``findlib.conf`` so that utop can find dependencies within ``_build``. ``utop``
-     needs to be installed via ``opam`` or ``dune tools install utop`` before 
-     invoking this command.
+     ``findlib.conf`` so that utop can find dependencies within ``_build``. When
+     package management is enabled, Dune locks and builds ``utop`` if needed.
+     Otherwise, ``utop`` needs to be installed via ``opam``.
    - ``dune ocaml doc`` builds documentation for the current project using the 
-     ``@doc`` alias. As with ``utop``, ``odoc`` must be installed before use.
+     ``@doc`` alias. ``odoc`` is found in the same way as ``utop``.
 
 Subcommands
 -----------

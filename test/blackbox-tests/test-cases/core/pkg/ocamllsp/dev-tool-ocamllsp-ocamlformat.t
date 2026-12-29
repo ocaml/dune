@@ -33,15 +33,8 @@ Make a fake ocamlformat
   $ dune build
 
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.0.1
 
   $ dune tools exec ocamllsp
-  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
-  - ocaml-lsp-server.0.0.1
        Running 'ocamllsp'
   fake ocamllsp will now run fake ocamlformat:
   hello from fake ocamlformat

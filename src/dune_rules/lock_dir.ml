@@ -496,10 +496,7 @@ let use_dev_tool dev_tool =
     (* Every build of the [check] alias runs ocaml-index, so only lock and build
        it when asked to. *)
     Memo.return false
-  | None, _ ->
-    (match Config.get Compile_time.lock_dev_tools with
-     | `Enabled -> Memo.return true
-     | `Disabled -> lock_dir_active Context_name.default)
+  | None, _ -> lock_dir_active Context_name.default
 ;;
 
 let source_kind (source : Dune_pkg.Source.t) =

@@ -9,9 +9,10 @@ Make a fake ocamlformat with a missing ocamlformat.ml file:
 
 Make dune-project that uses the mocked dev-tool opam-reposiotry.
   $ make_project_with_dev_tool_lockdir
+  $ enable_pkg
 
 It fails during the build because of missing OCamlFormat module.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune fmt
   File "_build/_private/default/.dev-tool-locks/ocamlformat/ocamlformat.pkg", line 4, characters 6-10:
   4 |  (run dune build -p %{pkg-self:name} @install))
             ^^^^

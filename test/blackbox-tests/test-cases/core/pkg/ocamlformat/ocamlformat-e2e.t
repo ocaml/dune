@@ -20,10 +20,11 @@ We consider this version of OCamlFormat as the latest version:
 
 Make dune-project that uses the mocked dev-tool opam-reposiotry.
   $ make_project_with_dev_tool_lockdir
+  $ enable_pkg
 
 Without a ".ocamlformat" file, "dune fmt" takes the latest version of
 OCamlFormat.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
+  $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -39,7 +40,7 @@ Create .ocamlformat file
 
 With a ".ocamlformat" file, "dune fmt" takes the version mentioned inside ".ocamlformat"
 file.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
+  $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -49,7 +50,7 @@ file.
   [1]
 
 Formating a second time would not trigger the lock/solve.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
+  $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected

@@ -41,8 +41,8 @@ filter on the dev-tool subtree):
   >     | jq '[.. | objects | select(.File != null) | .File[1] | select(test("\\.dev-tool/odoc/"))] | unique'
   > }
 
-With package management enabled, it uses the locked odoc without requiring
-DUNE_CONFIG__LOCK_DEV_TOOL=enabled or a prior `dune tools install odoc`:
+With package management enabled, it uses the locked odoc without requiring a
+prior `dune tools install odoc`:
 
   $ dev_tool_odoc_deps
   [
@@ -55,10 +55,3 @@ Without package management, installing odoc does not make @doc use it:
   $ dune tools install odoc
   $ dev_tool_odoc_deps
   []
-
-DUNE_CONFIG__LOCK_DEV_TOOL=enabled does:
-
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dev_tool_odoc_deps
-  [
-    "_build/_private/default/.dev-tool/odoc/odoc/target/bin/odoc"
-  ]

@@ -44,17 +44,6 @@ Installing ocamlformat via `dune tools install` should work:
 
   $ dune tools install ocamlformat
 
-Formatting should use the locked ocamlformat with the feature flag enabled:
-
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
-  File "foo.ml", line 1, characters 0-0:
-  --- foo.ml
-  +++ foo.ml.corrected
-  @@ -1 +1 @@
-  -let () = print_endline "Hello, world"
-  +formatted with version 0.26.2
-  [1]
-
 Installing ocamlformat does not make other commands use it:
 
   $ dune fmt --preview
@@ -62,7 +51,7 @@ Installing ocamlformat does not make other commands use it:
   ocamlformat from PATH, not pkg
   [1]
 
-It should also use the locked dev tool when package management is enabled:
+It should use the locked dev tool when package management is enabled:
 
   $ enable_pkg
   $ dune fmt --preview

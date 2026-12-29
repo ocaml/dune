@@ -17,7 +17,12 @@ A tool whose name is not a valid opam package name.
   >  (lock_dir (repositories mock)))
   > EOF
 
-BUG: the name is accepted. It must at least not affect the other tools:
-
-  $ dune tools exec foo 2> /dev/null
-  hello from foo
+  $ dune tools exec foo
+  File "dune-workspace", line 7, characters 9-22:
+  7 |  (tools (./ocamlformat (executables bar)))
+               ^^^^^^^^^^^^^
+  Error: "./ocamlformat" is an invalid opam package name.
+  Package names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: __ocamlformat would be a correct opam package name
+  [1]

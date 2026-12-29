@@ -41,7 +41,7 @@
 
 (cram
  (deps %{bin:melc_stdlib_prefix} %{bin:merlin_configurations})
- (applies_to merlin.t))
+ (applies_to merlin.t merlin-source-priority.t))
 
 (cram
  (deps %{bin:ocaml_index})

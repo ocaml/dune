@@ -15,11 +15,6 @@ let[@inline] field_error (t : Lexer.t) msg =
   raise (Field_error (t.start_pos, t.stop_pos, msg))
 ;;
 
-let not_fatal = function
-  | Sys.Break | Assert_failure _ | Match_failure _ -> false
-  | _ -> true
-;;
-
 let nopatch_version = OpamPrinter.nopatch_version
 let nopatch = OpamPrinter.nopatch
 let loc_of_filename filename = Loc.of_lexbuf_loc (Lexbuf.Loc.in_file ~fname:filename)
@@ -250,11 +245,11 @@ and[@tail_mod_cons] parse_items_ast (t : Lexer.t) (stop_kind : Kind.t)
 
 let check_subsequent_opam_version ~format_2_1_or_greater items =
   List.iter items ~f:(function
-    | { pelem = Variable ("opam-version", { pelem = String ver; _ }); pos } ->
-      if format_2_1_or_greater
-      then raise (Parse_error (pos, "opam-version cannot be repeated"))
-      else if nopatch ver > (2, 0)
-      then raise (Parse_error (pos, "opam-version must be the first non-comment line"))
+    | { pelem = Variable ("opam-version", _); pos } when format_2_1_or_greater ->
+      raise (Parse_error (pos, "opam-version cannot be repeated"))
+    | { pelem = Variable ("opam-version", { pelem = String ver; _ }); pos }
+      when nopatch ver > (2, 0) ->
+      raise (Parse_error (pos, "opam-version must be the first non-comment line"))
     | _ -> ())
 ;;
 
@@ -273,7 +268,6 @@ let finish_opam_version_ast (t : Lexer.t) k_pos v0 =
 
 let parse_ast_from_lexer (t : Lexer.t) : opamfile =
   Lexer.next t;
-  let format_2_1_or_greater = ref false in
   let file_contents =
     match t.kind with
     | Eof -> []
@@ -288,12 +282,11 @@ let parse_ast_from_lexer (t : Lexer.t) : opamfile =
             let ver = Lexer.str_val t in
             let v0 = { pos = Lexer.current_pos t; pelem = String ver } in
             let parsed_ver = nopatch ver in
-            format_2_1_or_greater := parsed_ver >= (2, 1);
             if parsed_ver <= (2, 1)
             then finish_opam_version_ast t k_pos v0
             else (
               try finish_opam_version_ast t k_pos v0 with
-              | e when not_fatal e ->
+              | Parse_error _ | Lexer.Error _ ->
                 let pos = Lexer.current_pos t in
                 let sentinel =
                   { pos
@@ -312,8 +305,9 @@ let parse_ast_from_lexer (t : Lexer.t) : opamfile =
     | _ -> parse_items_ast t Eof
   in
   (match file_contents with
-   | _ :: rest ->
-     check_subsequent_opam_version ~format_2_1_or_greater:!format_2_1_or_greater rest
+   | { pelem = Variable ("opam-version", { pelem = String ver; _ }); _ } :: rest ->
+     check_subsequent_opam_version ~format_2_1_or_greater:(nopatch ver >= (2, 1)) rest
+   | _ :: rest -> check_subsequent_opam_version ~format_2_1_or_greater:false rest
    | [] -> ());
   { file_contents; file_name = t.filename }
 ;;

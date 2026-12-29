@@ -580,14 +580,27 @@ module Processed = struct
         | Some { kind = None; _ } when not allow_ambiguous -> None
         | config -> config
       in
+      (* The index also contains paths without their extension. *)
+      let is_source path { module_config; _ } =
+        List.exists module_config.sources ~f:(fun source ->
+          Path.Build.equal source.path path)
+      in
       match find file with
-      | Some ({ module_config = { sources; _ }; _ } as config) ->
-        let source =
-          List.exists sources ~f:(fun { path; _ } -> Path.Build.equal path file)
-        in
-        Some ((if source then Source else Without_extension), config)
+      | Some config ->
+        Some ((if is_source file config then Source else Without_extension), config)
       | None ->
-        (match Lazy.force copies |> List.filter_map ~f:find with
+        let exact, aliases =
+          List.filter_partition_map (Lazy.force copies) ~f:(fun dst ->
+            match find dst with
+            | None -> Skip
+            | Some config -> if is_source dst config then Left config else Right config)
+        in
+        let match_kind, matches =
+          match exact with
+          | [] -> Without_extension, aliases
+          | _ :: _ -> Copy, exact
+        in
+        (match matches with
          | config :: rest ->
            let same_source { module_config; kind; _ } =
              String.equal config.module_config.unit_name module_config.unit_name
@@ -597,7 +610,7 @@ module Processed = struct
              | _ -> false
            in
            if allow_ambiguous || List.for_all rest ~f:same_source
-           then Some (Copy, config)
+           then Some (match_kind, config)
            else None
          | [] ->
            (* Fallback to handle preprocessed files (where the preprocessor has

@@ -965,3 +965,101 @@ depends: [ "foo" { >= undef1 & < undef2 } ]|}
     undef-version-atoms: []
     |}]
 ;;
+
+let show_sources contents =
+  let opam = Parser.parse_opam_file ~filename:"/sources.opam" ~contents in
+  let show_url name url =
+    Printf.printf "%s: %s\n" name (OpamUrl.to_string (OpamFile.URL.url url));
+    List.iter (OpamFile.URL.checksum url) ~f:(fun hash ->
+      Printf.printf "  %s\n" (Checksum.to_string hash));
+    List.iter (OpamFile.URL.mirrors url) ~f:(fun mirror ->
+      Printf.printf "  mirror: %s\n" (OpamUrl.to_string mirror))
+  in
+  Option.iter (OpamFile.OPAM.url opam) ~f:(show_url "url");
+  List.iter (OpamFile.OPAM.extra_sources opam) ~f:(fun (path, url) ->
+    show_url (Path.Local.to_string path) url);
+  Option.iter (OpamFile.OPAM.synopsis opam) ~f:(Printf.printf "synopsis: %s\n");
+  List.iter (OpamFile.OPAM.format_errors opam) ~f:(fun (field, (_, msg)) ->
+    Printf.printf "%s: %s\n" field msg)
+;;
+
+let%expect_test "legacy extra-sources infer or override the basename" =
+  show_sources
+    {|opam-version: "1.2"
+extra-sources: [
+  ["https://example.org/src/a.tgz" "D41D8CD98F00B204E9800998ECF8427E"]
+  ["https://example.org/patch" {"files/./fix.patch"} "MD5=ABCDEF0123456789abcdef0123456789"]
+]|};
+  [%expect
+    {|
+    a.tgz: https://example.org/src/a.tgz
+      md5=d41d8cd98f00b204e9800998ecf8427e
+    files/fix.patch: https://example.org/patch
+      md5=abcdef0123456789abcdef0123456789
+    |}]
+;;
+
+let%expect_test
+    "extra-source sections supersede the legacy field and compare normalized paths"
+  =
+  show_sources
+    {|opam-version: "2.0"
+extra-sources: [["https://example.org/old" "md5=d41d8cd98f00b204e9800998ecf8427e"]]
+extra-source "patches/tmp/../fix" { src: "https://example.org/first" }
+extra-source "./patches/fix" { src: "https://example.org/second" }|};
+  [%expect
+    {|
+    patches/fix: https://example.org/first
+    extra-source: Duplicate section extra-source
+    |}]
+;;
+
+let%expect_test "malformed extra-source sections leave later sources intact" =
+  show_sources
+    {|opam-version: "2.0"
+extra-source { src: "https://example.org/unnamed" }
+extra-source "../outside" { src: "https://example.org/outside" }
+extra-source "fix" { mirrors: ["https://example.org/mirror"] }
+extra-source "fix" { src: "https://example.org/fix" }|};
+  [%expect
+    {|
+    fix: https://example.org/fix
+    extra-source: missing URL
+    extra-source: path escapes source directory
+    extra-source: missing extra-source name
+    |}]
+;;
+
+let%expect_test "src takes precedence over archive in either order" =
+  List.iter
+    [ {|archive: "https://example.org/archive" src: "https://example.org/src"|}
+    ; {|src: "https://example.org/src" archive: "https://example.org/archive"|}
+    ]
+    ~f:(fun fields ->
+      show_sources (Printf.sprintf "opam-version: \"2.0\"\nurl { %s }" fields));
+  [%expect
+    {|
+    url: https://example.org/src
+    url.archive: Too many URLS
+    url: https://example.org/src
+    url.archive: Too many URLS
+    |}]
+;;
+
+let%expect_test "a malformed checksum list preserves the URL, mirrors and later fields" =
+  show_sources
+    {|opam-version: "2.0"
+url {
+  src: "https://example.org/a.tgz"
+  checksum: ["md5=d41d8cd98f00b204e9800998ecf8427e" "sha256=abc"]
+  mirrors: ["https://mirror.example.org/a.tgz"]
+}
+synopsis: "Still parsed"|};
+  [%expect
+    {|
+    url: https://example.org/a.tgz
+      mirror: https://mirror.example.org/a.tgz
+    synopsis: Still parsed
+    url.checksum: invalid checksum
+    |}]
+;;

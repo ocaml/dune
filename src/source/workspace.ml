@@ -453,7 +453,7 @@ module Tool_group = struct
     >>= function
     | List _ ->
       enter
-        (let+ name = Dune_lang.Package_name.decode
+        (let+ name = Dune_lang.Package_name.decode_opam_compatible
          and+ constraints, executables =
            let+ items =
              repeat

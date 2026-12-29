@@ -106,12 +106,17 @@ end = struct
 
   let load_merlin_file file =
     let lookup = Merlin.Processed.file file in
-    (* We search for an appropriate merlin configuration in the current
-       directory and its parents *)
-    let rec find_closest path first_error = function
+    let seen = ref Path.Build.Set.empty in
+    let rec search dir first_error =
+      if Path.Build.Set.mem !seen dir
+      then Error first_error
+      else (
+        seen := Path.Build.Set.add !seen dir;
+        find_closest dir first_error (get_merlin_files_paths dir))
+    and find_closest path first_error = function
       | [] ->
         (match Path.Build.parent path with
-         | Some parent -> find_closest parent first_error (get_merlin_files_paths parent)
+         | Some parent -> search parent first_error
          | None -> Error first_error)
       | file_path :: files ->
         (* FIXME we are racing against the build system writing these
@@ -123,8 +128,21 @@ end = struct
             | Some config -> Ok config
             | None -> find_closest path first_error files))
     in
-    let path = Path.Build.parent_exn file in
-    match find_closest path None (get_merlin_files_paths path) with
+    (* Prefer the source's own configuration. A copy may be built by a
+       library outside the source's directory and its parents. *)
+    let rec search_copies first_error = function
+      | [] -> Error first_error
+      | dst :: rest ->
+        (match search (Path.Build.parent_exn dst) first_error with
+         | Ok _ as config -> config
+         | Error err -> search_copies err rest)
+    in
+    let result =
+      match search (Path.Build.parent_exn file) None with
+      | Ok _ as config -> config
+      | Error err -> search_copies err (Merlin.Processed.copy_destinations lookup)
+    in
+    match result with
     | Ok config -> config
     | Error (Some msg) -> Merlin_conf.make_error msg
     | Error None ->

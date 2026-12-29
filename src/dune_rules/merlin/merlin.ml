@@ -559,6 +559,11 @@ module Processed = struct
     }
   ;;
 
+  let copy_destinations { original; copies } =
+    let context, _ = Path.Build.extract_build_context_dir_exn original in
+    List.filter (Lazy.force copies) ~f:(Path.Build.is_descendant ~of_:context)
+  ;;
+
   let get_configuration
         { per_file_config; for_; _ }
         ~file:{ original = file; copies }

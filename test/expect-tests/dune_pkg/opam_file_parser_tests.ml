@@ -147,7 +147,7 @@ extra-source "z.tar.gz" {
   checksum: "sha512=cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e"
 }
 extra-source "a.tar.gz" {
-  archive: "http://example.com/a.tar.gz"
+  src: "http://example.com/a.tar.gz"
   checksum: "d41d8cd98f00b204e9800998ecf8427e"
 }
 |}
@@ -161,31 +161,13 @@ extra-source "a.tar.gz" {
      |> String.concat ~sep:",")
     (List.length (OpamFile.OPAM.depexts opam))
     (List.length (OpamFile.OPAM.env opam));
-  (* 3. Legacy opam 1.2 fields: ocaml-version, os, author, descr, depexts v1, build-test, build-doc *)
-  let opam =
-    check_opam_file
-      "depexts-v1-and-compat"
-      {|opam-version: "1.2"
-author: "Legacy Author"
-descr: "Legacy synopsis\n\nLegacy body line 1\nLegacy body line 2"
-ocaml-version: [>= "4.08.0" & < "5.0.0"]
-os: [! "win32"]
-dev-repo: "https://github.com/example/legacy.git"
-build-test: [["make" "test"]]
-build-doc: [["make" "doc"]]
-|}
-  in
-  Printf.printf
-    "legacy: synopsis=%S avail=%s\n"
-    (Option.value (OpamFile.OPAM.synopsis opam) ~default:"")
-    (OpamFilter.to_string (OpamFile.OPAM.available opam));
-  (* 4. Escapes, CRLF line endings, tilde relop, defined pfxop, x-subpath/x-locked *)
+  (* 3. Escapes, CRLF line endings, defined pfxop, x-subpath/x-locked *)
   let opam =
     check_opam_file
       "escapes-and-extensions"
       ("opam-version: \"2.0\"\r\n"
        ^ "synopsis: \"line1\\\r\n  line2 \\n\\t\\r\\b\\\"\\\\\\'\\ \\065\\x42\"\r\n"
-       ^ "depends: [\"a\" {~ \"1.0\" & ?foo:installed & !(>= \"2.0\")}]\r\n"
+       ^ "depends: [\"a\" {>= \"1.0\" & ?foo:installed & !(>= \"2.0\")}]\r\n"
        ^ "x-subpath: \"sub/dir\"\r\n"
        ^ "x-locked: \"locked\"\r\n"
        ^ "url {\r\n  src: \"https://example.com/pkg.tar.gz\"\r\n}\r\n")
@@ -201,7 +183,6 @@ build-doc: [["make" "doc"]]
     {|
     standard: synopsis="Fast, portable, and opinionated build system" deps=ocaml & dune & alcotest & odoc & (foo | bar) avail=arch != "arm32" & (os = "linux" | os = "macos") url=https://github.com/ocaml/dune/releases/download/3.16.0/dune-3.16.0.tbz checksums=2
     kitchen-sink: pkg=kitchen-sink.1.2.3~beta+1 flags=3 extra_sources=a.tar.gz,z.tar.gz depexts=2 env=6
-    legacy: synopsis="Legacy synopsis" avail=os != "win32" & ocaml-version >= "4.08.0" & ocaml-version < "5.0.0"
     escapes: synopsis="line1line2 \n\t\r\b\"\\' AB" subpath=sub/dir avail=opam-version >= "2.1"
     |}]
 ;;
@@ -289,7 +270,7 @@ url {
     unterminated-string: unterminated string
     unterminated-comment: unterminated comment
     bad-escape: illegal escape sequence
-    bad-envop: "=:=" is not a valid environment update operator
+    bad-envop: Parse error
     sentinel items: 2
     v2.1 opam: unsupported or missing file format version; should be 2.0 or older
     url.subpath 2.0: The url.subpath field is not allowed in files with `opam-version` <= 2.0
@@ -378,10 +359,6 @@ patches: ["."]|};
     {|opam-version: "2.0"
 extra-source "" { src: "https://example.com/a" }|};
   test
-    "v1-empty-basename"
-    {|opam-version: "2.0"
-extra-sources: [["https:///" "md5=d41d8cd98f00b204e9800998ecf8427e"]]|};
-  test
     "backslash-patch"
     {|opam-version: "2.0"
 patches: ["dir\\foo.patch"]|};
@@ -397,7 +374,6 @@ patches: ["..\\escape.patch"]|};
     root-subst: OK substs=[.] patches=[] extra=[] errs=[]
     root-patch: OK substs=[] patches=[.] extra=[] errs=[]
     root-extra-source: OK substs=[] patches=[] extra=[.] errs=[]
-    v1-empty-basename: OK substs=[] patches=[] extra=[.] errs=[]
     backslash-patch: OK substs=[] patches=[dir\foo.patch] extra=[] errs=[]
     backslash-escape: OK substs=[] patches=[..\escape.patch] extra=[] errs=[]
     |}]
@@ -597,8 +573,7 @@ let%expect_test
 depexts: []
 setenv: []
 build-env: []
-pin-depends: []
-extra-sources: []|}
+pin-depends: []|}
    with
    | Ok opam ->
      Printf.printf
@@ -983,28 +958,9 @@ let show_sources contents =
     Printf.printf "%s: %s\n" field msg)
 ;;
 
-let%expect_test "legacy extra-sources infer or override the basename" =
-  show_sources
-    {|opam-version: "1.2"
-extra-sources: [
-  ["https://example.org/src/a.tgz" "D41D8CD98F00B204E9800998ECF8427E"]
-  ["https://example.org/patch" {"files/./fix.patch"} "MD5=ABCDEF0123456789abcdef0123456789"]
-]|};
-  [%expect
-    {|
-    a.tgz: https://example.org/src/a.tgz
-      md5=d41d8cd98f00b204e9800998ecf8427e
-    files/fix.patch: https://example.org/patch
-      md5=abcdef0123456789abcdef0123456789
-    |}]
-;;
-
-let%expect_test
-    "extra-source sections supersede the legacy field and compare normalized paths"
-  =
+let%expect_test "extra-source sections compare normalized paths" =
   show_sources
     {|opam-version: "2.0"
-extra-sources: [["https://example.org/old" "md5=d41d8cd98f00b204e9800998ecf8427e"]]
 extra-source "patches/tmp/../fix" { src: "https://example.org/first" }
 extra-source "./patches/fix" { src: "https://example.org/second" }|};
   [%expect
@@ -1027,22 +983,6 @@ extra-source "fix" { src: "https://example.org/fix" }|};
     extra-source: missing URL
     extra-source: path escapes source directory
     extra-source: missing extra-source name
-    |}]
-;;
-
-let%expect_test "src takes precedence over archive in either order" =
-  List.iter
-    [ {|archive: "https://example.org/archive" src: "https://example.org/src"|}
-    ; {|src: "https://example.org/src" archive: "https://example.org/archive"|}
-    ]
-    ~f:(fun fields ->
-      show_sources (Printf.sprintf "opam-version: \"2.0\"\nurl { %s }" fields));
-  [%expect
-    {|
-    url: https://example.org/src
-    url.archive: Too many URLS
-    url: https://example.org/src
-    url.archive: Too many URLS
     |}]
 ;;
 

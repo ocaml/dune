@@ -206,7 +206,7 @@ rule token t = parse
 | '|' { record t lexbuf Or }
 | '=' { record t lexbuf Relop_eq }
 | "!=" { record t lexbuf Relop_neq }
-| ">=" | '~' { record t lexbuf Relop_geq }
+| ">=" { record t lexbuf Relop_geq }
 | '>' { record t lexbuf Relop_gt }
 | "<=" { record t lexbuf Relop_leq }
 | '<' { record t lexbuf Relop_lt }
@@ -217,7 +217,6 @@ rule token t = parse
 | "=+=" { record t lexbuf Envop_eqpluseq }
 | ":=" { record t lexbuf Envop_coloneq }
 | "=:" { record t lexbuf Envop_eqcolon }
-| "=:=" { error t lexbuf "\"=:=\" is not a valid environment update operator" }
 | "true" { record t lexbuf Bool_true }
 | "false" { record t lexbuf Bool_false }
 | '"' | "\"\"\"" {
@@ -432,7 +431,6 @@ let next t =
     | ')' -> set_fast t Rpar pos (pos + 1)
     | '&' -> set_fast t And pos (pos + 1)
     | '|' -> set_fast t Or pos (pos + 1)
-    | '~' -> set_fast t Relop_geq pos (pos + 1)
     | '?' -> set_fast t Pfxop_defined pos (pos + 1)
     | ':' -> two_char_fast t buf len pos '=' Envop_coloneq Colon
     | '(' ->

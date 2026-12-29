@@ -318,7 +318,6 @@ module OPAM = struct
       { t with available })
   ;;
 
-  let v_1_2 = "1.2"
   let v_2_1 = "2.1"
 
   let rec is_flat_disj = function
@@ -333,10 +332,8 @@ module OPAM = struct
     | _ -> false
   ;;
 
-  let cleanup_depopts opam_version depopts =
-    if
-      (opam_version != format_version && Version_compare.compare opam_version v_1_2 < 0)
-      || is_right_disj depopts
+  let cleanup_depopts depopts =
+    if is_right_disj depopts
     then depopts
     else (
       let rec aux acc disjunction =
@@ -362,39 +359,6 @@ module OPAM = struct
           | And (a, b) -> Or (a, b)
           | f -> f)
         conflicts
-  ;;
-
-  let handle_deprecated_available ~ocaml_version ~os t =
-    let add_available available filter =
-      match available with
-      | FBool true -> filter
-      | f -> FAnd (filter, f)
-    in
-    let available = t.available in
-    let available =
-      match ocaml_version with
-      | None -> available
-      | Some ocaml_version ->
-        let var = Dune_lang.Package_variable_name.of_string "ocaml-version" in
-        let mk_atom (op, v) = FOp (FIdent ([], var, None), op, FString v) in
-        let filter = OpamFilter.of_formula mk_atom ocaml_version in
-        add_available available filter
-    in
-    let available =
-      match os with
-      | Empty -> available
-      | os ->
-        let var = Dune_lang.Package_variable_name.os in
-        let mk_atom (eq, name) =
-          FOp
-            ( FIdent ([], var, None)
-            , (if eq then Dune_lang.Relop.Eq else Neq)
-            , FString name )
-        in
-        let filter = OpamFilter.of_formula mk_atom os in
-        add_available available filter
-    in
-    { t with available }
   ;;
 
   let handle_subpath_2_0 x_subpath t =
@@ -430,12 +394,7 @@ module OPAM = struct
     "The url.subpath field is not allowed in files with `opam-version` <= 2.0"
   ;;
 
-  let post_parse ~filename ~ocaml_version ~os ~x_subpath ~x_locked t =
-    let t =
-      if ocaml_version = None && os = Empty
-      then t
-      else handle_deprecated_available ~ocaml_version ~os t
-    in
+  let post_parse ~filename ~x_subpath ~x_locked t =
     if not (check_url_subpath_ok t)
     then bad_format ~pos:(loc_of_filename filename) "%s" url_subpath_errmsg;
     if

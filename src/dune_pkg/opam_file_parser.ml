@@ -394,15 +394,7 @@ let[@inline] bytes_starts_with (buf : bytes) off len (prefix : string) =
   len >= plen && Bytes.equal_string_unchecked buf ~pos:off ~len:plen prefix
 ;;
 
-let[@inline] mk_url_slice
-               backend
-               ~transport
-               ~default_backend
-               (buf : bytes)
-               off
-               len
-               prefix_len
-  : OpamUrl.t
+let[@inline] mk_url_slice ~transport ~backend (buf : bytes) off len prefix_len : OpamUrl.t
   =
   let p_off = off + prefix_len in
   let p_len = len - prefix_len in
@@ -415,54 +407,46 @@ let[@inline] mk_url_slice
     then None
     else Some (Bytes.sub_string_unchecked buf ~pos:(hi + 1) ~len:(off + len - hi - 1))
   in
-  { OpamUrl.transport
-  ; path
-  ; hash
-  ; backend = Option.value backend ~default:default_backend
-  }
+  { OpamUrl.transport; path; hash; backend }
 ;;
 
-let[@inline never] parse_url_slow backend (t : Lexer.t) (buf : bytes) off len : OpamUrl.t =
+let[@inline never] parse_url_slow (t : Lexer.t) (buf : bytes) off len : OpamUrl.t =
   let s = Bytes.sub_string_unchecked buf ~pos:off ~len in
-  try
-    match backend with
-    | None -> OpamUrl.parse ~handle_suffix:false s
-    | Some b -> OpamUrl.parse ~backend:b ~handle_suffix:false s
-  with
+  try OpamUrl.parse ~handle_suffix:false s with
   | Failure msg | Invalid_argument msg | OpamUrl.Parse_error msg -> field_error t msg
 ;;
 
-let parse_url_slice backend (t : Lexer.t) (buf : bytes) off len : OpamUrl.t =
+let parse_url_slice (t : Lexer.t) (buf : bytes) off len : OpamUrl.t =
   let c0 = if len >= 7 then Bytes.unsafe_get buf off else '\000' in
   if c0 = 'h'
   then
     if bytes_starts_with buf off len "https://"
-    then mk_url_slice backend ~transport:"https" ~default_backend:`http buf off len 8
+    then mk_url_slice ~transport:"https" ~backend:`http buf off len 8
     else if bytes_starts_with buf off len "http://"
-    then mk_url_slice backend ~transport:"http" ~default_backend:`http buf off len 7
-    else parse_url_slow backend t buf off len
+    then mk_url_slice ~transport:"http" ~backend:`http buf off len 7
+    else parse_url_slow t buf off len
   else if c0 = 'g' && len >= 10
   then
     if bytes_starts_with buf off len "git+https://"
-    then mk_url_slice backend ~transport:"https" ~default_backend:`git buf off len 12
+    then mk_url_slice ~transport:"https" ~backend:`git buf off len 12
     else if bytes_starts_with buf off len "git+http://"
-    then mk_url_slice backend ~transport:"http" ~default_backend:`git buf off len 11
+    then mk_url_slice ~transport:"http" ~backend:`git buf off len 11
     else if bytes_starts_with buf off len "git+ssh://"
-    then mk_url_slice backend ~transport:"ssh" ~default_backend:`git buf off len 10
+    then mk_url_slice ~transport:"ssh" ~backend:`git buf off len 10
     else if bytes_starts_with buf off len "git+file://"
-    then mk_url_slice backend ~transport:"file" ~default_backend:`git buf off len 11
-    else parse_url_slow backend t buf off len
-  else parse_url_slow backend t buf off len
+    then mk_url_slice ~transport:"file" ~backend:`git buf off len 11
+    else parse_url_slow t buf off len
+  else parse_url_slow t buf off len
 ;;
 
-let parse_url_tok backend (t : Lexer.t) : OpamUrl.t =
+let parse_url_tok (t : Lexer.t) : OpamUrl.t =
   let u =
     match t.kind with
     | String ->
-      parse_url_slice backend t t.raw_buf (t.start_pos + 1) (t.stop_pos - t.start_pos - 2)
+      parse_url_slice t t.raw_buf (t.start_pos + 1) (t.stop_pos - t.start_pos - 2)
     | String_triple | String_slow ->
       let s = Lexer.str_val t in
-      parse_url_slice backend t (Bytes.unsafe_of_string s) 0 (String.length s)
+      parse_url_slice t (Bytes.unsafe_of_string s) 0 (String.length s)
     | _ -> field_error t "expected string"
   in
   Lexer.next t;
@@ -872,8 +856,6 @@ let[@inline] parse_list_depth1 (t : Lexer.t) parse_elem =
   else [ parse_elem t ]
 ;;
 
-let parse_url_elem t = parse_url_tok None t
-
 (* Command parsing *)
 let parse_arg (t : Lexer.t) : OpamFile.arg =
   let simple : OpamFile.simple_arg =
@@ -956,28 +938,12 @@ let skip_section_err (t : Lexer.t) name item_start msg =
 ;;
 
 (* URL section parser *)
-let url_key_names =
-  Array.of_list
-    (String.split_on_char
-       ~sep:' '
-       "src archive http git darcs hg local checksum mirrors subpath")
-;;
-
+let url_key_names = [| "src"; "checksum"; "mirrors"; "subpath" |]
 let url_key_table = Bytes.Keyword_table.create url_key_names
 
-let url_backend_of_key = function
-  | 1 | 2 -> Some `http
-  | 3 -> Some `git
-  | 4 -> Some `darcs
-  | 5 -> Some `hg
-  | 6 -> Some `rsync
-  | _ -> None
-;;
-
-let parse_url_section (t : Lexer.t) ~sec_start =
+let parse_url_section (t : Lexer.t) =
   let seen = ref 0 in
   let chosen_url = ref None in
-  let chosen_prio = ref 7 in
   let checksum = ref [] in
   let mirrors = ref [] in
   let subpath = ref None in
@@ -1016,32 +982,12 @@ let parse_url_section (t : Lexer.t) ~sec_start =
             seen := !seen lor (1 lsl key_id);
             cur_key_id := key_id;
             cur_val_start := val_start;
-            if key_id <= 6
-            then (
-              let u = parse_url_tok (url_backend_of_key key_id) t in
-              let dup_id =
-                if key_id < !chosen_prio
-                then (
-                  let prev = !chosen_prio in
-                  chosen_url := Some u;
-                  chosen_prio := key_id;
-                  prev)
-                else key_id
-              in
-              if dup_id < 7
-              then
-                url_errors
-                := mk_err
-                     t
-                     (Array.unsafe_get url_key_names dup_id)
-                     sec_start
-                     t.stop_pos
-                     "Too many URLS"
-                   :: !url_errors)
-            else if key_id = 7
+            if key_id = 0
+            then chosen_url := Some (parse_url_tok t)
+            else if key_id = 1
             then checksum := parse_list_depth1 t parse_hash_tok
-            else if key_id = 8
-            then mirrors := parse_list_depth1 t parse_url_elem
+            else if key_id = 2
+            then mirrors := parse_list_depth1 t parse_url_tok
             else subpath := Some (expect_string t)))
         else (
           match t.kind with
@@ -1070,8 +1016,8 @@ let parse_url_section (t : Lexer.t) ~sec_start =
       , !url_errors )
 ;;
 
-(* Top-level key classifier: 0..41 known fields, 42=opam-version, 43=url,
-   44=extra-source, 45=x-ext, -1=unknown *)
+(* Top-level key classifier: 0..37 known fields, 38=opam-version, 39=url,
+   40=extra-source, 41=x-ext, -1=unknown *)
 let top_key_names =
   Array.of_list
     (String.split_on_char
@@ -1080,15 +1026,14 @@ let top_key_names =
         homepage doc bug-reports depends depopts conflicts conflict-class available \
         flags setenv build run-test install remove substs patches build-env features \
         messages post-messages depexts libraries syntax dev-repo pin-depends extra-files \
-        configure-style ocaml-version os descr extra-sources build-test build-doc \
-        opam-version url extra-source")
+        configure-style build-test build-doc opam-version url extra-source")
 ;;
 
 let top_key_table = Bytes.Keyword_table.create top_key_names
 
 let[@inline] classify_top_key (buf : bytes) off len =
   if len >= 2 && Bytes.unsafe_get buf off = 'x' && Bytes.unsafe_get buf (off + 1) = '-'
-  then 45
+  then 41
   else Bytes.Keyword_table.find_unchecked top_key_table buf ~pos:off ~len
 ;;
 
@@ -1180,12 +1125,6 @@ let parse_local_path (t : Lexer.t) s =
 let ast_local_path t v = parse_local_path t (ast_string t v)
 let ast_url t v = ast_try t OpamUrl.of_string (ast_string t v)
 
-let ast_hash t v =
-  match Checksum.of_string_opt (ast_string t v) with
-  | Some h -> h
-  | None -> field_error t "invalid checksum"
-;;
-
 let ast_filter (t : Lexer.t) (l : value list) : OpamFilter.t =
   let rec aux (v : value) : OpamFilter.t =
     match v.pelem with
@@ -1238,51 +1177,6 @@ let ast_depexts (t : Lexer.t) (v : value) =
     v
 ;;
 
-let ast_ocaml_version (t : Lexer.t) (v : value) =
-  let ast_compiler_version (v : value) =
-    match v.pelem with
-    | Ident "system" -> "system"
-    | String s -> s
-    | _ -> field_error t "expected compiler-version"
-  in
-  let rec parse_list l =
-    let rec aux (v : value) =
-      match v.pelem with
-      | Prefix_relop (op, x) -> OpamFormula.Atom (op, ast_compiler_version x)
-      | Logop (`And, a, b) -> And (aux a, aux b)
-      | Logop (`Or, a, b) -> Or (aux a, aux b)
-      | Pfxop (`Not, x) ->
-        OpamFormula.neg (fun (op, s) -> Dune_lang.Relop.neg op, s) (aux x)
-      | Group g -> Block (parse_list g)
-      | _ -> field_error t "expected constraint"
-    in
-    OpamFormula.ands (List.map l ~f:aux)
-  in
-  parse_list (ast_list_items (ast_unwrap_list_depth 1 v))
-;;
-
-let ast_os_constraint (t : Lexer.t) (v : value) =
-  let rec parse_list l =
-    let rec aux (v : value) =
-      match v.pelem with
-      | Group g -> OpamFormula.Block (parse_list g)
-      | String s -> Atom (true, s)
-      | Logop (`And, a, b) -> And (aux a, aux b)
-      | Logop (`Or, a, b) -> Or (aux a, aux b)
-      | Pfxop (`Not, x) -> OpamFormula.neg (fun (b, s) -> not b, s) (aux x)
-      | _ -> field_error t "expected os-constraint"
-    in
-    OpamFormula.ors (List.map l ~f:aux)
-  in
-  parse_list (ast_list_items v)
-;;
-
-let synopsis_of_descr s =
-  match String.lsplit2 s ~on:'\n' with
-  | None -> String.trim s
-  | Some (head, _) -> String.trim head
-;;
-
 type opam_state =
   { mutable rare_opam : OpamFile.OPAM.t
   ; mutable seen_lo : int
@@ -1290,13 +1184,10 @@ type opam_state =
   ; mutable opam_version : string option
   ; mutable opam_version_2_1 : bool
   ; mutable synopsis : string option
-  ; mutable descr_synopsis : string option
   ; mutable depends : OpamFilter.filtered_formula
   ; mutable depopts : OpamFilter.filtered_formula
   ; mutable conflicts : OpamFilter.filtered_formula
   ; mutable available : OpamFilter.t
-  ; mutable ocaml_version : (OpamFormula.relop * string) OpamFormula.formula option
-  ; mutable os : (bool * string) OpamFormula.formula
   ; mutable build : OpamFile.command list
   ; mutable install : OpamFile.command list
   ; mutable url : OpamFile.URL.t option
@@ -1312,7 +1203,7 @@ type opam_state =
 let parse_rare_field (t : Lexer.t) (st : opam_state) key_id : unit =
   let opam = st.rare_opam in
   match key_id with
-  | 20 | 22 | 26 | 27 | 28 | 30 | 31 | 34 | 35 | 40 | 41 -> skip_value t
+  | 20 | 22 | 26 | 27 | 28 | 30 | 31 | 34 | 35 | 36 | 37 -> skip_value t
   | _ ->
     let v = parse_value_null_pos t in
     (match key_id with
@@ -1365,39 +1256,6 @@ let parse_rare_field (t : Lexer.t) (st : opam_state) key_id : unit =
                    t
                    (fun a -> ast_try t OpamPackage.of_string (ast_string t a))
                    (ast_url t))
-                v
-          }
-     | 36 -> st.ocaml_version <- Some (ast_ocaml_version t v)
-     | 37 -> st.os <- ast_os_constraint t v
-     | 38 -> st.descr_synopsis <- Some (synopsis_of_descr (ast_string_tr t v))
-     | 39 ->
-       let parse_opt_basename = function
-         | [] -> None
-         | [ x ] -> Some (ast_local_path t x)
-         | _ -> field_error t "expected basename"
-       in
-       st.rare_opam
-       <- { opam with
-            extra_sources =
-              ast_map_list
-                ~depth:2
-                t
-                (fun item ->
-                   let (u, b), h =
-                     ast_pair
-                       t
-                       (fun a ->
-                          let u, bs = ast_option_pair a in
-                          ast_url t u, parse_opt_basename bs)
-                       (ast_hash t)
-                       item
-                   in
-                   let base =
-                     match b with
-                     | Some b -> b
-                     | None -> parse_local_path t (OpamUrl.basename u)
-                   in
-                   base, OpamFile.URL.create ~checksum:[ h ] u)
                 v
           }
      | _ ->
@@ -1497,7 +1355,7 @@ let parse_opam_version_field
 let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_len =
   let sec_name = parse_section_header t in
   match key_id with
-  | 43 ->
+  | 39 ->
     if Option.is_some sec_name
     then
       st.format_errors
@@ -1508,7 +1366,7 @@ let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_
       st.format_errors
       <- skip_section_err t "url" item_start "Duplicate section url" :: st.format_errors
     else (
-      match parse_url_section t ~sec_start:item_start with
+      match parse_url_section t with
       | Error sec_stop ->
         st.format_errors
         <- mk_err t "url" item_start sec_stop "missing URL" :: st.format_errors
@@ -1518,7 +1376,7 @@ let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_
           List.iter errs ~f:(fun (name, bf) ->
             st.format_errors <- ("url." ^ name, bf) :: st.format_errors);
         st.url <- Some url)
-  | 44 ->
+  | 40 ->
     (match sec_name with
      | None ->
        st.format_errors
@@ -1541,7 +1399,7 @@ let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_
                  "Duplicate section extra-source"
                :: st.format_errors
           else (
-            match parse_url_section t ~sec_start:item_start with
+            match parse_url_section t with
             | Error sec_stop ->
               st.format_errors
               <- mk_err t "extra-source" item_start sec_stop "missing URL"
@@ -1563,13 +1421,10 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; opam_version = None
     ; opam_version_2_1 = false
     ; synopsis = None
-    ; descr_synopsis = None
     ; depends = OpamFormula.Empty
     ; depopts = OpamFormula.Empty
     ; conflicts = OpamFormula.Empty
     ; available = OpamFilter.FBool true
-    ; ocaml_version = None
-    ; os = Empty
     ; build = []
     ; install = []
     ; url = None
@@ -1599,7 +1454,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
            then (
              let val_start = t.stop_pos in
              Lexer.next t;
-             if key_id = 45
+             if key_id = 41
              then
                if
                  item_len = 9
@@ -1622,11 +1477,11 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                       :: st.format_errors
                  else st.x_locked <- Some (parse_value_ast t)
                else skip_value t
-             else if key_id = 42
+             else if key_id = 38
              then parse_opam_version_field t st ~is_first ~item_start ~val_start
-             else if key_id < 0 || key_id >= 42 || is_seen st key_id
+             else if key_id < 0 || key_id >= 38 || is_seen st key_id
              then (
-               let is_unknown = key_id < 0 || key_id >= 42 in
+               let is_unknown = key_id < 0 || key_id >= 38 in
                let k =
                  if is_unknown
                  then Bytes.sub_string_unchecked buf ~pos:item_start ~len:item_len
@@ -1697,15 +1552,8 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
       Option.value v_opt ~default:OpamFile.OPAM.format_version
   in
   let base = st.rare_opam in
-  let synopsis =
-    match st.descr_synopsis with
-    | Some _ as s -> s
-    | None -> st.synopsis
-  in
   let depopts =
-    if not (is_seen st 13)
-    then st.depopts
-    else OpamFile.OPAM.cleanup_depopts opam_version st.depopts
+    if not (is_seen st 13) then st.depopts else OpamFile.OPAM.cleanup_depopts st.depopts
   in
   let conflicts =
     if not (is_seen st 14)
@@ -1714,14 +1562,12 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
   in
   let extra_sources =
     match st.extra_sources with
-    | [] -> base.extra_sources
+    | [] -> []
     | [ _ ] as l -> l
     | entries -> List.sort entries ~compare:(fun (x, _) (y, _) -> Path.Local.compare x y)
   in
   OpamFile.OPAM.post_parse
     ~filename
-    ~ocaml_version:st.ocaml_version
-    ~os:st.os
     ~x_subpath:st.x_subpath
     ~x_locked:st.x_locked
     { base with
@@ -1734,7 +1580,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; install = st.install
     ; extra_sources
     ; url = st.url
-    ; synopsis
+    ; synopsis = st.synopsis
     ; format_errors = st.format_errors
     }
 ;;

@@ -379,14 +379,6 @@ let partial_eval env flt =
   | f -> escape_strings f
 ;;
 
-let rec of_formula atom_f = function
-  | Empty -> FBool true
-  | Atom at -> atom_f at
-  | Block f -> of_formula atom_f f
-  | And (a, b) -> FAnd (of_formula atom_f a, of_formula atom_f b)
-  | Or (a, b) -> FOr (of_formula atom_f a, of_formula atom_f b)
-;;
-
 let filter_constraints ?default env filtered_constraint =
   OpamFormula.partial_eval
     (function

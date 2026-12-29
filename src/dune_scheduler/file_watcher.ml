@@ -107,7 +107,20 @@ module Sync = struct
       Fpath.unlink_no_err (sync_path sync.id ~retries:old_retries)
     ;;
 
-    let retry_all t = Mutex.protect t.mutex (fun () -> Table.iter t.table ~f:retry_locked)
+    let retry_all t =
+      Mutex.protect t.mutex (fun () ->
+        Table.values t.table
+        |> List.filter_map ~f:(fun sync ->
+          match retry_locked sync with
+          | () -> None
+          | exception exn ->
+            let exn = Exn_with_backtrace.capture exn in
+            let retries = sync.retries in
+            Table.remove t.table sync.id;
+            Fpath.unlink_no_err (sync_path sync.id ~retries);
+            Fpath.unlink_no_err (sync_path sync.id ~retries:(retries + 1));
+            Some (sync, exn)))
+    ;;
 
     let retry_expired t sync =
       Mutex.protect t.mutex (fun () ->
@@ -642,7 +655,13 @@ let dispatch_backend_events ~sync_table events backend_events =
   let rec loop file_events = function
     | [] -> send_file_events file_events
     | Filesystem_event Queue_overflow :: backend_events ->
-      Sync.Table.retry_all sync_table;
+      let failed = Sync.Table.retry_all sync_table in
+      List.iter failed ~f:(fun ((sync : Sync.t), exn) ->
+        (match
+           Thread_safe_channel.write_fill events (Fiber.Fill (sync.ivar, Error exn))
+         with
+         | `Ok -> ()
+         | `Closed -> ()));
       loop (Queue_overflow :: file_events) backend_events
     | Filesystem_event event :: backend_events ->
       loop (event :: file_events) backend_events
@@ -785,19 +804,13 @@ let%expect_test "overflow recovery reports failed sync marker write" =
   Exn.protect
     ~finally:(fun () -> Unix.rmdir blocked)
     ~f:(fun () ->
-      (match Table.retry_all pending with
-       | () -> print_endline "handled"
-       | exception Unix.Unix_error _ -> print_endline "exception escaped");
-      sync.deadline <- Time.now ();
-      match Table.retry_expired pending sync with
-      | Error _ -> print_endline "timeout retry returned the error"
-      | Ok _ -> print_endline "unexpected success");
-  ignore (Table.consume_event pending (sync_path sync.id ~retries:0));
+      match Table.retry_all pending with
+      | [ _ ] -> print_endline "handled"
+      | [] -> print_endline "unexpected success"
+      | _ :: _ :: _ -> print_endline "unexpected failures");
+  assert (Table.retry_expired pending sync = Ok `Finished);
   assert (not (Sys.file_exists (sync_path sync.id ~retries:0)));
-  [%expect
-    {|
-    exception escaped
-    timeout retry returned the error |}]
+  [%expect {| handled |}]
 ;;
 
 let spawn_external_watcher ~backend ~watch_exclusions =

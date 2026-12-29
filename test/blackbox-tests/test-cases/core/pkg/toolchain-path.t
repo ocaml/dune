@@ -9,6 +9,7 @@ and linker of Visual Studio.
   $ mkdir toolchain
   $ printf '#!/bin/sh\n' > toolchain/assembler
   $ chmod +x toolchain/assembler
+  $ cp toolchain/assembler toolchain/assembler.exe
   $ make_lockpkg toolchain <<EOF
   > (version 0.0.1)
   > (source (copy $(native_pwd)/toolchain))
@@ -56,3 +57,16 @@ CR: It doesn't. It only gets the other exported variables.
   project: no assembler
   project: no internal
   project: include
+
+Dune should also find it when it looks for a program itself, as it does for the C
+compiler. On Windows, it looks for assembler.exe.
+
+CR: It doesn't.
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (alias available)
+  >  (action (echo "%{bin-available:assembler}\n")))
+  > EOF
+  $ dune build @available
+  false

@@ -371,7 +371,8 @@ let ocamlformat_version () =
 
 (* The tool group of a builtin dev tool, when the workspace does not declare
    one with the same name. Dev tools that must be built with the project's
-   compiler inherit the default context. *)
+   compiler inherit the default context. The others are solved on their own, from
+   the repositories of the project. *)
 let builtin_tool_group (workspace : Workspace.t) ~ocamlformat_version dev_tool =
   let name = Dev_tool.tool_name dev_tool in
   let constraint_ =
@@ -392,7 +393,14 @@ let builtin_tool_group (workspace : Workspace.t) ~ocamlformat_version dev_tool =
       (match Dev_tool.needs_to_build_with_same_compiler_as_project dev_tool with
        | true ->
          Inherit { context = Loc.none, Context_name.default; shared_packages = None }
-       | false -> Lock_dir (Workspace.builtin_tool_lock_dir workspace name))
+       | false ->
+         let { Workspace.Lock_dir.repositories; _ } =
+           Workspace.lock_dir workspace (Path.source default_source_path)
+         in
+         Lock_dir
+           { (Workspace.default_lock_dir workspace default_source_path) with
+             repositories
+           })
   }
 ;;
 
@@ -459,7 +467,7 @@ let lock_dirs_of_workspace (workspace : Workspace.t) =
         let+ path = select_lock_dir selection in
         Some path)
   in
-  match lock_dirs_from_ctx, Workspace.project_lock_dirs workspace with
+  match lock_dirs_from_ctx, workspace.lock_dirs with
   | [], [] -> Set.singleton default_source_path
   | lock_dirs_from_ctx, lock_dirs_from_toplevel ->
     let lock_paths_from_toplevel =

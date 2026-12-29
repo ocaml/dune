@@ -3,11 +3,6 @@ Test that the ocamllsp dev tool can see the ocamlformat dev tool.
   $ mkrepo
   $ mk_ocaml 5.2.0
   $ setup_ocamllsp_workspace
-  $ cat >> dune-workspace <<EOF
-  > (lock_dir
-  >  (path "_build/.dev-tools.locks/ocamlformat")
-  >  (repositories mock))
-  > EOF
 
 Make a fake ocamllsp package that invokes ocamlformat:
   $ mkpkg ocaml-lsp-server <<EOF

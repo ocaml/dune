@@ -55,15 +55,8 @@ removed from its dependency closure.
   > ]
   > EOF
 
-  $ ocamllsp_lock_dir="_build/.dev-tools.locks/ocaml-lsp-server"
   $ cat >dune-workspace <<EOF
   > (lang dune 3.20)
-  > (lock_dir
-  >  (path "$dev_tool_lock_dir")
-  >  (repositories mock))
-  > (lock_dir
-  >  (path "$ocamllsp_lock_dir")
-  >  (repositories mock))
   > (lock_dir
   >  (repositories mock))
   > (repository

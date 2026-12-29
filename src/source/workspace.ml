@@ -1227,26 +1227,7 @@ let hash
     , List.hash Tool_group.hash tool_groups )
 ;;
 
-let builtin_tool_locks_basename = ".dev-tools.locks"
-
-(* These paths only identify the stanza: the lock directories of tools are
-   targets. They are compared as absolute paths because the build directory may
-   be given as one. *)
-let configures_builtin_tool { Lock_dir.path; _ } =
-  match Path.Source.parent path with
-  | None -> false
-  | Some parent ->
-    String.equal
-      (Path.to_absolute_filename (Path.source parent))
-      (Path.to_absolute_filename
-         (Path.relative Path.build_dir builtin_tool_locks_basename))
-;;
-
-let project_lock_dirs t =
-  List.filter t.lock_dirs ~f:(fun lock_dir -> not (configures_builtin_tool lock_dir))
-;;
-
-let pkg_enabled ({ config; _ } as t) =
+let pkg_enabled { config; lock_dirs; _ } =
   match config.pkg_enabled with
   | Set (_, `Enabled) -> true
   | Set (_, `Disabled) -> false
@@ -1255,8 +1236,7 @@ let pkg_enabled ({ config; _ } as t) =
        directories in the source tree. *)
     let exists path = Fpath.exists (Path.Source.to_string path) in
     exists Path.Source.(relative root "dune.lock")
-    || List.exists (project_lock_dirs t) ~f:(fun (lock_dir : Lock_dir.t) ->
-      exists lock_dir.path)
+    || List.exists lock_dirs ~f:(fun (lock_dir : Lock_dir.t) -> exists lock_dir.path)
 ;;
 
 let source_path_of_lock_dir_path path =
@@ -1298,19 +1278,6 @@ let lock_dir t path =
   match find_lock_dir t path with
   | Some lock_dir -> lock_dir
   | None -> default_lock_dir t (source_path_of_lock_dir_path path)
-;;
-
-let builtin_tool_lock_dir t name =
-  let name = Dune_pkg.Tool_name.to_string name in
-  match
-    List.find t.lock_dirs ~f:(fun lock_dir ->
-      configures_builtin_tool lock_dir
-      && String.equal (Path.Source.basename lock_dir.path |> Filename.to_string) name)
-  with
-  | Some lock_dir -> lock_dir
-  | None ->
-    Path.Source.L.relative Path.Source.root [ builtin_tool_locks_basename; name ]
-    |> default_lock_dir t
 ;;
 
 module Clflags = struct
@@ -1467,6 +1434,17 @@ let check_no_default_repo_redefinition user_defined_repos =
             "Repository %S is a default repository and cannot be redefined."
             (Repository.Name.to_string name)
         ]))
+;;
+
+let check_no_dev_tool_lock_dirs lock_dirs =
+  List.iter lock_dirs ~f:(fun { Lock_dir.path; loc; _ } ->
+    match Path.Source.explode path |> Filename.L.to_string |> List.rev with
+    | _ :: ".dev-tools.locks" :: _ ->
+      User_error.raise
+        ~loc
+        [ Pp.text "The lock directories of developer tools cannot be configured." ]
+        ~hints:[ Pp.text "Declare the tool with a (tool_group ...) stanza instead." ]
+    | _ -> ())
 ;;
 
 let check_lock_dirs_no_dupes lock_dirs =
@@ -1703,6 +1681,7 @@ let step1 ~lang_version clflags =
            then Some Context_name.default
            else None
        in
+       check_no_dev_tool_lock_dirs lock_dirs;
        check_lock_dirs_no_dupes lock_dirs;
        check_no_duplicate_tool_group_names tool_groups;
        check_no_duplicate_tools tool_groups;

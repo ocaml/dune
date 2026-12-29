@@ -10,9 +10,6 @@ formatting even when the source, configuration and executable are unchanged.
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))
   > (lock_dir
-  >  (path "$dev_tool_lock_dir")
-  >  (repositories mock))
-  > (lock_dir
   >  (repositories mock))
   > EOF
   $ mkpkg ocamlformat 0.26.2 <<'EOF'

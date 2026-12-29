@@ -190,5 +190,5 @@ For the fish shell:
 See Also
 --------
 
-- :doc:`/howto/customize-dev-tools-lock-directories` for customizing the lock
-  directory configuration of developer tools.
+- :doc:`/howto/customize-dev-tools-lock-directories` for customizing
+  developer tools.

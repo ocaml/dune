@@ -220,13 +220,9 @@ val find_lock_dir : t -> Path.t -> Lock_dir.t option
     configuration when there is none. *)
 val lock_dir : t -> Path.t -> Lock_dir.t
 
-(** The "lock_dir" stanzas, except the ones configuring builtin dev tools. *)
-val project_lock_dirs : t -> Lock_dir.t list
-
-(** The configuration for locking the builtin dev tool with the given name: the
-    "lock_dir" stanza whose path is [<build-dir>/.dev-tools.locks/<name>], or
-    the default configuration when there is none. *)
-val builtin_tool_lock_dir : t -> Dune_pkg.Tool_name.t -> Lock_dir.t
+(** The configuration of a lock directory at the given path that has no
+    "lock_dir" stanza. *)
+val default_lock_dir : t -> Path.Source.t -> Lock_dir.t
 
 val default_repositories : Dune_pkg.Pkg_workspace.Repository.t list
 

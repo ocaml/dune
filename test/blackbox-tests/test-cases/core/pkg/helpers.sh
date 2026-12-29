@@ -494,12 +494,8 @@ create_mock_repo_with_doc_workspace() {
 }
 
 setup_dev_tool_workspace() {
-  : "${dev_tool_lock_dir:?}"
   cat > dune-workspace <<- EOF
 	(lang dune 3.26)
-	(lock_dir
-	 (path "${dev_tool_lock_dir}")
-	 (repositories mock))
 	(lock_dir
 	 (repositories mock))
 	(repository

@@ -10,15 +10,7 @@ Set up some ocamlformat that we want to install.
   > version = ${ocamlformat_version}
   > EOF
 
-Override the build directory that we want to build in. We do this by replacing
-the build directory in `$dev_tool_lock_dir` with our custom build directory.
-
-  $ default_build_dir="_build"
   $ custom_build_dir="_other_build"
-  $ dev_tool_lock_dir=$(echo "${dev_tool_lock_dir}" | dune_cmd subst "^$default_build_dir" "$custom_build_dir")
-
-Create a configuration with this custom build directory
-
   $ make_project_with_dev_tool_lockdir
   $ enable_pkg
 
@@ -26,9 +18,8 @@ Install our fake ocamlformat, making sure to override the build directory.
 
   $ dune tools install ocamlformat --build-dir="${custom_build_dir}"
 
-This should've worked and picked up our ocamlformat using the lock dir
-configuration from the dune-workspace. But also, we should now have a lock dir
-in our custom build dir only.
+This should've worked and picked up our ocamlformat from the repositories of the
+project. But also, we should now have a lock dir in our custom build dir only.
 
   $ test -e "$(tool_lock_dir ocamlformat "$custom_build_dir")"/lock.dune
   $ test -e "$(tool_lock_dir ocamlformat)"

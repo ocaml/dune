@@ -91,6 +91,7 @@ and t =
   ; builder : builder
   ; which_narrowed_to_packages :
       packages:Package.Name.Selection.t -> Filename.t -> Path.t option Memo.t
+  ; which_path : Path.t list Memo.Lazy.t
   }
 
 let default_target_exec ~target_exec toolchain =
@@ -217,7 +218,10 @@ let which_narrowed_to_packages t ~packages fname =
   t.which_narrowed_to_packages ~packages fname
 ;;
 
-let which_in_path t fname = Which.which ~path:t.builder.path fname
+let which_in_path t fname =
+  let* path = Memo.Lazy.force t.which_path in
+  Which.which ~path fname
+;;
 
 let which t fname =
   which_narrowed_to_packages t ~packages:Package.Name.Selection.All fname
@@ -572,6 +576,13 @@ let create (builder : Builder.t) ~(kind : Kind.t) =
   ; default_ocamlpath
   ; build_context = Build_context.create ~name:builder.name
   ; which_narrowed_to_packages
+  ; which_path =
+      (match kind with
+       | Default | Opam _ -> Memo.Lazy.of_val builder.path
+       | Lock ->
+         Memo.lazy_ ~name:"context-which-path" (fun () ->
+           let+ exported_paths = Pkg_rules.compiler_exported_paths builder.name in
+           exported_paths @ builder.path))
   }
 ;;
 

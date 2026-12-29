@@ -46,9 +46,15 @@ val bin_paths_for_packages
   -> Context_name.t
   -> Path.t list Memo.t
 
+(** [compiler_exported_paths context] are the directories that the compiler
+    package of the lock directory of [context] and its dependencies export in
+    [PATH], such as the ones with the assembler and linker of Visual Studio. *)
+val compiler_exported_paths : Context_name.t -> Path.t list Memo.t
+
 (** [compiler_bin_paths context] are the bin directories of the compiler package
     of the lock directory of [context] and of the compiler packages that it
-    depends on. *)
+    depends on, followed by [compiler_exported_paths context]. The programs that
+    its other dependencies install aren't included. *)
 val compiler_bin_paths : Context_name.t -> Path.t list Memo.t
 
 (** [tool_binaries name ~packages] are the binaries installed by [packages] in

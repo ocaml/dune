@@ -2410,7 +2410,7 @@ let bin_paths_for_packages ~packages context =
   Env_path.path env
 ;;
 
-let compiler_bin_paths context =
+let compiler_closure context =
   lock_dir_active context
   >>= function
   | false -> Memo.return []
@@ -2419,15 +2419,34 @@ let compiler_bin_paths context =
     (match lock_dir.ocaml with
      | None -> Memo.return []
      | Some ocaml ->
-       let* pkg = resolve_pkg_dep context ocaml in
-       let compiler_deps =
-         Pkg.deps_closure pkg
-         |> List.filter ~f:(fun (pkg : Pkg.t) ->
-           Dune_pkg.Dev_tool.is_compiler_package pkg.info.name)
-       in
-       Pkg.build_env_of_deps (compiler_deps @ [ pkg ])
-       >>| Value_list_env.to_env
-       >>| Env_path.path)
+       let+ pkg = resolve_pkg_dep context ocaml in
+       Pkg.deps_closure pkg @ [ pkg ])
+;;
+
+let compiler_exported_paths context =
+  let* pkgs = compiler_closure context in
+  let+ exported_envs =
+    Memo.parallel_map pkgs ~f:(fun (pkg : Pkg.t) -> Memo.Lazy.force pkg.exported_env)
+  in
+  List.concat exported_envs
+  |> List.fold_left ~init:Env.Map.empty ~f:Env_update.set
+  |> Value_list_env.to_env
+  |> Env_path.path
+;;
+
+let compiler_bin_paths context =
+  let+ pkgs = compiler_closure context
+  and+ exported_paths = compiler_exported_paths context in
+  let bin_paths =
+    match List.rev pkgs with
+    | [] -> []
+    | compiler :: deps ->
+      compiler
+      :: List.filter deps ~f:(fun (pkg : Pkg.t) ->
+        Dune_pkg.Dev_tool.is_compiler_package pkg.info.name)
+      |> List.map ~f:(fun pkg -> (Pkg.install_roots pkg).bin)
+  in
+  bin_paths @ exported_paths
 ;;
 
 let find_package ctx pkg =

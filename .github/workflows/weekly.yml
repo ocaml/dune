@@ -95,9 +95,39 @@ jobs:
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
+  # A 32-bit OCaml 4.14 on Linux.
+  linux-32bit:
+    name: Build with a 32-bit OCaml
+    needs: first-failure
+    # The retry only runs the jobs that failed: keep the name in sync.
+    if: >-
+      ${{ !cancelled()
+      && (needs.first-failure.result == 'skipped'
+      || contains(fromJSON(needs.first-failure.outputs.failed || '[]'),
+      'Build with a 32-bit OCaml')) }}
+    # Pinned to 24.04: on the ubuntu-latest 26.04 image, setup-ocaml fails to
+    # install musl-tools.
+    runs-on: ubuntu-24.04
+    env:
+      APT_UPDATE: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refresh the apt package listing
+        run: bash ci/opam-ci.sh prepare
+      # No cache: prune-caches.sh would delete it between two runs.
+      - name: Use OCaml 4.14.5 (32-bit)
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "ocaml-variants.4.14.5+options,ocaml-option-32bit"
+          cache: false
+      - name: Build Dune
+        run: opam exec -- make release
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
+
   report:
     name: Report the failure
-    needs: [first-failure, cygwin, msvc-clang-cl]
+    needs: [first-failure, cygwin, msvc-clang-cl, linux-32bit]
     if: ${{ failure() && needs.first-failure.outputs.run != '' }}
     runs-on: ubuntu-latest
     permissions:

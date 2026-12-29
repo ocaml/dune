@@ -6,8 +6,8 @@
 #        ci/opam-ci.sh test
 #
 # The steps of the opam build job of .github/workflows/workflow.yml.in, in
-# the order the job runs them. .github/workflows/weekly.yml only runs
-# prepare:
+# the order the job runs them, after prepare, which only the jobs of
+# .github/workflows/weekly.yml run:
 #
 #   prepare  Before setup-ocaml: refresh the apt package listing if
 #            APT_UPDATE is true, and select MSVC_CC as the C compiler of the

@@ -1,5 +1,5 @@
-A stale dev-tool lock directory can describe a different dependency closure for
-the same compiler version as the project.
+The lock directories of dev tools follow the dependency closure of the compiler
+even when its version does not change.
 
 Use the shape of the relocatable compiler overlay: ocaml-base-compiler depends
 on ocaml-compiler, which depends on relocatable-compiler. The latter performs
@@ -113,12 +113,12 @@ An ordinary helper selected identically by both tools is private too.
   $ stale_target=$(dependency_target ocamllsp old-compiler-dependency)
   $ test -d "$stale_target"
   $ grep -q old-compiler-dependency \
-  >   "$dev_tool_lock_dir"/relocatable-compiler*.pkg
+  >   "$(tool_lock_dir merlin)"/relocatable-compiler*.pkg
   $ grep -q old-compiler-dependency \
-  >   "$ocamllsp_lock_dir"/relocatable-compiler*.pkg
+  >   "$(tool_lock_dir ocaml-lsp-server)"/relocatable-compiler*.pkg
 
-Keep both dev-tool lock directories stale while changing the relocatable
-compiler's closure without changing the project compiler's name or version.
+Change the relocatable compiler's closure without changing the project
+compiler's name or version.
 Regenerate the project lock and remove the stale dependency's installed target
 so that a later attempt to build it is observable.
 
@@ -140,18 +140,20 @@ so that a later attempt to build it is observable.
   >   dune.lock/relocatable-compiler*.pkg
   $ dune build >/dev/null 2>&1
 
-Delete and relock only Merlin. Ocamllsp's lock directory still contains the old
-compiler, but Merlin must use the dependency from its new lock.
+Both tools are locked again, with the new dependency.
 
-  $ rm -rf "$dev_tool_lock_dir"
   $ dune tools exec ocamlmerlin >merlin-output 2>&1
-  $ grep -q new-compiler-dependency \
-  >   "$dev_tool_lock_dir"/relocatable-compiler*.pkg
-  $ grep -q old-compiler-dependency \
-  >   "$ocamllsp_lock_dir"/relocatable-compiler*.pkg
+  $ dune tools exec ocamllsp >lsp-output 2>&1
+  $ for tool in merlin ocaml-lsp-server; do
+  >   grep -l old-compiler-dependency \
+  >     "$(tool_lock_dir $tool)"/relocatable-compiler*.pkg
+  >   grep -q new-compiler-dependency \
+  >     "$(tool_lock_dir $tool)"/relocatable-compiler*.pkg || echo stale
+  > done
   $ dependency_target ocamlmerlin new-compiler-dependency >/dev/null
+  $ dependency_target ocamllsp new-compiler-dependency >/dev/null
 
-The project package set does not include the stale tool's dependency.
+Nothing builds the old dependency any more.
 
   $ dune build @pkg-install >output 2>&1
   $ grep "building old compiler dependency" output

@@ -17,6 +17,9 @@ let universe_install_path name =
   Path.Build.relative (Lazy.force install_path_base) (Dune_pkg.Tool_name.to_string name)
 ;;
 
+let sources_dir name = Path.Build.relative (universe_install_path name) ".fetch"
+let installed_marker name = Path.Build.relative (universe_install_path name) ".installed"
+
 let package_target_dir name package =
   Path.Build.L.relative
     (universe_install_path name)

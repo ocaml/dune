@@ -33,7 +33,7 @@ Set up the project to be able to use ocamlformat:
   > version = ${OCAMLFORMAT_VERSION}
   > EOF
 
-We have no lock dir for ocamlformat, it should use the one from path
+Package management is not enabled, it should use the one from path
 
   $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
@@ -43,8 +43,6 @@ We have no lock dir for ocamlformat, it should use the one from path
 Installing ocamlformat via `dune tools install` should work:
 
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
 
 Formatting should use the locked ocamlformat with the feature flag enabled:
 
@@ -57,8 +55,16 @@ Formatting should use the locked ocamlformat with the feature flag enabled:
   +formatted with version 0.26.2
   [1]
 
-It should also use the locked dev tool when the feature flag is not passed:
+Installing ocamlformat does not make other commands use it:
 
+  $ dune fmt --preview
+  File "foo.ml", line 1, characters 0-0:
+  ocamlformat from PATH, not pkg
+  [1]
+
+It should also use the locked dev tool when package management is enabled:
+
+  $ enable_pkg
   $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
@@ -66,12 +72,4 @@ It should also use the locked dev tool when the feature flag is not passed:
   @@ -1 +1 @@
   -let () = print_endline "Hello, world"
   +formatted with version 0.26.2
-  [1]
-
-It should use the ocamlformat from PATH when the lock dir is deleted:
-
-  $ rm -r "${dev_tool_lock_dir}"
-  $ dune fmt --preview
-  File "foo.ml", line 1, characters 0-0:
-  ocamlformat from PATH, not pkg
   [1]

@@ -31,10 +31,6 @@ module Lock_dir : sig
   val equal : t -> t -> bool
   val to_dyn : t -> Dyn.t
 
-  (** The location of the lock directory on disk. Tool lock directories are
-      under the build directory, outside the source tree. *)
-  val path : t -> Path.t
-
   (** [combined_solver_env t ~dune_version ~current_system] combines
       [current_system] with the solver environment set by the lock directory
       [t], if any. See [Dune_pkg.Solver_env.combine]. *)
@@ -223,6 +219,14 @@ val find_lock_dir : t -> Path.t -> Lock_dir.t option
 (** [lock_dir t path] is the "lock_dir" stanza for [path], or the default
     configuration when there is none. *)
 val lock_dir : t -> Path.t -> Lock_dir.t
+
+(** The "lock_dir" stanzas, except the ones configuring builtin dev tools. *)
+val project_lock_dirs : t -> Lock_dir.t list
+
+(** The configuration for locking the builtin dev tool with the given name: the
+    "lock_dir" stanza whose path is [<build-dir>/.dev-tools.locks/<name>], or
+    the default configuration when there is none. *)
+val builtin_tool_lock_dir : t -> Dune_pkg.Tool_name.t -> Lock_dir.t
 
 val default_repositories : Dune_pkg.Pkg_workspace.Repository.t list
 

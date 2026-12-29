@@ -21,14 +21,6 @@ let ocamlformat_flag = function
   | Intf -> "--intf"
 ;;
 
-let ocamlformat_dev_tool_lock_dir_exists () =
-  match Config.get Compile_time.lock_dev_tools with
-  | `Enabled -> Memo.return true
-  | `Disabled ->
-    Lock_dir.dev_tool_external_lock_dir Ocamlformat
-    >>= fun path -> Fs_memo.dir_exists (Path.Outside_build_dir.External path)
-;;
-
 let ocamlformat_config_deps ~dir =
   let names = [ ".ocamlformat"; ".ocamlformat-ignore"; ".ocamlformat-enable" ] in
   subdirs_until_root dir
@@ -114,10 +106,9 @@ let ocamlformat_action ~expander ~dir ~source ~target kind =
     Action.chdir cwd (Action.run program args)
     |> Action.Full.make ~sandbox:Sandbox_config.needs_sandboxing
   in
-  let* ocamlformat_is_locked =
-    Action_builder.of_memo (ocamlformat_dev_tool_lock_dir_exists ())
+  let* use_dev_tool = Action_builder.of_memo (Lock_dir.use_dev_tool Ocamlformat)
   and* () = ocamlformat_config_deps ~dir:(Path.Build.parent_exn source) in
-  if ocamlformat_is_locked
+  if use_dev_tool
   then
     let* path = Action_builder.of_memo (Pkg_dev_tool.exe_path Ocamlformat) in
     let path = Path.build path in

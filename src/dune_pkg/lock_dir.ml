@@ -528,21 +528,16 @@ let in_source_tree path =
      | "default" :: ".lock" :: components ->
        Path.Source.L.relative Path.Source.root components
      | source_components ->
-       (match Path.Build.explode b |> Filename.L.to_string with
-        | (".dev-tools.locks" as prefix) :: dev_tool :: components ->
-          let build_as_source =
-            Path.build_dir |> Path.to_string |> Path.Source.of_string
-          in
-          Path.Source.L.relative build_as_source (prefix :: dev_tool :: components)
-        | build_components ->
-          Code_error.raise
-            "Unexpected location of lock directory in build directory"
-            [ "path", Path.Build.to_dyn b
-            ; "in_source", Path.Source.to_dyn in_source
-            ; "source_components", Dyn.(list string) source_components
-            ; "build_components", Dyn.(list string) build_components
-            ]))
-  | External e -> Workspace.dev_tool_path_to_source_dir e
+       Code_error.raise
+         "Unexpected location of lock directory in build directory"
+         [ "path", Path.Build.to_dyn b
+         ; "in_source", Path.Source.to_dyn in_source
+         ; "source_components", Dyn.(list string) source_components
+         ])
+  | External e ->
+    Code_error.raise
+      "Unexpected external lock directory"
+      [ "path", Path.External.to_dyn e ]
 ;;
 
 let package_basename package_name maybe_package_version =
@@ -1398,16 +1393,7 @@ module Write_disk = struct
   let safely_remove_lock_dir_if_exists_thunk path =
     match check_existing_lock_dir path with
     | Ok `Non_existant -> Fun.const ()
-    | Ok `Is_existing_lock_dir ->
-      fun () ->
-        let path =
-          match path with
-          | In_source_tree _ | In_build_dir _ -> path
-          | External e ->
-            (* it might be a dev-tool path, try to convert *)
-            Workspace.dev_tool_path_to_source_dir e |> Path.source
-        in
-        Path.rm_rf path
+    | Ok `Is_existing_lock_dir -> fun () -> Path.rm_rf path
     | Error e -> raise_user_error_on_check_existance path e
   ;;
 
@@ -1763,13 +1749,23 @@ let compute_missing_checksums t ~pinned_packages =
   { t with packages }
 ;;
 
+let is_in_tool_lock_dir path =
+  match Path.as_in_build_dir path with
+  | None -> false
+  | Some path ->
+    (match Path.Build.explode path with
+     | _ :: _ :: dir :: _ -> Filename.equal dir Filename.dev_tool_locks_dir_basename
+     | _ -> false)
+;;
+
 let loc_in_source_tree loc =
   loc
   |> Loc.map_pos ~f:(fun ({ pos_fname; _ } as pos) ->
-    let path = Path.of_string pos_fname in
-    let new_path = in_source_tree path in
-    let pos_fname = Path.Source.to_string new_path in
-    { pos with pos_fname })
+    let path = Path.of_string pos_fname |> Path.Expert.try_localize_external in
+    (* Tool lock directories have no counterpart in the source tree. *)
+    if is_in_tool_lock_dir path
+    then pos
+    else { pos with pos_fname = Path.Source.to_string (in_source_tree path) })
 ;;
 
 let check_if_solved_for_platform ({ solved_for_platforms; _ } : t) ~platform =

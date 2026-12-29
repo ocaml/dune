@@ -7,19 +7,14 @@ val get_with_path : Context_name.t -> (Path.t * t, User_message.t) result Memo.t
 val get : Context_name.t -> (t, User_message.t) result Memo.t
 val get_exn : Context_name.t -> t Memo.t
 
-(** The lock dir of the tool with the given name. User error if it is a tool
-    group whose lock dir is not in sync with the group. *)
+(** The lock dir of the tool with the given name, solving it if needed. *)
 val of_tool : Dune_pkg.Tool_name.t -> t Memo.t
 
-(** [tool_group_package group] is the local package package for a tool group.
+(** [tool_group_package group] is the local package for a tool group.
 
     It depends on the group's tools and on the packages it inherits from a
     context. *)
 val tool_group_package : Workspace.Tool_group.t -> Dune_pkg.Local_package.t Memo.t
-
-(** [tool_group_up_to_date gorup lockdir] is whether [lockdir] state is in sync
-    with [group]. *)
-val tool_group_up_to_date : Workspace.Tool_group.t -> t -> bool Memo.t
 
 (** [tool_group_tools group] are the tools of [group] that the solver selected
     for the current platform. *)
@@ -27,6 +22,13 @@ val tool_group_tools : Workspace.Tool_group.t -> Package.Name.t list Memo.t
 
 (** The tool groups of the workspace, including the builtins. *)
 val tool_groups : unit -> Workspace.Tool_group.t list Memo.t
+
+(** [find_executable groups exe] is the tool group among [groups] and the
+    package in it that provide the executable [exe], if any. *)
+val find_executable
+  :  Workspace.Tool_group.t list
+  -> string
+  -> (Workspace.Tool_group.t * Package.Name.t) option
 
 (** [tool_of_executable_opt exe] is the tool group and the package in it that
     provide the executable [exe], if any. *)
@@ -45,19 +47,15 @@ val context : Build_context.t
 (** The default path where the lock dir will be written to manually *)
 val default_source_path : Path.Source.t
 
-(** The directory containing the lock directories of all tools. *)
-val tool_external_lock_dirs_root : unit -> Path.External.t
+(** The directory whose subdirectories are the lock directories of the tools. *)
+val tool_lock_dirs_root : Path.Build.t
 
-(** The location outside the build system where the lock dir of the tool with
-    the given name is written *)
-val tool_external_lock_dir : Dune_pkg.Tool_name.t -> Path.External.t
+(** The lock directory of the tool with the given name. *)
+val tool_lock_dir : Dune_pkg.Tool_name.t -> Path.Build.t
 
-(** The lock dir of the tool group providing a builtin dev tool. *)
-val dev_tool_external_lock_dir : Dune_pkg.Dev_tool.t -> Path.External.t Memo.t
-
-(** The names of the tools that can be locked and built: the builtin dev tools
-    and the tool groups declared in the workspace *)
-val tool_names : unit -> Dune_pkg.Tool_name.Set.t Memo.t
+(** Whether commands and rules running the given dev tool must use the one Dune
+    locks and builds, rather than the one in PATH. *)
+val use_dev_tool : Dune_pkg.Dev_tool.t -> bool Memo.t
 
 (** Returns the lock directories present in the given workspace. *)
 val lock_dirs_of_workspace : Workspace.t -> Path.Source.Set.t Memo.t

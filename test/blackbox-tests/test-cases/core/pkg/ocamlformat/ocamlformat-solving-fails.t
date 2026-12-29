@@ -13,8 +13,11 @@ Update ".ocamlformat" file with unknown version of OCamlFormat.
 
 Format, it shows the solving error.
   $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
-  Error: Unable to solve dependencies for the following lock directories:
-  Lock directory _build/.dev-tools.locks/ocamlformat:
+  Error: Unable to lock the tool "ocamlformat":
   Couldn't solve the package dependency formula.
   The following packages couldn't be found: ocamlformat
+  -> required by _build/_private/default/.dev-tool-locks/ocamlformat
+  -> required by read lock directory
+     _build/_private/default/.dev-tool-locks/ocamlformat
+  -> required by alias fmt
   [1]

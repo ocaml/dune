@@ -29,11 +29,11 @@ constraints are required.
 
 Configuring the lock directory for a developer tool works in the same way as
 configuring any other lock directory, via the {doc}`lock_dir stanza
-</reference/dune-workspace/lock_dir>`. The difference however is, that the lock
-dir path for a lock dir cannot be chosen freely and must match the internal path
-that Dune will pick for the lock directory of said developer tool.
+</reference/dune-workspace/lock_dir>`. The difference however is that the path
+cannot be chosen freely: it identifies the developer tool to configure. Dune
+does not write the lock directory there, but generates it as part of the build.
 
-The format of the lock dir path is
+The format of the path is
 `<build-dir>/.dev-tools.locks/<name-of-opam-package>`. By default the
 `<build-dir>` will be `_build`, unless it is configured otherwise.
 
@@ -50,10 +50,8 @@ ocamlformat is this definition in `dune-workspace`:
  (path "_build/.dev-tools.locks/ocamlformat"))
 ```
 
-The `lock_dir` stanza defines that the configuration to be set is
-`_build/.dev-tools.locks/ocamlformat`, thus the lock directory location that
-Dune will pick when attempting to create a lock directory and run the solver
-for ocamlformat.
+The path `_build/.dev-tools.locks/ocamlformat` means that the `lock_dir` stanza
+configures how Dune runs the solver for ocamlformat.
 
 However, given the lock dir does not contain any additional definitions this
 does not customize anything.

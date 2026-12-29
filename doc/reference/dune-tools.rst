@@ -107,9 +107,15 @@ All positional arguments are forwarded to the tool's executable.
 
    $ dune tools install <tool>
 
-Install a developer tool without running it. Dune will resolve dependencies,
-create a separate lock directory, and build the tool. This is also useful for
-pre-installing tools so that later ``exec`` or ``which`` calls are fast.
+Install a developer tool without running it. Dune will resolve its
+dependencies separately from the project's, and build the tool. This is also
+useful for pre-installing tools so that later ``exec`` or ``which`` calls are
+fast.
+
+Dependencies are resolved again when their inputs change, such as the
+workspace configuration or the opam repositories, so the version of a tool may
+change after it is installed. To keep a version, constrain it in the
+configuration of the tool, or pin the repositories to a revision.
 
 .. code-block:: console
 

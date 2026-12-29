@@ -28,8 +28,6 @@ Initial file:
 This should choose the 0.24+foo version:
   $ echo "version=0.24" > .ocamlformat
   $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.24+foo
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -44,10 +42,7 @@ This should choose the 0.24+foo version:
 
 This should choose the 0.24+bar version:
   $ echo "version=0.25" > .ocamlformat
-  $ rm -r "${dev_tool_lock_dir}"
   $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.25+bar
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -64,10 +59,8 @@ This should choose the 0.24+bar version:
 
 This should fail as there is no version matching 0.24.1:
   $ echo "version=0.24.1" > .ocamlformat
-  $ rm -r "${dev_tool_lock_dir}"
   $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
-  Error: Unable to solve dependencies for the following lock directories:
-  Lock directory _build/.dev-tools.locks/ocamlformat:
+  Error: Unable to lock the tool "ocamlformat":
   Couldn't solve the package dependency formula.
   Selected candidates: ocamlformat_tool_group.dev
   - ocamlformat -> (problem)
@@ -78,4 +71,8 @@ This should fail as there is no version matching 0.24.1:
         ocamlformat.0.24+foo:
           Package does not satisfy constraints of local package
           ocamlformat_tool_group
+  -> required by _build/_private/default/.dev-tool-locks/ocamlformat
+  -> required by read lock directory
+     _build/_private/default/.dev-tool-locks/ocamlformat
+  -> required by alias fmt
   [1]

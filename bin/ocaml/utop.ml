@@ -39,13 +39,6 @@ let term =
           Path.build (Path.Build.relative build_dir filename)
         in
         let utop_exe = utop_target_path Utop.utop_exe in
-        let* () =
-          (* Calling [Build_system.file_exists] has the side effect of checking
-             and memoizing whether or not the utop dev tool lockdir exists.
-             thus if we generate the lockdir any later than this point, dune
-             will not observe the fact that it now exists. *)
-          Lock_dev_tool.lock_dev_tool_if_enabled Utop
-        in
         Build_system.file_exists utop_exe
         >>= function
         | false ->
@@ -57,7 +50,7 @@ let term =
         | true ->
           let* () = Build_system.build_file utop_exe in
           let* findlib_conf =
-            Memo.Lazy.force Utop.utop_dev_tool_lock_dir_exists
+            Dune_rules.Lock_dir.use_dev_tool Utop
             >>= function
             | false -> Memo.return None
             | true ->

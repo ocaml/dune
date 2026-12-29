@@ -18,7 +18,6 @@ let term =
   let request (setup : Dune_rules.Main.build_system) =
     let dir = Path.(relative root) (Common.prefix_target common ".") in
     let open Action_builder.O in
-    let* () = Action_builder.of_memo (Lock_dev_tool.lock_dev_tool_if_enabled Odoc) in
     let+ () =
       Alias.in_dir ~name:Dune_rules.Alias.doc ~recursive:true ~contexts:setup.contexts dir
       |> Alias.request

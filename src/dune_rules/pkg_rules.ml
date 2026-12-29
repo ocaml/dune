@@ -95,7 +95,12 @@ module Package_universe = struct
     | Dependencies ctx -> Lock_dir.get_with_path ctx >>| User_error.ok_exn
     | Tool name ->
       let+ lock_dir = Lock_dir.of_tool name in
-      Path.external_ (Lock_dir.tool_external_lock_dir name), lock_dir
+      Path.build (Lock_dir.tool_lock_dir name), lock_dir
+  ;;
+
+  let sources_dir = function
+    | Dependencies _ -> Fetch_rules.context.build_dir
+    | Tool name -> Pkg_dev_tool.sources_dir name
   ;;
 end
 
@@ -1751,7 +1756,8 @@ let source_files root ~loc =
   loop Path.Local.root
 ;;
 
-let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
+let source_rules ~package_universe (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
+  let sources_dir = Package_universe.sources_dir package_universe in
   let+ source_deps, copy_rules =
     match info.source with
     | None -> Memo.return (Ok Dep.Set.empty, [])
@@ -1762,7 +1768,7 @@ let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
        | Error error -> Memo.return (Error error, [])
        | Ok (`Local (`File, _) | `Fetch) ->
          let fetch =
-           Fetch_rules.fetch ~target:paths.source_dir Dir source
+           Fetch_rules.fetch ~dir:sources_dir ~target:paths.source_dir Dir source
            |> With_targets.map
                 ~f:
                   (Action.Full.map ~f:(fun action ->
@@ -1815,7 +1821,7 @@ let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
         match Source.kind fetch with
         | `Directory_or_archive src ->
           Action_builder.copy ~src:(Path.external_ src) ~dst:extra_source
-        | `Fetch -> Fetch_rules.fetch ~target:extra_source File fetch
+        | `Fetch -> Fetch_rules.fetch ~dir:sources_dir ~target:extra_source File fetch
       in
       Path.build extra_source, (loc, rule))
     |> List.unzip
@@ -2096,7 +2102,7 @@ let gen_rules ({ DB.pkg_table; _ } as db) ~package_universe package =
     Package.Name.Map.find_exn pkg_table package
   in
   let paths = Paths.make package_universe package in
-  let* source_deps, copy_rules = source_rules paths info in
+  let* source_deps, copy_rules = source_rules ~package_universe paths info in
   let build =
     let open Action_builder.O in
     let* { With_targets.build; targets = _ } =
@@ -2136,6 +2142,22 @@ let pkg_alias_disabled =
           in
           User_error.raise ~hints error)
     }
+;;
+
+let tool_installed_rule group =
+  let name = Workspace.Tool_group.name group in
+  let contents =
+    let open Action_builder.O in
+    let* packages = Action_builder.of_memo (Lock_dir.tool_group_tools group) in
+    let+ () =
+      List.map packages ~f:(fun package ->
+        Path.build (Pkg_dev_tool.package_target_dir name package))
+      |> Action_builder.paths
+    in
+    List.map packages ~f:(fun package -> Package.Name.to_string package ^ "\n")
+    |> String.concat ~sep:""
+  in
+  rule (Action_builder.write_file_dyn (Pkg_dev_tool.installed_marker name) contents)
 ;;
 
 let setup_pkg_install_alias =
@@ -2185,6 +2207,27 @@ let setup_package_rules db ~package_universe packages : Gen_rules.t Memo.t =
   Gen_rules.make ~directory_targets:(Rules.directory_targets rules) (Memo.return rules)
 ;;
 
+let setup_tool_rules group =
+  let name = Workspace.Tool_group.name group in
+  let package_universe = Package_universe.Tool name in
+  let* db = DB.get package_universe
+  and* lock_dir = Lock_dir.of_tool name in
+  let+ package_rules =
+    setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)
+  and+ other_rules =
+    Rules.collect_unit (fun () ->
+      let+ () =
+        Fetch_rules.tool_sources_rules ~dir:(Pkg_dev_tool.sources_dir name) lock_dir
+      and+ () = tool_installed_rule group in
+      ())
+  in
+  Gen_rules.combine
+    package_rules
+    (Gen_rules.make
+       ~directory_targets:(Rules.directory_targets other_rules)
+       (Memo.return other_rules))
+;;
+
 let setup_rules ~components ~dir ctx =
   (* Note that the path components in the following patterns must
      correspond to the paths returned by [Paths.make]. The string
@@ -2193,15 +2236,15 @@ let setup_rules ~components ~dir ctx =
   assert (String.equal Pkg_dev_tool.install_path_base_dir_name ".dev-tool");
   match Context_name.is_default ctx, components with
   | true, [ ".dev-tool"; name ] ->
-    let* names = Lock_dir.tool_names () in
-    let tool_name =
-      match Dune_pkg.Tool_name.of_string_opt name with
-      | Some tool_name when Dune_pkg.Tool_name.Set.mem names tool_name -> tool_name
-      | _ -> User_error.raise [ Pp.textf "No such dev tool: %s" name ]
-    in
-    let package_universe = Package_universe.Tool tool_name in
-    let* db = DB.get package_universe in
-    setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)
+    let* groups = Lock_dir.tool_groups () in
+    (match
+       List.find groups ~f:(fun group ->
+         String.equal
+           (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
+           name)
+     with
+     | Some group -> setup_tool_rules group
+     | None -> User_error.raise [ Pp.textf "No such dev tool: %s" name ])
   | true, [ ".dev-tool" ] -> Gen_rules.make_empty ~dir Subdir_set.all |> Memo.return
   | _, [ ".pkg" ] ->
     (* Only generate pkg rules if there is a lock dir for that context *)

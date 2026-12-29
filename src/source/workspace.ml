@@ -159,24 +159,6 @@ module Lock_dir = struct
     }
   ;;
 
-  let path { path; _ } =
-    let build_dir = Path.to_string Path.build_dir in
-    match
-      if Filename.is_relative build_dir
-      then Path.Source.descendant path ~of_:(Path.Source.of_string build_dir)
-      else None
-    with
-    | Some local ->
-      (match Path.Source.explode local |> Filename.L.to_string with
-       | ".dev-tools.locks" :: _ ->
-         Path.External.relative
-           (Path.to_absolute_filename Path.build_dir |> Path.External.of_string)
-           (Path.Source.to_string local)
-         |> Path.external_
-       | _ -> Path.source path)
-    | None -> Path.source path
-  ;;
-
   let decode ~dir =
     let repositories_of_ordered_set ordered_set =
       Dune_lang.Ordered_set_lang.eval
@@ -1245,7 +1227,26 @@ let hash
     , List.hash Tool_group.hash tool_groups )
 ;;
 
-let pkg_enabled { config; lock_dirs; _ } =
+let builtin_tool_locks_basename = ".dev-tools.locks"
+
+(* These paths only identify the stanza: the lock directories of tools are
+   targets. They are compared as absolute paths because the build directory may
+   be given as one. *)
+let configures_builtin_tool { Lock_dir.path; _ } =
+  match Path.Source.parent path with
+  | None -> false
+  | Some parent ->
+    String.equal
+      (Path.to_absolute_filename (Path.source parent))
+      (Path.to_absolute_filename
+         (Path.relative Path.build_dir builtin_tool_locks_basename))
+;;
+
+let project_lock_dirs t =
+  List.filter t.lock_dirs ~f:(fun lock_dir -> not (configures_builtin_tool lock_dir))
+;;
+
+let pkg_enabled ({ config; _ } as t) =
   match config.pkg_enabled with
   | Set (_, `Enabled) -> true
   | Set (_, `Disabled) -> false
@@ -1254,7 +1255,8 @@ let pkg_enabled { config; lock_dirs; _ } =
        directories in the source tree. *)
     let exists path = Fpath.exists (Path.Source.to_string path) in
     exists Path.Source.(relative root "dune.lock")
-    || List.exists lock_dirs ~f:(fun (lock_dir : Lock_dir.t) -> exists lock_dir.path)
+    || List.exists (project_lock_dirs t) ~f:(fun (lock_dir : Lock_dir.t) ->
+      exists lock_dir.path)
 ;;
 
 let source_path_of_lock_dir_path path =
@@ -1264,13 +1266,12 @@ let source_path_of_lock_dir_path path =
     (match Path.Build.explode b |> Filename.L.to_string with
      | _ :: _ :: ".lock" :: (_ :: _ as lock_dir_segs) ->
        Path.Source.L.relative Path.Source.root lock_dir_segs
-     | [ ".dev-tools.locks"; dev_tool ] ->
-       Path.Source.L.relative Path.Source.root [ "_build"; ".dev-tools.locks"; dev_tool ]
      | components ->
        Code_error.raise
          "Unsupported build path"
          [ "dir", Path.Build.to_dyn b; "components", Dyn.(list string) components ])
-  | External e -> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir e
+  | External e ->
+    Code_error.raise "Unsupported external path" [ "path", Path.External.to_dyn e ]
 ;;
 
 let find_lock_dir t path =
@@ -1278,22 +1279,38 @@ let find_lock_dir t path =
   List.find t.lock_dirs ~f:(fun lock_dir -> Path.Source.equal lock_dir.path path)
 ;;
 
+let default_lock_dir t path =
+  { Lock_dir.loc = Loc.none
+  ; path
+  ; version_preference = None
+  ; solver_env = None
+  ; qualifiers = Solver_env.Qualifiers.unset
+  ; unset_solver_vars = None
+  ; repositories = List.map t.repos ~f:(fun repo -> Loc.none, Repository.name repo)
+  ; constraints = []
+  ; pins = []
+  ; depopts = []
+  ; solve_for_platforms = None
+  }
+;;
+
 let lock_dir t path =
   match find_lock_dir t path with
   | Some lock_dir -> lock_dir
+  | None -> default_lock_dir t (source_path_of_lock_dir_path path)
+;;
+
+let builtin_tool_lock_dir t name =
+  let name = Dune_pkg.Tool_name.to_string name in
+  match
+    List.find t.lock_dirs ~f:(fun lock_dir ->
+      configures_builtin_tool lock_dir
+      && String.equal (Path.Source.basename lock_dir.path |> Filename.to_string) name)
+  with
+  | Some lock_dir -> lock_dir
   | None ->
-    { Lock_dir.loc = Loc.none
-    ; path = source_path_of_lock_dir_path path
-    ; version_preference = None
-    ; solver_env = None
-    ; qualifiers = Solver_env.Qualifiers.unset
-    ; unset_solver_vars = None
-    ; repositories = List.map t.repos ~f:(fun repo -> Loc.none, Repository.name repo)
-    ; constraints = []
-    ; pins = []
-    ; depopts = []
-    ; solve_for_platforms = None
-    }
+    Path.Source.L.relative Path.Source.root [ builtin_tool_locks_basename; name ]
+    |> default_lock_dir t
 ;;
 
 module Clflags = struct

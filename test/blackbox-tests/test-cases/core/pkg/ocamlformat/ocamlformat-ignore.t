@@ -28,8 +28,6 @@ Create ".ocamlformat-ignore"
 
 Check with the feature when ".ocamlformat-ignore" file exists.
   $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -40,10 +38,6 @@ Check with the feature when ".ocamlformat-ignore" file exists.
   [1]
   $ ls _build/default/.ocamlformat-ignore
   _build/default/.ocamlformat-ignore
-
-An important cleaning here, "dune fmt" takes the dev-tool when the lock directory
-exists even if the dev-tool feature is disabled.
-  $ rm -r "${dev_tool_lock_dir}"
 
 Check without the feature when ".ocamlformat-ignore" file exists.
   $ DUNE_CONFIG__LOCK_DEV_TOOL=disabled dune fmt

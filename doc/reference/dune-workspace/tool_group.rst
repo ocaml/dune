@@ -33,8 +33,10 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
       Each tool is a :token:`~pkg-dep:dep` as in ``depends``, optionally
       followed, inside the parentheses, by the executables the package
       provides: ``(<name> <constraint>? (executables <string> ...))``. These
-      executables are runnable via ``dune tools exec <executable>``, which
-      locks and builds the group first if needed.
+      executables are runnable via ``dune tools exec <executable>`` and ``dune
+      exec <executable>``, which lock and build the group first if needed.
+      Executables that are not listed can only be run through ``dune tools
+      env``.
 
    At most one of ``lock_dir`` or ``inherit`` may be given. Without either,
    the group behaves as with an empty ``(lock_dir)``.
@@ -89,7 +91,8 @@ Example:
 With this workspace:
 
 - ``dune tools install format`` locks and builds ``ocamlformat`` and
-  ``ocp-indent``. Groups are solved again on every install.
+  ``ocp-indent``. Groups are solved again when their inputs change, such as
+  this stanza or the opam repositories.
 - ``dune tools install odig`` installs the first group, named after its only
   tool.
 - ``dune tools install`` installs all three groups.

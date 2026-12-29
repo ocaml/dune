@@ -36,9 +36,6 @@ version, with the group solved on its own:
   > EOF
 
   $ dune tools install ocamllsp
-  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
-  - ocaml-lsp-server.0.0.1
-  - ocamlbuild.0.0.2
 
 Same with the group inheriting the default context, so that it is solved with
 the project's compiler:
@@ -59,8 +56,3 @@ the project's compiler:
   > EOF
 
   $ dune tools install ocamllsp
-  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
-  - ocaml-lsp-server.0.0.1
-  - ocamlbuild.0.0.2

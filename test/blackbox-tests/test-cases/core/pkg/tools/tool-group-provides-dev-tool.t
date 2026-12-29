@@ -32,8 +32,6 @@ package with another name. Formatting finds ocamlformat the same way as
   > EOF
 
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - my-formatter.0.0.1
 
   $ dune tools exec ocamlformat
        Running 'ocamlformat'

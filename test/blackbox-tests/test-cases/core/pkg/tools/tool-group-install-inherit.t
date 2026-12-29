@@ -43,12 +43,6 @@ packages.
 Without shared packages, only the compiler is the context's:
 
   $ dune tools install foo
-  Solution for _build/.dev-tools.locks/foo:
-  - bar.2
-  - foo.0.0.1
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
 
   $ (eval $(dune tools env) && foo)
   hello from foo
@@ -72,12 +66,6 @@ With shared packages, those are the context's too:
   > EOF
 
   $ dune tools install foo
-  Solution for _build/.dev-tools.locks/foo:
-  - bar.1
-  - foo.0.0.1
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
 
 A group inheriting another context is only usable from that context, so
 `dune tools env` leaves it out:
@@ -110,12 +98,6 @@ A group inheriting another context is only usable from that context, so
   - ocaml-base-compiler.5.2.0
   - ocaml-compiler.5.2.0
   $ dune tools install foo
-  Solution for _build/.dev-tools.locks/foo:
-  - bar.2
-  - foo.0.0.1
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
   $ (eval $(dune tools env) && command -v foo || echo "foo is not in PATH")
   foo is not in PATH
 
@@ -145,12 +127,6 @@ same version of OCaml: a context using `ocaml-variants` shares it.
   - ocaml-compiler.5.2.0
   - ocaml-variants.5.2.0
   $ dune tools install foo
-  Solution for _build/.dev-tools.locks/foo:
-  - bar.2
-  - foo.0.0.1
-  - ocaml.5.2.0
-  - ocaml-compiler.5.2.0
-  - ocaml-variants.5.2.0
 
 The context's pins are inherited too:
 
@@ -196,9 +172,3 @@ The context's pins are inherited too:
   - ocaml-base-compiler.5.2.0
   - ocaml-compiler.5.2.0
   $ dune tools install foo
-  Solution for _build/.dev-tools.locks/foo:
-  - bar.3
-  - foo.0.0.1
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0

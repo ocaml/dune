@@ -157,24 +157,15 @@ let path_prefix =
 
 let default_source_path = Path.Source.(relative root default_dir)
 
-let tool_external_lock_dirs_root () =
-  let external_root =
-    Path.Build.root |> Path.build |> Path.to_absolute_filename |> Path.External.of_string
-  in
-  Path.External.relative external_root ".dev-tools.locks"
+let tool_lock_dirs_root =
+  let ctx_name = Context_name.default |> Context_name.to_string in
+  Path.Build.L.relative
+    Private_context.t.build_dir
+    [ ctx_name; Filename.to_string Filename.dev_tool_locks_dir_basename ]
 ;;
 
-let tool_external_lock_dir name =
-  Path.External.relative
-    (tool_external_lock_dirs_root ())
-    (Dune_pkg.Tool_name.to_string name)
-;;
-
-let tool_names () =
-  let+ workspace = Workspace.workspace () in
-  List.map Dev_tool.all ~f:Dev_tool.tool_name
-  @ List.map workspace.tool_groups ~f:Workspace.Tool_group.name
-  |> Dune_pkg.Tool_name.Set.of_list
+let tool_lock_dir name =
+  Path.Build.relative tool_lock_dirs_root (Dune_pkg.Tool_name.to_string name)
 ;;
 
 let lock_dir_of_source p =
@@ -216,23 +207,23 @@ let get_workspace_lock_dir ctx =
   Workspace.find_lock_dir workspace path
 ;;
 
+let read_lockdir =
+  Memo.exec
+    (Memo.create
+       ~human_readable_description:(fun p ->
+         Pp.textf "read lock directory %s" (Path.to_string_maybe_quoted p) |> Option.some)
+       "read-lock-dir"
+       ~input:(module Path)
+       (fun path ->
+          let* () =
+            match path with
+            | In_build_dir _ -> Build_system.build_dir path
+            | In_source_tree _ | External _ -> Memo.return ()
+          in
+          Load.load path))
+;;
+
 let get_with_path =
-  let read_lockdir =
-    Memo.exec
-      (Memo.create
-         ~human_readable_description:(fun p ->
-           Pp.textf "read lock directory %s" (Path.to_string_maybe_quoted p)
-           |> Option.some)
-         "read-lock-dir"
-         ~input:(module Path)
-         (fun path ->
-            let* () =
-              match path with
-              | In_build_dir _ -> Build_system.build_dir path
-              | In_source_tree _ | External _ -> Memo.return ()
-            in
-            Load.load path))
-  in
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
     let* path =
       get_path ctx
@@ -323,36 +314,7 @@ let tool_group_package (group : Workspace.Tool_group.t) =
   }
 ;;
 
-let tool_group_up_to_date group (lock_dir : t) =
-  let+ package = tool_group_package group in
-  match
-    Package_universe.up_to_date
-      (Package_name.Map.singleton package.name package)
-      ~dependency_hash:(Option.map ~f:snd lock_dir.dependency_hash)
-  with
-  | `Valid -> true
-  | `Invalid -> false
-;;
-
-let of_tool name =
-  let* lock_dir = Load.load_exn (tool_external_lock_dir name |> Path.external_)
-  and* workspace = Workspace.workspace () in
-  match
-    List.find workspace.tool_groups ~f:(fun group ->
-      Tool_name.equal (Workspace.Tool_group.name group) name)
-  with
-  | None -> Memo.return lock_dir
-  | Some group ->
-    tool_group_up_to_date group lock_dir
-    >>| (function
-     | true -> lock_dir
-     | false ->
-       let name = Tool_name.to_string name in
-       User_error.raise
-         ~loc:group.loc
-         ~hints:[ Pp.textf "run dune tools install %s" name ]
-         [ Pp.textf "The lock dir is not in sync with the tool group %S" name ])
-;;
+let of_tool name = read_lockdir (Path.build (tool_lock_dir name)) >>| User_error.ok_exn
 
 let tool_group_tools (group : Workspace.Tool_group.t) =
   let+ lock_dir = of_tool (Workspace.Tool_group.name group)
@@ -397,16 +359,24 @@ let relaxed_version_constraint version =
     ]
 ;;
 
+let ocamlformat_version () =
+  let config =
+    Path.Outside_build_dir.In_source_dir (Path.Source.of_string ".ocamlformat")
+  in
+  Fs_memo.file_exists config
+  >>= function
+  | false -> Memo.return None
+  | true -> Fs_memo.file_contents config >>| Ocamlformat.version_of_config
+;;
+
 (* The tool group of a builtin dev tool, when the workspace does not declare
    one with the same name. Dev tools that must be built with the project's
    compiler inherit the default context. *)
-let builtin_tool_group (workspace : Workspace.t) dev_tool =
+let builtin_tool_group (workspace : Workspace.t) ~ocamlformat_version dev_tool =
   let name = Dev_tool.tool_name dev_tool in
   let constraint_ =
     match (dev_tool : Dev_tool.t) with
-    | Ocamlformat ->
-      Ocamlformat.version_of_current_project's_ocamlformat_config ()
-      |> Option.map ~f:relaxed_version_constraint
+    | Ocamlformat -> Option.map ocamlformat_version ~f:relaxed_version_constraint
     | _ -> None
   in
   { Workspace.Tool_group.loc = Loc.none
@@ -422,9 +392,7 @@ let builtin_tool_group (workspace : Workspace.t) dev_tool =
       (match Dev_tool.needs_to_build_with_same_compiler_as_project dev_tool with
        | true ->
          Inherit { context = Loc.none, Context_name.default; shared_packages = None }
-       | false ->
-         Lock_dir
-           (tool_external_lock_dir name |> Path.external_ |> Workspace.lock_dir workspace))
+       | false -> Lock_dir (Workspace.builtin_tool_lock_dir workspace name))
   }
 ;;
 
@@ -437,8 +405,11 @@ let tool_group_package_of_executable (group : Workspace.Tool_group.t) exe =
 ;;
 
 let tool_groups () =
-  let+ workspace = Workspace.workspace () in
-  let builtins = List.map Dev_tool.all ~f:(builtin_tool_group workspace) in
+  let+ workspace = Workspace.workspace ()
+  and+ ocamlformat_version = ocamlformat_version () in
+  let builtins =
+    List.map Dev_tool.all ~f:(builtin_tool_group workspace ~ocamlformat_version)
+  in
   workspace.tool_groups
   @ List.filter builtins ~f:(fun builtin ->
     not
@@ -448,8 +419,7 @@ let tool_groups () =
            (Workspace.Tool_group.name group))))
 ;;
 
-let tool_of_executable_opt exe =
-  let+ groups = tool_groups () in
+let find_executable groups exe =
   match
     List.filter_map groups ~f:(fun group ->
       Option.map (tool_group_package_of_executable group exe) ~f:(fun package ->
@@ -468,16 +438,16 @@ let tool_of_executable_opt exe =
       ]
 ;;
 
+let tool_of_executable_opt exe =
+  let+ groups = tool_groups () in
+  find_executable groups exe
+;;
+
 let tool_of_executable exe =
   tool_of_executable_opt exe
   >>| function
   | Some tool -> tool
   | None -> User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
-;;
-
-let dev_tool_external_lock_dir dev_tool =
-  tool_of_executable (Dev_tool.exe_name dev_tool)
-  >>| fun (group, _) -> tool_external_lock_dir (Workspace.Tool_group.name group)
 ;;
 
 let lock_dirs_of_workspace (workspace : Workspace.t) =
@@ -489,7 +459,7 @@ let lock_dirs_of_workspace (workspace : Workspace.t) =
         let+ path = select_lock_dir selection in
         Some path)
   in
-  match lock_dirs_from_ctx, workspace.lock_dirs with
+  match lock_dirs_from_ctx, Workspace.project_lock_dirs workspace with
   | [], [] -> Set.singleton default_source_path
   | lock_dirs_from_ctx, lock_dirs_from_toplevel ->
     let lock_paths_from_toplevel =
@@ -512,6 +482,24 @@ let lock_dir_active ctx =
     >>= (function
      | None -> Memo.return false
      | Some source -> Source_tree.find_dir source >>| Option.is_some)
+;;
+
+let use_dev_tool dev_tool =
+  let* workspace = Workspace.workspace () in
+  let groups =
+    List.filter workspace.tool_groups ~f:(fun group ->
+      Workspace.Tool_group.usable_from group Context_name.default)
+  in
+  match find_executable groups (Dev_tool.exe_name dev_tool), (dev_tool : Dev_tool.t) with
+  | Some _, _ -> Memo.return true
+  | None, Ocaml_index ->
+    (* Every build of the [check] alias runs ocaml-index, so only lock and build
+       it when asked to. *)
+    Memo.return false
+  | None, _ ->
+    (match Config.get Compile_time.lock_dev_tools with
+     | `Enabled -> Memo.return true
+     | `Disabled -> lock_dir_active Context_name.default)
 ;;
 
 let source_kind (source : Dune_pkg.Source.t) =

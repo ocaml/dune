@@ -51,9 +51,6 @@ The key indicator is that we see "ocaml-base-compiler.dev" in the solution (from
 rather than "ocaml-base-compiler.5.2.0" from opam-repository.
 
   $ dune tools install ocamllsp 2>&1 | head -10
-  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
-  - ocaml-base-compiler.dev
-  - ocaml-lsp-server.0.0.1
 
   $ dune tools exec ocamllsp
        Running 'ocamllsp'
@@ -74,7 +71,6 @@ pin. The tool solve needs that compiler pin, but not unrelated project pins.
   $ echo 'depends: [ "compiler-support" ]' >>pinned-compiler/ocaml-base-compiler.opam
   $ dune pkg lock >project-solve 2>&1
   $ grep -q compiler-support project-solve
-  $ rm -rf "$dev_tool_lock_dir"
   $ if dune tools exec ocamllsp >tool-solve 2>&1; then
   >   tail -n 1 tool-solve
   > elif grep -q compiler-support tool-solve; then

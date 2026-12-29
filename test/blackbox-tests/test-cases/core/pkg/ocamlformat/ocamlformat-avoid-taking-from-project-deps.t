@@ -30,8 +30,6 @@ Lock and build the project to make OCamlFormat from the project dependencies ava
 (0.26.2) but instead builds and runs the OCamlFormat binary as a dev-tool
 (0.26.3).
   $ dune fmt
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.3
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected

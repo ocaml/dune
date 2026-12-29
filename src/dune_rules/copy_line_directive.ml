@@ -37,6 +37,7 @@ module DB = struct
 
   let load_destinations () =
     match Persistent.load file with
+    | exception (Sys_error _ | Unix.Unix_error _) -> Path.Build.Map.empty
     | None -> Path.Build.Map.empty
     | Some table ->
       Path.Build.Table.foldi table ~init:Path.Build.Map.empty ~f:(fun dst src acc ->

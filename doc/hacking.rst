@@ -280,8 +280,8 @@ these tests, caches are populated and unused ones pruned (``ci/prune-caches.sh``
 Jobs:
 
 * ``nix-test``: the core tests on Linux.
-* ``build``: opam builds on Linux (``main`` only), macOS, Windows and 32-bit
-  Linux; the core tests on macOS, ``@runtest-windows`` on Windows
+* ``build``: opam builds on Linux (``main`` only), macOS and Windows; the
+  core tests on macOS, ``@runtest-windows`` on Windows
   (``ci/opam-ci.sh``). On pull requests, macOS and Windows reuse the Dune
   cache of their opam dependencies from ``main``. The macOS core tests also have
   their own Dune cache, like ``nix-test`` (``ci/core-cache.sh``).
@@ -299,8 +299,8 @@ Jobs:
 
 ``weekly.yml`` builds Dune weekly on ``main`` on the platforms that pull
 requests leave out: it bootstraps on Cygwin, and builds with an MSVC OCaml that
-uses clang-cl. If it fails, it is retried the next day, and an issue is opened
-if it fails again.
+uses clang-cl and with a 32-bit OCaml 4.14 on Linux. If one of them fails, it
+is retried the next day, and an issue is opened if it fails again.
 
 ``binaries.yml`` builds the binaries with Nix daily and checks that they run on
 systems without Nix (``ci/check-binary.sh``). Each one that passes is uploaded

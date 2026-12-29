@@ -1,26 +1,28 @@
 Changing an export from a locked formatter's dependency should invalidate
 formatting even when the source, configuration and executable are unchanged.
 
+  $ mkrepo
   $ make_dune_project 3.26
-  $ make_lockdir
-  $ source_lock_dir="$dev_tool_lock_dir"
-  $ make_lockdir
-  $ make_lockpkg ocamlformat <<'EOF'
-  > (version 0.26.2)
-  > (depends style)
-  > (install
-  >  (progn
-  >   (system "\| cat > %{bin}/ocamlformat <<'SCRIPT'
-  >           "\| #!/bin/sh
-  >           "\| echo "(* $FMT_STYLE *)"
-  >           "\| SCRIPT
-  >   )
-  >   (run chmod +x %{bin}/ocamlformat)))
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (pkg enabled)
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > (lock_dir
+  >  (repositories mock))
+  > EOF
+  $ mkpkg ocamlformat 0.26.2 <<'EOF'
+  > depends: [ "style" ]
+  > install: [
+  >   [ "sh" "-c" "echo '#!/bin/sh' > %{bin}%/ocamlformat" ]
+  >   [ "sh" "-c" "echo 'echo \"(* $FMT_STYLE *)\"' >> %{bin}%/ocamlformat" ]
+  >   [ "sh" "-c" "chmod +x %{bin}%/ocamlformat" ]
+  > ]
   > EOF
   $ set_style() {
-  >   make_lockpkg style <<EOF
-  > (version 0.0.1)
-  > (exported_env (= FMT_STYLE $1))
+  >   mkpkg style <<EOF
+  > setenv: [ FMT_STYLE = "$1" ]
   > EOF
   > }
   $ echo 'version=0.26.2' >.ocamlformat

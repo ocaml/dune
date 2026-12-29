@@ -1,6 +1,12 @@
 When package management is enabled, "dune fmt" locks ocamlformat only when
-some file is to be formatted with it.
+some file is to be formatted with it. The project itself is always locked, so
+there is one solve without ocamlformat and two with it.
 
+  $ export DUNE_TRACE=+sat
+  $ count_solves() {
+  >   (cd "$1" && dune trace cat) \
+  >   | jq -s '[ .[] | select(.name == "solve") ] | length'
+  > }
   $ setup() {
   >   mkdir "$1" && cd "$1"
   >   mkrepo
@@ -29,12 +35,16 @@ A project with no OCaml file:
   +  a
   +  (echo "")))
   [1]
+  $ count_solves no-ocaml
+  1
 
 A project formatting only dune files:
 
   $ (setup dune-only
   >  printf '(lang dune 3.13)\n(formatting (enabled_for dune))\n' > dune-project
   >  dune fmt --preview)
+  $ count_solves dune-only
+  1
 
 A project with only a dialect formatted by its own action:
 
@@ -60,6 +70,8 @@ A project with only a dialect formatted by its own action:
   +(executable
   + (name foo))
   [1]
+  $ count_solves dialect
+  1
 
 A project with an OCaml file to format:
 
@@ -73,3 +85,5 @@ A project with an OCaml file to format:
   -let () = print_endline "Hello, world"
   +formatted with version 0.26.2
   [1]
+  $ count_solves ocaml
+  2

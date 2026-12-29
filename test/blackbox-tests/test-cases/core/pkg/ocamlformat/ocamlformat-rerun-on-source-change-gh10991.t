@@ -2,6 +2,7 @@ Test that ocamlformat is re-run when a source file changes.
 
   $ mkrepo
   $ make_project_with_dev_tool_lockdir
+  $ enable_pkg
 
 Make a fake ocamlformat package that appends a comment to the end of its input.
   $ mkpkg ocamlformat <<EOF
@@ -17,7 +18,7 @@ Initial file:
   $ cat foo.ml
   let () = print_endline "Hello, world"
 
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -37,7 +38,7 @@ Update the file:
   > let () = print_endline "Hello, ocaml!"
   > EOF
 
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected

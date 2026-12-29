@@ -62,6 +62,7 @@ module Repository = struct
   ;;
 
   let opam_url { name = _; url } = url
+  let set_opam_url { name; url = loc, _ } url = { name; url = loc, url }
 end
 
 let dev_tool_path_to_source_dir path =

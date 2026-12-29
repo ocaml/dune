@@ -258,7 +258,8 @@ let odoc_base_flags quiet build_dir =
 
 let odoc_dev_tool_exe_path_building_if_necessary () =
   let open Action_builder.O in
-  let path = Path.build (Pkg_dev_tool.exe_path Odoc) in
+  let* path = Action_builder.of_memo (Pkg_dev_tool.exe_path Odoc) in
+  let path = Path.build path in
   let+ () = Action_builder.path path in
   Ok path
 ;;
@@ -272,8 +273,8 @@ let odoc_program sctx dir =
        | `Disabled ->
          (* even if lock_dev_tools is disabled, there might be a lock dir
             created by `dune tools install odoc` *)
-         let path = Lock_dir.dev_tool_external_lock_dir Odoc in
-         Fs_memo.dir_exists (Path.Outside_build_dir.External path))
+         Memo.bind (Lock_dir.dev_tool_external_lock_dir Odoc) ~f:(fun path ->
+           Fs_memo.dir_exists (Path.Outside_build_dir.External path)))
   in
   match lock_dir_exists with
   | true -> odoc_dev_tool_exe_path_building_if_necessary ()

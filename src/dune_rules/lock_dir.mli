@@ -28,8 +28,15 @@ val tool_group_tools : Workspace.Tool_group.t -> Package.Name.t list Memo.t
 (** The tool groups of the workspace, including the builtins. *)
 val tool_groups : unit -> Workspace.Tool_group.t list Memo.t
 
-(** The tool group of a builtin dev tool. *)
-val dev_tool_group : Dune_pkg.Dev_tool.t -> Workspace.Tool_group.t Memo.t
+(** [tool_of_executable_opt exe] is the tool group and the package in it that
+    provide the executable [exe], if any. *)
+val tool_of_executable_opt
+  :  string
+  -> (Workspace.Tool_group.t * Package.Name.t) option Memo.t
+
+(** [tool_of_executable exe] is [tool_of_executable_opt exe], but fails if no
+    tool group provides [exe]. *)
+val tool_of_executable : string -> (Workspace.Tool_group.t * Package.Name.t) Memo.t
 
 val lock_dir_active : Context_name.t -> bool Memo.t
 val get_path : Context_name.t -> Path.t option Memo.t
@@ -45,7 +52,8 @@ val tool_external_lock_dirs_root : unit -> Path.External.t
     the given name is written *)
 val tool_external_lock_dir : Dune_pkg.Tool_name.t -> Path.External.t
 
-val dev_tool_external_lock_dir : Dune_pkg.Dev_tool.t -> Path.External.t
+(** The lock dir of the tool group providing a builtin dev tool. *)
+val dev_tool_external_lock_dir : Dune_pkg.Dev_tool.t -> Path.External.t Memo.t
 
 (** The names of the tools that can be locked and built: the builtin dev tools
     and the tool groups declared in the workspace *)

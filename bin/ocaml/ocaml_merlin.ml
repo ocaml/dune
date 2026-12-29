@@ -107,30 +107,41 @@ end = struct
   let load_merlin_file file =
     let lookup = Merlin.Processed.file file in
     let first_error = ref None in
-    let load path =
+    (* Another stanza may own the source even if its copy sorts first. *)
+    let indirect = ref None in
+    let load ~prefer_source path =
       (* FIXME we are racing against the build system writing these files here *)
       match Merlin.Processed.load_file path with
-      | Ok config -> Merlin.Processed.get config ~file:lookup
+      | Ok config ->
+        (match Merlin.Processed.get config ~file:lookup with
+         | Some (`Indirect, config) when prefer_source ->
+           indirect := Option.first_some !indirect (Some config);
+           None
+         | Some (_, config) -> Some config
+         | None -> None)
       | Error msg ->
         first_error := Option.first_some !first_error (Some msg);
         None
     in
     let seen = ref Path.Build.Set.empty in
-    let rec search path =
+    let rec search ~prefer_source path =
       match Path.Build.parent path with
-      | None -> None
-      | Some dir when Path.Build.Set.mem !seen dir -> None
+      | None -> !indirect
+      | Some dir when Path.Build.Set.mem !seen dir -> !indirect
       | Some dir ->
         seen := Path.Build.Set.add !seen dir;
-        (match List.find_map (get_merlin_files_paths dir) ~f:load with
+        (match List.find_map (get_merlin_files_paths dir) ~f:(load ~prefer_source) with
          | Some _ as config -> config
-         | None -> search dir)
+         | None -> search ~prefer_source dir)
     in
-    (* Only consult copy destinations if the source has no configuration. *)
+    (* After exhausting the source's ancestors, the first copy is definitive. *)
     let result =
-      match search file with
+      match search ~prefer_source:true file with
       | Some _ as config -> config
-      | None -> List.find_map (Merlin.Processed.copy_destinations lookup) ~f:search
+      | None ->
+        List.find_map
+          (Merlin.Processed.copy_destinations lookup)
+          ~f:(search ~prefer_source:false)
     in
     match result, !first_error with
     | Some config, _ -> config

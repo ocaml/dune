@@ -298,6 +298,9 @@ module Processed = struct
        has been written by a version of Dune with a different persistent
        representation. *)
     match Persist.load f with
+    | exception (Sys_error _ | Unix.Unix_error _) ->
+      Error
+        (sprintf "Cannot read Merlin configuration %s" (Path.to_string_maybe_quoted f))
     | Some s -> Ok (Nonempty_list.map s ~f:index_configuration)
     | None ->
       Error
@@ -723,8 +726,13 @@ module Processed = struct
 
   let get t ~file =
     match matching_configurations t ~file ~allow_ambiguous:true with
-    | (_, configuration, module_config) :: _ ->
-      Some (directives configuration module_config)
+    | (_, configuration, ({ module_config; _ } as config)) :: _ ->
+      let source =
+        List.exists module_config.sources ~f:(fun { path; _ } ->
+          Path.Build.equal file.original path)
+      in
+      let kind = if source then `Source else `Indirect in
+      Some (kind, directives configuration config)
     | [] -> None
   ;;
 

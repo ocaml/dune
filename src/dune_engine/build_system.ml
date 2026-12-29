@@ -778,7 +778,6 @@ and execute_action_for_rule
       ~unstaged_deps
       ~rule_dir:targets.root
       ~rule_digest
-      ~targets
       ~f:execute_action)
 
 and execute_rule_impl rule =

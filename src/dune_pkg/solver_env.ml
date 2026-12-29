@@ -190,10 +190,23 @@ module Variables = struct
   ;;
 
   let default_platform t =
+    let is_windows =
+      match get t Package_variable_name.os with
+      | Some os -> Variable_value.equal os (Variable_value.string "win32")
+      | None -> false
+    in
     remove_all_except
       t
       (Package_variable_name.Set.of_list
-         [ Package_variable_name.arch; Package_variable_name.os ])
+         (Package_variable_name.arch
+          :: Package_variable_name.os
+          ::
+          (if is_windows
+           then
+             (* Packages use these to choose between Cygwin and MSYS2, and to
+                recognise Windows. *)
+             [ Package_variable_name.os_distribution; Package_variable_name.os_family ]
+           else [])))
   ;;
 
   let popular_platform_envs =

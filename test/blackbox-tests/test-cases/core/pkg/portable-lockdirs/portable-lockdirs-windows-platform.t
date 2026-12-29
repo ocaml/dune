@@ -35,12 +35,11 @@ On Windows, use the platform that Dune detects. Simulate Cygwin elsewhere.
   >   export DUNE_CONFIG__OS_FAMILY=windows
   > fi
 
-CR: Automatic locking only uses the architecture and the OS of the host, so it
-leaves out both dependencies.
+Automatic locking should include both dependencies.
 
   $ dune build @pkg-install
-  unix-shims: false
-  windows-shims: false
+  unix-shims: true
+  windows-shims: true
 
 Naming the whole platform includes them.
 
@@ -61,7 +60,7 @@ Naming the whole platform includes them.
   - unix-shims.0.0.1
   - windows-shims.0.0.1
 
-CR: The hint for a missing platform leaves them out too.
+The hint for a missing platform should name the whole platform.
 
   $ write_portable_lockdir_workspace <<'EOF'
   > (lock_dir
@@ -73,8 +72,11 @@ CR: The hint for a missing platform leaves them out too.
   
   Dependencies common to all supported platforms:
   - compiler.0.0.1
-  $ dune build @pkg-install 2>&1 | grep Hint
+  $ dune build @pkg-install 2>&1 | sed -n '/^Hint/,$p' | sed 's/msys2/cygwin/'
   Hint: Try adding the following to dune-workspace:
-  Hint: (lock_dir (solve_for_platforms ((arch x86_64) (os win32))))
+  Hint:
+  (lock_dir
+   (solve_for_platforms
+    ((arch x86_64) (os win32) (os-distribution cygwin) (os-family windows))))
   Hint: ...and then rerun 'dune pkg lock'
   [1]

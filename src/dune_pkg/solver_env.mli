@@ -37,7 +37,8 @@ module Variables : sig
   val unset_multi : t -> Package_variable_name.Set.t -> t
 
   (** Keep only the architecture and OS so that a default lock directory
-      works across distributions and OS versions. *)
+      works across distributions and OS versions. On Windows, also keep the
+      distribution and family, as packages need them. *)
   val default_platform : t -> t
 
   (** [remove_all_except_platform_specific t] is [t] with only the bindings that

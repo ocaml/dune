@@ -1,5 +1,5 @@
-Merlin falls back to input.ml when looking up input.txt, even though
-input.txt was copied to output.ml in a different library.
+The copy of input.txt in output.ml takes precedence over a match with
+input.ml by filename without extension.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -12,7 +12,7 @@ input.txt was copied to output.ml in a different library.
   > EOF
   $ dune build .merlin-conf/lib-input .merlin-conf/lib-output output.ml
   $ query_ocaml_merlin_pp input.txt | grep UNIT_NAME
-   (UNIT_NAME input)
+   (UNIT_NAME output)
 
 The same happens when the copy is in a subdirectory.
 
@@ -24,7 +24,7 @@ The same happens when the copy is in a subdirectory.
   > EOF
   $ dune build .merlin-conf/lib-input lib/.merlin-conf/lib-output lib/output.ml
   $ query_ocaml_merlin_pp input.txt | grep UNIT_NAME
-   (UNIT_NAME input)
+   (UNIT_NAME output)
 
 The filename fallback still works for other files.
 

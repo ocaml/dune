@@ -512,7 +512,8 @@ module Processed = struct
   ;;
 
   type match_kind =
-    | Exact_or_copy
+    | Source
+    | Copy
     | Without_extension
 
   type file_configuration =
@@ -580,7 +581,11 @@ module Processed = struct
         | config -> config
       in
       match find file with
-      | Some config -> Some (Exact_or_copy, config)
+      | Some ({ module_config = { sources; _ }; _ } as config) ->
+        let source =
+          List.exists sources ~f:(fun { path; _ } -> Path.Build.equal path file)
+        in
+        Some ((if source then Source else Without_extension), config)
       | None ->
         (match Lazy.force copies |> List.filter_map ~f:find with
          | config :: rest ->
@@ -592,7 +597,7 @@ module Processed = struct
              | _ -> false
            in
            if allow_ambiguous || List.for_all rest ~f:same_source
-           then Some (Exact_or_copy, config)
+           then Some (Copy, config)
            else None
          | [] ->
            (* Fallback to handle preprocessed files (where the preprocessor has
@@ -659,43 +664,30 @@ module Processed = struct
   ;;
 
   let matching_configurations =
-    let rec loop configurations ~file ~allow_ambiguous ~exact ~without_extension =
-      match configurations with
-      | [] ->
-        (match exact with
-         | _ :: _ -> List.rev exact
-         | [] -> List.rev without_extension)
-      | (is_default, configuration) :: configurations ->
+    let rec loop ~file ~allow_ambiguous exact fallback = function
+      | [] -> List.rev (if List.is_empty exact then fallback else exact)
+      | (is_default, configuration) :: rest ->
         (match get_configuration configuration ~file ~allow_ambiguous with
-         | None -> loop configurations ~file ~allow_ambiguous ~exact ~without_extension
-         | Some (Exact_or_copy, module_config) ->
-           let match_ = is_default, configuration, module_config in
-           loop
-             configurations
-             ~file
-             ~allow_ambiguous
-             ~exact:(match_ :: exact)
-             ~without_extension
-         | Some (Without_extension, module_config) ->
-           let match_ = is_default, configuration, module_config in
-           loop
-             configurations
-             ~file
-             ~allow_ambiguous
-             ~exact
-             ~without_extension:(match_ :: without_extension))
+         | None -> loop ~file ~allow_ambiguous exact fallback rest
+         | Some (kind, module_config) ->
+           let match_ = kind, is_default, configuration, module_config in
+           (match kind with
+            | Source | Copy -> loop ~file ~allow_ambiguous (match_ :: exact) fallback rest
+            | Without_extension ->
+              loop ~file ~allow_ambiguous exact (match_ :: fallback) rest))
     in
     fun (default :: alternatives : t) ~file ~allow_ambiguous ->
       let configurations =
         (true, default)
         :: List.map alternatives ~f:(fun configuration -> false, configuration)
       in
-      loop configurations ~file ~allow_ambiguous ~exact:[] ~without_extension:[]
+      loop ~file ~allow_ambiguous [] [] configurations
   ;;
 
   let configurations t ~file =
     let to_file_configuration
-          ( is_default
+          ( _
+          , is_default
           , ({ for_; _ } as configuration)
           , ({ kind; has_counterpart; module_config = { sources; _ }; _ } as module_config :
               file_config) )
@@ -726,13 +718,8 @@ module Processed = struct
 
   let get t ~file =
     match matching_configurations t ~file ~allow_ambiguous:true with
-    | (_, configuration, ({ module_config; _ } as config)) :: _ ->
-      let source =
-        List.exists module_config.sources ~f:(fun { path; _ } ->
-          Path.Build.equal file.original path)
-      in
-      let kind = if source then `Source else `Indirect in
-      Some (kind, directives configuration config)
+    | (kind, _, configuration, module_config) :: _ ->
+      Some (kind, directives configuration module_config)
     | [] -> None
   ;;
 

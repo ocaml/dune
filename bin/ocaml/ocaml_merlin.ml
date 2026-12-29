@@ -108,16 +108,19 @@ end = struct
     let lookup = Merlin.Processed.file file in
     let first_error = ref None in
     (* Another stanza may own the source even if its copy sorts first. *)
-    let indirect = ref None in
+    let copy = ref None in
+    let fallback = ref None in
     let load ~prefer_source path =
-      (* FIXME we are racing against the build system writing these files here *)
       match Merlin.Processed.load_file path with
       | Ok config ->
         (match Merlin.Processed.get config ~file:lookup with
-         | Some (`Indirect, config) when prefer_source ->
-           indirect := Option.first_some !indirect (Some config);
+         | Some (Copy, config) when prefer_source ->
+           copy := Option.first_some !copy (Some config);
            None
-         | Some (_, config) -> Some config
+         | Some (Without_extension, config) ->
+           fallback := Option.first_some !fallback (Some config);
+           None
+         | Some ((Source | Copy), config) -> Some config
          | None -> None)
       | Error msg ->
         first_error := Option.first_some !first_error (Some msg);
@@ -126,8 +129,8 @@ end = struct
     let seen = ref Path.Build.Set.empty in
     let rec search ~prefer_source path =
       match Path.Build.parent path with
-      | None -> !indirect
-      | Some dir when Path.Build.Set.mem !seen dir -> !indirect
+      | None -> !copy
+      | Some dir when Path.Build.Set.mem !seen dir -> !copy
       | Some dir ->
         seen := Path.Build.Set.add !seen dir;
         (match List.find_map (get_merlin_files_paths dir) ~f:(load ~prefer_source) with
@@ -143,7 +146,7 @@ end = struct
           (Merlin.Processed.copy_destinations lookup)
           ~f:(search ~prefer_source:false)
     in
-    match result, !first_error with
+    match Option.first_some result !fallback, !first_error with
     | Some config, _ -> config
     | None, Some msg -> Merlin_conf.make_error msg
     | None, None ->

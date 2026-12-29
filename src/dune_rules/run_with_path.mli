@@ -10,6 +10,9 @@ module Spec : sig
   type 'path chunk =
     | String of string
     | Path of 'path
+    | Program of 'path
+    (** Passed by name, as paths don't always survive a shell. The path is
+        still part of the action, so that another program reruns it. *)
     | Jobs of int
 
   type 'path arg = 'path chunk Array.Immutable.t

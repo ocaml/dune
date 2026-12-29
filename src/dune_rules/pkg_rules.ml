@@ -589,7 +589,7 @@ module Action_expander = struct
     let expand_pform
           { env = _
           ; paths
-          ; artifacts = _
+          ; artifacts
           ; context
           ; depends
           ; version = _
@@ -609,6 +609,15 @@ module Action_expander = struct
         let+ make =
           let path = Env_path.path (Global.rule_env ()) in
           Make_prog.which loc context ~path
+        and+ artifacts = artifacts in
+        (* The binaries of dependencies come first in the [PATH] of the action. *)
+        let make =
+          Path.basename make
+          |> Filename.to_string
+          |> Bin.strip_exe
+          |> Filename.of_string_exn
+          |> Filename.Map.find artifacts
+          |> Option.value ~default:make
         in
         Ok [ Value.Path make ]
       | Macro ({ macro = Pkg | Pkg_self; _ } as macro_invocation) ->
@@ -848,7 +857,8 @@ module Action_expander = struct
     |> Array.Immutable.of_list_map ~f:(fun (arg : Value.t) ->
       match arg with
       | String s -> Run_with_path.Spec.String s
-      | Path p | Dir p -> Path p
+      | Path p -> Program p
+      | Dir p -> Path p
       | Jobs jobs -> Jobs jobs)
   ;;
 

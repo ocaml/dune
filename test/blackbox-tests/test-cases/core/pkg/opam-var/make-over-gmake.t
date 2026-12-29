@@ -17,5 +17,5 @@ We add the current directory to PATH. Dune will expand %{make} and should prefer
 gmake.
   $ PATH=.:$PATH
   $ build_pkg testpkg
-  $TESTCASE_ROOT/gmake
+  gmake
 

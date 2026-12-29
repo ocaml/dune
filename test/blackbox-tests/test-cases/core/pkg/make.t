@@ -28,23 +28,21 @@ so that the output doesn't depend on the system.
   > (build (run sh -c "echo \"given $1\"; \"$1\"" script %{make}))
   > EOF
 
-CR: The script gets a path. On Windows, it has backslashes, which are lost when
-a makefile runs $(MAKE) from a shell.
+The script should get the name, like in opam. On Windows, a path has backslashes,
+which are lost when a makefile runs $(MAKE) from a shell.
 
   $ PATH="$PWD/first:$PATH" build_pkg script
-  given $TESTCASE_ROOT/first/gmake
+  given gmake
   running first
 
 Finding another make should rebuild the package.
 
   $ PATH="$PWD/second:$PATH" build_pkg script
-  given $TESTCASE_ROOT/second/gmake
+  given gmake
   running second
 
 A make installed by a dependency comes first in PATH, so it should be used both
 by Dune and by the script.
-
-CR: It isn't used.
 
   $ make_lockpkg tool <<EOF
   > (version 0.0.1)
@@ -60,5 +58,5 @@ CR: It isn't used.
   >   (run sh -c "\"$1\"" script %{make})))
   > EOF
   $ PATH="$PWD/first:$PATH" build_pkg user
-  running first
-  running first
+  running third
+  running third

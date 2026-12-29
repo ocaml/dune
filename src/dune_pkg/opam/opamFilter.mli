@@ -70,7 +70,6 @@ val expand_string
 
 val eval_to_bool : ?default:bool -> env -> t -> bool
 val partial_eval : env -> t -> t
-val of_formula : ('a -> t) -> 'a OpamFormula.formula -> t
 
 val gen_filter_formula
   :  ('a -> [< `True | `False | `Formula of 'b OpamFormula.formula ])

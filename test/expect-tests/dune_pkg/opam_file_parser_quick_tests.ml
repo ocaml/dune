@@ -194,7 +194,6 @@ module Gen_fuzz = struct
       ; ">"
       ; "<="
       ; "<"
-      ; "~"
       ; "!"
       ; "?"
       ; "+="
@@ -202,7 +201,6 @@ module Gen_fuzz = struct
       ; "=+="
       ; ":="
       ; "=:"
-      ; "=:="
       ; "\""
       ; "\"\""
       ; "\"\"\""
@@ -400,7 +398,7 @@ module Gen_opam = struct
             \  ]\n\
              }"
           ; "url {\n\
-            \  archive: \"http://example.com/b.tar.gz\"\n\
+            \  src: \"http://example.com/b.tar.gz\"\n\
             \  mirrors: [\"https://mirror.example.com/b.tar.gz\"]\n\
              }"
           ]

@@ -106,46 +106,36 @@ end = struct
 
   let load_merlin_file file =
     let lookup = Merlin.Processed.file file in
+    let first_error = ref None in
+    let load path =
+      (* FIXME we are racing against the build system writing these files here *)
+      match Merlin.Processed.load_file path with
+      | Ok config -> Merlin.Processed.get config ~file:lookup
+      | Error msg ->
+        first_error := Option.first_some !first_error (Some msg);
+        None
+    in
     let seen = ref Path.Build.Set.empty in
-    let rec search dir first_error =
-      if Path.Build.Set.mem !seen dir
-      then Error first_error
-      else (
+    let rec search path =
+      match Path.Build.parent path with
+      | None -> None
+      | Some dir when Path.Build.Set.mem !seen dir -> None
+      | Some dir ->
         seen := Path.Build.Set.add !seen dir;
-        find_closest dir first_error (get_merlin_files_paths dir))
-    and find_closest path first_error = function
-      | [] ->
-        (match Path.Build.parent path with
-         | Some parent -> search parent first_error
-         | None -> Error first_error)
-      | file_path :: files ->
-        (* FIXME we are racing against the build system writing these
-           files here *)
-        (match Merlin.Processed.load_file file_path with
-         | Error msg -> find_closest path (Option.first_some first_error (Some msg)) files
-         | Ok config ->
-           (match Merlin.Processed.get config ~file:lookup with
-            | Some config -> Ok config
-            | None -> find_closest path first_error files))
+        (match List.find_map (get_merlin_files_paths dir) ~f:load with
+         | Some _ as config -> config
+         | None -> search dir)
     in
-    (* Prefer the source's own configuration. A copy may be built by a
-       library outside the source's directory and its parents. *)
-    let rec search_copies first_error = function
-      | [] -> Error first_error
-      | dst :: rest ->
-        (match search (Path.Build.parent_exn dst) first_error with
-         | Ok _ as config -> config
-         | Error err -> search_copies err rest)
-    in
+    (* Only consult copy destinations if the source has no configuration. *)
     let result =
-      match search (Path.Build.parent_exn file) None with
-      | Ok _ as config -> config
-      | Error err -> search_copies err (Merlin.Processed.copy_destinations lookup)
+      match search file with
+      | Some _ as config -> config
+      | None -> List.find_map (Merlin.Processed.copy_destinations lookup) ~f:search
     in
-    match result with
-    | Ok config -> config
-    | Error (Some msg) -> Merlin_conf.make_error msg
-    | Error None ->
+    match result, !first_error with
+    | Some config, _ -> config
+    | None, Some msg -> Merlin_conf.make_error msg
+    | None, None ->
       Path.Build.drop_build_context_exn file
       |> Path.Source.to_string_maybe_quoted
       |> Printf.sprintf "No config found for file %s. Try calling 'dune build'."

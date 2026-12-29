@@ -617,72 +617,92 @@ end = struct
 
   module Package_map_traversals = Memo.Map (Package.Name.Map)
 
+  let base_entries_of_package context (pkg : Package.t) =
+    let ctx = Context.build_context context in
+    let* opam_file = Package_paths.opam_file context pkg in
+    let init =
+      let file section local_file dst =
+        Install.Entry.Unexpanded.make
+          section
+          local_file
+          ~kind:Install.Entry.Unexpanded.File
+          ~dst
+        |> Install.Entry.Sourced.Unexpanded.create
+      in
+      let deprecated_meta_and_dune_files =
+        Package.deprecated_package_names pkg
+        |> Package.Name.Map.to_list
+        |> List.rev_concat_map ~f:(fun (name, _) ->
+          let meta_file = Package_paths.deprecated_meta_file ctx pkg name in
+          let dune_package_file =
+            Package_paths.deprecated_dune_package_file ctx pkg name
+          in
+          let file local_file install_fn =
+            file Lib_root local_file (Package.Name.to_string name ^ "/" ^ install_fn)
+          in
+          [ file meta_file (Dune_findlib.Package.meta_fn |> Filename.to_string)
+          ; file dune_package_file Dune_package.fn
+          ])
+      in
+      let meta_file = Package_paths.meta_file ctx pkg in
+      let dune_package_file = Package_paths.dune_package_file ctx pkg in
+      let odoc_config_file =
+        match Package_paths.odoc_config_file ctx pkg with
+        | None -> []
+        | Some config_file -> [ file Doc config_file "odoc-config.sexp" ]
+      in
+      (file Lib meta_file (Dune_findlib.Package.meta_fn |> Filename.to_string)
+       :: file Lib dune_package_file Dune_package.fn
+       :: odoc_config_file)
+      @
+      match opam_file with
+      | None -> deprecated_meta_and_dune_files
+      | Some opam_file -> file Lib opam_file "opam" :: deprecated_meta_and_dune_files
+    in
+    let pkg_dir = Package.dir pkg in
+    Source_tree.find_dir pkg_dir
+    >>| function
+    | None -> init
+    | Some dir ->
+      let pkg_dir = Path.Build.append_source ctx.build_dir pkg_dir in
+      Source_tree.Dir.filenames dir
+      |> Filename.Array.Set.fold ~init ~f:(fun fn acc ->
+        if is_odig_doc_file (Filename.to_string fn)
+        then (
+          let odig_file = Path.Build.relative_fname pkg_dir fn in
+          let entry =
+            Install.Entry.Unexpanded.make
+              Doc
+              ~kind:Install.Entry.Unexpanded.File
+              odig_file
+          in
+          Install.Entry.Sourced.Unexpanded.create entry :: acc)
+        else acc)
+  ;;
+
+  let sort_entries entries =
+    (* Sort entries so that the ordering in [dune-package] is independent
+       of Dune's current implementation. *)
+    (* jeremiedimino: later on, we group this list by section and sort
+       each section. It feels like we should just do this here once and
+       for all. *)
+    List.sort
+      entries
+      ~compare:
+        (fun
+          (a : Install.Entry.Sourced.Unexpanded.t)
+          (b : Install.Entry.Sourced.Unexpanded.t)
+        -> Install.Entry.Unexpanded.compare a.entry b.entry)
+  ;;
+
   let stanzas_to_entries sctx =
     let context = Super_context.context sctx in
     let ctx = Context.build_context context in
     let* stanzas = Dune_load.dune_files ctx.name in
     let* packages = Dune_load.packages () in
     let+ init =
-      Package_map_traversals.parallel_map packages ~f:(fun _name (pkg : Package.t) ->
-        let* opam_file = Package_paths.opam_file context pkg in
-        let init =
-          let file section local_file dst =
-            Install.Entry.Unexpanded.make
-              section
-              local_file
-              ~kind:Install.Entry.Unexpanded.File
-              ~dst
-            |> Install.Entry.Sourced.Unexpanded.create
-          in
-          let deprecated_meta_and_dune_files =
-            Package.deprecated_package_names pkg
-            |> Package.Name.Map.to_list
-            |> List.rev_concat_map ~f:(fun (name, _) ->
-              let meta_file = Package_paths.deprecated_meta_file ctx pkg name in
-              let dune_package_file =
-                Package_paths.deprecated_dune_package_file ctx pkg name
-              in
-              let file local_file install_fn =
-                file Lib_root local_file (Package.Name.to_string name ^ "/" ^ install_fn)
-              in
-              [ file meta_file (Dune_findlib.Package.meta_fn |> Filename.to_string)
-              ; file dune_package_file Dune_package.fn
-              ])
-          in
-          let meta_file = Package_paths.meta_file ctx pkg in
-          let dune_package_file = Package_paths.dune_package_file ctx pkg in
-          let odoc_config_file =
-            match Package_paths.odoc_config_file ctx pkg with
-            | None -> []
-            | Some config_file -> [ file Doc config_file "odoc-config.sexp" ]
-          in
-          (file Lib meta_file (Dune_findlib.Package.meta_fn |> Filename.to_string)
-           :: file Lib dune_package_file Dune_package.fn
-           :: odoc_config_file)
-          @
-          match opam_file with
-          | None -> deprecated_meta_and_dune_files
-          | Some opam_file -> file Lib opam_file "opam" :: deprecated_meta_and_dune_files
-        in
-        let pkg_dir = Package.dir pkg in
-        Source_tree.find_dir pkg_dir
-        >>| function
-        | None -> init
-        | Some dir ->
-          let pkg_dir = Path.Build.append_source ctx.build_dir pkg_dir in
-          Source_tree.Dir.filenames dir
-          |> Filename.Array.Set.fold ~init ~f:(fun fn acc ->
-            if is_odig_doc_file (Filename.to_string fn)
-            then (
-              let odig_file = Path.Build.relative_fname pkg_dir fn in
-              let entry =
-                Install.Entry.Unexpanded.make
-                  Doc
-                  ~kind:Install.Entry.Unexpanded.File
-                  odig_file
-              in
-              Install.Entry.Sourced.Unexpanded.create entry :: acc)
-            else acc))
+      Package_map_traversals.parallel_map packages ~f:(fun _name pkg ->
+        base_entries_of_package context pkg)
     and+ entries =
       Dune_file.fold_static_stanzas stanzas ~init:[] ~f:(fun dune_file stanza acc ->
         let dir = Path.Build.append_source ctx.build_dir (Dune_file.dir dune_file) in
@@ -698,19 +718,7 @@ end = struct
       match named_entries with
       | None -> acc
       | Some (name, entries) -> Package.Name.Map.Multi.add_all acc name entries)
-    |> Package.Name.Map.map ~f:(fun entries ->
-      (* Sort entries so that the ordering in [dune-package] is independent
-         of Dune's current implementation. *)
-      (* jeremiedimino: later on, we group this list by section and sort
-         each section. It feels like we should just do this here once and
-         for all. *)
-      List.sort
-        entries
-        ~compare:
-          (fun
-            (a : Install.Entry.Sourced.Unexpanded.t)
-            (b : Install.Entry.Sourced.Unexpanded.t)
-          -> Install.Entry.Unexpanded.compare a.entry b.entry))
+    |> Package.Name.Map.map ~f:sort_entries
   ;;
 
   let stanzas_to_entries =

@@ -518,11 +518,45 @@ module DB = struct
   end
 
   let lib_entries_of_package =
+    let resolve_lib build_dir db src_dir (lib : Library.t) =
+      let lib_dir = Path.Build.append_source build_dir src_dir in
+      let* enabled =
+        let* expander = Expander0.get ~dir:lib_dir in
+        Expander0.eval_blang expander lib.enabled_if
+      in
+      if not enabled
+      then Memo.return None
+      else
+        Lib.DB.find_lib_id db (Local (Library.to_lib_id ~src_dir lib))
+        >>| Option.map ~f:(fun lib -> Lib_entry.Library (Lib.Local.of_lib_exn lib))
+    in
+    let check_duplicate_public_libs libs =
+      let _by_name =
+        Lib_entry.Set.fold libs ~init:Lib_name.Map.empty ~f:(fun entry2 by_name ->
+          let public_name = Lib_entry.name entry2 in
+          Lib_name.Map.update by_name public_name ~f:(function
+            | None -> Some entry2
+            | Some entry1 ->
+              let loc1 = Lib_entry.loc entry1
+              and loc2 = Lib_entry.loc entry2 in
+              let main_message =
+                Pp.textf
+                  "Public library %s is defined twice:"
+                  (Lib_name.to_string public_name)
+              in
+              raise_duplicate_library
+                ~show_location:true
+                ~main_loc:loc2
+                ~previous_loc:loc1
+                main_message))
+      in
+      libs
+    in
     let make_map build_dir public_libs stanzas =
       let+ libs =
         Dune_file.Memo_fold.fold_static_stanzas stanzas ~init:[] ~f:(fun d stanza acc ->
           match Stanza.repr stanza with
-          | Library.T ({ enabled_if; _ } as lib) ->
+          | Library.T lib ->
             let src_dir = Dune_file.dir d in
             let lib_dir = Path.Build.append_source build_dir src_dir in
             let* package_and_db =
@@ -537,19 +571,10 @@ module DB = struct
             (match package_and_db with
              | None -> Memo.return acc
              | Some (package, db) ->
-               let* enabled =
-                 let* expander = Expander0.get ~dir:lib_dir in
-                 Expander0.eval_blang expander enabled_if
-               in
-               if not enabled
-               then Memo.return acc
-               else
-                 Lib.DB.find_lib_id db (Local (Library.to_lib_id ~src_dir lib))
-                 >>| (function
-                  | None -> acc
-                  | Some lib ->
-                    (Package.name package, Lib_entry.Library (Lib.Local.of_lib_exn lib))
-                    :: acc))
+               resolve_lib build_dir db src_dir lib
+               >>| (function
+                | None -> acc
+                | Some entry -> (Package.name package, entry) :: acc))
           | Deprecated_library_name.T ({ old_name = old_public_name, _; _ } as d) ->
             let package = Public_lib.package old_public_name in
             let name = Package.name package in
@@ -569,26 +594,6 @@ module DB = struct
       let+ map = per_context ctx in
       match Package.Name.Map.find map pkg_name with
       | None -> Lib_entry.Set.empty
-      | Some libs ->
-        let _by_name =
-          Lib_entry.Set.fold libs ~init:Lib_name.Map.empty ~f:(fun entry2 by_name ->
-            let public_name = Lib_entry.name entry2 in
-            Lib_name.Map.update by_name public_name ~f:(function
-              | None -> Some entry2
-              | Some entry1 ->
-                let loc1 = Lib_entry.loc entry1
-                and loc2 = Lib_entry.loc entry2 in
-                let main_message =
-                  Pp.textf
-                    "Public library %s is defined twice:"
-                    (Lib_name.to_string public_name)
-                in
-                raise_duplicate_library
-                  ~show_location:true
-                  ~main_loc:loc2
-                  ~previous_loc:loc1
-                  main_message))
-        in
-        libs
+      | Some libs -> check_duplicate_public_libs libs
   ;;
 end

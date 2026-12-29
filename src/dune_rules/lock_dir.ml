@@ -216,6 +216,31 @@ let get_workspace_lock_dir ctx =
   Workspace.find_lock_dir workspace path
 ;;
 
+module Package_map_traversals = Memo.Map (Package.Name.Map)
+
+let eval_project_packages packages =
+  Package_map_traversals.parallel_map packages ~f:(fun _name package ->
+    let+ status =
+      match Package.enabled_if package with
+      | None -> Memo.return `Enabled
+      | Some expr ->
+        Blang_expand.eval expr ~dir:Path.root ~f:(fun ~source:_ pform ->
+          match pform with
+          | Var (Os v) -> Sys_vars.(os_values poll v)
+          | Var Architecture ->
+            let+ arch = Memo.Lazy.force Sys_vars.poll.arch in
+            [ Value.String (Option.value ~default:"" arch) ]
+          | _ ->
+            Code_error.raise
+              "unexpected pform in package enabled_if"
+              [ "pform", Pform.to_dyn pform ])
+        >>| (function
+         | true -> `Enabled
+         | false -> `Disabled)
+    in
+    package, status)
+;;
+
 let get_with_path =
   let read_lockdir =
     Memo.exec

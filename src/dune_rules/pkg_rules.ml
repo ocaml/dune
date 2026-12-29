@@ -289,6 +289,12 @@ module Value_list_env = struct
       let paths = Option.value paths ~default:[] in
       Some (Value.Dir path :: paths))
   ;;
+
+  let add_roots (t : t) (roots : Path.t Install.Roots.t) : t =
+    let init = add_path t Env_path.var roots.bin in
+    let vars = Install.Roots.to_env_without_path roots ~relative:Path.relative in
+    List.fold_left vars ~init ~f:(fun acc (var, path) -> add_path acc var path)
+  ;;
 end
 
 module Env_update = struct
@@ -402,13 +408,7 @@ module Pkg = struct
      package in the same order as the argument list. *)
   let build_env_of_deps ts =
     List.fold_left ts ~init:Env.Map.empty ~f:(fun env t ->
-      let env =
-        let roots = install_roots t in
-        let init = Value_list_env.add_path env Env_path.var roots.bin in
-        let vars = Install.Roots.to_env_without_path roots ~relative:Path.relative in
-        List.fold_left vars ~init ~f:(fun acc (var, path) ->
-          Value_list_env.add_path acc var path)
-      in
+      let env = Value_list_env.add_roots env (install_roots t) in
       List.fold_left t.exported_env ~init:env ~f:Env_update.set)
   ;;
 

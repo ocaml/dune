@@ -61,9 +61,12 @@ module Processed : sig
       lookup order. *)
   val copy_destinations : file -> Path.Build.t list
 
-  (** A source's own configuration takes precedence over indirect matches in
-      other stanzas. *)
-  val get : t -> file:file -> ([ `Source | `Indirect ] * Sexp.t) option
+  type match_kind =
+    | Source
+    | Copy
+    | Without_extension
+
+  val get : t -> file:file -> (match_kind * Sexp.t) option
 
   (** Unlike [get], this omits matches whose source kind or copy destination is
       ambiguous. Counterparts refer only to files present in the source tree. *)

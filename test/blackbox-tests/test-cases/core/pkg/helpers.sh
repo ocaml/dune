@@ -17,7 +17,13 @@ mock_packages="mock-opam-repository/packages"
 
 # this needs to be a function, because it might be called from a subdir
 default_repo_path() {
-  echo "file://$(pwd)/mock-opam-repository"
+  local dir
+  dir=$(pwd)
+  # Dune doesn't understand the paths of Cygwin and MSYS2.
+  if [ "${OS:-}" = Windows_NT ]; then
+    dir=$(cygpath -m "$dir")
+  fi
+  echo "file://$dir/mock-opam-repository"
 }
 
 # Prints the directory containing the package target and source dirs within the

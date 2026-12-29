@@ -27,3 +27,12 @@ project to be valid.
 
   $ dune tools exec foo 2> /dev/null
   hello from foo
+
+The same for the repositories recorded in the lock directory:
+
+  $ cat > dune.lock/lock.dune <<EOF
+  > (lang package 0.1)
+  > (repositories (complete true) (used ((source unknown://example))))
+  > EOF
+  $ dune tools exec foo 2> /dev/null
+  hello from foo

@@ -37,3 +37,8 @@ BUG: once installed, the group is used in the default context.
   $ dune build @_build/default/fmt 2>&1 | grep "^+[^+]"
   +formatted by the group
   [1]
+
+BUG: the group's ocamlformat is made available to other tools:
+
+  $ dune tools env | grep -c "dev-tool/ocamlformat/"
+  1

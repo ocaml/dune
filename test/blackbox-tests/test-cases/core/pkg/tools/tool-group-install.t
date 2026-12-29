@@ -49,12 +49,17 @@ Several groups can be installed at once:
 
 Without arguments, every declared group is installed:
 
+  $ rm -rf _build
   $ dune tools install
   Solution for _build/.dev-tools.locks/foo:
   - foo.0.0.1
   Solution for _build/.dev-tools.locks/other:
   - bar.0.0.1
   - baz.0.0.1
+  $ (eval $(dune tools env) && foo && bar && baz)
+  hello from foo
+  hello from bar
+  hello from baz
 
 Only declared groups and builtin tools can be installed:
 

@@ -4,7 +4,7 @@ let version_of_ocamlformat_config ocamlformat_config =
   Io.lines_of_file_exn ocamlformat_config
   |> List.find_map ~f:(fun line ->
     match String.split_on_char ~sep:'=' line |> List.map ~f:String.trim with
-    | [ "version"; value ] -> Some (Package_version.of_string value)
+    | [ "version"; value ] -> Package_version.of_string_opt value
     | _ -> None)
 ;;
 

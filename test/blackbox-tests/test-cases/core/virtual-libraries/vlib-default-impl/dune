@@ -1,0 +1,3 @@
+(cram
+ (applies_to transitive.t)
+ (deps %{bin:diff}))

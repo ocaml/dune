@@ -552,48 +552,67 @@ module DB = struct
       in
       libs
     in
-    let make_map build_dir public_libs stanzas =
-      let+ libs =
-        Dune_file.Memo_fold.fold_static_stanzas stanzas ~init:[] ~f:(fun d stanza acc ->
-          match Stanza.repr stanza with
-          | Library.T lib ->
-            let src_dir = Dune_file.dir d in
-            let lib_dir = Path.Build.append_source build_dir src_dir in
-            let* package_and_db =
-              match lib.visibility with
-              | Private None -> Memo.return None
-              | Private (Some package) ->
-                let+ scope = find_by_dir lib_dir in
-                Some (package, libs scope)
-              | Public public ->
-                Memo.return (Some (Public_lib.package public, public_libs))
-            in
-            (match package_and_db with
-             | None -> Memo.return acc
-             | Some (package, db) ->
-               resolve_lib build_dir db src_dir lib
-               >>| (function
-                | None -> acc
-                | Some entry -> (Package.name package, entry) :: acc))
-          | Deprecated_library_name.T ({ old_name = old_public_name, _; _ } as d) ->
-            let package = Public_lib.package old_public_name in
-            let name = Package.name package in
-            Memo.return ((name, Lib_entry.Deprecated_library_name d) :: acc)
-          | _ -> Memo.return acc)
-      in
-      Package.Name.Map.of_list_multi libs |> Package.Name.Map.map ~f:Lib_entry.Set.of_list
-    in
-    let per_context =
-      Per_context.create_by_name ~name:"scope-db" (fun ctx ->
-        let* public_libs = public_libs ctx
-        and* stanzas = Dune_load.dune_files ctx in
-        make_map (Context_name.build_dir ctx) public_libs stanzas)
+    let stanzas_by_package =
+      Per_context.create_by_name ~name:"scope-db-lib-stanzas" (fun ctx ->
+        let+ stanzas = Dune_load.dune_files ctx in
+        Dune_file.fold_static_stanzas
+          stanzas
+          ~init:Package.Name.Map.empty
+          ~f:(fun d stanza acc ->
+            match Stanza.repr stanza with
+            | Library.T lib ->
+              (match lib.visibility with
+               | Private None -> acc
+               | Private (Some package) ->
+                 Package.Name.Map.Multi.cons
+                   acc
+                   (Package.name package)
+                   (`Private_library (Dune_file.dir d, lib))
+               | Public public ->
+                 Package.Name.Map.Multi.cons
+                   acc
+                   (Package.name (Public_lib.package public))
+                   (`Public_library (Dune_file.dir d, lib)))
+            | Deprecated_library_name.T ({ old_name = old_public_name, _; _ } as d) ->
+              let package = Public_lib.package old_public_name in
+              Package.Name.Map.Multi.cons
+                acc
+                (Package.name package)
+                (`Deprecated_library_name d)
+            | _ -> acc))
       |> Staged.unstage
     in
-    fun (ctx : Context_name.t) pkg_name ->
-      let+ map = per_context ctx in
-      match Package.Name.Map.find map pkg_name with
-      | None -> Lib_entry.Set.empty
-      | Some libs -> check_duplicate_public_libs libs
+    let per_package =
+      Memo.create
+        "scope-db-lib-entries-of-package"
+        ~input:
+          (module struct
+            type t = Context_name.t * Package.Name.t
+
+            let equal = Tuple.T2.equal Context_name.equal Package.Name.equal
+            let hash = Tuple.T2.hash Context_name.hash Package.Name.hash
+            let to_dyn = Tuple.T2.to_dyn Context_name.to_dyn Package.Name.to_dyn
+          end)
+        (fun (ctx, pkg_name) ->
+           let* by_pkg = stanzas_by_package ctx in
+           match Package.Name.Map.find by_pkg pkg_name with
+           | None -> Memo.return Lib_entry.Set.empty
+           | Some stanzas ->
+             let build_dir = Context_name.build_dir ctx in
+             let* public_libs = public_libs ctx in
+             let+ libs =
+               Memo.parallel_map stanzas ~f:(function
+                 | `Deprecated_library_name d ->
+                   Memo.return (Some (Lib_entry.Deprecated_library_name d))
+                 | `Public_library (src_dir, lib) ->
+                   resolve_lib build_dir public_libs src_dir lib
+                 | `Private_library (src_dir, lib) ->
+                   let lib_dir = Path.Build.append_source build_dir src_dir in
+                   let* db = find_by_dir lib_dir >>| libs in
+                   resolve_lib build_dir db src_dir lib)
+             in
+             List.filter_opt libs |> Lib_entry.Set.of_list |> check_duplicate_public_libs)
+    in
+    fun ctx pkg_name -> Memo.exec per_package (ctx, pkg_name)
   ;;
 end

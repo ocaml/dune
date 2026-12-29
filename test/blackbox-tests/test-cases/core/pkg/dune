@@ -133,7 +133,12 @@
  (applies_to pkg-extract-fail.t))
 
 (cram
- (applies_to build-action-path.t build-with-executable-script.t)
+ (applies_to
+  build-action-path.t
+  build-with-executable-script.t
+  exported-env-config.t
+  make-argument.t
+  toolchain-path.t)
  (alias runtest-windows))
 
 (enabled_if

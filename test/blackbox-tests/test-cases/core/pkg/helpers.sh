@@ -15,15 +15,19 @@ default_lock_dir="dune.lock"
 source_lock_dir="${default_lock_dir}"
 mock_packages="mock-opam-repository/packages"
 
+# The current directory, as Dune understands it. It doesn't understand the paths
+# of Cygwin and MSYS2.
+native_pwd() {
+  if [ "${OS:-}" = Windows_NT ]; then
+    cygpath -m "$PWD"
+  else
+    echo "$PWD"
+  fi
+}
+
 # this needs to be a function, because it might be called from a subdir
 default_repo_path() {
-  local dir
-  dir=$(pwd)
-  # Dune doesn't understand the paths of Cygwin and MSYS2.
-  if [ "${OS:-}" = Windows_NT ]; then
-    dir=$(cygpath -m "$dir")
-  fi
-  echo "file://$dir/mock-opam-repository"
+  echo "file://$(native_pwd)/mock-opam-repository"
 }
 
 # Prints the directory containing the package target and source dirs within the

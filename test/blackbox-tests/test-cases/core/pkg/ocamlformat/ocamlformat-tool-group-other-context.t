@@ -49,7 +49,6 @@ one:
 
   $ dune_cmd subst 'inherit \(context other' 'inherit (context default' dune-workspace
   $ dune pkg lock dune.lock > /dev/null 2>&1
-  $ dune tools install ocamlformat > /dev/null 2>&1
   $ dune build @_build/other/fmt 2>&1 | grep "^+[^+]"
   +fake ocamlformat from PATH
   [1]

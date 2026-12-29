@@ -16,7 +16,7 @@ same version of the ocaml compiler as the code that it's analyzing.
   $ dune build
 
 Initially odoc will depend on ocaml-base-compiler.5.2.0 to match the project.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune ocaml doc
+  $ dune ocaml doc
   hello from fake odoc
   hello from fake odoc
   File "_doc/_html/_unknown_", line 1, characters 0-0:
@@ -29,7 +29,7 @@ Initially odoc will depend on ocaml-base-compiler.5.2.0 to match the project.
   (version 5.2.0)
 
 We can re-run "dune ocaml doc" without relocking or rebuilding.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune ocaml doc
+  $ dune ocaml doc
   hello from fake odoc
   hello from fake odoc
   File "_doc/_html/_unknown_", line 1, characters 0-0:
@@ -46,7 +46,7 @@ Change the version of ocaml that the project depends on.
 
 Running "dune ocaml doc" causes odoc to be relocked and rebuilt
 before running. Odoc now depends on ocaml.5.1.0.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune ocaml doc
+  $ dune ocaml doc
   hello from fake odoc
   hello from fake odoc
   File "_doc/_html/_unknown_", line 1, characters 0-0:

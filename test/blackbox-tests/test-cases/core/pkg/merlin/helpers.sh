@@ -1,7 +1,4 @@
-export dev_tool_lock_dir="_build/.dev-tools.locks/merlin"
-
-# Create a dune-workspace file with mock repos configured for the main
-# project lockdir and the merlin dev-tool lockdir.
+# Create a dune-workspace file with mock repos configured.
 setup_merlin_workspace() {
   setup_dev_tool_workspace
 }

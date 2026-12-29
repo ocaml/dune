@@ -965,6 +965,7 @@ module Repositories = struct
     }
 
   let default = { complete = false; used = None }
+  let used { complete = _; used } = Option.value used ~default:[]
 
   let equal { complete; used } t =
     Bool.equal complete t.complete
@@ -1572,6 +1573,14 @@ struct
           version, metadata))
   ;;
 
+  let load_repositories lock_dir_path =
+    let open Io.O in
+    let+ _version, { repos; _ } =
+      load_metadata (Path.relative_fname lock_dir_path metadata_filename)
+    in
+    repos
+  ;;
+
   let load_pkg
         ~portable_lock_dir
         ~version
@@ -1773,13 +1782,23 @@ let compute_missing_checksums t ~pinned_packages =
   { t with packages }
 ;;
 
+let is_in_tool_lock_dir path =
+  match Path.as_in_build_dir path with
+  | None -> false
+  | Some path ->
+    (match Path.Build.explode path with
+     | _ :: _ :: dir :: _ -> Filename.equal dir Filename.dev_tool_locks_dir_basename
+     | _ -> false)
+;;
+
 let loc_in_source_tree loc =
   loc
   |> Loc.map_pos ~f:(fun ({ pos_fname; _ } as pos) ->
-    let path = Path.of_string pos_fname in
-    let new_path = in_source_tree path in
-    let pos_fname = Path.Source.to_string new_path in
-    { pos with pos_fname })
+    let path = Path.of_string pos_fname |> Path.Expert.try_localize_external in
+    (* Tool lock directories have no counterpart in the source tree. *)
+    if is_in_tool_lock_dir path
+    then pos
+    else { pos with pos_fname = Path.Source.to_string (in_source_tree path) })
 ;;
 
 let check_if_solved_for_platform ({ solved_for_platforms; _ } : t) ~platform =

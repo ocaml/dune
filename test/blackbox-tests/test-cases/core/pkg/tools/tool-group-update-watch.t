@@ -33,11 +33,17 @@ Updating a tool from a git opam repository while dune runs in watch mode.
   $ dune tools exec foo 2> /dev/null
   foo 1
 
-The running dune sees a version released after it started:
+The running dune does not see a version released after it started, see #19272:
 
   $ release 2
   $ require 2
-  $ dune tools exec foo 2> /dev/null
-  foo 2
+  $ dune tools exec foo 2>&1 | grep -o "Couldn't solve"
+  Couldn't solve
+  [1]
 
   $ stop_dune > /dev/null
+
+Without it, the new version is used:
+
+  $ dune tools exec foo 2> /dev/null
+  foo 2

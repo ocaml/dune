@@ -94,52 +94,6 @@ let format_action format ~dev_tool_context ~input ~expander kind =
       ~src:input
 ;;
 
-let uses_ocamlformat_in ~context dir =
-  Source_tree.find_dir dir
-  >>= function
-  | None -> Memo.return false
-  | Some source_dir ->
-    let rec loop source_dir =
-      let path = Source_tree.Dir.path source_dir in
-      let* here =
-        let+ config =
-          Format_generated.format_config
-            ~dir:(Path.Build.append_source (Context_name.build_dir context) path)
-        in
-        if Format_config.is_empty config
-        then false
-        else (
-          let dialects = Dune_project.dialects (Source_tree.Dir.project source_dir) in
-          Source_tree.Dir.filenames source_dir
-          |> Filename.Array.Set.to_list
-          |> List.exists ~f:(fun file ->
-            match
-              Format_generated.dialect_formatter
-                config
-                ~dialects
-                (Path.source (Path.Source.relative_fname path file))
-            with
-            | Some (_, Ocamlformat) -> true
-            | Some (_, Action _) | None -> false))
-      in
-      if here
-      then Memo.return true
-      else
-        Source_tree.Dir.sub_dirs source_dir
-        |> Filename.Array.Map.to_list_map ~f:(fun _ sub_dir -> sub_dir)
-        |> Memo.List.exists ~f:(fun sub_dir ->
-          Source_tree.Dir.sub_dir_as_t sub_dir >>= loop)
-    in
-    loop source_dir
-;;
-
-let uses_ocamlformat dir =
-  Per_context.list ()
-  >>= Memo.List.exists ~f:(fun context ->
-    let* enabled = Lock_dir.dev_tools_enabled context in
-    if enabled then uses_ocamlformat_in ~context dir else Memo.return false)
-;;
-
 let setup_source_file
       sctx
       (config : Format_config.t)

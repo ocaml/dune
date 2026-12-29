@@ -42,15 +42,19 @@ The group providing the executable is locked, built and run:
        Running 'foo-main'
   hello from foo
 
-  $ dune tools exec baz-main
+  $ DUNE_TRACE=+sat dune tools exec baz-main
        Running 'baz-main'
   hello from baz
+  $ dune trace cat | jq -s '[ .[] | select(.name == "solve") ] | length'
+  1
 
 Once locked, the group is not locked again:
 
-  $ dune tools exec bar-main
+  $ DUNE_TRACE=+sat dune tools exec bar-main
        Running 'bar-main'
   hello from bar
+  $ dune trace cat | jq -s '[ .[] | select(.name == "solve") ] | length'
+  0
 
 An executable no group provides is an error:
 

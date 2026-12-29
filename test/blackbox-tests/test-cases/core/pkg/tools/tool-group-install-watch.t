@@ -1,9 +1,9 @@
 Installing a tool group while dune runs in watch mode.
 
-`dune tools install` locks the group itself, then has the running dune build
-it. That dune must fetch the sources of the freshly locked packages.
+`dune tools install` has the running dune lock and build the group. That dune
+must fetch the sources of the freshly locked packages.
 
-Packages are fetched from git, so they go through the _fetch context:
+Packages are fetched from git, so they go through the fetch rules:
 
   $ mkrepo
   $ mkgitpkg() {
@@ -41,20 +41,22 @@ The project depends on dep, and the workspace declares a tool group with foo:
   > EOF
 
 Start dune in watch mode and build the project dependencies, so that it
-generates the _fetch rules, before the group is locked:
+generates the fetch rules, before the group is locked:
 
   $ start_dune
   $ dune build @pkg-install
   Success
 
-Install the group. The running dune fails to find a rule to fetch foo:
+The running dune prints its build summary after answering the build request.
+Wait for it, as a request that comes earlier restarts the build instead:
+
+  $ wait_for_watch_build_summary 1
+
+Install the group:
 
   $ dune tools install foo
   $ (eval $(dune tools env) && foo)
   hello from foo
-
-The running dune prints its build summary after answering the build request:
-wait for both summaries before stopping it.
 
   $ wait_for_watch_build_summary 2
   $ stop_dune | grep -E '^(Success|Error|Had)' | sed -E 's/url-[0-9a-f]+/url-$DIGEST/'

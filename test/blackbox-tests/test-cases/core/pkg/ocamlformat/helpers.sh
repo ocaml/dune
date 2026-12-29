@@ -1,5 +1,3 @@
-dev_tool_lock_dir="_build/.dev-tools.locks/ocamlformat"
-
 make_fake_ocamlformat() {
   local version=$1
   local ml_file
@@ -105,10 +103,6 @@ make_project_with_dev_tool_lockdir() {
 	EOF
   cat > dune-workspace <<- EOF
 	(lang dune 3.20)
-	
-	(lock_dir
-	 (path "${dev_tool_lock_dir}")
-	 (repositories mock))
 	
 	(lock_dir
 	  (repositories mock))

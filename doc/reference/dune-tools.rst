@@ -74,11 +74,12 @@ The following developer tools are currently supported:
 
    - ``dune utop [DIR]`` discovers libraries in the given directory (defaults to 
      working directory), configures library search paths, and generates a custom 
-     ``findlib.conf`` so that utop can find dependencies within ``_build``. ``utop``
-     needs to be installed via ``opam`` or ``dune tools install utop`` before 
-     invoking this command.
+     ``findlib.conf`` so that utop can find dependencies within ``_build``. When
+     package management is enabled, or a tool group declares the ``utop``
+     executable, Dune locks and builds ``utop`` if needed.
+     Otherwise, ``utop`` needs to be installed via ``opam``.
    - ``dune ocaml doc`` builds documentation for the current project using the 
-     ``@doc`` alias. As with ``utop``, ``odoc`` must be installed before use.
+     ``@doc`` alias. ``odoc`` is found in the same way as ``utop``.
 
 Subcommands
 -----------
@@ -107,9 +108,17 @@ All positional arguments are forwarded to the tool's executable.
 
    $ dune tools install <tool>
 
-Install a developer tool without running it. Dune will resolve dependencies,
-create a separate lock directory, and build the tool. This is also useful for
-pre-installing tools so that later ``exec`` or ``which`` calls are fast.
+Install a developer tool without running it. Dune will resolve its
+dependencies separately from the project's, and build the tool. This is also
+useful for pre-installing tools so that later ``exec`` or ``which`` calls are
+fast.
+
+Dependencies are resolved again when their inputs change, such as the
+workspace configuration or the opam repositories, so the version of a tool may
+change after it is installed. If the project has a ``dune.lock`` directory,
+tools use the version of the opam repositories that it records, and only follow
+them when the project is locked again with ``dune pkg lock``. To keep a version
+otherwise, constrain it in the configuration of the tool.
 
 .. code-block:: console
 
@@ -184,5 +193,5 @@ For the fish shell:
 See Also
 --------
 
-- :doc:`/howto/customize-dev-tools-lock-directories` for customizing the lock
-  directory configuration of developer tools.
+- :doc:`/howto/customize-dev-tools-lock-directories` for customizing
+  developer tools.

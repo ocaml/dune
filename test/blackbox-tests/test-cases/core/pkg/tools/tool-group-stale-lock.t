@@ -1,4 +1,4 @@
-Changing a tool group after locking it makes its lock dir out of sync.
+Changing a tool group locks it again the next time one of its tools runs.
 
   $ mkrepo
   $ mktool() {
@@ -46,21 +46,8 @@ Change the version of the tools:
 
   $ write_workspace 2
 
-Running a tool of the group reports the lock dir as out of sync:
+Running a tool of the group uses the new version:
 
-  $ dune exec foo
-  File "dune-workspace", lines 6-8, characters 0-83:
-  6 | (tool_group
-  7 |  (tools (foo (= 2) (executables foo)))
-  8 |  (lock_dir (repositories mock)))
-  Error: The lock dir is not in sync with the tool group "foo"
-  Hint: run dune tools install foo
-  [1]
-
-Installing the group again relocks it. Other groups that are out of sync do not
-matter:
-
-  $ dune tools install foo
   $ dune exec foo
   foo 2
 
@@ -69,5 +56,3 @@ A group replacing a builtin dev tool is relocked, like the builtin:
   $ dune tools exec ocamllsp
        Running 'ocamllsp'
   ocamllsp 2
-  $ dune exec foo
-  foo 2

@@ -35,3 +35,12 @@ It is not run either when another tool depends on it:
   $ dune exec bar
   Error: Program 'bar' not found!
   [1]
+  $ dune exec --no-build bar
+  Error: Program 'bar' not found!
+  [1]
+  $ dune describe location bar 2>&1 | grep Error
+  Error: Program 'bar' not found!
+  [1]
+  $ dune tools which bar
+  Error: bar is not installed as a dev tool
+  [1]

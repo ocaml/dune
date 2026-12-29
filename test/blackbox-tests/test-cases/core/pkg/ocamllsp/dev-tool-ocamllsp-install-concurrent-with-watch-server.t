@@ -23,23 +23,19 @@ Exercise installing ocamllsp while dune is running in watch mode.
   $ wait_for_line_with_timeout .#watch-output \
   >   "Success, waiting for filesystem changes..." 200
 
-BUG: Installing the tool hangs after locking while the watch server is running.
-Bound the wait so the test can still check the result and shut down the server.
+The watch server locks and builds the tool. Bound the wait so that the server is
+shut down even if this hangs.
 
   $ $timeout 10 dune tools exec ocamllsp
-  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
-  - ocaml-lsp-server.0.0.1
-  [124]
+       Running 'ocamllsp'
+  hello from fake ocamllsp
 
-The server is still responsive, but the tool has not been installed.
+The server is still responsive, and the tool is installed.
 
   $ dune rpc ping
   Server appears to be responding normally
   $ dune tools which ocamllsp
-  Error: ocamllsp is not installed as a dev tool
-  [1]
+  $TESTCASE_ROOT/_build/_private/default/.dev-tool/ocaml-lsp-server/ocaml-lsp-server/target/bin/ocamllsp
 
   $ dune shutdown
   $ wait

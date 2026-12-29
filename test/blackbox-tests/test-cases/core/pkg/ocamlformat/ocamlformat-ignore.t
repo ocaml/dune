@@ -13,7 +13,7 @@ Add a fake binary in the PATH
   $ which ocamlformat
   $TESTCASE_ROOT/.bin/ocamlformat
 
-Check without ".ocamlformat-ignore" file and the feature.
+Check without ".ocamlformat-ignore" file and package management.
   $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
@@ -26,8 +26,9 @@ Check without ".ocamlformat-ignore" file and the feature.
 Create ".ocamlformat-ignore"
   $ touch .ocamlformat-ignore
 
-Check with the feature when ".ocamlformat-ignore" file exists.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
+Check with package management when ".ocamlformat-ignore" file exists.
+  $ enable_pkg
+  $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -39,12 +40,9 @@ Check with the feature when ".ocamlformat-ignore" file exists.
   $ ls _build/default/.ocamlformat-ignore
   _build/default/.ocamlformat-ignore
 
-An important cleaning here, "dune fmt" takes the dev-tool when the lock directory
-exists even if the dev-tool feature is disabled.
-  $ rm -r "${dev_tool_lock_dir}"
-
-Check without the feature when ".ocamlformat-ignore" file exists.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=disabled dune fmt
+Check without package management when ".ocamlformat-ignore" file exists.
+  $ disable_pkg
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected

@@ -24,13 +24,6 @@ does not put the project's installed compiler on the recipe's PATH.
   $ run_merlin
   no-compiler
 
-Check whether the existing tool lock is reused on a second invocation.
-
-  $ touch "$dev_tool_lock_dir/relock-sentinel"
-  $ run_merlin
-  no-compiler
-  $ test -e "$dev_tool_lock_dir/relock-sentinel"
-
 Changing only the project compiler's recipe does not make it visible to Merlin.
 
   $ set -- dune.lock/ocaml-base-compiler*.pkg
@@ -39,7 +32,7 @@ Changing only the project compiler's recipe does not make it visible to Merlin.
   $ run_merlin
   no-compiler
 
-Now give Merlin an explicit compiler dependency and solve its lock again. The
+Now give Merlin an explicit compiler dependency, so that it is locked again. The
 installed project compiler reports v2, but Merlin builds with its own v1.
 
   $ build_pkg ocaml-base-compiler
@@ -47,6 +40,5 @@ installed project compiler reports v2, but Merlin builds with its own v1.
   compiler-v2
   $ merlin_opam="$mock_packages/merlin/merlin.0.0.1/opam"
   $ echo 'depends: [ "ocaml-base-compiler" ]' >>"$merlin_opam"
-  $ mv "$dev_tool_lock_dir" "$dev_tool_lock_dir.orig"
   $ run_merlin
   compiler-v1

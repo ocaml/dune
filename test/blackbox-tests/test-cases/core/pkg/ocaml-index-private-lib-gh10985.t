@@ -31,14 +31,15 @@ Now we set up a lock file with this package and then attempt to use it:
   > let () = Test_lib.x
   > EOF
 
-  $ mkdir .bin
-  $ cat > .bin/ocaml-index <<EOF
-  > #!/usr/bin/env sh
-  > exit 1
+  $ mkrepo
+  $ add_mock_repo_if_needed
+  $ mkpkg ocaml-index <<'EOF'
+  > install: [
+  >   [ "sh" "-c" "echo '#!/usr/bin/env sh' > %{bin}%/ocaml-index" ]
+  >   [ "sh" "-c" "echo 'exit 1' >> %{bin}%/ocaml-index" ]
+  >   [ "sh" "-c" "chmod a+x %{bin}%/ocaml-index" ]
+  > ]
   > EOF
-
-  $ chmod +x .bin/ocaml-index
-  $ export PATH="$PWD/.bin:$PATH"
 
   $ dune build @ocaml-index
   File ".foo.objs/_unknown_", line 1, characters 0-0:

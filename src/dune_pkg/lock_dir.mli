@@ -91,6 +91,9 @@ end
 
 module Repositories : sig
   type t
+
+  (** The repositories with a known revision that the solver used. *)
+  val used : t -> Opam_repo.Serializable.t list
 end
 
 module Packages : sig
@@ -172,6 +175,9 @@ module Make_load (Io : sig
   end) : sig
   val load : Path.t -> (t, User_message.t) result Io.t
   val load_exn : Path.t -> t Io.t
+
+  (** The repositories of the lock directory, without loading its packages. *)
+  val load_repositories : Path.t -> Repositories.t Io.t
 end
 
 (** [transitive_dependency_closure t ~platform names] returns the set of package names

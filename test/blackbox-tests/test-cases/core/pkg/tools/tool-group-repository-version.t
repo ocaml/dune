@@ -1,5 +1,5 @@
-Tools are solved from the latest version of the opam repository when they are
-first used, not from the one the lock directory of the project was solved from.
+Tools are solved from the version of the opam repository that the lock directory
+of the project was solved from.
 
   $ mkrepo
   $ export XDG_CACHE_HOME="$PWD/dune-cache"
@@ -30,9 +30,6 @@ first used, not from the one the lock directory of the project was solved from.
   >  (url "git+file://$PWD/mock-opam-repository"))
   > (lock_dir
   >  (repositories mock))
-  > (lock_dir
-  >  (path "_build/.dev-tools.locks/ocamlformat")
-  >  (repositories mock))
   > (tool_group
   >  (tools (foo (executables foo)))
   >  (lock_dir (repositories mock)))
@@ -41,8 +38,7 @@ first used, not from the one the lock directory of the project was solved from.
   Solution for dune.lock:
   - project-dep.1
 
-A new release does not change a tool that is already locked, but one that is not
-uses it:
+A new release does not change the tools, whether they are already locked or not:
 
   $ dune tools exec foo
        Running 'foo'
@@ -53,24 +49,39 @@ uses it:
   foo 1
   $ dune tools exec ocamlformat
        Running 'ocamlformat'
-  ocamlformat 2
+  ocamlformat 1
 
-Locking the project again does not update the tools:
+Locking the project again updates the tools:
 
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
   - project-dep.2
   $ dune tools exec foo
        Running 'foo'
-  foo 1
+  foo 2
   $ dune tools exec ocamlformat
        Running 'ocamlformat'
   ocamlformat 2
 
-Neither does a new release without a lock directory in the source tree:
+This also works if two repositories have the same URL:
 
-  $ rm -r dune.lock
+  $ cat >> dune-workspace <<EOF
+  > (repository
+  >  (name same)
+  >  (url "git+file://$PWD/mock-opam-repository"))
+  > EOF
+  $ dune_cmd subst 'repositories mock' 'repositories mock same' dune-workspace
+  $ dune pkg lock > /dev/null 2>&1
   $ release 3
   $ dune tools exec foo
        Running 'foo'
-  foo 1
+  foo 2
+
+Without a lock directory in the source tree, the project and the tools follow the
+repository:
+
+  $ rm -r dune.lock
+  $ release 4
+  $ dune tools exec foo
+       Running 'foo'
+  foo 4

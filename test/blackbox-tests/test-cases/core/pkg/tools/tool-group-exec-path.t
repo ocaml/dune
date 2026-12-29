@@ -1,5 +1,5 @@
-`dune exec` falls back to PATH for a tool declared in a tool group that is not
-installed, even though package management is enabled. See #16190.
+`dune exec` installs a tool declared in a tool group rather than falling back to
+PATH. See #16190.
 
   $ mkrepo
   $ make_mock_dev_tool_package foo foo "hello from the tool group"
@@ -26,11 +26,5 @@ installed, even though package management is enabled. See #16190.
   >  (lock_dir (repositories mock)))
   > EOF
 
-  $ dune exec foo
-  hello from PATH
-
-Once installed, the tool of the group is used:
-
-  $ dune tools install foo
   $ dune exec foo
   hello from the tool group

@@ -51,17 +51,14 @@ val bin_paths_for_packages
     depends on. *)
 val compiler_bin_paths : Context_name.t -> Path.t list Memo.t
 
-(** [tool_binaries name ~packages] are the binaries installed by [packages] in
-    the lock directory of the tool [name], not by their dependencies. Computing
-    them builds the packages. *)
-val tool_binaries
-  :  Dune_pkg.Tool_name.t
-  -> packages:Package.Name.t list
-  -> Path.t Filename.Map.t Memo.t
+(** [tool_binaries name package] are the binaries installed by [package] in the
+    lock directory of the tool [name], not by its dependencies. Computing them
+    builds the package. *)
+val tool_binaries : Dune_pkg.Tool_name.t -> Package.Name.t -> Path.t Filename.Map.t Memo.t
 
 val exported_env : Context_name.t -> Env.t Memo.t
 val project_ocamlpath : Context_name.t -> Path.t list Memo.t
-val dev_tool_ocamlpath : Dune_pkg.Dev_tool.t -> Path.t list Memo.t
+val dev_tool_ocamlpath : Context_name.t -> Dune_pkg.Dev_tool.t -> Path.t list Memo.t
 val find_package : Context_name.t -> Package.Name.t -> unit Action_builder.t option Memo.t
 
 (** Installation prefixes and owning packages from the context's lock directory. *)
@@ -75,7 +72,7 @@ val resolve_installed_file
   -> file:Path.Local.t
   -> Path.t Action_builder.t
 
-val dev_tool_env : Dune_pkg.Dev_tool.t -> Env.t Memo.t
+val dev_tool_env : Context_name.t -> Dune_pkg.Dev_tool.t -> Env.t Memo.t
 val all_filtered_depexts : Context_name.t -> string list Memo.t
 
 val setup_pkg_install_alias

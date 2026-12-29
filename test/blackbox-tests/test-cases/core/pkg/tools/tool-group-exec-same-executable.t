@@ -20,7 +20,5 @@ that is the one to run.
   $ dune tools exec foo 2> /dev/null
   foo from a
 
-BUG: `dune exec` runs the one from b.
-
   $ dune exec foo
-  foo from b
+  foo from a

@@ -23,6 +23,14 @@ val of_opam_repo_dir_path : Loc.t -> Path.t -> t
     supports. *)
 val of_git_repo : Loc.t -> OpamUrl.t -> t Fiber.t
 
+(** [at_locked_revision ~locked repo] is [repo] at the revision that a lock
+    directory solved from the repositories [locked] used. It is [repo] itself if
+    [locked] does not tell, or if [repo] already specifies a commit. *)
+val at_locked_revision
+  :  locked:Serializable.t list
+  -> Workspace.Repository.t
+  -> Workspace.Repository.t
+
 (** [resolve_repositories ~available_repos ~repositories] resolves a list of
     repository references by looking them up in [available_repos] and creating
     appropriate [t] instances based on their URL types (git, local path, or

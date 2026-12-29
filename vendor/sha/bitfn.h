@@ -47,7 +47,7 @@ static inline uint64_t ror64(uint64_t word, unsigned int shift)
 #if (defined(__i386__) || defined(__x86_64__)) && !defined(NO_INLINE_ASM)
 static inline unsigned int swap32(unsigned int a)
 {
-	asm ("bswap %0" : "=r" (a) : "0" (a));
+	__asm__ ("bswap %0" : "=r" (a) : "0" (a));
 	return a;
 }
 #else
@@ -60,7 +60,7 @@ static inline unsigned int swap32(unsigned int a)
 #if defined(__x86_64__) && !defined(NO_INLINE_ASM)
 static inline uint64_t swap64(uint64_t a)
 {
-	asm ("bswap %0" : "=r" (a) : "0" (a));
+	__asm__ ("bswap %0" : "=r" (a) : "0" (a));
 	return a;
 }
 #else

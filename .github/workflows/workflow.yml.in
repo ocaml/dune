@@ -18,6 +18,9 @@ on:
 %%PR%%    types: [opened, synchronize, reopened]
 %%PR%%  # Called by base-change.yml when the base branch changes.
 %%PR%%  workflow_call:
+%%PR%%  # Runs the CI of a branch with the jobs that only run on request:
+%%PR%%  #   gh workflow run workflow.yml --ref BRANCH
+%%PR%%  workflow_dispatch:
 %%MAIN%%  push:
 %%MAIN%%    branches:
 %%MAIN%%      - main
@@ -26,7 +29,7 @@ on:
 
 concurrency:
 %%PR%%  # Keep in sync with cancel-closed-pr.yml.
-%%PR%%  group: "CI @ ${{ github.event.pull_request.head.label || github.head_ref }}"
+%%PR%%  group: "CI @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
 %%MAIN%%  group: "${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
 %%PR%%  cancel-in-progress: true
 %%MAIN%%  cancel-in-progress: false
@@ -207,11 +210,12 @@ jobs:
 
     # The steps live in ci/opam-ci.sh, which reads the matrix from these
     # variables.
-    env:
+    env: &opam-env
       APT_UPDATE: ${{ matrix.apt_update == true }}
       RUN_TESTS: ${{ matrix.run_tests == true }}
+      MSVC_CC: ${{ matrix.cc }}
 
-    steps:
+    steps: &opam-steps
       - name: Checkout code
         uses: actions/checkout@v7
 
@@ -257,6 +261,8 @@ jobs:
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
+          # setup-ocaml does not key its cache of the switch on the C compiler.
+          cache-prefix: v3${{ matrix.cc && format('-{0}', matrix.cc) || '' }}
 
       - name: Set up opam
         run: bash ci/opam-ci.sh setup %%VERSION%%
@@ -296,6 +302,31 @@ jobs:
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
+%%BEGIN PR%%
+  # The MSVC port with Clang as the C compiler, with the steps of the build
+  # job.
+  # CR-soon Alizter: Dune does not build with clang-cl yet (#18460, #19267),
+  # so this only runs on request. Make it an entry of the matrix of the build
+  # job once it passes.
+  build-clang-cl:
+    name: Build (opam, clang-cl)
+    if: github.event_name == 'workflow_dispatch'
+    needs: nix-test
+    strategy:
+      matrix:
+        include:
+          - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
+            os: windows-latest
+            cc: clang-cl
+            run_tests: true
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env: *opam-env
+    steps: *opam-steps
+
+%%END%%
   # Further test suites, each in a Nix dev shell. `shell`, when set, names the
   # dev shell whose cached store paths to import (see nix-cache).
   nix-shard:

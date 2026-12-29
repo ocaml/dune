@@ -9,7 +9,8 @@
 # the order the job runs them:
 #
 #   prepare  Before setup-ocaml: refresh the apt package listing if
-#            APT_UPDATE is true.
+#            APT_UPDATE is true, and select MSVC_CC as the C compiler of the
+#            MSVC port if it is set.
 #   cache-key  Name the cache of the dependencies at this commit.
 #   setup    After setup-ocaml: install the dependencies dune needs to build
 #            itself, pinning the repository at VERSION, and set up the macOS
@@ -20,7 +21,8 @@
 # Run from the repository root.
 #
 # Environment: RUNNER_OS (Linux, macOS or Windows), APT_UPDATE and RUN_TESTS
-# (true or false), and RUNNER_TEMP, OPAMJOBS, and GITHUB_ENV on macOS.
+# (true or false), MSVC_CC (empty for cl, or clang-cl), and RUNNER_TEMP,
+# OPAMJOBS, and GITHUB_ENV on macOS.
 
 set -euo pipefail
 
@@ -53,12 +55,30 @@ case ${1:-} in
         -o Dir::Etc::sourceparts=- \
         -o APT::Get::List-Cleanup=0
     fi
+    if [ "${MSVC_CC:-}" = clang-cl ]; then
+      # OCaml's configure takes the C compiler of the MSVC port from CC. Use
+      # the clang-cl of Visual Studio: the LLVM in the runner's PATH can be
+      # too old for the headers of Visual Studio.
+      installer="/c/Program Files (x86)/Microsoft Visual Studio/Installer"
+      vs=$("$installer/vswhere" -latest -property installationPath \
+        -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang |
+        tr -d '\r')
+      llvm="$vs\\VC\\Tools\\Llvm\\x64\\bin"
+      "$llvm\\clang-cl" --version
+      echo "$llvm" >> "$GITHUB_PATH"
+      echo "CC=clang-cl" >> "$GITHUB_ENV"
+      # CR-soon Alizter: OCaml 5.5.2 does not link its executable header
+      # without this flag (see ocaml/ocaml#15458). clang-cl reads CL; CC
+      # cannot hold the flag, as the build of flexdll does not quote it.
+      # Remove it once the job uses OCaml 5.5.3.
+      echo "CL=-fno-builtin-wcslen" >> "$GITHUB_ENV"
+    fi
     ;;
 
   cache-key)
     compiler=${2:?Usage: ci/opam-ci.sh cache-key COMPILER}
     # Cache keys cannot contain commas.
-    prefix=opam-deps-$os-${compiler//,/-}-
+    prefix=opam-deps-$os-${compiler//,/-}${MSVC_CC:+-$MSVC_CC}-
     {
       echo "key=$prefix$GITHUB_SHA"
       echo "prefix=$prefix"

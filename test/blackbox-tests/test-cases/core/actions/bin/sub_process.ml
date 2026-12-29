@@ -47,7 +47,8 @@ let () =
      | _ ->
        Unix.close write_fd;
        wait_ready read_fd)
-  | [| _; "term-child"; parent_pid_file; child_cleanup_file |] ->
+  | [| _; ("term-child" | "kill-child") as mode; parent_pid_file; child_file |] ->
+    let ignore_term = String.equal mode "kill-child" in
     let parent_read_fd, parent_write_fd = Unix.pipe () in
     (match Unix.fork () with
      | 0 ->
@@ -58,13 +59,17 @@ let () =
         | 0 ->
           Unix.close parent_write_fd;
           Unix.close child_read_fd;
-          install_term_writer child_cleanup_file;
+          if ignore_term then write_pid child_file else install_term_writer child_file;
           signal_ready child_write_fd;
           sleep_forever ()
         | _ ->
           Unix.close child_write_fd;
           wait_ready child_read_fd;
-          Sys.set_signal Sys.sigterm (Sys.Signal_handle (fun _ -> exit 0));
+          Sys.set_signal
+            Sys.sigterm
+            (if ignore_term
+             then Sys.Signal_ignore
+             else Sys.Signal_handle (fun _ -> exit 0));
           write_pid parent_pid_file;
           signal_ready parent_write_fd;
           sleep_forever ())

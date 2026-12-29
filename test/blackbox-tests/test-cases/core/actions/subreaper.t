@@ -55,9 +55,12 @@ processes.
   started
 
 If a file change cancels a build, Dune runs subreaper cleanup before starting
-the replacement build.
+the replacement build. Start two escaped processes. One exits on SIGTERM,
+the other ignores it and leaves a grandchild behind when killed. Check
+from the replacement action that Dune has already reaped all three.
 
   $ cancel_pid_file=$TMPDIR/cancel-pid
+  $ tree=$TMPDIR/cancel-tree
   $ cancel_started_file=$TMPDIR/cancel-started
   $ cancel_release_file=$TMPDIR/cancel-release
   $ echo initial > watched-input
@@ -68,6 +71,11 @@ the replacement build.
   >  (action
   >   (bash "\| if grep -q initial watched-input; then
   >         "\|   %{exe:bin/sub_process.exe} setsid '$cancel_pid_file'
+  >         "\|   %{exe:bin/sub_process.exe} kill-child '$tree.parent' '$tree.child'
+  >         "\| else
+  >         "\|   test ! -d /proc/\$(cat '$cancel_pid_file') || exit 1
+  >         "\|   test ! -d /proc/\$(cat '$tree.parent') || exit 1
+  >         "\|   test ! -d /proc/\$(cat '$tree.child') || exit 1
   >         "\| fi
   >         "\| touch '$cancel_started_file'
   >         "\| while [ ! -e '$cancel_release_file' ]; do
@@ -84,6 +92,8 @@ the replacement build.
   $ with_timeout dune_cmd wait-for-file-to-appear "$cancel_pid_file"
   $ with_timeout dune_cmd wait-for-file-to-appear "$cancel_started_file"
   $ cancel_child_pid=$(cat "$cancel_pid_file")
+  $ tree_parent=$(cat "$tree.parent")
+  $ tree_child=$(cat "$tree.child")
   $ echo changed > watched-input
   $ if wait_for_pid_to_exit_with_timeout "$cancel_child_pid" 200; then
   >   echo "SUCCESS: escaped process was killed before the replacement build"
@@ -99,6 +109,23 @@ the replacement build.
   Success
 
   $ stop_dune_quiet
+
+The second process survives the grace period. Its child is adopted only
+after the first SIGKILL, so Dune must rescan and signal it separately.
+
+  $ cleanup_signals () {
+  >   dune trace cat | jq -r --argjson pid "$1" '
+  >     select(.name == "child-process-cleanup" and .args.stage == "sent-signal")
+  >     | select(.args.pids | index($pid))
+  >     | .args.signal'
+  > }
+  $ cleanup_signals "$cancel_child_pid"
+  TERM
+  $ cleanup_signals "$tree_parent"
+  TERM
+  KILL
+  $ cleanup_signals "$tree_child"
+  KILL
 
 If a child exits during the SIGTERM grace period and leaves another child
 behind, the newly adopted child gets SIGTERM before cleanup escalates to

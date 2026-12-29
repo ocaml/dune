@@ -297,8 +297,10 @@ Jobs:
 * ``nix-git-cache`` (``main`` only): the unpacked flake inputs, which the Nix
   jobs restore instead of fetching them from GitHub.
 
-The Cygwin bootstrap runs weekly on ``main`` (``cygwin.yml``). If it fails, it is
-retried the next day, and an issue is opened if it fails again.
+``weekly.yml`` builds Dune weekly on ``main`` on the platforms that pull
+requests leave out: it bootstraps on Cygwin, and builds with an MSVC OCaml that
+uses clang-cl. If it fails, it is retried the next day, and an issue is opened
+if it fails again.
 
 ``binaries.yml`` builds the binaries with Nix daily and checks that they run on
 systems without Nix (``ci/check-binary.sh``). Each one that passes is uploaded

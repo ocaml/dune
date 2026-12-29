@@ -6,7 +6,8 @@
 #        ci/opam-ci.sh test
 #
 # The steps of the opam build job of .github/workflows/workflow.yml.in, in
-# the order the job runs them:
+# the order the job runs them. .github/workflows/weekly.yml only runs
+# prepare:
 #
 #   prepare  Before setup-ocaml: refresh the apt package listing if
 #            APT_UPDATE is true, and select MSVC_CC as the C compiler of the
@@ -21,8 +22,9 @@
 # Run from the repository root.
 #
 # Environment: RUNNER_OS (Linux, macOS or Windows), APT_UPDATE and RUN_TESTS
-# (true or false), MSVC_CC (empty for cl, or clang-cl), and RUNNER_TEMP,
-# OPAMJOBS, and GITHUB_ENV on macOS.
+# (true or false), MSVC_CC (empty for cl, or clang-cl), RUNNER_TEMP,
+# OPAMJOBS, and GITHUB_ENV on macOS, and GITHUB_ENV and GITHUB_PATH with
+# MSVC_CC.
 
 set -euo pipefail
 
@@ -78,7 +80,7 @@ case ${1:-} in
   cache-key)
     compiler=${2:?Usage: ci/opam-ci.sh cache-key COMPILER}
     # Cache keys cannot contain commas.
-    prefix=opam-deps-$os-${compiler//,/-}${MSVC_CC:+-$MSVC_CC}-
+    prefix=opam-deps-$os-${compiler//,/-}-
     {
       echo "key=$prefix$GITHUB_SHA"
       echo "prefix=$prefix"

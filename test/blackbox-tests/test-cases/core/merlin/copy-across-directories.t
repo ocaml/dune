@@ -1,5 +1,5 @@
 A library in a subdirectory copies an input from its parent. Merlin finds
-the generated module but not the original input.
+the configuration for both the generated module and the original input.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -14,7 +14,7 @@ the generated module but not the original input.
   $ lookup lib/foo.ml
    (UNIT_NAME foo)
   $ lookup input.txt
-  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
 
 A source with its own configuration keeps it when copied to another
 directory.

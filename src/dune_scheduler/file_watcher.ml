@@ -774,6 +774,59 @@ let prepare_sync () =
      | `Already_exists | `Created -> ())
 ;;
 
+let%expect_test "only the current file watcher sync marker completes a flush" =
+  Path.Build.set_build_dir (Path.Outside_build_dir.of_string "_build");
+  prepare_sync ();
+  let open Sync in
+  let pending = Table.create () in
+  let first = Table.create_sync pending in
+  let second = Table.create_sync pending in
+  let consume sync retries =
+    let path = sync_path sync.id ~retries in
+    match Table.consume_event pending path with
+    | None -> print_endline "ignored"
+    | Some completed ->
+      assert (Id.equal completed.id sync.id);
+      print_endline "completed"
+  in
+  (* An overflow replaces both markers. Delayed events for the old ones and
+     duplicate events for the new ones must not complete another flush. *)
+  Table.retry_all pending;
+  consume first 0;
+  consume second 1;
+  consume second 1;
+  consume first 1;
+  assert (Table.retry_expired pending first = Ok `Finished);
+  [%expect
+    {|
+    ignored
+    completed
+    ignored
+    completed |}];
+  (* Force a write failure without relying on permissions or a real timeout. *)
+  let sync = Table.create_sync pending in
+  let blocked = sync_path sync.id ~retries:1 in
+  Unix.mkdir blocked 0o700;
+  Exn.protect
+    ~finally:(fun () -> Unix.rmdir blocked)
+    ~f:(fun () ->
+      (* CR: A failed overflow retry currently escapes the watcher thread. *)
+      (match Table.retry_all pending with
+       | () -> print_endline "handled"
+       | exception Unix.Unix_error _ -> print_endline "exception escaped");
+      sync.deadline <- Time.now ();
+      match Table.retry_expired pending sync with
+      | Error _ -> print_endline "timeout retry returned the error"
+      | Ok _ -> print_endline "unexpected success");
+  consume sync 0;
+  assert (not (Sys.file_exists (sync_path sync.id ~retries:0)));
+  [%expect
+    {|
+    exception escaped
+    timeout retry returned the error
+    ignored |}]
+;;
+
 let spawn_external_watcher ~backend ~watch_exclusions =
   prepare_sync ();
   let prog, args = command ~backend ~watch_exclusions in

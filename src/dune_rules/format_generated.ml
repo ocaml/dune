@@ -121,9 +121,9 @@ let ocamlformat_action ~expander ~dir ~source ~target kind =
   then
     let* path = Action_builder.of_memo (Pkg_dev_tool.exe_path Ocamlformat) in
     let path = Path.build path in
-    let+ () = Action_builder.path path
-    and+ env = Action_builder.of_memo (Pkg_rules.dev_tool_env Ocamlformat) in
-    action (Ok path) |> Action.Full.add_env env
+    (let+ () = Action_builder.path path in
+     action (Ok path))
+    |> Pkg_rules.add_dev_tool_env Ocamlformat
   else
     (let open Memo.O in
      let* artifacts = Expander.artifacts expander in

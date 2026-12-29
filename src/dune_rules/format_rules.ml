@@ -74,9 +74,8 @@ let format_action format ~ocamlformat_is_locked ~input ~expander kind =
   let open Action_builder.O in
   match (format : Dialect.Format.t) with
   | Ocamlformat when ocamlformat_is_locked ->
-    let+ build = Ocamlformat.action_when_ocamlformat_is_locked ~input kind
-    and+ env = Action_builder.of_memo (Pkg_rules.dev_tool_env Ocamlformat) in
-    Action.Full.add_env env build
+    Ocamlformat.action_when_ocamlformat_is_locked ~input kind
+    |> Pkg_rules.add_dev_tool_env Ocamlformat
   | _ ->
     assert (not ocamlformat_is_locked);
     let* expander = Action_builder.of_memo expander

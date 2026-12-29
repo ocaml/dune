@@ -24,22 +24,16 @@ Create a revision store that has the commit but not its tree:
   fatal: not a tree object
   [128]
 
-Dune should fetch the commit again. Instead it only checks that the commit
-exists and fails to read the tree:
+Dune fetches the commit again:
 
-  $ solve foo 2>&1 | grep -E 'Error|git returned|exit code|ls-tree'
-    ("git returned non-zero exit code",
-     { exit code = 128
-         [ "ls-tree"
-  [1]
+  $ solve foo
+  Solution for dune.lock:
+  - foo.1.0
 
-The revision store stays broken:
+The revision store is repaired:
 
-  $ solve foo 2>&1 | grep -E 'Error|git returned|exit code|ls-tree'
-    ("git returned non-zero exit code",
-     { exit code = 128
-         [ "ls-tree"
-  [1]
+  $ git -C "$rev_store" ls-tree --name-only $commit
+  packages
 
 The same when the commit is given by a short hash:
 
@@ -47,11 +41,9 @@ The same when the commit is given by a short hash:
   $ rm dune-workspace
   $ short=$(git -C mock-opam-repository rev-parse --short HEAD)
   $ add_mock_repo_if_needed "git+file://$PWD/mock-opam-repository#$short"
-  $ solve foo 2>&1 | grep -E 'Error|git returned|exit code|ls-tree'
-    ("git returned non-zero exit code",
-     { exit code = 128
-         [ "ls-tree"
-  [1]
+  $ solve foo
+  Solution for dune.lock:
+  - foo.1.0
 
 A revision store that has the commit and its trees but not the files:
 
@@ -65,11 +57,11 @@ A revision store that has the commit and its trees but not the files:
   $ git -C "$rev_store" cat-file -e $commit:packages/foo/foo.1.0/opam
   [1]
 
-BUG: Dune does not see that the file is missing and leaves the package out:
+Dune fetches the commit again:
 
-  $ solve foo 2>&1 | grep found
-  The following packages couldn't be found: foo
-  [1]
+  $ solve foo
+  Solution for dune.lock:
+  - foo.1.0
 
 The same for a new version, when an earlier fetch was not interrupted:
 
@@ -91,8 +83,8 @@ The same for a new version, when an earlier fetch was not interrupted:
   $ git -C "$rev_store" cat-file -e $commit:packages/foo/foo.2.0/opam
   [1]
 
-BUG: Dune leaves out the new version:
+Dune fetches the new commit again:
 
   $ solve foo
   Solution for dune.lock:
-  - foo.1.0
+  - foo.2.0

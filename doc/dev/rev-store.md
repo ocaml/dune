@@ -185,7 +185,9 @@ process is as follows:
   3. If not found in remote refs, fall back to `git rev-parse` to check if
      it's a commit hash already present locally.
   4. Once resolved, fetch the commit object from the remote URL if not already
-     present locally. If the object already exists, no network I/O is performed.
+     present locally. If the commit and everything it refers to already exist, no
+     network I/O is performed. A commit left behind by an interrupted fetch is
+     fetched again.
 
 The `HEAD` ref is also extracted from `ls-remote` output to determine the
 remote's default branch.

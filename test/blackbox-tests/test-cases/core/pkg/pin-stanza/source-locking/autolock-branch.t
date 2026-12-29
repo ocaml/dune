@@ -6,9 +6,9 @@ Automatically locking a project that pins a Dune project to a branch.
   $ dune exec ./main.exe
   initial
 
-BUG: a commit that only changes the sources is not noticed:
+A commit that only changes the sources is noticed:
 
   $ write_dependency_version updated
   $ commit_dependency "Update"
   $ dune exec ./main.exe
-  initial
+  updated

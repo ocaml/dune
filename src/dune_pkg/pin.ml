@@ -221,7 +221,9 @@ let collect_project project =
 module Scan_project = struct
   type state =
     { traversed :
-        (OpamUrl.t, (DB.t * Dune_lang.Package.t Package_name.Map.t) option) Fiber.Cache.t
+        ( OpamUrl.t
+          , (OpamUrl.t * DB.t * Dune_lang.Package.t Package_name.Map.t) option )
+          Fiber.Cache.t
     }
 
   let make_state () = { traversed = Fiber.Cache.create (module OpamUrl) }
@@ -264,7 +266,15 @@ module Scan_project = struct
             "expected file to exist"
             [ "path", Path.Local.to_dyn path; "url", OpamUrl.to_dyn url ]
       in
-      scan_project ~read ~files)
+      (* The commit is part of the URL, so that the lock directory depends on it
+         rather than on the name of a branch. *)
+      let resolved_url =
+        match Mount.backend mount with
+        | Path _ -> url
+        | Git at_rev -> OpamUrl.set_rev url (Rev_store.At_rev.rev at_rev)
+      in
+      scan_project ~read ~files
+      >>| Option.map ~f:(fun (pins, packages) -> resolved_url, pins, packages))
   ;;
 end
 
@@ -374,7 +384,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
     |> Fiber.parallel_iter ~f:(fun package ->
       Pinned_package.resolve_package package >>| mark_resolved package.name)
   in
-  let pinned_via_dune packages (package : Local_package.pin) =
+  let pinned_via_dune ~url packages (package : Local_package.pin) =
     match Package_name.Map.find packages package.name with
     | None ->
       User_error.raise
@@ -390,7 +400,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
         let opam_file =
           local_package
           |> Local_package.to_opam_file
-          |> OpamFile.OPAM.with_url (OpamFile.URL.create (snd package.url))
+          |> OpamFile.OPAM.with_url (OpamFile.URL.create url)
         in
         let opam_package =
           OpamPackage.create
@@ -421,8 +431,8 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
         eval_url package.url
         >>= (function
          | None -> pinned_via_opam stack package
-         | Some (pins, packages) ->
-           pinned_via_dune packages package;
+         | Some (url, pins, packages) ->
+           pinned_via_dune ~url packages package;
            let pins = DB.add_opam_pins pins packages in
            loop stack pins))
   in

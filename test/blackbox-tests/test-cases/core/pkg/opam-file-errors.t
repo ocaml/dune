@@ -48,9 +48,30 @@ non-comment line:
   Reason: File "x.opam", line 2, characters 0-24:
   Error: opam-version must be the first non-comment line
   
-  File "x.opam", lines 2-3, characters 0-33:
+  File "x.opam", line 2, characters 0-24:
   2 | opam-version: "2.1~rc.1"
-  3 | synopsis: "bar"
+      ^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: unable to parse opam file
+  opam-version must be the first non-comment line
+  [1]
+
+Error spans for late opam-version fields should point at the opam-version line
+only rather than bleeding into the following field:
+  $ cat > x.opam <<EOF
+  > name: "foo"
+  > opam-version: "2.1"
+  > synopsis: "bar"
+  > EOF
+  $ dune pkg lock
+  File "x.opam", line 1, characters 0-0:
+  Warning: Unable to read opam file. Some information about this package such
+  as its version will be ignored.
+  Reason: File "x.opam", line 2, characters 0-19:
+  Error: opam-version must be the first non-comment line
+  
+  File "x.opam", line 2, characters 0-19:
+  2 | opam-version: "2.1"
+      ^^^^^^^^^^^^^^^^^^^
   Error: unable to parse opam file
   opam-version must be the first non-comment line
   [1]

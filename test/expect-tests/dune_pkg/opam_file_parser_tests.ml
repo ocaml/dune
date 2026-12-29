@@ -868,6 +868,16 @@ synopsis: "bar"|}
      Printf.printf "late-v21-span: Bad_format @ %s (%s)\n" (show_loc loc) m
    | exception OpamFile.Bad_version (loc, m) ->
      Printf.printf "late-v21-span: Bad_version @ %s (%s)\n" (show_loc loc) m);
+  let opam_bad_field =
+    Parser.parse_opam_file
+      ~contents:
+        {|opam-version: "2.0"
+unknown-foo: 123
+synopsis: "bar"|}
+      ~filename:"/span3.opam"
+  in
+  List.iter (OpamFile.OPAM.format_errors opam_bad_field) ~f:(fun (k, (loc, m)) ->
+    Printf.printf "skip-bad-field-span: %s @ %s (%s)\n" k (show_loc loc) m);
   [%expect
     {|
     dot-config-versionless-2.0: OK [foo="bar"]
@@ -879,8 +889,9 @@ synopsis: "bar"|}
     dup-nonstring-2.1: Parse_error opam-version cannot be repeated
     opt-2.1: OK
     opam_file_loc: is_relative=true suffix=true
-    bad-name-span: name @ 3:0-3:8 (expected string)
-    late-v21-span: Bad_format @ 2:0-3:8 (opam-version must be the first non-comment line)
+    bad-name-span: name @ 2:6-2:9 (expected string)
+    late-v21-span: Bad_format @ 2:0-2:19 (opam-version must be the first non-comment line)
+    skip-bad-field-span: unknown-foo @ 2:0-2:16 (Invalid field unknown-foo)
     |}]
 ;;
 

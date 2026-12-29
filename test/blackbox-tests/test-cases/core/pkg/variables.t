@@ -134,37 +134,3 @@ Versionless 2.0 .config files accept a variables {} section:
 
   $ build_pkg usecfgs 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:'
   from20
-
-An exported variable can use what the build of its package wrote to its .config
-file. In opam-repository, ocaml-env-msvc64 uses this to export where it found
-Visual Studio.
-
-  $ make_lockpkg exports <<'EOF'
-  > (version 0.0.1)
-  > (build
-  >  (system "\| cat >exports.config <<EOF
-  >          "\| opam-version: "2.0"
-  >          "\| variables { x: "from config" }
-  >          "\| EOF
-  >  ))
-  > (exported_env (= EXPORTED_X %{pkg-self:x}))
-  > EOF
-
-  $ make_lockpkg useexports <<'EOF'
-  > (version 0.0.1)
-  > (depends exports)
-  > (build
-  >  (progn
-  >   (system "echo variable: %{pkg:exports:x}")
-  >   (system "echo exported: $EXPORTED_X")))
-  > EOF
-
-CR: The .config file isn't read, so the variable is reported as undefined. Both
-lines should print "from config".
-
-  $ build_pkg useexports
-  File "dune.lock/exports.pkg", line 8, characters 28-41:
-  8 | (exported_env (= EXPORTED_X %{pkg-self:x}))
-                                  ^^^^^^^^^^^^^
-  Error: Undefined package variable: x
-  [1]

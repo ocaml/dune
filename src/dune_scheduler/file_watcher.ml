@@ -774,6 +774,32 @@ let prepare_sync () =
      | `Already_exists | `Created -> ())
 ;;
 
+let%expect_test "overflow recovery reports failed sync marker write" =
+  Path.Build.set_build_dir (Path.Outside_build_dir.of_string "_build");
+  prepare_sync ();
+  let open Sync in
+  let pending = Table.create () in
+  let sync = Table.create_sync pending in
+  let blocked = sync_path sync.id ~retries:1 in
+  Unix.mkdir blocked 0o700;
+  Exn.protect
+    ~finally:(fun () -> Unix.rmdir blocked)
+    ~f:(fun () ->
+      (match Table.retry_all pending with
+       | () -> print_endline "handled"
+       | exception Unix.Unix_error _ -> print_endline "exception escaped");
+      sync.deadline <- Time.now ();
+      match Table.retry_expired pending sync with
+      | Error _ -> print_endline "timeout retry returned the error"
+      | Ok _ -> print_endline "unexpected success");
+  ignore (Table.consume_event pending (sync_path sync.id ~retries:0));
+  assert (not (Sys.file_exists (sync_path sync.id ~retries:0)));
+  [%expect
+    {|
+    exception escaped
+    timeout retry returned the error |}]
+;;
+
 let spawn_external_watcher ~backend ~watch_exclusions =
   prepare_sync ();
   let prog, args = command ~backend ~watch_exclusions in

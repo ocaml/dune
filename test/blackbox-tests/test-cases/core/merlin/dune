@@ -3,7 +3,11 @@
  (alias all-merlin-tests))
 
 (cram
- (applies_to suffix.t granularity.t copy-unrelated-alias.t)
+ (applies_to
+  suffix.t
+  granularity.t
+  copy-unrelated-alias.t
+  copy-source-alias.t)
  (deps %{bin:merlin_configurations}))
 
 (cram

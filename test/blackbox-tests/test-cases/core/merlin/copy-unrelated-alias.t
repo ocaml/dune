@@ -17,11 +17,10 @@ Only foo.ml is built from input.txt.
   $ merlin_configurations _build/default/.merlin-conf/lib-foo input.txt
   input.txt: ocaml true impl -
 
-Building the unrelated target makes the legacy lookup select aaa.ml.
-The typed lookup now considers the mapping ambiguous.
+Building the unrelated target should not change either lookup.
 
   $ dune build aaa
   $ query_ocaml_merlin_pp input.txt | grep UNIT_NAME
-   (UNIT_NAME foo__Aaa)
+   (UNIT_NAME foo)
   $ merlin_configurations _build/default/.merlin-conf/lib-foo input.txt
-  input.txt: none
+  input.txt: ocaml true impl -

@@ -586,9 +586,8 @@ module Processed = struct
           Path.Build.equal source.path path)
       in
       match find file with
-      | Some config ->
-        Some ((if is_source file config then Source else Without_extension), config)
-      | None ->
+      | Some config when is_source file config -> Some (Source, config)
+      | Some _ | None ->
         let exact, aliases =
           List.filter_partition_map (Lazy.force copies) ~f:(fun dst ->
             match find dst with

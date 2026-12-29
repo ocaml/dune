@@ -1,5 +1,5 @@
-An input without an extension is also the filename of an unrelated module
-without its extension. Both lookups return that module instead of the copy.
+An input without an extension also matches an unrelated module by name.
+Both lookups should prefer the copy.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -10,10 +10,10 @@ without its extension. Both lookups return that module instead of the copy.
   > EOF
   $ dune build .merlin-conf/lib-output output.ml
   $ query_ocaml_merlin_pp input | grep UNIT_NAME
-   (UNIT_NAME output__Input)
+   (UNIT_NAME output)
   $ merlin_configurations --json _build/default/.merlin-conf/lib-output input \
   >   | jq -r '.directives[] | select(.[0] == "UNIT_NAME") | .[1]'
-  output__Input
+  output
 
 The filename without extension still works for a module with no such copy.
 

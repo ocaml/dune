@@ -265,6 +265,11 @@ val of_string_allow_outside_workspace : string -> t
     root has been set. [root] is the root directory of local paths *)
 val to_absolute_filename : t -> string
 
+(** Use backslashes on Windows. Paths use '/' on all platforms, but some Windows
+    programs take it for the start of an option. To be used when giving a path
+    to a program. *)
+val with_native_separators : string -> string
+
 val pp : t -> _ Pp.t
 
 (** Reach a given path [from] a directory. For example, let [p] be a path to the

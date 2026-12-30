@@ -418,9 +418,10 @@ module Loader = struct
         in
         loop ~loc:external_location ~full_name meta acc)
     in
-    let name = Option.value_exn meta.name in
+    let package_name = Option.value_exn meta.name |> Package.Name.of_string in
+    let name = Lib_name.of_package_name package_name in
     let+ entries = loop ~loc ~full_name:name meta Lib_name.Map.empty in
-    { Dune_package.name = Lib_name.package_name name
+    { Dune_package.name = package_name
     ; version =
         Lib_name.Map.find entries name |> Option.bind ~f:Dune_package.Entry.version
     ; entries

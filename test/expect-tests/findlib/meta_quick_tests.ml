@@ -3,7 +3,6 @@ open Base_quickcheck.Export
 module Gen = Base_quickcheck.Generator
 module Shrink = Base_quickcheck.Shrinker
 module Meta = Dune_findlib.Findlib.Meta
-module Lib_name = Dune_lang.Lib_name
 module Package_name = Dune_lang.Package_name
 
 let ( let* ) g f = Gen.bind g ~f
@@ -75,9 +74,9 @@ let rec gen_entries depth =
          [ 4.0, Gen.map gen_rule ~f:(fun r -> Meta.Rule r)
          ; 1.0, Gen.of_list [ Meta.Comment "header"; Meta.Comment "sub-note" ]
          ; ( 2.0
-           , let* sub_name = Gen.of_list [ "sub"; "a"; "b"; "internal" ] in
+           , let* sub_name = Gen.of_list [ "sub"; "a"; "b"; "internal"; "123" ] in
              let+ entries = gen_entries (depth - 1) in
-             Meta.Package { name = Some (Lib_name.of_string sub_name); entries } )
+             Meta.Package { name = Some sub_name; entries } )
          ])
 ;;
 
@@ -242,9 +241,7 @@ let%quick_test
   assert (not (has_var "version" filtered));
   assert (Poly.equal (collect_non_version meta) (collect_non_version filtered));
   (* add_versions writes exact path-derived version where missing and never duplicates *)
-  let expected_ver path =
-    String.concat ~sep:"." (List.map path ~f:Lib_name.to_string) ^ "-1.0"
-  in
+  let expected_ver path = String.concat ~sep:"." path ^ "-1.0" in
   let with_versions =
     Meta.add_versions filtered ~get_version:(fun path -> Some (expected_ver path))
   in

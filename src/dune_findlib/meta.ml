@@ -1,9 +1,17 @@
 open Import
 
 module Meta_parser = Dune_meta_parser.Meta_parser.Make (struct
-    type lib_name = Lib_name.t
+    type lib_name = string
 
-    let parse_lib_name lb s = Lib_name.parse_string_exn (Loc.of_lexbuf lb, s)
+    let parse_lib_name lb s =
+      if String.is_empty s
+      then
+        User_error.raise
+          ~loc:(Loc.of_lexbuf lb)
+          [ Pp.text "package name cannot be empty" ]
+      else s
+    ;;
+
     let error lb msg = User_error.raise ~loc:(Loc.of_lexbuf lb) [ Pp.text msg ]
   end)
 
@@ -40,7 +48,7 @@ let rec dyn_of_entry (entry : entry) =
 
 and to_dyn { name; entries } =
   let open Dyn in
-  record [ "name", option Lib_name.to_dyn name; "entries", list dyn_of_entry entries ]
+  record [ "name", option string name; "entries", list dyn_of_entry entries ]
 ;;
 
 let rec filter_variable t ~f =
@@ -118,20 +126,20 @@ module Simplified = struct
   end
 
   type t =
-    { name : Lib_name.t option
+    { name : string option
     ; vars : Rules.t String.Map.t
     ; subs : t list
     }
 
   let rec equal { name; vars; subs } t =
-    Option.equal Lib_name.equal name t.name
+    Option.equal String.equal name t.name
     && String.Map.equal ~equal:Rules.equal vars t.vars
     && List.equal equal subs t.subs
   ;;
 
   let rec hash { name; vars; subs } =
     Tuple.T3.hash
-      (Option.hash Lib_name.hash)
+      (Option.hash String.hash)
       (fun vars ->
          List.hash (Tuple.T2.hash String.hash Rules.hash) (String.Map.to_list vars))
       (List.hash hash)
@@ -141,7 +149,7 @@ module Simplified = struct
   let rec to_dyn { name; vars; subs } =
     let open Dyn in
     record
-      [ "name", option Lib_name.to_dyn name
+      [ "name", option string name
       ; "vars", String.Map.to_dyn Rules.to_dyn vars
       ; "subs", list to_dyn subs
       ]
@@ -183,7 +191,7 @@ let rec complexify t =
 let parse_entries lb = Parse.entries lb 0 []
 
 let of_lex lex ~name =
-  let name = Option.map name ~f:Lib_name.of_package_name in
+  let name = Option.map name ~f:Package.Name.to_string in
   let entries = parse_entries lex in
   simplify { name; entries }
 ;;
@@ -236,7 +244,6 @@ let pre_ocaml_5_builtins ~stdlib_dir ~version:ocaml_version =
       in
       if labels then main_modules [ name; name ^ "Labels" ] else main_modules [ name ]
     in
-    let name = Lib_name.of_string name in
     let archives = archives archive_name ?kind in
     let main_modules = main_modules in
     { name = Some name
@@ -254,11 +261,7 @@ let pre_ocaml_5_builtins ~stdlib_dir ~version:ocaml_version =
         @ archives
     }
   in
-  let dummy name =
-    { name = Some (Lib_name.of_string name)
-    ; entries = [ version; main_modules [ name ] ]
-    }
-  in
+  let dummy name = { name = Some name; entries = [ version; main_modules [ name ] ] } in
   let sandbox_if_necessary dir =
     if Ocaml.Version.has_sandboxed_otherlibs ocaml_version then "+" ^ dir else "+"
   in
@@ -266,7 +269,7 @@ let pre_ocaml_5_builtins ~stdlib_dir ~version:ocaml_version =
     let sub name ?kind ?exists_if_ext deps =
       Package (simple name deps ~archive_name:("ocaml" ^ name) ?kind ?exists_if_ext)
     in
-    { name = Some (Lib_name.of_string "compiler-libs")
+    { name = Some "compiler-libs"
     ; entries =
         [ requires []
         ; version
@@ -298,7 +301,7 @@ let pre_ocaml_5_builtins ~stdlib_dir ~version:ocaml_version =
   let dynlink = simple "dynlink" [] ~dir:(sandbox_if_necessary "dynlink") in
   let bytes = dummy "bytes" in
   let threads =
-    { name = Some (Lib_name.of_string "threads")
+    { name = Some "threads"
     ; entries =
         ([ version
          ; main_modules [ "thread" ]
@@ -322,7 +325,7 @@ let pre_ocaml_5_builtins ~stdlib_dir ~version:ocaml_version =
     }
   in
   let num =
-    { name = Some (Lib_name.of_string "num")
+    { name = Some "num"
     ; entries =
         [ requires [ "num.core" ]
         ; main_modules [ "num" ]
@@ -349,7 +352,7 @@ let pre_ocaml_5_builtins ~stdlib_dir ~version:ocaml_version =
     if nums_cma then num :: base else base
   in
   List.filter_map libs ~f:(fun t ->
-    Option.map t.name ~f:(fun name -> Lib_name.package_name name, simplify t))
+    Option.map t.name ~f:(fun name -> Package.Name.of_string name, simplify t))
   |> Package.Name.Map.of_list_exn
 ;;
 
@@ -435,11 +438,7 @@ and pp_entry entry =
          ; pp_quoted_value var value
          ])
   | Package { name; entries } ->
-    let name =
-      match name with
-      | None -> ""
-      | Some l -> Lib_name.to_string l
-    in
+    let name = Option.value name ~default:"" in
     let open Pp.O in
     Pp.vbox ~indent:2 (Pp.verbatim (sprintf "package %S (" name) ++ Pp.cut ++ pp entries)
     ++ Pp.cut

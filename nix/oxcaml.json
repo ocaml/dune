@@ -1,7 +1,7 @@
 {
   "opamRepository": {
-    "rev": "b66db7ae4ad21debd1b078635cc92e88d73610f8",
-    "narHash": "sha256-ntQoIxYUEeMJ5ERMUaR4FCigX68jBfAY/6I3qJZh/2E="
+    "rev": "5ff118a6d20fc726ca45ec51f8b2d72428c096dd",
+    "narHash": "sha256-r3HA9NswAxEwEylQvdIDz5foEoWAVqieu57zbHoD19Q="
   },
   "release": {
     "version": "5.4.0-ox9",

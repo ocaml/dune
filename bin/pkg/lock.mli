@@ -3,6 +3,7 @@ open Import
 (** Collect all pins from all projects in the workspace. *)
 val project_pins : Dune_pkg.Pin.DB.t Memo.t
 
+(** Solve and write the lock directories. Returns a summary of each solution. *)
 val solve
   :  Workspace.t
   -> dune_version:Dune_lang.Syntax.Version.t
@@ -13,7 +14,7 @@ val solve
   -> lock_dirs:Workspace.Lock_dir.t list (** The lock directories to solve. *)
   -> print_perf_stats:bool
   -> portable_lock_dir:bool
-  -> unit Fiber.t
+  -> User_message.t list Fiber.t
 
 (** Command to create lock directory *)
 val command : unit Cmd.t

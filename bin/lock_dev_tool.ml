@@ -20,7 +20,7 @@ let solve ~name ~(lock_dir_config : Workspace.Lock_dir.t) ~project_pins ~local_p
   let local_packages =
     Package_name.Map.singleton local_package.Dune_pkg.Local_package.name local_package
   in
-  let+ () =
+  let+ (_ : User_message.t list) =
     Memo.of_reproducible_fiber
     @@ Pkg.Lock.solve
          workspace

@@ -52,10 +52,6 @@ Install odoc via `dune tools install`, populating the dev-tool lockdir at
 _build/.dev-tools.locks/odoc:
 
   $ dune tools install odoc
-  Solution for _build/.dev-tools.locks/odoc:
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
-  - odoc.0.0.1
 
 With DUNE_CONFIG__LOCK_DEV_TOOL=enabled, the locked odoc binary appears as a
 dep — dune will invoke it instead of relying on PATH:

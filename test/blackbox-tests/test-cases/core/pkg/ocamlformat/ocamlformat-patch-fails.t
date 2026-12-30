@@ -32,8 +32,6 @@ A patch whose context does not match the source:
   $ make_project_with_dev_tool_lockdir
 
   $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
   Error: Patch could not be applied to "ocamlformat.ml": hunk does not match
   file contents
   -> required by

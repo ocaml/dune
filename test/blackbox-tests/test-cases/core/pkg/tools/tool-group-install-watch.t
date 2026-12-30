@@ -49,9 +49,7 @@ generates the _fetch rules, before the group is locked:
 
 Install the group. The running dune fails to find a rule to fetch foo:
 
-  $ dune tools install foo 2>&1 | grep -E '^(Solution|-|Error)' | sed -E 's/url-[0-9a-f]+/url-$DIGEST/'
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.0.0.1
+  $ dune tools install foo
   $ (eval $(dune tools env) && foo)
   hello from foo
 

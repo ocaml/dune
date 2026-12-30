@@ -39,15 +39,10 @@ executable will be, even in a group with several tools:
 The group providing the executable is locked, built and run:
 
   $ dune tools exec foo-main
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.0.0.1
        Running 'foo-main'
   hello from foo
 
   $ dune tools exec baz-main
-  Solution for _build/.dev-tools.locks/other:
-  - bar.0.0.1
-  - baz.0.0.1
        Running 'baz-main'
   hello from baz
 

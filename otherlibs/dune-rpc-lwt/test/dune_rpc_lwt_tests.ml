@@ -914,7 +914,7 @@ let%expect_test "Client.connect rejects notification before handshake without ha
                { Rpc.Message.payload = None; message = "too early" }
            in
            let call =
-             { Rpc.Call.method_ = Rpc.Procedures.Server_side.log.decl.method_; params }
+             { Rpc.Call.method_ = Rpc.Procedures.Server_side.log_method; params }
            in
            Stdune.Conv.to_sexp Rpc.Packet.sexp (Rpc.Packet.Notification call)
          in
@@ -1249,7 +1249,7 @@ let%expect_test "Channel.read handles 1-byte buffer refills mid-length and mid-a
          Stdune.Conv.to_sexp
            Rpc.Version_negotiation.Response.sexp
            (Rpc.Version_negotiation.Response.create
-              [ Rpc.Procedures.Public.format_dune_file.decl.method_, 1 ])
+              [ Rpc.Method.Name.of_string "format-dune-file", 1 ])
        in
        let* () = Lwt_io.write s_oc (encode_response menu_id menu_resp) in
        let* () = Lwt_io.flush s_oc in

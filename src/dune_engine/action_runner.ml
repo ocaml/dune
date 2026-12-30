@@ -74,7 +74,7 @@ let send_request_with_session ~request ~payload t (Session session) =
     let id =
       Dune_rpc.Id.make (Sexp.Atom (Int.to_string (Request_id.to_int (Request_id.gen ()))))
     in
-    Server.Session.request session (Dune_rpc.Decl.Request.witness request) id payload)
+    Server.Session.request session (Dune_rpc.Decl.Both.Request.caller request) id payload)
   >>= function
   | Ok response -> Fiber.return response
   | Error exns
@@ -161,10 +161,12 @@ let ready worker session ({ Request.Ready.name } : Request.Ready.t) =
 ;;
 
 let implement_handler t (handler : _ Root.Rpc.Server.Handler.t) =
-  Server.Handler.declare_request handler Decl.exec;
-  Server.Handler.declare_request handler Decl.cancel_build;
-  Server.Handler.declare_request handler Decl.finish_build;
-  Server.Handler.implement_request handler Decl.ready (ready t)
+  let caller = Dune_rpc.Decl.Both.Request.caller in
+  let callee = Dune_rpc.Decl.Both.Request.callee in
+  Server.Handler.declare_request handler (caller Decl.exec);
+  Server.Handler.declare_request handler (caller Decl.cancel_build);
+  Server.Handler.declare_request handler (caller Decl.finish_build);
+  Server.Handler.implement_request handler (callee Decl.ready) (ready t)
 ;;
 
 let run t =

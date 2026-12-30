@@ -25,11 +25,18 @@ method, which Dune has never supported.
   > module Client = struct
   >   include Private.Client
   >   let set_version_0 = function
-  >     | Handle_request (request, handler) ->
-  >       let generations =
-  >         List.map (fun (_, gen) -> 0, gen) request.generations
+  >     | Handle_request _ ->
+  >       let module Rpc = Dune_rpc.Private in
+  >       let spec =
+  >         Rpc.Decl.Spec.Request.create
+  >           ~method_:(Rpc.Method.Name.of_string "dune/rules-plugin/load-rules")
+  >           ~version:0
+  >           ~req:Rpc.Id.sexp
+  >           ~resp:Rpc.Id.sexp
   >       in
-  >       Handle_request ({ request with generations }, handler)
+  >       Handle_request
+  >         ( Rpc.Decl.Callee.Request.singleton spec
+  >         , fun _ -> failwith "unexpected request" )
   >     | proc -> proc
   >   let connect_with_menu ?handler ~private_menu =
   >     connect_with_menu

@@ -27,23 +27,24 @@ module Status = struct
     iso (list (pair Id.sexp Menu.sexp)) to_ from
   ;;
 
-  let v1 = Decl.Request.make_current_gen ~req:Conv.unit ~resp:sexp ~version:1
-
   let decl =
-    Decl.Request.make ~method_:(Method.Name.of_string "status") ~generations:[ v1 ]
+    Decl.Spec.Request.create
+      ~method_:(Method.Name.of_string "status")
+      ~version:1
+      ~req:Conv.unit
+      ~resp:sexp
+    |> Decl.Both.Request.singleton
   ;;
 end
 
 module Pkg_enabled = struct
-  let v1 =
-    Decl.Request.make_current_gen
+  let decl =
+    Decl.Spec.Request.create
+      ~method_:(Method.Name.of_string "pkg-enabled")
+      ~version:1
       ~req:Conv.unit
       ~resp:(Conv.enum [ "enabled", true; "disabled", false ])
-      ~version:1
-  ;;
-
-  let decl =
-    Decl.Request.make ~method_:(Method.Name.of_string "pkg-enabled") ~generations:[ v1 ]
+    |> Decl.Both.Request.singleton
   ;;
 end
 
@@ -53,8 +54,10 @@ module Queue_overflow = struct
     | Not_in_watch_mode
     | Build_failed
 
-  let v1 =
-    Decl.Request.make_current_gen
+  let decl =
+    Decl.Spec.Request.create
+      ~method_:(Method.Name.of_string "simulate-file-watcher-queue-overflow")
+      ~version:1
       ~req:Conv.unit
       ~resp:
         (Conv.enum
@@ -62,13 +65,7 @@ module Queue_overflow = struct
            ; "not-in-watch-mode", Not_in_watch_mode
            ; "build-failed", Build_failed
            ])
-      ~version:1
-  ;;
-
-  let decl =
-    Decl.Request.make
-      ~method_:(Method.Name.of_string "simulate-file-watcher-queue-overflow")
-      ~generations:[ v1 ]
+    |> Decl.Both.Request.singleton
   ;;
 end
 
@@ -92,10 +89,13 @@ module List_methods = struct
        |> Record.finish)
   ;;
 
-  let v1 = Decl.Request.make_current_gen ~req:Conv.unit ~resp:sexp ~version:1
-
   let decl =
-    Decl.Request.make ~method_:(Method.Name.of_string "list-methods") ~generations:[ v1 ]
+    Decl.Spec.Request.create
+      ~method_:(Method.Name.of_string "list-methods")
+      ~version:1
+      ~req:Conv.unit
+      ~resp:sexp
+    |> Decl.Both.Request.singleton
   ;;
 end
 

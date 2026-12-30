@@ -1,6 +1,7 @@
 module Action_id = Action_id
 module Action_plugin = Action_plugin
 module Dep = Dep
+module Decl = Decl
 module Versioned = Versioned
 module Menu = Menu
 module Procedures = Procedures
@@ -9,7 +10,6 @@ module Registry = Registry
 include Types
 include Exported_types
 module Version_error = Version_error
-module Decl = Decl
 module Sub = Sub
 module Public = Public
 module Client = Client

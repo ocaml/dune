@@ -21,4 +21,5 @@
   digests
   dune_rpc_tests
   long_polling
-  finalization))
+  finalization
+  versioned_tests))

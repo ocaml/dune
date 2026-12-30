@@ -4,73 +4,73 @@ open Exported_types
 
 module Public = struct
   let request_v1 method_ ~req ~resp =
-    Decl.Request.make
+    Decl.Spec.Request.create
       ~method_:(Method.Name.of_string method_)
-      ~generations:[ Decl.Request.make_current_gen ~req ~resp ~version:1 ]
+      ~version:1
+      ~req
+      ~resp
+    |> Decl.Both.Request.singleton
+  ;;
+
+  let notification_v1 method_ ~payload =
+    Decl.Spec.Notification.create
+      ~method_:(Method.Name.of_string method_)
+      ~version:1
+      ~payload
+    |> Decl.Both.Notification.singleton
   ;;
 
   let ping = request_v1 "ping" ~req:Conv.unit ~resp:Conv.unit
 
   let diagnostics =
+    let method_ = Method.Name.of_string "diagnostics" in
     let v1 =
-      Decl.Request.make_gen
+      Decl.Spec.Request.create
+        ~method_
         ~version:1
         ~req:Conv.unit
         ~resp:(Conv.list Diagnostics_v1.sexp)
-        ~upgrade_req:Fun.id
-        ~downgrade_req:Fun.id
-        ~upgrade_resp:(List.map ~f:Diagnostics_v1.to_diagnostic)
-        ~downgrade_resp:(List.map ~f:Diagnostics_v1.of_diagnostic)
     in
     let v2 =
-      Decl.Request.make_current_gen
+      Decl.Spec.Request.create
+        ~method_
         ~version:2
         ~req:Conv.unit
         ~resp:(Conv.list Diagnostic.sexp)
     in
-    Decl.Request.make
-      ~method_:(Method.Name.of_string "diagnostics")
-      ~generations:[ v1; v2 ]
+    Decl.Both.Request.singleton v1
+    |> Decl.Both.Request.map_resp
+         ~upgrade:(List.map ~f:Diagnostics_v1.to_diagnostic)
+         ~downgrade:(List.map ~f:Diagnostics_v1.of_diagnostic)
+    |> Decl.Both.Request.add v2
   ;;
 
-  let shutdown =
-    Decl.Notification.make
-      ~method_:(Method.Name.of_string "shutdown")
-      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version:1 ]
-  ;;
+  let shutdown = notification_v1 "shutdown" ~payload:Conv.unit
 
   let format =
-    let upgrade_resp () = Build_outcome_with_diagnostics.Success in
-    let downgrade_resp _ = () in
+    let method_ = Method.Name.of_string "format" in
     let v1 =
-      Decl.Request.make_gen
-        ~req:Conv.unit
-        ~resp:Conv.unit
-        ~version:1
-        ~upgrade_req:(fun () -> Path.dune_root)
-        ~downgrade_req:(fun _ -> ())
-        ~upgrade_resp
-        ~downgrade_resp
+      Decl.Spec.Request.create ~method_ ~version:1 ~req:Conv.unit ~resp:Conv.unit
     in
     let v2 =
-      Decl.Request.make_gen
-        ~req:Path.sexp
-        ~resp:Conv.unit
-        ~version:2
-        ~upgrade_req:Fun.id
-        ~downgrade_req:Fun.id
-        ~upgrade_resp
-        ~downgrade_resp
+      Decl.Spec.Request.create ~method_ ~version:2 ~req:Path.sexp ~resp:Conv.unit
     in
     let v3 =
-      Decl.Request.make_current_gen
+      Decl.Spec.Request.create
+        ~method_
+        ~version:3
         ~req:Path.sexp
         ~resp:Build_outcome_with_diagnostics.sexp
-        ~version:3
     in
-    Decl.Request.make
-      ~method_:(Method.Name.of_string "format")
-      ~generations:[ v1; v2; v3 ]
+    Decl.Both.Request.singleton v1
+    |> Decl.Both.Request.map_req
+         ~upgrade:(fun () -> Path.dune_root)
+         ~downgrade:(fun _ -> ())
+    |> Decl.Both.Request.add v2
+    |> Decl.Both.Request.map_resp
+         ~upgrade:(fun () -> Build_outcome_with_diagnostics.Success)
+         ~downgrade:(fun _ -> ())
+    |> Decl.Both.Request.add v3
   ;;
 
   let flush_file_watcher =
@@ -105,31 +105,34 @@ module Public = struct
   let promote = request_v1 "promote" ~req:Path.sexp ~resp:Conv.unit
 
   let promote_many =
+    let method_ = Method.Name.of_string "promote_many" in
     let v1 =
-      Decl.Request.make_gen
+      Decl.Spec.Request.create
+        ~method_
+        ~version:1
         ~req:Files_to_promote.sexp_v1
         ~resp:Build_outcome_with_diagnostics.sexp
-        ~version:1
-        ~upgrade_req:(fun files -> { Promote_targets.files; matching = Exact })
-        ~downgrade_req:(fun { Promote_targets.files; _ } -> files)
-        ~upgrade_resp:Fun.id
-        ~downgrade_resp:Fun.id
     in
     let v2 =
-      Decl.Request.make_current_gen
+      Decl.Spec.Request.create
+        ~method_
+        ~version:2
         ~req:Promote_targets.sexp_v2
         ~resp:Build_outcome_with_diagnostics.sexp
-        ~version:2
     in
     let v3 =
-      Decl.Request.make_current_gen
+      Decl.Spec.Request.create
+        ~method_
+        ~version:3
         ~req:Promote_targets.sexp_v3
         ~resp:Build_outcome_with_diagnostics.sexp
-        ~version:3
     in
-    Decl.Request.make
-      ~method_:(Method.Name.of_string "promote_many")
-      ~generations:[ v1; v2; v3 ]
+    Decl.Both.Request.singleton v1
+    |> Decl.Both.Request.map_req
+         ~upgrade:(fun files -> { Promote_targets.files; matching = Exact })
+         ~downgrade:(fun { Promote_targets.files; _ } -> files)
+    |> Decl.Both.Request.add v2
+    |> Decl.Both.Request.add v3
   ;;
 
   let pending_promotions =
@@ -150,26 +153,25 @@ module Public = struct
   let set_concurrency = request_v1 "set-concurrency" ~req:Conv.int ~resp:Conv.int
 
   let build =
+    let method_ = Method.Name.of_string "build" in
     let v1 =
-      Decl.Request.make_current_gen
+      Decl.Spec.Request.create
+        ~method_
+        ~version:1
         ~req:Conv.(list string)
         ~resp:Build_outcome_with_diagnostics.sexp_v1
-        ~version:1
     in
     let v2 =
-      Decl.Request.make_current_gen
+      Decl.Spec.Request.create
+        ~method_
+        ~version:2
         ~req:Conv.(list string)
         ~resp:Build_outcome_with_diagnostics.sexp_v2
-        ~version:2
     in
-    Decl.Request.make ~method_:(Method.Name.of_string "build") ~generations:[ v1; v2 ]
+    Decl.Both.Request.singleton v1 |> Decl.Both.Request.add v2
   ;;
 
-  let cancel_request =
-    Decl.Notification.make
-      ~method_:(Method.Name.of_string "cancel-request")
-      ~generations:[ Decl.Notification.make_current_gen ~conv:Id.sexp ~version:1 ]
-  ;;
+  let cancel_request = notification_v1 "cancel-request" ~payload:Id.sexp
 
   let job_output =
     request_v1
@@ -217,123 +219,50 @@ end
 
 module Server_side = struct
   let abort_method = Method.Name.of_string "notify/abort"
+  let log_method = Method.Name.of_string "notify/log"
 
   let notification method_ =
-    let generation = Decl.Notification.make_current_gen ~conv:Message.sexp ~version:1 in
-    Decl.Notification.make ~method_ ~generations:[ generation ]
+    Decl.Spec.Notification.create ~method_ ~version:1 ~payload:Message.sexp
+    |> Decl.Both.Notification.singleton
   ;;
 
   let abort = notification abort_method
-  let log = notification (Method.Name.of_string "notify/log")
+  let log = notification log_method
 end
 
 module Poll = struct
-  let cancel_gen = Decl.Notification.make_current_gen ~conv:Id.sexp ~version:1
-
-  module Name = struct
-    type t = string
-
-    let make s = s
-  end
-
-  type 'a t =
-    { poll : (Id.t, 'a option) Decl.request
-    ; cancel : Id.t Decl.notification
-    }
-
-  let make name generations =
-    let poll =
-      Decl.Request.make ~method_:(Method.Name.of_string ("poll/" ^ name)) ~generations
-    in
-    let cancel =
-      Decl.Notification.make
-        ~method_:(Method.Name.of_string ("cancel-poll/" ^ name))
-        ~generations:[ cancel_gen ]
-    in
-    { poll; cancel }
-  ;;
-
-  let poll { poll; _ } = poll
-  let cancel { cancel; _ } = cancel
-
-  module Progress = struct
-    let name = "progress"
-
-    let v1 =
-      Decl.Request.make_current_gen
-        ~version:1
-        ~req:Id.sexp
-        ~resp:(Conv.option Progress.sexp_v1)
-    ;;
-
-    let v2 =
-      Decl.Request.make_current_gen
-        ~version:2
-        ~req:Id.sexp
-        ~resp:(Conv.option Progress.sexp_v2)
-    ;;
-
-    let v3 =
-      Decl.Request.make_current_gen
-        ~version:3
-        ~req:Id.sexp
-        ~resp:(Conv.option Progress.sexp)
-    ;;
-  end
-
-  module Diagnostic = struct
-    let name = "diagnostic"
-
-    let v1 =
-      Decl.Request.make_gen
-        ~version:1
-        ~req:Id.sexp
-        ~resp:(Conv.option (Conv.list Diagnostics_v1.Event.sexp))
-        ~upgrade_req:Fun.id
-        ~downgrade_req:Fun.id
-        ~upgrade_resp:(Option.map ~f:(List.map ~f:Diagnostics_v1.Event.to_event))
-        ~downgrade_resp:(Option.map ~f:(List.map ~f:Diagnostics_v1.Event.of_event))
-    ;;
-
-    let v2 =
-      Decl.Request.make_current_gen
-        ~version:2
-        ~req:Id.sexp
-        ~resp:(Conv.option (Conv.list Diagnostic.Event.sexp))
-    ;;
-  end
-
-  module Job = struct
-    let name = "running-jobs"
-
-    let v1 =
-      Decl.Request.make_current_gen
-        ~req:Id.sexp
-        ~resp:(Conv.option (Conv.list Job.Event.sexp))
-        ~version:1
-    ;;
-  end
-
   let progress =
-    let open Progress in
-    make name [ v1; v2; v3 ]
+    Decl.Both.Poll.singleton ~name:"progress" ~version:1 ~resp:Progress.sexp_v1
+    |> Decl.Both.Poll.add ~name:"progress" ~version:2 ~resp:Progress.sexp_v2
+    |> Decl.Both.Poll.add ~name:"progress" ~version:3 ~resp:Progress.sexp
   ;;
 
   let diagnostic =
-    let open Diagnostic in
-    make name [ v1; v2 ]
+    Decl.Both.Poll.singleton
+      ~name:"diagnostic"
+      ~version:1
+      ~resp:(Conv.list Diagnostics_v1.Event.sexp)
+    |> Decl.Both.Poll.map_resp
+         ~upgrade:(List.map ~f:Diagnostics_v1.Event.to_event)
+         ~downgrade:(List.map ~f:Diagnostics_v1.Event.of_event)
+    |> Decl.Both.Poll.add
+         ~name:"diagnostic"
+         ~version:2
+         ~resp:(Conv.list Diagnostic.Event.sexp)
   ;;
 
   let running_jobs =
-    let open Job in
-    make name [ v1 ]
+    Decl.Both.Poll.singleton
+      ~name:"running-jobs"
+      ~version:1
+      ~resp:(Conv.list Job.Event.sexp)
   ;;
 end
 
 module Builtin = struct
   type t =
-    | Request : ('req, 'resp) Decl.Request.t -> t
-    | Notification : 'payload Decl.Notification.t -> t
+    | Request : ('req, 'resp) Decl.Both.Request.t -> t
+    | Notification : 'payload Decl.Both.Notification.t -> t
 
   let client_public =
     [ Request Public.ping
@@ -361,12 +290,12 @@ module Builtin = struct
   let server_side = [ Notification Server_side.abort; Notification Server_side.log ]
 
   let client_polls =
-    [ Request (Poll.poll Poll.running_jobs)
-    ; Request (Poll.poll Poll.diagnostic)
-    ; Request (Poll.poll Poll.progress)
-    ; Notification (Poll.cancel Poll.running_jobs)
-    ; Notification (Poll.cancel Poll.diagnostic)
-    ; Notification (Poll.cancel Poll.progress)
+    [ Request (Decl.Both.Poll.poll Poll.running_jobs)
+    ; Request (Decl.Both.Poll.poll Poll.diagnostic)
+    ; Request (Decl.Both.Poll.poll Poll.progress)
+    ; Notification (Decl.Both.Poll.cancel Poll.running_jobs)
+    ; Notification (Decl.Both.Poll.cancel Poll.diagnostic)
+    ; Notification (Decl.Both.Poll.cancel Poll.progress)
     ]
   ;;
 

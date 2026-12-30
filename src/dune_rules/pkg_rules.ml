@@ -360,7 +360,9 @@ module Pkg = struct
     ; paths : Path.t Paths.t
     ; write_paths : Path.Build.t Paths.t
     ; files_dir : Path.t
-    ; exported_env : string Env_update.t list
+    ; exported_env : string Env_update.t list Memo.Lazy.t
+      (* Can use the variables that the package defines when it is built, so it
+         must not be forced to build the package itself. *)
     }
 
   module Top_closure = Top_closure.Make (Id.Set) (Monad.Id)
@@ -401,7 +403,12 @@ module Pkg = struct
      (equivalent to opam's `setenv` field) are applied for each
      package in the same order as the argument list. *)
   let build_env_of_deps ts =
-    List.fold_left ts ~init:Env.Map.empty ~f:(fun env t ->
+    let+ ts =
+      Memo.parallel_map ts ~f:(fun t ->
+        let+ exported_env = Memo.Lazy.force t.exported_env in
+        t, exported_env)
+    in
+    List.fold_left ts ~init:Env.Map.empty ~f:(fun env (t, exported_env) ->
       let env =
         let roots = install_roots t in
         let init = Value_list_env.add_path env Env_path.var roots.bin in
@@ -409,7 +416,7 @@ module Pkg = struct
         List.fold_left vars ~init ~f:(fun acc (var, path) ->
           Value_list_env.add_path acc var path)
       in
-      List.fold_left t.exported_env ~init:env ~f:Env_update.set)
+      List.fold_left exported_env ~init:env ~f:Env_update.set)
   ;;
 
   (* [build_env t] returns an env containing paths containing all the
@@ -434,7 +441,7 @@ module Pkg = struct
   (* [exported_value_env t] returns the complete env that will be used
      to build the package [t] *)
   let exported_value_env t =
-    let package_env = build_env t |> Env.Map.superpose (base_env t) in
+    let+ package_env = build_env t >>| Env.Map.superpose (base_env t) in
     (* TODO: Run actions in a constrained environment. [Global.env ()] is the
        environment from which dune was executed, and some of the environment
        variables may affect builds in unintended ways and make builds less
@@ -445,7 +452,7 @@ module Pkg = struct
     Value_list_env.extend_concat_path (Lazy.force Value_list_env.global) package_env
   ;;
 
-  let exported_env t = Value_list_env.to_env @@ exported_value_env t
+  let exported_env t = exported_value_env t >>| Value_list_env.to_env
 end
 
 module Action_expander = struct
@@ -461,7 +468,7 @@ module Action_expander = struct
       ; depexts : Depexts.t list
       ; context : Context_name.t
       ; version : Package_version.t
-      ; env : Value.t list Env.Map.t
+      ; env : Value.t list Env.Map.t Memo.t
       ; self_installed : bool
       }
 
@@ -951,13 +958,14 @@ module Action_expander = struct
         [ "action", Dune_lang.Action.to_dyn action ]
 
   and expand_withenv (expander : Expander.t) updates action =
+    let* env = expander.env in
     let* env, updates =
       Memo.List.fold_left
-        ~init:(expander.env, [])
+        ~init:(env, [])
         updates
         ~f:(fun (env, updates) ({ Env_update.op = _; var; value } as update) ->
           let+ value =
-            let expander = { expander with env } in
+            let expander = { expander with env = Memo.return env } in
             Expander.expand_pform_str expander value
           in
           let env = Env_update.set env { update with value } in
@@ -974,7 +982,7 @@ module Action_expander = struct
           env, update :: updates)
     in
     let+ action =
-      let expander = { expander with env } in
+      let expander = { expander with env = Memo.return env } in
       expand action ~expander
     in
     List.fold_left updates ~init:action ~f:(fun action (k, v) ->
@@ -1032,18 +1040,22 @@ module Action_expander = struct
           Pp.textf
             "Computing closure for package %S"
             (Package.Name.to_string pkg.info.name))
-        (fun () -> Pkg.deps_closure pkg |> Artifacts_and_deps.of_closure)
+        (fun () ->
+           let deps = Pkg.deps_closure pkg in
+           Artifacts_and_deps.of_closure (if self_installed then pkg :: deps else deps))
     in
-    let env = Pkg.exported_value_env pkg in
     let depends =
       Memo.Lazy.map
         ~name:"package-dependency-info"
         closure
         ~f:(fun { Artifacts_and_deps.dep_info; _ } ->
-          Package.Name.Map.add_exn
-            dep_info
-            pkg.info.name
-            (Pkg_info.variables pkg.info, pkg.paths))
+          if self_installed
+          then dep_info
+          else
+            Package.Name.Map.add_exn
+              dep_info
+              pkg.info.name
+              (Pkg_info.variables pkg.info, pkg.paths))
       |> Memo.Lazy.force
     in
     let artifacts =
@@ -1056,7 +1068,7 @@ module Action_expander = struct
     ; depends
     ; depexts = pkg.depexts
     ; version = pkg.info.version
-    ; env
+    ; env = Pkg.exported_value_env pkg
     ; self_installed
     }
   ;;
@@ -1086,9 +1098,11 @@ module Action_expander = struct
     Option.map pkg.install_command ~f:(fun action -> expand context pkg action)
   ;;
 
-  let exported_env (expander : Expander.t) (env : _ Env_update.t) =
-    let+ value = Expander.expand_pform_str expander env.value in
-    { env with value }
+  let exported_env context pkg updates =
+    let expander = expander context pkg ~self_installed:true in
+    Memo.parallel_map updates ~f:(fun (env : _ Env_update.t) ->
+      let+ value = Expander.expand_pform_str expander env.value in
+      { env with value })
   ;;
 end
 
@@ -1290,19 +1304,15 @@ end = struct
         ; write_paths
         ; info
         ; files_dir
-        ; exported_env = []
+        ; exported_env = Memo.Lazy.of_val []
         }
       in
-      let+ exported_env =
-        let expander =
-          Action_expander.expander
-            (Package_universe.context_name package_universe)
-            t
-            ~self_installed:true
-        in
-        Memo.parallel_map exported_env ~f:(Action_expander.exported_env expander)
+      let exported_env =
+        Memo.lazy_ ~name:"package-exported-env" (fun () ->
+          let context = Package_universe.context_name package_universe in
+          Action_expander.exported_env context t exported_env)
       in
-      Some { t with exported_env }
+      Memo.return (Some { t with exported_env })
   ;;
 
   let resolve =
@@ -1692,10 +1702,6 @@ module Install_action = struct
   ;;
 end
 
-let add_env env action =
-  Action_builder.With_targets.map action ~f:(Action.Full.add_env env)
-;;
-
 let rule ?loc { Action_builder.With_targets.build; targets } =
   (* TODO this ignores the workspace file *)
   Rule.make ~info:(Rule.Info.of_loc_opt loc) ~targets build |> Rules.Produce.rule
@@ -2068,25 +2074,25 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
    Action_builder.with_no_targets (Action_builder.dyn_deps deps))
   (* TODO should we add env deps on these? *)
   >>>
-  let env =
-    Pkg.exported_env pkg |> Env.remove ~var:Opam_switch.opam_switch_prefix_var_name
+  let+ env =
+    Pkg.exported_env pkg |> Action_builder.of_memo |> Action_builder.with_no_targets
+  and+ action = build_action in
+  let env = Env.remove env ~var:Opam_switch.opam_switch_prefix_var_name in
+  let action = Action.Full.add_env env action in
+  let action =
+    Action.Full.map action ~f:(fun action ->
+      Action.Setenv_path
+        (Opam_switch.opam_switch_prefix_var_name, pkg.paths.target_dir, action))
   in
-  add_env env build_action
-  |> Action_builder.With_targets.map ~f:(fun action ->
-    let action =
-      Action.Full.map action ~f:(fun action ->
-        Action.Setenv_path
-          (Opam_switch.opam_switch_prefix_var_name, pkg.paths.target_dir, action))
-    in
-    let uses_dune =
-      pkg.depends_on_dune
-      ||
-      match pkg.build_command with
-      | Some Dune -> true
-      | Some (Action _) | None -> false
-    in
-    let action = Action.Full.add_sandbox Sandbox_config.needs_sandboxing action in
-    if uses_dune then Action.Full.disable_sandbox_policy action else action)
+  let uses_dune =
+    pkg.depends_on_dune
+    ||
+    match pkg.build_command with
+    | Some Dune -> true
+    | Some (Action _) | None -> false
+  in
+  let action = Action.Full.add_sandbox Sandbox_config.needs_sandboxing action in
+  if uses_dune then Action.Full.disable_sandbox_policy action else action
 ;;
 
 let gen_rules ({ DB.pkg_table; _ } as db) ~package_universe package =
@@ -2250,8 +2256,9 @@ let ocaml_toolchain context =
         Action_builder.List.fold_left
           ~init:(Global.rule_env (), Path.Set.empty)
           ~f:(fun (env, binaries) pkg ->
-            let env = Env.extend_env env (Pkg.exported_env pkg) in
-            let+ cookie = Install_cookie.read pkg.paths in
+            let+ pkg_env = Action_builder.of_memo (Pkg.exported_env pkg)
+            and+ cookie = Install_cookie.read pkg.paths in
+            let env = Env.extend_env env pkg_env in
             let binaries =
               Section.Map.find cookie.files Bin
               |> Option.value ~default:[]
@@ -2334,8 +2341,7 @@ let tool_binaries name ~packages =
 ;;
 
 let ocamlpath universe =
-  let+ all_project_deps = all_deps universe in
-  let env = Pkg.build_env_of_deps all_project_deps in
+  let+ env = all_deps universe >>= Pkg.build_env_of_deps in
   Env.Map.find env Dune_findlib.Config.ocamlpath_var
   |> Option.value ~default:[]
   |> List.map ~f:(function
@@ -2363,16 +2369,14 @@ let dev_tool_env tool =
   @@ fun () ->
   let package_universe = Package_universe.Tool (Workspace.Tool_group.name group) in
   let* db = DB.get package_universe in
-  let+ pkg = Resolve.resolve db Loc.none package_name package_universe in
-  Pkg.exported_env pkg
+  Resolve.resolve db Loc.none package_name package_universe >>= Pkg.exported_env
 ;;
 
 let exported_env context =
   Memo.push_stack_frame ~human_readable_description:(fun () ->
     Pp.textf "lock directory environment for context %S" (Context_name.to_string context))
   @@ fun () ->
-  let+ all_project_deps = all_project_deps context in
-  Pkg.build_env_of_deps all_project_deps |> Value_list_env.to_env
+  all_project_deps context >>= Pkg.build_env_of_deps >>| Value_list_env.to_env
 ;;
 
 let lock_dir_package_env =
@@ -2390,8 +2394,9 @@ let lock_dir_package_env =
        >>= function
        | false -> Memo.return Env.empty
        | true ->
-         let+ deps = project_deps ~packages context in
-         Pkg.build_env_of_deps deps |> Value_list_env.to_env)
+         project_deps ~packages context
+         >>= Pkg.build_env_of_deps
+         >>| Value_list_env.to_env)
 ;;
 
 let env_for_packages ~(packages : Package.Name.Selection.t) context =
@@ -2412,15 +2417,15 @@ let compiler_bin_paths context =
     (match lock_dir.ocaml with
      | None -> Memo.return []
      | Some ocaml ->
-       let+ pkg = resolve_pkg_dep context ocaml in
+       let* pkg = resolve_pkg_dep context ocaml in
        let compiler_deps =
          Pkg.deps_closure pkg
          |> List.filter ~f:(fun (pkg : Pkg.t) ->
            Dune_pkg.Dev_tool.is_compiler_package pkg.info.name)
        in
        Pkg.build_env_of_deps (compiler_deps @ [ pkg ])
-       |> Value_list_env.to_env
-       |> Env_path.path)
+       >>| Value_list_env.to_env
+       >>| Env_path.path)
 ;;
 
 let find_package ctx pkg =

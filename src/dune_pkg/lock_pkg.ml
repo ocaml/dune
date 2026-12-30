@@ -162,18 +162,17 @@ let opam_raw_fident_to_slang ~loc ~packages_in_solution ~for_string_interp raw_i
   |> opam_fident_to_slang ~loc ~packages_in_solution ~for_string_interp
 ;;
 
-let opam_string_to_slang ~packages_in_solution ~package ~loc opam_string =
+let split_opam_string ~package ~loc opam_string =
   Re.Seq.split_full OpamFilter.string_interp_regex opam_string
   |> Seq.map ~f:(function
-    | `Text text -> Slang.text text
+    | `Text text -> `Text text
     | `Delim group ->
       (match Re.Group.get group 0 with
-       | "%%" -> Slang.text "%"
+       | "%%" -> `Text "%"
        | interp
          when String.starts_with ~prefix:"%{" interp
               && String.ends_with ~suffix:"}%" interp ->
-         let ident = String.sub ~pos:2 ~len:(String.length interp - 4) interp in
-         opam_raw_fident_to_slang ~loc ~packages_in_solution ~for_string_interp:true ident
+         `Ident (String.sub ~pos:2 ~len:(String.length interp - 4) interp)
        | other ->
          User_error.raise
            ~loc
@@ -185,13 +184,69 @@ let opam_string_to_slang ~packages_in_solution ~package ~loc opam_string =
            ; Pp.text other
            ]))
   |> List.of_seq
+;;
+
+let opam_string_to_slang ~packages_in_solution ~package ~loc opam_string =
+  split_opam_string ~package ~loc opam_string
+  |> List.map ~f:(function
+    | `Text text -> Slang.text text
+    | `Ident ident ->
+      opam_raw_fident_to_slang ~loc ~packages_in_solution ~for_string_interp:true ident)
   |> Slang.concat
 ;;
 
-let opam_env_update_to_env_update (var, env_op, value_string) : _ Action.Env_update.t =
+(* The values of environment updates are strings with variables rather than
+   slangs, so they can't have conditions such as [%{var?then:else}%]. *)
+let opam_string_to_string_with_vars ~packages_in_solution ~package ~loc opam_string =
+  let parts =
+    split_opam_string ~package ~loc opam_string
+    |> List.concat_map ~f:(function
+      | `Text _ as text -> [ text ]
+      | `Ident ident ->
+        let unsupported () =
+          User_error.raise
+            ~loc
+            [ Pp.textf
+                "Unsupported variable in an environment variable of package %s:"
+                (OpamPackage.to_string package)
+            ; Pp.textf "%%{%s}%%" ident
+            ]
+        in
+        (match OpamFilter.filter_ident_of_string ident with
+         | (([] | [ _ ]) as packages), variable, None ->
+           (match
+              opam_variable_to_slang
+                ~loc
+                ~packages_in_solution
+                ~for_string_interp:true
+                packages
+                variable
+            with
+            | Literal value -> String_with_vars.parts value
+            | Form (_, Blang (Const b)) -> [ `Text (Bool.to_string b) ]
+            | _ -> unsupported ())
+         | _ -> unsupported ()))
+  in
+  let quoted =
+    List.is_empty parts
+    || List.exists parts ~f:(function
+      | `Pform _ -> false
+      | `Text text -> not (Dune_sexp.Atom.is_valid text))
+  in
+  String_with_vars.make ~quoted Loc.none parts
+;;
+
+let opam_env_update_to_env_update
+      ~packages_in_solution
+      ~package
+      ~loc
+      (var, env_op, value_string)
+  : _ Action.Env_update.t
+  =
   { Action.Env_update.op = env_op
   ; var = Env.Var.of_string var
-  ; value = String_with_vars.make_text Loc.none value_string
+  ; value =
+      opam_string_to_string_with_vars ~packages_in_solution ~package ~loc value_string
   }
 ;;
 
@@ -525,10 +580,13 @@ let opam_package_to_lock_file_pkg_single
     depends @ depopts
     |> List.map ~f:(fun name -> { Lock_dir.Dependency.loc = Loc.none; name })
   in
+  let packages_in_solution = version_by_package_name in
+  let env_updates =
+    List.map
+      ~f:(opam_env_update_to_env_update ~packages_in_solution ~package:opam_package ~loc)
+  in
   let build_env action =
-    let env_update =
-      OpamFile.OPAM.build_env opam_file |> List.map ~f:opam_env_update_to_env_update
-    in
+    let env_update = OpamFile.OPAM.build_env opam_file |> env_updates in
     match env_update with
     | [] -> action
     | env_update -> Action.Withenv (env_update, action)
@@ -537,7 +595,6 @@ let opam_package_to_lock_file_pkg_single
     Solver_env.to_env solver_env ~local:false
     |> Solver_stats.Updater.wrap_env stats_updater
   in
-  let packages_in_solution = version_by_package_name in
   let build_command =
     if Resolved_package.dune_build resolved_package
     then Some Lock_dir.Build_command.Dune
@@ -623,9 +680,7 @@ let opam_package_to_lock_file_pkg_single
     |> Option.value_map ~default:Lock_dir.Conditional_choice.empty ~f:(fun action ->
       lockfile_field_choice (build_env action))
   in
-  let exported_env =
-    OpamFile.OPAM.env opam_file |> List.map ~f:opam_env_update_to_env_update
-  in
+  let exported_env = OpamFile.OPAM.env opam_file |> env_updates in
   let depends = lockfile_field_choice depends in
   let enabled_on_platforms =
     if portable_lock_dir

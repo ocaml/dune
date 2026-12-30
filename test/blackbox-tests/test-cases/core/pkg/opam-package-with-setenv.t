@@ -166,20 +166,56 @@ evaluates to "enable", and unqualified %{enable}% is undefined (expands to ""):
   (version 0.0.1)
   
   (exported_env
-   (= SETENV_INSTALLED "\%{installed}%")
-   (= SETENV_SELF_INSTALLED "\%{_:installed}%")
-   (= SETENV_NAMED_INSTALLED "\%{with-setenv-vars:installed}%")
-   (= SETENV_SELF_ENABLE "\%{_:enable}%")
-   (= SETENV_UNQUAL_ENABLE "\%{enable}%"))
+   (= SETENV_INSTALLED %{pkg-self:installed})
+   (= SETENV_SELF_INSTALLED %{pkg-self:installed})
+   (= SETENV_NAMED_INSTALLED %{pkg:with-setenv-vars:installed})
+   (= SETENV_SELF_ENABLE %{pkg-self:enable})
+   (= SETENV_UNQUAL_ENABLE %{pkg-self:enable}))
 
-Dune currently leaves opam %{...}% interpolations unexpanded in setenv:
+Dune gives the same values, except that it takes an unqualified variable that
+isn't global for one of the package, as it does in commands:
 
   $ build_pkg deps-on-with-setenv-vars
-  SETENV_INSTALLED=%{installed}%
-  SETENV_SELF_INSTALLED=%{_:installed}%
-  SETENV_NAMED_INSTALLED=%{with-setenv-vars:installed}%
-  SETENV_SELF_ENABLE=%{_:enable}%
-  SETENV_UNQUAL_ENABLE=%{enable}%
+  SETENV_INSTALLED=true
+  SETENV_SELF_INSTALLED=true
+  SETENV_NAMED_INSTALLED=true
+  SETENV_SELF_ENABLE=enable
+  SETENV_UNQUAL_ENABLE=enable
+
+Variables from the .config file of the package can be used too, and variables are
+also translated in build-env:
+
+  $ mkpkg with-config-vars <<'EOF'
+  > build-env: [BUILD_VERSION = "v%{version}%"]
+  > build: [
+  >   [ "sh" "-c" "echo BUILD_VERSION=$BUILD_VERSION" ]
+  >   [ "sh" "-c" "echo 'variables { x: \"from config\" }' > with-config-vars.config" ]
+  > ]
+  > setenv: [SETENV_CONFIG = "x is %{_:x}%, 100%%"]
+  > EOF
+  $ mkpkg deps-on-with-config-vars <<'EOF'
+  > depends: [ "with-config-vars" ]
+  > build: [ "sh" "-c" "echo SETENV_CONFIG=$SETENV_CONFIG" ]
+  > EOF
+  $ solve deps-on-with-config-vars
+  Solution for dune.lock:
+  - deps-on-with-config-vars.0.0.1
+  - with-config-vars.0.0.1
+  $ build_pkg deps-on-with-config-vars
+  BUILD_VERSION=v0.0.1
+  SETENV_CONFIG=x is from config, 100%
+
+Conditions aren't supported, and are reported when locking:
+
+  $ mkpkg with-condition <<'EOF'
+  > setenv: [SETENV_CONDITION = "%{_:installed?yes:no}%"]
+  > EOF
+  $ solve with-condition
+  File "$TESTCASE_ROOT/mock-opam-repository/packages/with-condition/with-condition.0.0.1/opam", line 1, characters 0-0:
+  Error: Unsupported variable in an environment variable of package
+  with-condition.0.0.1:
+  %{_:installed?yes:no}%
+  [1]
 
 In lockfiles that use Dune pforms directly in exported_env, self installed
 variables should evaluate to "true" (matching opam's post-install setenv

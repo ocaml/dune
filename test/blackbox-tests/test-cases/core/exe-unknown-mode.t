@@ -10,7 +10,7 @@ Unknown link modes in an executable's modes field. See #5081.
   File "dune", line 1, characters 31-34:
   1 | (executable (name main) (modes foo))
                                      ^^^
-  Error: List expected
+  Error: Unknown value foo
   [1]
 
 The shorthand c does not exist, (byte c) has to be used:
@@ -22,7 +22,8 @@ The shorthand c does not exist, (byte c) has to be used:
   File "dune", line 1, characters 31-32:
   1 | (executable (name main) (modes c))
                                      ^
-  Error: List expected
+  Error: Unknown value c
+  Hint: use (byte c) to embed bytecode in a C file
   [1]
 
 An unknown binary kind:

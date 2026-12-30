@@ -1,24 +1,36 @@
 open Import
 open Dune_rules
 
+module Target = struct
+  type t =
+    | File of Path.Build.t
+    | Alias of Alias_name.t
+end
+
 module Test_description = struct
   type t =
     { name : string
-    ; source_dir : string
-    ; package : string option
+    ; source_dir : Path.Source.t
+    ; package : Package.Name.t option
     ; enabled : bool
-    ; location : string
-    ; target : string
+    ; loc : Loc.t
+    ; target : Target.t
     }
 
-  let to_dyn { name; source_dir; package; enabled; location; target } =
+  let to_dyn { name; source_dir; package; enabled; loc; target } =
     let open Dyn in
+    let source_dir = Path.Source.to_string source_dir in
+    let target =
+      match target with
+      | Target.File path -> Path.Build.to_string path
+      | Alias alias -> "@" ^ source_dir ^ "/" ^ Alias_name.to_string alias
+    in
     record
       [ "name", string name
       ; "source_dir", string source_dir
-      ; "package", option string package
+      ; "package", option (fun p -> string (Package.Name.to_string p)) package
       ; "enabled", bool enabled
-      ; "location", string location
+      ; "location", string (Loc.to_file_colon_line loc)
       ; "target", string target
       ]
   ;;
@@ -33,13 +45,9 @@ module Crawl = struct
       Expander.eval_blang expander enabled_if
     in
     let describe ~enabled ~package ~loc targets =
-      let package =
-        Option.map package ~f:(fun p ->
-          Dune_lang.Package.name p |> Dune_lang.Package_name.to_string)
-      in
-      let location = Loc.to_file_colon_line loc in
+      let package = Option.map package ~f:Dune_lang.Package.name in
       List.map targets ~f:(fun (name, target) ->
-        { Test_description.name; source_dir; package; enabled; location; target })
+        { Test_description.name; source_dir; package; enabled; loc; target })
     in
     match Stanza.repr stanza with
     | Tests.T (tests : Tests.t) ->
@@ -58,7 +66,7 @@ module Crawl = struct
       in
       let targets =
         List.map names ~f:(fun name ->
-          name, Path.Build.to_string (Path.Build.relative dir (name ^ ".exe")))
+          name, Target.File (Path.Build.relative dir (name ^ ".exe")))
       in
       describe ~enabled ~package:tests.package ~loc:tests.exes.buildable.loc targets
     | Cram_stanza.T cram ->
@@ -67,17 +75,18 @@ module Crawl = struct
         ~enabled
         ~package:cram.package
         ~loc:cram.loc
-        [ "cram", "@" ^ source_dir ^ "/runtest" ]
+        [ "cram", Target.Alias Alias.runtest ]
     | Library.T lib ->
       (match Sub_system_name.Map.find lib.sub_systems Inline_tests_info.Tests.name with
        | Some (Dune_rules.Inline_tests_info.Tests.T inline_tests) ->
          let+ enabled = eval_enabled_if inline_tests.enabled_if in
          let name = Lib_name.Local.to_string (snd lib.name) in
+         let alias = Alias_name.of_string ("runtest-" ^ name) in
          describe
            ~enabled
            ~package:(Library.package lib)
            ~loc:lib.buildable.loc
-           [ name, "@" ^ source_dir ^ "/runtest-" ^ name ]
+           [ name, Target.Alias alias ]
        | _ -> Memo.return [])
     | _ -> Memo.return []
   ;;
@@ -90,7 +99,6 @@ module Crawl = struct
       let* stanzas = Dune_file.stanzas dune_file in
       let source_dir = Dune_file.dir dune_file in
       let dir = Path.Build.append_source (Context.build_dir context) source_dir in
-      let source_dir = Path.Source.to_string source_dir in
       Memo.parallel_map stanzas ~f:(describe_stanza ~sctx ~dir ~source_dir)
       >>| List.concat)
     >>| List.concat

@@ -1,0 +1,38 @@
+name: Extra CI (on request)
+
+# Runs a job of the extra CI on a pull request when it gets the label "ci:"
+# followed by the name of the job in extra-ci.yml, such as "ci:cygwin", or all
+# of them with "ci:extra". The label is removed, so that adding it again runs
+# the job again.
+#
+# This runs in the context of the base repository, to be able to start
+# extra-ci.yml: it must not check out or run the code of the pull request.
+on:
+  pull_request_target:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  request:
+    name: Run the extra CI
+    if: ${{ startsWith(github.event.label.name, 'ci:') }}
+    runs-on: ubuntu-slim
+    permissions:
+      actions: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      LABEL: ${{ github.event.label.name }}
+      BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - run: |
+          # The condition above ignores case: so does this.
+          jobs=${LABEL#*:}
+          jobs=${jobs,,}
+          if [ "$jobs" = extra ]; then jobs=; fi
+          gh workflow run extra-ci.yml --ref "$BRANCH" \
+            -f pr="$PR" -f jobs="$jobs"
+          gh api -X DELETE "repos/$GH_REPO/issues/$PR/labels/$LABEL"

@@ -5,9 +5,11 @@ run-name: >-
 
 # Builds and tests on the platforms that the CI of pull requests leaves out.
 # weekly.yml runs them on main every week. They can be run by hand, on main or
-# on a pull request.
+# on a pull request, and extra-ci-request.yml does that for a pull request
+# that gets a label.
 #
-# The build jobs have no name: weekly.yml uses the names that the input takes.
+# The build jobs have no name: weekly.yml and the labels use the names that
+# the input takes.
 on:
   workflow_dispatch:
     inputs:

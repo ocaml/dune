@@ -313,6 +313,10 @@ unless all of them should run::
 
   $ gh workflow run extra-ci.yml -f pr=12345 -f jobs=cygwin
 
+Giving the pull request the label ``ci:`` followed by the name of a job, such
+as ``ci:cygwin``, does the same, and ``ci:extra`` runs all of them
+(``extra-ci-request.yml``). The label is removed once the run is started.
+
 The run belongs to ``main`` and does not appear in the checks of the pull
 request. If a job fails, the errors are posted as a comment on the pull
 request.

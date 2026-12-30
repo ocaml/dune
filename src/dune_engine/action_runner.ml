@@ -69,12 +69,25 @@ let ensure_ready t =
   ()
 ;;
 
-let send_request_with_session ~request ~payload t (Session session) =
+let prepare_request t session request =
+  match
+    Server.Session.prepare_request session (Dune_rpc.Decl.Request.witness request)
+  with
+  | Ok staged -> staged
+  | Error error ->
+    Code_error.raise
+      "action runner does not support request"
+      [ "name", Dyn.string (Action_runner_name.to_string t.name)
+      ; "error", Dune_rpc.Version_error.to_dyn error
+      ]
+;;
+
+let send_prepared_request ~request ~payload t session =
   Fiber.collect_errors (fun () ->
     let id =
       Dune_rpc.Id.make (Sexp.Atom (Int.to_string (Request_id.to_int (Request_id.gen ()))))
     in
-    Server.Session.request session (Dune_rpc.Decl.Request.witness request) id payload)
+    Server.Session.send_request session request id payload)
   >>= function
   | Ok response -> Fiber.return response
   | Error exns
@@ -88,8 +101,9 @@ let send_request_with_session ~request ~payload t (Session session) =
 ;;
 
 let send_request ~request ~payload t =
-  let* session = await_initialized t in
-  send_request_with_session ~request ~payload t session
+  let* (Session session) = await_initialized t in
+  let request = prepare_request t session request in
+  send_prepared_request ~request ~payload t session
 ;;
 
 let cancel_build t ~run_id =
@@ -111,11 +125,12 @@ let complete_build t ~run_id ~cancellation =
 ;;
 
 let exec_process_uncancelled t ~run_id process =
-  let* session = await_initialized t in
+  let* (Session session) = await_initialized t in
+  let request = prepare_request t session Decl.exec in
   Dune_trace.emit Action (fun () ->
     Dune_trace.Event.Action.Runner.runner_event ~name:t.name Request_sent);
-  (let payload = { Request.Exec.run_id; process } in
-   send_request_with_session ~request:Decl.exec ~payload t session)
+  let payload = { Request.Exec.run_id; process } in
+  send_prepared_request ~request ~payload t session
   >>| function
   | Cancelled -> raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
   | Completed response ->

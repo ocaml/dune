@@ -64,6 +64,19 @@ is not rebuilt when sources change, so to try out your changes by hand, run
 `make dev` and use `_build/install/default/bin/dune`. Cram tests already invoke
 the built `dune`.
 
+**Test Layout:** Place new blackbox cram tests in
+`test/blackbox-tests/test-cases/core/`, unless they require an external
+project's tools, in which case place them in that shard's sibling directory
+(e.g., `jsoo`, `melange`, `menhir`, `rocq`). `repository-lint.t` enforces this.
+
+**Test Hygiene:** Cram tests in `test/blackbox-tests/test-cases/` run with
+`bash` (`(shell bash)` is configured for the subtree); prefer `bash` and avoid
+`sh` everywhere (and use `dune_cmd` for portable helpers). Do not use
+`--display short` in new tests—inspect build traces (`dune trace cat | jq`) or
+rules instead. Censor unstable digests and exception backtraces (e.g., with
+`censor`). `repository-lint.t` enforces the `--display short` and backtrace
+baselines.
+
 **Output Handling:** Dune is generally silent when building and only outputs
 errors. Avoid truncating output from `./dune.exe build` and
 `./dune.exe runtest`. If `./dune.exe runtest` gives too much output, run

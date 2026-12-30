@@ -76,8 +76,7 @@ A project with an OCaml file to format:
   +formatted with version 0.26.2
   [1]
 
-A project where only another context formats OCaml files.
-BUG: ocamlformat is not locked:
+A project where only another context formats OCaml files:
 
   $ (setup other-context
   >  echo '(lang dune 3.13)' > dune-project
@@ -94,4 +93,6 @@ BUG: ocamlformat is not locked:
   >    (enabled_for ocaml))))
   > EOF
   >  dune fmt --preview 2>&1 | grep -E 'Solution for|formatted with')
+  Solution for _build/.dev-tools.locks/ocamlformat:
+  +formatted with version 0.26.2
   [1]

@@ -24,9 +24,7 @@ let lock_ocamlformat dir =
   let* uses_ocamlformat =
     Dune_rules.Format_rules.uses_ocamlformat (Path.as_in_source_tree_exn dir)
   in
-  if uses_ocamlformat
-  then Lock_dev_tool.lock_dev_tool_if_enabled Ocamlformat
-  else Memo.return ()
+  if uses_ocamlformat then Lock_dev_tool.lock_dev_tool Ocamlformat else Memo.return ()
 ;;
 
 let run_fmt_command ~common ~config ~preview builder =

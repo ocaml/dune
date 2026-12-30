@@ -63,6 +63,14 @@ is not rebuilt when sources change, so to try out your changes by hand, run
 `make dev` and use `_build/install/default/bin/dune`. Cram tests already invoke
 the built `dune`.
 
+**Writing Tests:** Prefer adding tests for every change, and prefer cram tests
+for any user-facing fix or behavior change so the user-visible effect is
+demonstrated end to end. Unit/expect tests (`test/expect-tests/`,
+`test/unit-tests/`) are appropriate when a cram test is not practical or when
+testing general-purpose or library code (such as `stdune`). For general-purpose
+functions, property testing with `ppx_quick_test` (`let%quick_test`) is
+recommended.
+
 **Test Layout:** Place new blackbox cram tests in
 `test/blackbox-tests/test-cases/core/`, unless they require an external
 project's tools, in which case place them in that shard's sibling directory

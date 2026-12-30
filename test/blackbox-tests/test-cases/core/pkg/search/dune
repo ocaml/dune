@@ -4,3 +4,11 @@
 (enabled_if
  (= %{profile} dev)
  (plugin.dune_rules check-sh))
+
+(cram
+ (applies_to
+  basic.t
+  many-results.t
+  multiple-repos-conflicting-packages.t
+  multiple-repos.t)
+ (alias runtest-windows))

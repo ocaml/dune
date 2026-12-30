@@ -1,0 +1,6 @@
+(cram
+ (applies_to
+  depends-on-workspace-package.t
+  solver-missing-package.t
+  solver-workspace-dep.t)
+ (alias runtest-windows))

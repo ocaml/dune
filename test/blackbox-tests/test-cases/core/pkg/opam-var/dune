@@ -1,0 +1,7 @@
+(cram
+ (applies_to
+  absent-pkg-installed.t
+  absent-pkg-version.t
+  opam-var-dep-filtering.t
+  opam-var-pkg.t)
+ (alias runtest-windows))

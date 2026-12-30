@@ -775,7 +775,7 @@ let prepare_sync () =
 ;;
 
 let%expect_test "only the current file watcher sync marker completes a flush" =
-  Path.Build.set_build_dir (Path.Outside_build_dir.of_string "_build");
+  Path.Build.set_build_dir (Path.Outside_build_dir.of_string "_build(1)");
   prepare_sync ();
   let open Sync in
   let pending = Table.create () in
@@ -825,6 +825,45 @@ let%expect_test "only the current file watcher sync marker completes a flush" =
     exception escaped
     timeout retry returned the error
     ignored |}]
+;;
+
+let%expect_test "fswatch filters" =
+  let _, args =
+    command ~backend:(`Fswatch "fswatch") ~watch_exclusions:standard_watch_exclusions
+  in
+  (* Without [--extended], fswatch reads patterns as basic regular expressions,
+     where alternatives such as [(/|$)] are ordinary characters. The Emacs syntax
+     treats them the same way. *)
+  let parse =
+    if List.mem args "--extended" ~equal:String.equal
+    then fun pattern -> Re.Posix.re pattern
+    else fun pattern -> Re.Emacs.re pattern
+  in
+  let rec patterns flag = function
+    | key :: pattern :: rest when String.equal key flag ->
+      parse pattern :: patterns flag rest
+    | _ :: rest -> patterns flag rest
+    | [] -> []
+  in
+  let show flag paths =
+    let re = Re.compile (Re.alt (patterns flag args)) in
+    List.iter paths ~f:(fun path -> Printf.printf "%s: %b\n" path (Re.execp re path))
+  in
+  (* BUG: [_opam] and its contents are not excluded *)
+  show "--exclude" [ "p/_opam"; "p/_opam/x"; "p/_opam2" ];
+  [%expect
+    {|
+    p/_opam: false
+    p/_opam/x: false
+    p/_opam2: false
+    |}];
+  (* BUG: the dot matches any character *)
+  show "--include" [ "_build(1)/.sync"; "_build(1)/xsync" ];
+  [%expect
+    {|
+    _build(1)/.sync: true
+    _build(1)/xsync: true
+    |}]
 ;;
 
 let spawn_external_watcher ~backend ~watch_exclusions =

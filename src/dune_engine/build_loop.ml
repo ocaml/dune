@@ -148,13 +148,15 @@ let add_pending_reset t invalidation =
 
 let request_rebuild_due_to_rpc_request t =
   let* () = Fiber.return () in
+  (* Reset Memo even if no file changed, so that what does not come from the
+     file system, such as the revision of a remote repository, is computed
+     again. *)
+  add_pending_reset t Memo.Invalidation.empty;
   let* () =
     match t.status with
     | Restarting_build _ | Standing_by -> Fiber.return ()
     | Building active ->
       t.status <- Restarting_build active;
-      if Option.is_none t.pending_reset
-      then t.pending_reset <- Some Memo.Invalidation.empty;
       Fiber.Cancel.fire (Process.Build.cancellation active.process)
   in
   trigger_wakeup t

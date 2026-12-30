@@ -32,16 +32,12 @@ A source-only edit leaves the lock unchanged.
   $ show_deps
   b.0.1.pkg
 
-CR: The second dependency should replace the first while the server is
-still running. Currently only a new process sees the change.
+The second dependency replaces the first while the server is still running.
 
   $ depends_on c
   $ with_timeout dune rpc flush-file-watcher --wait
   $ build "$lock"
   Success
   $ show_deps
-  b.0.1.pkg
-  $ stop_dune_quiet
-  $ dune build "$lock"
-  $ show_deps
   c.0.2.pkg
+  $ stop_dune_quiet

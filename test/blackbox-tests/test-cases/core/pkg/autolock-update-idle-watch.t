@@ -23,18 +23,12 @@ The repository is outside the workspace, so dune does not watch it.
   $ ls _build/_private/default/.lock/dune.lock | grep foo
   foo.1.pkg
 
-BUG: the new version is not noticed.
+The new version is noticed.
 
   $ release 2
   $ dune build @pkg-install
   Success
   $ ls _build/_private/default/.lock/dune.lock | grep foo
-  foo.1.pkg
+  foo.2.pkg
 
   $ stop_dune > /dev/null
-
-Starting dune again helps:
-
-  $ dune build @pkg-install
-  $ ls _build/_private/default/.lock/dune.lock | grep foo
-  foo.2.pkg

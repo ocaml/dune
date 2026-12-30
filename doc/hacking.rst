@@ -299,8 +299,9 @@ Jobs:
 
 ``weekly.yml`` builds Dune weekly on ``main`` on the platforms that pull
 requests leave out: it bootstraps on Cygwin, and builds with an MSVC OCaml that
-uses clang-cl and with a 32-bit OCaml 4.14 on Linux. If one of them fails, it
-is retried the next day, and an issue is opened if it fails again.
+uses clang-cl and with a 32-bit OCaml 4.14 on Linux, and runs
+``@runtest-windows`` with a mingw-w64 OCaml. If one of them fails, it is
+retried the next day, and an issue is opened if it fails again.
 
 ``binaries.yml`` builds the binaries with Nix daily and checks that they run on
 systems without Nix (``ci/check-binary.sh``). Each one that passes is uploaded

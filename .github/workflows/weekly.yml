@@ -12,6 +12,15 @@ on:
 permissions:
   contents: read
 
+env:
+  # Keep Git maintenance in the foreground to avoid a race in opam 2.5.
+  # See https://github.com/ocaml/opam/issues/7031.
+  GIT_CONFIG_COUNT: "2"
+  GIT_CONFIG_KEY_0: gc.autoDetach
+  GIT_CONFIG_VALUE_0: "false"
+  GIT_CONFIG_KEY_1: maintenance.autoDetach
+  GIT_CONFIG_VALUE_1: "false"
+
 jobs:
   first-failure:
     name: Check Monday's run
@@ -73,13 +82,6 @@ jobs:
         shell: bash
     env:
       MSVC_CC: clang-cl
-      # Keep Git maintenance in the foreground to avoid a race in opam 2.5.
-      # See https://github.com/ocaml/opam/issues/7031.
-      GIT_CONFIG_COUNT: "2"
-      GIT_CONFIG_KEY_0: gc.autoDetach
-      GIT_CONFIG_VALUE_0: "false"
-      GIT_CONFIG_KEY_1: maintenance.autoDetach
-      GIT_CONFIG_VALUE_1: "false"
     steps:
       - uses: actions/checkout@v7
       - name: Use the clang-cl of Visual Studio
@@ -125,9 +127,45 @@ jobs:
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
+  # The same tests as the MSVC job of pull requests, with the C compiler of
+  # mingw-w64. The steps are the ones of that job, without the caches.
+  mingw:
+    name: Test with mingw-w64
+    needs: first-failure
+    # The retry only runs the jobs that failed: keep the name in sync.
+    if: >-
+      ${{ !cancelled()
+      && (needs.first-failure.result == 'skipped'
+      || contains(fromJSON(needs.first-failure.outputs.failed || '[]'),
+      'Test with mingw-w64')) }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUN_TESTS: "true"
+    steps:
+      - uses: actions/checkout@v7
+      # No cache: prune-caches.sh would delete it between two runs.
+      - name: Use OCaml 5.5.2 (mingw-w64)
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ocaml-base-compiler.5.5.2,system-mingw
+          cache: false
+      - name: Set up opam
+        run: bash ci/opam-ci.sh setup
+      - name: Build Dune
+        run: opam exec -- make release
+      - name: Install deps
+        run: bash ci/opam-ci.sh deps
+      - name: Run test suite
+        run: bash ci/opam-ci.sh test
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
+
   report:
     name: Report the failure
-    needs: [first-failure, cygwin, msvc-clang-cl, linux-32bit]
+    needs: [first-failure, cygwin, msvc-clang-cl, linux-32bit, mingw]
     if: ${{ failure() && needs.first-failure.outputs.run != '' }}
     runs-on: ubuntu-latest
     permissions:

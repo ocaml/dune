@@ -152,10 +152,6 @@ jobs:
           - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
             os: windows-latest
             run_tests: true
-          ## mingw
-          - ocaml-compiler: ocaml-base-compiler.5.5.2,system-mingw
-            os: windows-latest
-            run_tests: true
 
     runs-on: ${{ matrix.os }}
 

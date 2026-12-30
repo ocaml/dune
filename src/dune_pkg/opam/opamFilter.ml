@@ -382,18 +382,14 @@ let filter_constraints ?default env filtered_constraint =
     filtered_constraint
 ;;
 
-let gen_filter_formula constraints filtered_formula =
+let filter_formula ?default env ff =
   OpamFormula.map
     (fun (name, fc) ->
-       match constraints fc with
+       match filter_constraints ?default env fc with
        | `True -> Atom (name, Empty)
        | `False -> Empty
        | `Formula c -> Atom (name, c))
-    filtered_formula
-;;
-
-let filter_formula ?default env ff =
-  gen_filter_formula (filter_constraints ?default env) ff
+    ff
 ;;
 
 let string_of_filtered_formula =
@@ -437,6 +433,12 @@ let deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev var =
   | _ -> None
 ;;
 
-let filter_deps ~build ~post ?test ?doc ?dev_setup ?dev ?default deps =
-  filter_formula ?default (deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev) deps
+let filter_deps ~env ~build ~post ?test ?doc ?dev_setup ?dev ?default deps =
+  let fallback = deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev in
+  let env var =
+    match env var with
+    | Some _ as v -> v
+    | None -> fallback var
+  in
+  filter_formula ?default env deps
 ;;

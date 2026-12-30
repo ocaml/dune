@@ -2,16 +2,7 @@ open Import
 module Relop = Dune_lang.Relop
 
 let apply_filter env ~(formula : OpamFilter.filtered_formula) : OpamFormula.t =
-  OpamFilter.gen_filter_formula
-    (OpamFormula.partial_eval (fun (form : _ OpamFilter.filter_or_constraint) ->
-       match form with
-       | Filter flt ->
-         `Formula (Atom (OpamFilter.Filter (OpamFilter.partial_eval env flt)))
-       | Constraint (relop, filter) ->
-         let filter = OpamFilter.partial_eval env filter in
-         `Formula (Atom (Constraint (relop, filter)))))
-    formula
-  |> OpamFilter.filter_deps ~build:true ~post:false ~dev:false ~default:false
+  OpamFilter.filter_deps ~env ~build:true ~post:false ~dev:false ~default:false formula
 ;;
 
 module Version_constraint = struct

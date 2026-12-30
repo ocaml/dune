@@ -908,6 +908,7 @@ depends: [ "foo" { >= undef1 & < undef2 } ]|}
   in
   let filtered =
     OpamFilter.filter_deps
+      ~env:(Fun.const None)
       ~build:true
       ~post:false
       ~dev:false

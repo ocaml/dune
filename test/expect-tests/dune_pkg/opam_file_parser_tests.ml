@@ -580,9 +580,24 @@ pin-depends: []|}
        (List.length (OpamFile.OPAM.depexts opam))
        (show_errs opam)
    | Error e -> Printf.printf "empty-lists: %s\n" e);
-  (* 2. ast_depexts unbracketed single string *)
+  (* 2. ast_depexts bracketing forms *)
+  let show_depexts opam =
+    OpamFile.OPAM.depexts opam
+    |> List.map ~f:(fun (pkgs, filter) ->
+      let pkgs =
+        OpamFile.Sys_pkg.Set.to_list pkgs
+        |> List.map ~f:OpamFile.Sys_pkg.to_string
+        |> String.concat ~sep:","
+      in
+      Printf.sprintf "[%s]{%s}" pkgs (OpamFilter.to_string filter))
+    |> String.concat ~sep:"; "
+  in
   List.iter
-    [ ( "depexts-single"
+    [ ( "depexts-outer-unbracketed"
+      , {|opam-version: "2.0"
+depexts: ["git"] {os = "linux"}|}
+      )
+    ; ( "depexts-single"
       , {|opam-version: "2.0"
 depexts: [ "git" {os = "linux"} ]|}
       )
@@ -594,11 +609,7 @@ depexts: [ ["foo"] {os = "linux"} "bar" {os = "macos"} ]|}
     ~f:(fun (label, contents) ->
       match parse contents with
       | Ok opam ->
-        Printf.printf
-          "%s: depexts=%d errs=[%s]\n"
-          label
-          (List.length (OpamFile.OPAM.depexts opam))
-          (show_errs opam)
+        Printf.printf "%s: [%s] errs=[%s]\n" label (show_depexts opam) (show_errs opam)
       | Error e -> Printf.printf "%s: %s\n" label e);
   (* 3. parse_commands on empty [] *)
   (match
@@ -707,8 +718,9 @@ x-locked: true|}
   [%expect
     {|
     empty-lists: depexts=0 errs=[]
-    depexts-single: depexts=0 errs=[depexts: expected string]
-    depexts-mixed: depexts=0 errs=[depexts: expected list]
+    depexts-outer-unbracketed: [[git]{os = "linux"}] errs=[]
+    depexts-single: [] errs=[depexts: expected string]
+    depexts-mixed: [] errs=[depexts: expected list]
     empty-commands: build=0 install=0
     filtered-empty-command: build=1 errs=[]
     v2.0.1-x-subpath: subpath=None avail=true

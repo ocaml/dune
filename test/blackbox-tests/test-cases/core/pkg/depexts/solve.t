@@ -41,3 +41,39 @@ An empty depexts list should be accepted without spurious entries:
   - empty-depext.0.0.1
   $ cat ${default_lock_dir}/empty-depext.0.0.1.pkg
   (version 0.0.1)
+
+Omitting only the outer list brackets in depexts is accepted (matching opam):
+  $ mkpkg outer-unbracketed-depext <<EOF
+  > depexts: ["git"] {os = "linux"}
+  > EOF
+  $ cat > dune-project <<EOF
+  > (lang dune 3.13)
+  > (package
+  >  (name bar)
+  >  (depends outer-unbracketed-depext))
+  > EOF
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - outer-unbracketed-depext.0.0.1
+  $ cat ${default_lock_dir}/outer-unbracketed-depext.0.0.1.pkg
+  (version 0.0.1)
+  
+  (depexts
+   ((git)
+    (= %{os} linux)))
+
+Unbracketed inner package names in depexts are rejected (matching opam):
+  $ mkpkg single-depext <<EOF
+  > depexts: [ "git" {os = "linux"} ]
+  > EOF
+  $ cat > dune-project <<EOF
+  > (lang dune 3.13)
+  > (package
+  >  (name bar)
+  >  (depends single-depext))
+  > EOF
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - single-depext.0.0.1
+  $ cat ${default_lock_dir}/single-depext.0.0.1.pkg
+  (version 0.0.1)

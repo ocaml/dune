@@ -39,6 +39,12 @@ jobs:
       ${{ !cancelled()
       && (needs.first-failure.result == 'skipped'
       || needs.first-failure.outputs.run != '') }}
+    # What the jobs of extra-ci.yml ask for; the one that needs to write only
+    # runs for a pull request.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
     uses: ./.github/workflows/extra-ci.yml
     with:
       # All of them on Monday, the ones that failed on Tuesday.

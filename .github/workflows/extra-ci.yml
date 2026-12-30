@@ -1,20 +1,37 @@
 name: Extra CI
+run-name: >-
+  ${{ inputs.pr && format('Extra CI (#{0} {1})', inputs.pr, inputs.jobs)
+  || 'Extra CI' }}
 
 # Builds and tests on the platforms that the CI of pull requests leaves out.
-# weekly.yml runs them on main every week.
+# weekly.yml runs them on main every week. They can be run by hand, on main or
+# on a pull request.
 #
-# The jobs have no name: weekly.yml uses the names that the input takes.
+# The build jobs have no name: weekly.yml uses the names that the input takes.
 on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the pull request to build instead of main
+        type: string
+      jobs:
+        description: The only jobs to run, separated by spaces
+        type: string
   workflow_call:
     inputs:
       jobs:
         description: The only jobs to run, separated by spaces
         type: string
 
+# The builds may run the code of a pull request with the caches of main: they
+# must not save any, nor get more permissions or any secret.
+cache-mode: read
+
 permissions:
   contents: read
 
 env:
+  REF: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || '' }}
   # Keep Git maintenance in the foreground to avoid a race in opam 2.5.
   # See https://github.com/ocaml/opam/issues/7031.
   GIT_CONFIG_COUNT: "2"
@@ -32,6 +49,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
       - name: Setup Cygwin
         uses: cygwin/cygwin-install-action@v7
         with:
@@ -57,6 +76,8 @@ jobs:
       MSVC_CC: clang-cl
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
       - name: Use the clang-cl of Visual Studio
         run: bash ci/opam-ci.sh prepare
       # No cache: prune-caches.sh would delete it between two runs.
@@ -82,6 +103,8 @@ jobs:
       APT_UPDATE: "true"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
       - name: Refresh the apt package listing
         run: bash ci/opam-ci.sh prepare
       # No cache: prune-caches.sh would delete it between two runs.
@@ -109,6 +132,8 @@ jobs:
       RUN_TESTS: "true"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
       # No cache: prune-caches.sh would delete it between two runs.
       - name: Use OCaml 5.5.2 (mingw-w64)
         uses: ocaml/setup-ocaml@v3
@@ -125,3 +150,23 @@ jobs:
         run: bash ci/opam-ci.sh test
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
+
+  # A comment on the pull request, as the run is not one of its checks.
+  report:
+    name: Report the failure
+    needs: [cygwin, linux-32bit, mingw, msvc-clang-cl]
+    if: ${{ failure() && inputs.pr }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ci
+      - run: ci/scheduled-failure.sh comment "$PR"
+        env:
+          PR: ${{ inputs.pr }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

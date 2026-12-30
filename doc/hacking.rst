@@ -307,6 +307,16 @@ Jobs:
 ``weekly.yml`` runs all of them on ``main`` every Monday. On Tuesday, it runs
 the ones that failed again, and opens an issue for each one that fails again.
 
+To run them on a pull request, start the workflow by hand with the number of
+the pull request, and with the names of the jobs to run, separated by spaces,
+unless all of them should run::
+
+  $ gh workflow run extra-ci.yml -f pr=12345 -f jobs=cygwin
+
+The run belongs to ``main`` and does not appear in the checks of the pull
+request. If a job fails, the errors are posted as a comment on the pull
+request.
+
 ``binaries.yml`` builds the binaries with Nix daily and checks that they run on
 systems without Nix (``ci/check-binary.sh``). Each one that passes is uploaded
 as an artifact together with its attestation. ``bench.yml`` runs the synthetic

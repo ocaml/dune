@@ -75,3 +75,23 @@ A project with an OCaml file to format:
   -let () = print_endline "Hello, world"
   +formatted with version 0.26.2
   [1]
+
+A project where only another context formats OCaml files.
+BUG: ocamlformat is not locked:
+
+  $ (setup other-context
+  >  echo '(lang dune 3.13)' > dune-project
+  >  cat >> dune-workspace <<EOF
+  > (context (default (profile dev)))
+  > (context (default (name other) (profile release)))
+  > EOF
+  >  cat > dune <<EOF
+  > (env
+  >  (dev
+  >   (formatting disabled))
+  >  (release
+  >   (formatting
+  >    (enabled_for ocaml))))
+  > EOF
+  >  dune fmt --preview 2>&1 | grep -E 'Solution for|formatted with')
+  [1]

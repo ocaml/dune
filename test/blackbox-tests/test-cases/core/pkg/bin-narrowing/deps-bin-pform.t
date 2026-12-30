@@ -99,6 +99,13 @@ sibling [sibling]:
   > (package (name consumer) (allow_empty) (dir consumer) (depends provider))
   > EOF
 
+Copy just the workspace sources into fresh roots for the two Dune provider
+builds below, before building anything with the recipe above.
+
+  $ mkdir -p _backends/native _backends/opaque
+  $ cp -R dune-project sibling consumer _backends/native/
+  $ cp -R dune-project sibling consumer _backends/opaque/
+
   $ dune build consumer/via-pform consumer/via-path
 
 [sibling] is not listed in [consumer]'s dependencies, so its [dup] is narrowed
@@ -113,6 +120,38 @@ always visible to it.
   from lockdir
   $ cat _build/default/consumer/via-path
   from lockdir
+
+Repeat both lookups with the same Dune project as [provider] in each root:
+
+  $ cd _backends
+  $ mkdir _provider
+  $ (cd _provider && make_dune_project_with_package 3.25 provider)
+  $ echo '(install (section bin) (files (dup.sh as dup)))' > _provider/dune
+  $ printf '#!/bin/sh\necho from lockdir\n' > _provider/dup.sh
+  $ chmod +x _provider/dup.sh
+  $ make_backend_lockdirs provider "$PWD/_provider"
+
+The native build must bypass the failing recipe:
+
+  $ cd native
+  $ dune build --root . consumer/via-pform consumer/via-path
+  $ cat _build/default/consumer/via-pform
+  from lockdir
+  $ cat _build/default/consumer/via-path
+  from lockdir
+
+For the opaque build, [(system dup)] finds the installed copy on [provider]'s
+PATH. The marker proves that the recipe ran:
+
+  $ cd ../opaque
+  $ dune build --root . consumer/via-pform consumer/via-path
+  $ cat _build/default/consumer/via-pform
+  from lockdir
+  $ cat _build/default/consumer/via-path
+  from lockdir
+  $ cat $pkg_root/provider/_install/opaque-recipe
+  opaque
+  $ cd ../..
 
 A name installed by two workspace packages
 -------------------------------------------

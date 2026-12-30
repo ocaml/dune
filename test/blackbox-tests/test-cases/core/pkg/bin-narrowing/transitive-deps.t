@@ -100,8 +100,8 @@ The package [other] was *not* built:
   $ dune trace cat | jq '
   >   select(.cat == "process" and .name == "finish" and .args.target_dirs[]?)
   >   | .args.target_dirs[]' | sort -u
-  "_build/_private/default/.pkg/direct/target"
-  "_build/_private/default/.pkg/transitive/target"
+  "_build/default/.pkg/direct/_install"
+  "_build/default/.pkg/transitive/_install"
 
 Narrowing shrinks the build-dependency set, not just the visibility and PATH
 shown above. Previously, expanding a %{bin:X}/%{bin-available:X} pform forced
@@ -112,16 +112,85 @@ target no longer pulls in [other], a package outside that closure:
 
   $ dune clean
   $ dune build direct-out
-  $ if test -f "$(get_build_pkg_dir other)/target/cookie"
+  $ if test -f "$(get_build_pkg_dir other)/_install/cookie"
   >  then echo "other *was* built"; else echo "other was not built"; fi
   other was not built
 
 [transitive] (in [direct]'s closure) is built too, as it must be:
 
-  $ if test -f "$(get_build_pkg_dir transitive)/target/cookie"
+  $ if test -f "$(get_build_pkg_dir transitive)/_install/cookie"
   >  then echo "transitive *was* built"; else echo "transitive was not built"; fi
   transitive *was* built
 
 Removing this [other] build dependency -- not merely the visibility above -- is
 what breaks the in-out cycles: [other] is not built here, while [direct] and
 [transitive] (in the closure) still are.
+
+Repeat the lookups in fresh roots with the same [transitive] source built
+natively or by an opaque recipe. Install [direct-bin] from an empty file:
+
+  $ mkdir _transitive native
+  $ mv dune dune-project dune.lock native/
+  $ (cd native && make_lockpkg direct) <<'EOF'
+  > (version 0.0.1)
+  > (depends transitive)
+  > (build
+  >  (progn
+  >   (system "touch direct-bin")
+  >   (system "echo 'bin: [ \"direct-bin\" ]' > direct.install")))
+  > EOF
+  $ cp -R native opaque
+  $ (cd _transitive && make_dune_project_with_package 3.25 transitive)
+  $ echo '(install (section bin) (files transitive-bin))' > _transitive/dune
+  $ printf '#!/bin/sh\necho from transitive\n' > _transitive/transitive-bin
+  $ chmod +x _transitive/transitive-bin
+  $ make_backend_lockdirs transitive "$PWD/_transitive"
+
+Each check prints whether [direct-bin] (direct dep), [transitive-bin] and
+[other-bin] (package not in the deps closure) are available:
+
+  $ check() (
+  >   cd "$1" && dune build @all || exit 1
+  >   for out in direct transitive other; do
+  >     echo "$(cat _build/default/$out-out)"
+  >   done
+  > )
+
+  $ check native
+  true
+  false
+  false
+  $ check opaque
+  true
+  false
+  false
+  $ cat opaque/$pkg_root/transitive/_install/opaque-recipe
+  opaque
+
+The package [other] was *not* built. A native [transitive] runs no recipe:
+
+  $ built() (
+  >   cd "$1"
+  >   dune trace cat | jq '
+  >   select(.cat == "process" and .name == "finish" and .args.target_dirs[]?)
+  >   | .args.target_dirs[]' | sort -u
+  > )
+  $ built native
+  "_build/default/.pkg/direct/_install"
+  $ built opaque
+  "_build/default/.pkg/direct/_install"
+  "_build/default/.pkg/transitive/_install"
+
+This pins run-time PATH visibility, unlike the static lookups above, for the
+opaque case only. The declared dependencies are not added to $PATH:
+
+  $ cd opaque
+  $ env_added "$(cat _build/default/path-output)" "$PATH" | censor
+  
+  [1]
+  $ cd ..
+
+A native [transitive] still installs its binary:
+
+  $ ls native/_build/_private/default/.packages/*/bin
+  transitive-bin

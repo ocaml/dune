@@ -1,6 +1,7 @@
 Which opaque locked packages a library lookup builds. A package built by its
 recipe only reveals its libraries once it is installed, so looking in one
-means building it.
+means building it. The lookup tries the package named like the library, then
+the compiler's own libraries, and only then the other packages.
 
   $ make_lockdir
   $ (make_dune_project 3.26)
@@ -51,22 +52,19 @@ A library of the compiler:
 
   $ echo 'let _ = Unix.getpid' > main.ml
   $ try unix
-  built first
-  built other
-  built second
 
 A library named after its package:
 
   $ echo 'let _ = First.v' > main.ml
   $ try first
   built first
-  built other
-  built second
 
 A library whose name differs from its package needs the scan:
 
   $ echo 'let _ = Mismatch.v' > main.ml
   $ try mismatch
+  built first
+  built other
   built second
 
 So does a library that nothing provides:
@@ -78,7 +76,8 @@ So does a library that nothing provides:
   built other
   built second
 
-Check which dependencies dune describe reports for a directory-scoped executable.
+A package-owned workspace requester does not build undeclared opaque providers,
+whether the library is named like the provider or requires a fallback scan.
 
   $ app() {
   >   printf '(lang dune 3.26)\n(package (name app) (dir .) (depends %s))\n' "$*" \
@@ -87,28 +86,142 @@ Check which dependencies dune describe reports for a directory-scoped executable
   $ echo 'let () = print_endline "selected"' > main.with.ml
   $ echo 'let () = print_endline "fallback"' > main.without.ml
   $ try '(select main.ml from (first -> main.with.ml) (-> main.without.ml))'
-  built first
-  built other
+  $ _build/default/main.exe
+  fallback
+  $ test ! -e _build/default/.pkg/first/_install/cookie
+  $ dune describe workspace | grep '^  ((name'
+    ((names (main))
+  $ test ! -e _build/default/.pkg/first/_install/cookie
+  $ try '(select main.ml from (mismatch -> main.with.ml) (-> main.without.ml))'
+  $ _build/default/main.exe
+  fallback
+  $ test ! -e _build/default/.pkg/first/_install/cookie
+  $ test ! -e _build/default/.pkg/other/_install/cookie
+  $ test ! -e _build/default/.pkg/second/_install/cookie
+
+An absolute findlib configuration must not provide a second route around the
+requester's opaque eligibility, even after explicit installation.
+
+  $ touch findlib.conf
+  $ export OCAMLFIND_CONF="$PWD/findlib.conf"
+  $ build_pkg first > warm-first.log 2>&1
+  $ build_pkg second > warm-second.log 2>&1
+  $ echo '(executable (name main) (libraries (select main.ml from (first -> main.with.ml) (-> main.without.ml))))' > dune
+  $ dune build main.exe
+  $ _build/default/main.exe
+  fallback
+  $ echo '(executable (name main) (libraries (select main.ml from (mismatch -> main.with.ml) (-> main.without.ml))))' > dune
+  $ dune build main.exe
+  $ _build/default/main.exe
+  fallback
+
+Compiler libraries remain available with the same findlib configuration.
+
+  $ echo 'let _ = Unix.getpid' > main.ml
+  $ try unix
+  $ rm main.ml
+  $ unset OCAMLFIND_CONF
+
+A declared transitive dependency still permits the differently named provider.
+The unrelated packages need not be built to discover it.
+
+  $ app bridge
+  $ make_lockpkg bridge <<'EOF'
+  > (version 1.0)
+  > (depends second)
+  > (build (run echo built bridge))
+  > EOF
+  $ try '(select main.ml from (mismatch -> main.with.ml) (-> main.without.ml))'
+  built bridge
   built second
   $ _build/default/main.exe
   selected
-  $ dune describe workspace | grep '^  ((name'
-    ((names (main))
-    ((name first)
+  $ test ! -e _build/default/.pkg/first/_install/cookie
+  $ test ! -e _build/default/.pkg/other/_install/cookie
 
-In a shared directory, the executable's explicit package only declares [second].
+An opaque library's requirements use its provider's scope, not the consumer's.
+The consumer declares both first and second, but first does not declare second.
+
+  $ app first second
+  $ dune_cmd subst 'archive\(byte\)' 'requires = \"mismatch\"\narchive(byte)' \
+  >   dune.lock/first.pkg
+  $ echo '(executable (name main) (libraries first))' > dune
+  $ echo 'let () = print_endline First.v' > main.ml
+  $ rm -rf _build
+  $ dune build main.exe > provider.log 2>&1
+  [1]
+  $ grep '^Error: Library' provider.log
+  Error: Library "mismatch" not found.
+  $ test ! -e _build/default/.pkg/second/_install/cookie
+
+Declaring the dependency on its provider repairs the lookup.
+
+  $ echo '(depends second)' >> dune.lock/first.pkg
+  $ dune build main.exe 2>&1 | sort
+  built first
+  built second
+  $ _build/default/main.exe
+  first
+
+Two eligible opaque packages exporting the same differently named library still
+report the duplicate provider, rather than selecting one by lookup order.
 
   $ dune_cmd subst second third < dune.lock/second.pkg > dune.lock/third.pkg
+  $ app second third
+  $ echo '(executable (name main) (libraries mismatch))' > dune
   $ echo 'let () = print_endline Mismatch.v' > main.ml
+  $ dune build main.exe > duplicate.log 2>&1
+  [1]
+  $ cat duplicate.log
+  built third
+  File "_build/default/.pkg/third/_install/lib/mismatch/META", line 1, characters 0-0:
+  Error: Library with name "mismatch" is already defined in
+  _build/default/.pkg/second/_install/lib/mismatch/META:1. Either change one of
+  the names, or enable them conditionally using the 'enabled_if' field.
+
+In a shared directory, the executable's explicit package only allows [second].
+The toplevel loads the same library without building unrelated providers.
+
   $ printf '(lang dune 3.26)\n(package (name app) (depends second))\n' > dune-project
+  $ mv dune dune.orig
   $ echo '(executable (public_name main) (package app) (libraries mismatch))' > dune
   $ dune build main.exe
-  built third
   $ _build/default/main.exe
   mismatch
   $ dune ocaml top
-  #directory "$TESTCASE_ROOT/_build/_private/default/.pkg/third/target/lib/mismatch";;
-  #load "$TESTCASE_ROOT/_build/_private/default/.pkg/third/target/lib/mismatch/mismatch.cma";;
+  #directory "$TESTCASE_ROOT/_build/default/.pkg/second/_install/lib/mismatch";;
+  #load "$TESTCASE_ROOT/_build/default/.pkg/second/_install/lib/mismatch/mismatch.cma";;
+  $ mv dune.orig dune
+
+An opaque META requirement can name an undeclared native provider. The native
+public library has ordinary Dune visibility even in the opaque provider's own
+scope; it is not borrowed from the consumer's declarations.
+
+  $ mkdir _native
+  $ (cd _native && make_dune_project_with_package 3.25 native)
+  $ echo '(library (public_name native))' > _native/dune
+  $ echo 'let value = ()' > _native/native.ml
+  $ make_dune_source_lockpkg native native "$PWD/_native"
+  $ dune_cmd subst 'archive\(byte\)' 'requires = \"native\"\narchive(byte)' \
+  >   dune.lock/second.pkg
+  $ app second
+  $ dune build main.exe
+  built second
+  $ grep '^requires' _build/default/.pkg/second/_install/lib/mismatch/META
+  requires = "native"
+  $ _build/default/main.exe
+  mismatch
+  $ test -f _build/default/.pkg/native/native.cmxa
+
+In a shared directory the executable's explicit package selects only [second],
+so [third] must not make its dependency ambiguous in the description.
+
+  $ printf '(lang dune 3.26)\n(package (name app) (depends second))\n' > dune-project
+  $ echo '(executable (public_name main) (package app) (libraries mismatch))' > dune
+  $ dune build main.exe
+  $ _build/default/main.exe
+  mismatch
   $ dune describe workspace | grep '^  ((name'
     ((names (main))
     ((name mismatch)
+    ((name native)

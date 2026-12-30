@@ -2,7 +2,7 @@ open Import
 open Memo.O
 
 let in_dir ~dir =
-  Dune_load.stanzas_in_dir dir
+  Dune_file.stanzas_in_dir dir
   >>= function
   | None -> Memo.return None
   | Some stanzas ->
@@ -17,10 +17,9 @@ let in_dir ~dir =
 ;;
 
 let parent_or_project_root ~dir =
-  let+ project = Dune_load.find_project ~dir in
-  let without_context = Path.Build.drop_build_context_exn dir in
-  if Path.Source.equal without_context (Dune_project.root project)
-  then `Project_root without_context
+  let+ project = Dune_file.find_project ~dir in
+  if Dune_project.is_root project ~dir
+  then `Project_root
   else (
     match Path.Build.parent dir with
     | Some parent -> `Parent parent
@@ -53,7 +52,7 @@ module Node = struct
     let parent =
       parent_or_project_root ~dir
       >>= function
-      | `Project_root _ -> by_context dir
+      | `Project_root -> by_context dir
       | `Parent parent -> by_dir parent
     in
     in_dir ~dir
@@ -146,13 +145,11 @@ module Inherit = struct
     let root =
       Memo.create
         (sprintf "%s-root" name)
-        ~input:(module Path.Source)
+        ~input:(module Path.Build)
         (fun dir ->
-           let* projects_by_root = Dune_load.projects_by_root ()
+           let* project = Dune_file.find_project ~dir
            and* envs = Memo.Lazy.force for_context in
-           let project = Path.Source.Map.find_exn projects_by_root dir in
            let root = root context project in
-           let dir = Path.Build.append_source (Context_name.build_dir context) dir in
            List.fold_left envs ~init:root ~f:(fun acc env -> f ~parent:acc ~dir env))
       |> Memo.exec
     in
@@ -172,7 +169,7 @@ module Inherit = struct
            let parent =
              parent_or_project_root ~dir:path
              >>= function
-             | `Project_root without_context -> root without_context
+             | `Project_root -> root path
              | `Parent p -> memo p
            in
            match env with

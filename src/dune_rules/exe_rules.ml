@@ -340,6 +340,7 @@ let executables_rules
   let merlin =
     Merlin.make
       cctx
+      ~expander
       ~libname:None
       ~preprocess:
         (Preprocess.Per_module.without_instrumentation exes.buildable.preprocess.config)
@@ -351,6 +352,8 @@ let executables_rules
 
 let rules ~sctx ~dir_contents ~scope ~expander (exes : Executables.t) =
   let dir = Dir_contents.dir dir_contents in
+  let* scope = Scope.DB.for_package scope exes.package in
+  let expander = Expander.for_package expander exes.package in
   let* compile_info = Scope.resolve_executable_deps scope ~db:(Scope.libs scope) exes in
   let f () =
     executables_rules

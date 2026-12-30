@@ -1,6 +1,5 @@
-Empty directories are currently omitted when staging package inputs. Regular
-files are copied, but empty directories disappear from both local sources and
-lockfile-adjacent overlays.
+Empty directories of a local source are kept, but those of lockfile-adjacent
+overlays are currently omitted.
 
   $ make_dune_project 3.26
   $ make_lockdir
@@ -15,10 +14,11 @@ lockfile-adjacent overlays.
 
   $ build_pkg foo
   .
+  ./source-empty
   ./source-file
 
-The .files overlay has the same omission: the regular file reaches the action,
-but the empty directory does not.
+In the .files overlay, the regular file reaches the action, but the empty
+directory does not.
 
   $ make_lockpkg_file foo overlay-file <<EOF
   > overlay
@@ -27,4 +27,5 @@ but the empty directory does not.
   $ build_pkg foo
   .
   ./overlay-file
+  ./source-empty
   ./source-file

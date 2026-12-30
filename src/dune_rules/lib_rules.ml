@@ -21,7 +21,7 @@ let cclibs =
 let expand_c_library_flags sctx expander ~dir ~has_cxx flags =
   let standard =
     let open Action_builder.O in
-    let* project = Action_builder.of_memo (Dune_load.find_project ~dir) in
+    let* project = Action_builder.of_memo (Dune_file.find_project ~dir) in
     match Dune_project.use_standard_c_and_cxx_flags project with
     | Some true when has_cxx () ->
       let ctx = Super_context.context sctx in
@@ -56,6 +56,7 @@ let build_lib
   Ocaml_toolchain.compiler ocaml mode
   |> Memo.Result.iter ~f:(fun compiler ->
     [ Command.Args.dyn (Ocaml_flags.get flags (Ocaml mode))
+    ; Context.compiler_dep ctx
     ; Hidden_deps (Cm_files.unsorted_objects_and_cms cm_files ~mode |> Dep.Set.of_files)
     ; A "-a"
     ; A "-o"
@@ -175,7 +176,8 @@ let ocamlmklib
         ~f:(cclibs ocaml.lib_config.ccomp_type ~flag:"-ldopt")
     in
     fun ~custom ~sandbox targets ->
-      [ Command.Args.A "-g"
+      [ Context.compiler_dep ctx
+      ; A "-g"
       ; (if custom then A "-custom" else Command.Args.empty)
       ; A "-o"
       ; Path (Path.build (Foreign.Archive.Name.path ~dir archive_name ~mode:stubs_mode))
@@ -367,6 +369,7 @@ let build_shared (lib : Library.t) ~native_archives ~sctx ~dir ~flags =
   let* ocaml = Context.ocaml ctx in
   Memo.Result.iter ocaml.ocamlopt ~f:(fun ocamlopt ->
     [ Command.Args.dyn (Ocaml_flags.get flags (Ocaml Native))
+    ; Context.compiler_dep ctx
     ; Hidden_deps
         (let ext_lib = ocaml.lib_config.ext_lib in
          List.rev_concat
@@ -568,6 +571,7 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
       impl_only
   in
   let* expander = Super_context.expander sctx ~dir in
+  let expander = Expander.for_package expander (Library.package lib) in
   let for_ = Compilation_context.for_ cctx in
   let* () = Virtual_rules.setup_copy_rules_for_impl ~sctx ~dir implements in
   let* () = Check_rules.add_cycle_check sctx ~dir top_sorted_modules in
@@ -633,6 +637,7 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
   in
   Merlin.make
     cctx
+    ~expander
     ~preprocess:(Preprocess.Per_module.without_instrumentation preprocess.config)
     ~preprocessor_deps:preprocess.preprocessor_deps
     ~libname:(Some (snd lib.name))
@@ -640,10 +645,7 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
 ;;
 
 let resolve_compile_info (lib : Library.t) ~dir ~scope =
-  let lib_id =
-    let src_dir = Path.Build.drop_build_context_exn dir in
-    Library.to_lib_id ~src_dir lib
-  in
+  let lib_id = Library.to_lib_id ~dir lib in
   let+ local_lib, compile_info =
     Lib.DB.get_compile_info
       (Scope.libs scope)
@@ -692,6 +694,9 @@ let compile_context_of_local_lib sctx (local_lib : Lib.Local.t) ~for_ =
   | Some lib ->
     let* expander = Super_context.expander sctx ~dir
     and* scope = Scope.DB.find_by_dir dir in
+    let package = Library.package lib in
+    let* scope = Scope.DB.for_package scope package in
+    let expander = Expander.for_package expander package in
     (* [compile_context_data] produces the rules of the modules of the library
        as implicit output. They belong to the directory of the library and are
        produced again when it is loaded through [rules], so drop them. *)
@@ -703,6 +708,9 @@ let compile_context_of_local_lib sctx (local_lib : Lib.Local.t) ~for_ =
 ;;
 
 let rules (lib : Library.t) ~sctx ~dir_contents ~expander ~scope =
+  let package = Library.package lib in
+  let* scope = Scope.DB.for_package scope package in
+  let expander = Expander.for_package expander package in
   let dir = Dir_contents.dir dir_contents in
   let buildable = lib.buildable in
   let f ~for_ =

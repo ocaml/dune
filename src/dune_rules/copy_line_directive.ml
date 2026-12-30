@@ -114,7 +114,14 @@ module DB = struct
 end
 
 let line_directive src =
-  let fn = Path.drop_optional_build_context_maybe_sandboxed src |> Path.to_string in
+  let fn =
+    (match Path.as_in_build_dir src with
+     | None -> src
+     | Some src ->
+       let _, src = Path.Build.split_sandbox_root src in
+       Source_file_dir.source_location src)
+    |> Path.to_string
+  in
   let directive = if Foreign_language.has_foreign_extension ~fn then "line" else "" in
   sprintf "#%s 1 %S" directive fn
 ;;

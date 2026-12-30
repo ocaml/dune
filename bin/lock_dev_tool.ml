@@ -66,7 +66,11 @@ let lock_tool_group_if_stale group =
     >>= function
     | false -> Memo.return false
     | true ->
-      (match Lock_dir.read_disk (Path.external_ lock_dir) with
+      (match
+         Lock_dir.read_disk
+           ~local_packages:Package_name.Set.empty
+           (Path.external_ lock_dir)
+       with
        | Error _ -> Memo.return false
        | Ok lock_dir -> Dune_rules.Lock_dir.tool_group_up_to_date group lock_dir)
   in

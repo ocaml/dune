@@ -12,11 +12,10 @@ let get_descendants_of_relative_dir_relative_to_base_dir_local
       ~relative_dir
       ~prefix
   =
-  let base_dir = Path.Build.drop_build_context_exn base_dir in
   let rec get_descendants_rec relative_dir prefix =
-    let absolute_dir = Path.Source.relative base_dir relative_dir in
+    let absolute_dir = Path.Build.relative base_dir relative_dir in
     let* children =
-      Source_tree.find_dir absolute_dir
+      Pkg_rules.find_build_dir absolute_dir
       >>| function
       | None -> []
       | Some dir ->

@@ -12,12 +12,12 @@ A relative extra source that is a file:
   > (extra_sources (myfile (fetch (url "file://extra-file"))))
   > (build (system "cat myfile"))
   > EOF
-  $ build_pkg file 2>&1 | sed '/Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Path.External.of_string: relative path given", { t = "extra-file" })
+  $ build_pkg file
+  File "dune.lock/file.pkg", line 2, characters 35-54:
+  2 | (extra_sources (myfile (fetch (url "file://extra-file"))))
+                                         ^^^^^^^^^^^^^^^^^^^
+  Error: The local extra source extra-file is in the workspace.
+  Hint: Use an absolute path to the extra source.
   [1]
 
 A relative extra source that is a directory:
@@ -27,10 +27,10 @@ A relative extra source that is a directory:
   > (extra_sources (mydir (fetch (url "file://extra-dir"))))
   > (build (system "cat mydir/file"))
   > EOF
-  $ build_pkg dir 2>&1 | sed '/Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Path.External.of_string: relative path given", { t = "extra-dir" })
+  $ build_pkg dir
+  File "dune.lock/dir.pkg", line 2, characters 34-52:
+  2 | (extra_sources (mydir (fetch (url "file://extra-dir"))))
+                                        ^^^^^^^^^^^^^^^^^^
+  Error: The local extra source extra-dir is in the workspace.
+  Hint: Use an absolute path to the extra source.
   [1]

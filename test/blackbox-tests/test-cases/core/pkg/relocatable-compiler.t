@@ -98,7 +98,7 @@ Solving for OCaml 5.4 should pick up the relocatable compiler.
 
 Check that the installed compiler is hardlinked from the build cache:
 
-  $ dune_cmd stat hardlinks $(get_build_pkg_dir ocaml-base-compiler)/target/bin/ocamlc.opt
+  $ dune_cmd stat hardlinks $(get_build_pkg_dir ocaml-base-compiler)/_install/bin/ocamlc.opt
   3
 
 With the shared cache disabled, building the compiler twice should reuse the
@@ -164,5 +164,5 @@ Solving for OCaml 5.5 should pick the split compiler packages:
 
   $ build_pkg ocaml-compiler
 
-  $ dune_cmd stat hardlinks $(get_build_pkg_dir ocaml-compiler)/target/bin/ocamlc.opt
+  $ dune_cmd stat hardlinks $(get_build_pkg_dir ocaml-compiler)/_install/bin/ocamlc.opt
   3

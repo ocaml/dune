@@ -5,6 +5,8 @@ Library dependencies: a -> b; b.unrelated -> d.
 Lock package dependencies: provider -> b-provider, c; b-provider -> d.
 The provider names differ from the library namespaces. Package-granular
 closure should include the contents of b-provider, c, and d.
+Only a and b are in a's library closure. The name-mismatched providers remain
+opaque; c and d load natively.
 
 The final case requests a workspace package and checks that its library
 closure identifies the differently named managed provider b-provider.
@@ -131,25 +133,27 @@ this query checks library requirements, not which other libraries are visible.
 
 Check that all the libraries and package data were installed.
 
-  $ a_target="$(get_build_pkg_dir provider)/target"
-  $ b_target="$(get_build_pkg_dir b-provider)/target"
-  $ c_target="$(get_build_pkg_dir c)/target"
-  $ d_target="$(get_build_pkg_dir d)/target"
+  $ a_target="$(get_build_pkg_dir provider)/_install"
+  $ b_target="$(get_build_pkg_dir b-provider)/_install"
+  $ c_target="lib/c/c.cma"
+  $ d_target="lib/d/d.cma"
   $ b_lib="$b_target/lib/b"
-  $ c_lib="$c_target/lib/c"
-  $ d_lib="$d_target/lib/d"
+  $ c_lib="$(get_build_pkg_dir c)"
+  $ d_lib="$(get_build_pkg_dir d)"
   $ test -f "$b_lib/b.cmi"
   $ test -f "$b_lib/b.cma"
   $ test -f "$b_lib/dune-package"
   $ test -f "$b_lib/unrelated/unrelated.cmi"
   $ test -f "$b_lib/unrelated/unrelated.cma"
-  $ test -f "$c_lib/c.cmi"
+  $ test -f "$c_lib/.c.objs/byte/c.cmi"
   $ test -f "$c_lib/c.cma"
   $ test -f "$d_lib/d.cma"
   $ test -f "$b_target/share/b-provider/payload"
 
-The requested package and its lock package dependencies are tracked through
-their whole installation directories.
+The opaque providers are tracked through their whole installation directories,
+including b-provider's unrelated library and data file. Native c and d are
+tracked through their installed files, not opaque directory targets. Neither
+the requested opaque package's cookie nor its files need separate dependencies.
 
   $ dune rules --format=json main.exe >rules.json
   $ jq_dune --arg a "$a_target" --arg b "$b_target" \
@@ -226,10 +230,10 @@ does not invoke ocamlfind, so the missing META cannot break the action itself.
 Request workspace package a explicitly. Its library depends on installed
 library b, whose owning lock package is b-provider, not b. The local package is
 materialised and b-provider's installation directory becomes a direct
-dependency, along with the installation directory of its dependency d.
+dependency, along with the installed files of its native dependency d.
 Package c is not in this closure.
 
-  $ echo '(package (name a))' >>dune-project
+  $ echo '(package (name a) (depends b-provider))' >>dune-project
   $ mkdir workspace-a
   $ cat >workspace-a/dune <<'EOF'
   > (library

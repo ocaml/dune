@@ -23,8 +23,8 @@ Setting environment variables in actions
   BAZ=baz:
   QUX=:qux
 
-It should also apply to the actions after a patch inside the environment's
-scope:
+It should also apply to the rest of a recipe whose leading patch is inside
+the environment's scope:
 
   $ mkdir patched-source
   $ make_lockpkg patched <<EOF

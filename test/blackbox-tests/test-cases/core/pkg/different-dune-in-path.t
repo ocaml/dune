@@ -1,9 +1,13 @@
 Clarify the behavior when the `dune` in PATH is not the one used to start the build.
 
+The test packages are declared by a nested project, so they are built by their
+recipes rather than natively.
+
   $ make_test_package() {
   >   mkdir tmp
   >   cd tmp
-  >   cat > dune-project <<EOF
+  >   mkdir sub; echo '(lang dune 3.13)' > dune-project
+  >   cat > sub/dune-project <<EOF
   > (lang dune 3.13)
   > (package
   >  (name $1)
@@ -97,9 +101,9 @@ Dune and add our fake `dune` to the PATH.
   $ DUNE=$(which dune)
   $ fakepath=$PWD/.bin:$PATH
 
-  $ PATH=$fakepath $DUNE build "$pkg_root/foo/target/"
-  $ PATH=$fakepath $DUNE build "$pkg_root/bar/target/"
-  $ PATH=$fakepath $DUNE build "$pkg_root/baz/target/"
+  $ PATH=$fakepath $DUNE build "$pkg_root/foo/_install/"
+  $ PATH=$fakepath $DUNE build "$pkg_root/bar/_install/"
+  $ PATH=$fakepath $DUNE build "$pkg_root/baz/_install/"
 
 argv[0] is set by the calling program (like a shell or cram test runner) and
 could be wrong, hence it cannot always be trusted. In the examples above we
@@ -112,4 +116,4 @@ namely argv[0] = "dune". This is exactly what happens if `dune` is in the PATH
 and the user launches `dune` in a shell.
 
   $ dune clean
-  $ PATH=$fakepath dune_cmd exec-a "dune" $DUNE build "$pkg_root/foo/target/"
+  $ PATH=$fakepath dune_cmd exec-a "dune" $DUNE build "$pkg_root/foo/_install/"

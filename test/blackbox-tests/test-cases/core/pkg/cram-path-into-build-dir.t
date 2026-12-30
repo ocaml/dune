@@ -46,7 +46,7 @@ Declaring the dependency makes the binary available:
 Change the helper source without editing the lock entry. The package is
 rebuilt and the test is rerun:
 
-  $ helper="$(get_build_pkg_dir provider)/target/bin/helper"
+  $ helper="$(get_build_pkg_dir provider)/_install/bin/helper"
   $ printf '#!/bin/sh\necho v2\n' | make_lockpkg_file provider helper
   $ build_pkg provider
   $ "$helper"
@@ -77,7 +77,7 @@ are removed, whether they hold lock directory or workspace binaries:
   >   \$ wsbin 2> /dev/null
   > EOF
   $ dune build @install
-  $ PATH="$PWD/$(get_build_pkg_dir provider)/target/bin:$PWD/_build/install/default/bin:$PATH" dune test
+  $ PATH="$PWD/$(get_build_pkg_dir provider)/_install/bin:$PWD/_build/install/default/bin:$PATH" dune test
   File "t.t", line 1, characters 0-0:
   --- t.t
   +++ t.t.corrected
@@ -104,7 +104,7 @@ outside of it reached through [_build/..] is kept:
   >   \$ wsbin 2> /dev/null
   >   \$ hosttool 2> /dev/null
   > EOF
-  $ PATH="$PWD/./$(get_build_pkg_dir provider)/target/bin:$PWD/linked-bin:$PWD/_build/../host-bin:$PATH" dune test
+  $ PATH="$PWD/./$(get_build_pkg_dir provider)/_install/bin:$PWD/linked-bin:$PWD/_build/../host-bin:$PATH" dune test
   File "t.t", line 1, characters 0-0:
   --- t.t
   +++ t.t.corrected

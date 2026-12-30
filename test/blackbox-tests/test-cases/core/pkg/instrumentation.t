@@ -1,4 +1,4 @@
-Both the workspace executable and a library built from the lock directory
+Both the workspace executable and a library mounted from the lock directory
 request the same instrumentation backend. Use a source-to-source driver so
 that the locked build does not need ppxlib.
 
@@ -19,13 +19,7 @@ that the locked build does not need ppxlib.
   >   close_out oc
   > EOF
 
-  $ make_lockdir
-  $ make_named_package_project main 3.26 foo
-  $ make_lockpkg foo <<EOF
-  > (version 0.0.1)
-  > (source (copy "$PWD/_foo"))
-  > (dune)
-  > EOF
+  $ make_mounted_foo _foo
   $ mkdir _foo
   $ (cd _foo && make_dune_project_with_package 3.25 foo)
   $ cat > _foo/dune <<'EOF'

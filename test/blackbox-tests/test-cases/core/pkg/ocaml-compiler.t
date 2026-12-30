@@ -105,7 +105,7 @@ Now we finally make the OCaml package for testing through the lock file:
 This should display the ocaml from the lock file rather than shadowsystemocaml
 
   $ DUNE_CONFIG__SYS_OCAML_VERSION=4.14.1 dune build @foo 2>&1 | censor
-  $PWD/_build/_private/default/.pkg/mycaml/target/bin/ocamlc
+  $PWD/_build/default/.pkg/mycaml/_install/bin/ocamlc
 
 A locked compiler package with a .files overlay must not form a dependency cycle
 when a dune file evaluates %{ocaml_version} in a top-level enabled_if stanza.
@@ -137,8 +137,8 @@ when a dune file evaluates %{ocaml_version} in a top-level enabled_if stanza.
 
 The compiler's auxiliary tools can live in a transitive compiler package, as
 with the ocaml / ocaml-base-compiler / ocaml-compiler split. They must remain
-available to both scoped and unscoped workspace packages, without an ambient
-OCaml installation.
+available to both scoped workspace packages and mounted projects, without an
+ambient OCaml installation.
 
   $ cat >mycamlsources/ocamllex <<'EOF'
   > #!/bin/sh
@@ -154,16 +154,16 @@ OCaml installation.
   $ cp mycamlsources/ocaml mycamlsources/compiler-private-tool
   $ chmod +x mycamlsources/ocamllex mycamlsources/ocamlyacc \
   >   mycamlsources/ocaml mycamlsources/compiler-private-tool
-  $ make_lockpkg mycaml-tools <<EOF
+  $ make_lockpkg ocaml-compiler <<EOF
   > (version 0.0.1)
   > (source (copy $PWD/mycamlsources))
   > (build
-  >  (write-file mycaml-tools.install
+  >  (write-file ocaml-compiler.install
   >   "bin: [ \"ocaml\" \"ocamllex\" \"ocamlyacc\" \"compiler-private-tool\" ]"))
   > EOF
   $ make_lockpkg mycaml <<EOF
   > (version 0.0.1)
-  > (depends mycaml-tools)
+  > (depends ocaml-compiler)
   > (source (copy $PWD/mycamlsources))
   > (build (write-file mycaml.install "bin: [ \"ocamlc\" ]"))
   > EOF
@@ -208,21 +208,24 @@ generator inputs before each build so all four rules must run again.
   $ rebuild() {
   >   echo >>lexer.mll && echo >>parser.mly
   >   dune build lexer.ml parser.ml toplevel-output private-available
-  >   dune trace cat | grep -c '"name":"start".*mycaml-tools/target/bin/ocaml'
+  >   dune trace cat | grep -c '"name":"start".*ocaml-compiler/_install/bin/ocaml'
   >   cat _build/default/lexer.ml _build/default/parser.ml \
   >     _build/default/toplevel-output _build/default/private-available
   > }
-Currently, a package scoped to the directory does not see the tools of the
-transitive compiler package and falls back to the ambient copies, which fail:
+
+A package scoped to the directory sees the tools of the transitive compiler
+package:
 
   $ make_dune_project 3.26
   $ echo '(package (name main) (allow_empty) (dir .))' >>dune-project
-  $ rebuild 2>/dev/null
-  0
-  false
-  [1]
+  $ rebuild
+  3
+  let source = "managed lexer"
+  let source = "managed parser"
+  managed toplevel
+  true
 
-An unscoped package sees them:
+An unscoped package sees them too:
 
   $ make_dune_project 3.26
   $ echo '(package (name main) (allow_empty))' >>dune-project
@@ -233,9 +236,33 @@ An unscoped package sees them:
   managed toplevel
   true
 
-The locked compiler is asked for its configuration once per build, however
-many of its tools are looked up.
+Mounted projects use the same selected compiler, even when they only depend on
+the metadata package rather than the package installing its tools.
 
-  $ dune build lexer.ml parser.ml toplevel-output
+  $ mkdir _native
+  $ cp dune lexer.mll parser.mly _native/
+  $ (cd _native && make_dune_project_with_package 3.25 native)
+  $ echo '(library (public_name native))' >>_native/dune
+  $ make_lockpkg native <<EOF
+  > (version 1)
+  > (depends mycaml)
+  > (source (copy $PWD/_native))
+  > (build (run false))
+  > EOF
+  $ native_dir=_build/default/.pkg/native
+  $ dune build "$native_dir/lexer.ml" "$native_dir/parser.ml" \
+  >   "$native_dir/toplevel-output" "$native_dir/private-available"
+  $ cat "$native_dir/lexer.ml" "$native_dir/parser.ml" \
+  >   "$native_dir/toplevel-output" "$native_dir/private-available"
+  let source = "managed lexer"
+  let source = "managed parser"
+  managed toplevel
+  true
+
+The locked compiler is asked for its configuration once per build,
+however many of its tools are looked up and from however many packages.
+
+  $ dune build lexer.ml parser.ml toplevel-output \
+  >   "$native_dir/lexer.ml" "$native_dir/parser.ml" "$native_dir/toplevel-output"
   $ dune trace cat | grep -c '"name":"start".*"-config"'
   1

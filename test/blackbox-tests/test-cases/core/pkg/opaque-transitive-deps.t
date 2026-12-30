@@ -1,5 +1,6 @@
-A package's recipe can use its source as data even when the source contains
-invalid Dune configuration.
+Selected lock sources have package-owned output roots. Recipes whose source
+preparation needs build-produced files remain opaque. Their incidental Dune
+configuration is recipe input, not configuration for the outer build.
 
   $ make_lockdir
   $ mkdir _sources
@@ -16,12 +17,13 @@ invalid Dune configuration.
   >   (substitute result prepared)))
   > EOF
 
-  $ build_pkg first
-  $ cat "$(get_build_pkg_dir first)/target/share/first/result"
+  $ dune build _build/default/.pkg/first/_install
+  $ cat _build/default/.pkg/first/_install/share/first/result
   original
 
 Opaque recipes see transitive tools and read the installed files of their
-dependencies through section variables.
+dependencies through section variables. All providers use the shared
+install-layout rules.
 
   $ make_lockpkg leaf <<'EOF'
   > (version 1.0)
@@ -68,7 +70,7 @@ The recipe of consumer reads the variables of leaf, a transitive dependency:
   installed=true
   enable=enable
   version=1.0
-  lib=$PWD/_build/_private/default/.pkg/leaf/target/lib/leaf
+  lib=$PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/leaf
   $ make_lockpkg consumer <<'EOF'
   > (version 1.0)
   > (depends middle)
@@ -95,8 +97,8 @@ A locked package outside the closure of consumer reads as absent:
   Error: Undefined package variable: lib
   [1]
 
-A recipe-built package's source includes directories that Dune would not
-treat as sources, and its recipe runs there.
+A recipe-built package's source is in its mount, including directories that
+Dune would not treat as sources, and its recipe runs there.
 
   $ mkdir -p _raw/_underscore _raw/.dot _raw/sub
   $ echo a > _raw/_underscore/a
@@ -113,3 +115,4 @@ treat as sources, and its recipe runs there.
   ./_underscore/a
   ./dune
   ./sub/c
+  $ test -f _build/default/.pkg/raw/.dot/b

@@ -42,6 +42,13 @@ end
 type t
 
 val ocaml : t -> Ocaml_toolchain.t Memo.t
+
+(** What a rule running a tool of this context's compiler depends on besides
+    the tool, as an argument that adds nothing to the command line: with a
+    compiler from a lock directory, its package and that package's
+    dependencies. Nothing otherwise. *)
+val compiler_dep : t -> _ Command.Args.t
+
 val build_context : t -> Build_context.t
 val kind : t -> Kind.t
 val findlib_paths : t -> Path.t list Memo.t
@@ -72,8 +79,9 @@ val name : t -> Context_name.t
 val which : t -> Filename.t -> Path.t option Memo.t
 
 (** Like [which], but in a context with a lock directory only the binaries
-    installed by [packages] are considered, not their dependencies. The
-    ambient [PATH] is not searched, see [which_in_path]. *)
+    installed by [packages] and the locked compiler are considered, not the
+    other dependencies of [packages]. The ambient [PATH] is not searched, see
+    [which_in_path]. *)
 val which_narrowed_to_packages
   :  t
   -> packages:Package.Name.Selection.t

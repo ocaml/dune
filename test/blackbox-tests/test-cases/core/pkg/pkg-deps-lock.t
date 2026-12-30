@@ -21,7 +21,7 @@ The rule depends on the resolved file:
   >  (action (with-stdout-to %{target} (echo %{pkg:lockpkg:share:data.txt}))))
   > EOF
 
-  $ prefix="$(get_build_pkg_dir lockpkg)/target/"
+  $ prefix="$(get_build_pkg_dir lockpkg)/_install/"
   $ dune rules --format=json _build/default/output |
   >   jq_dune -r --arg prefix "$prefix" '.[] | ruleDepFilePaths | ltrimstr($prefix)'
   share/lockpkg/data.txt

@@ -23,6 +23,7 @@ include struct
   module Pform = Pform
   module Glob = Glob
   module Value = Value
+  module Package_version = Package_version
   module Package_info = Package_info
   module Package_dependency = Package_dependency
   module Package = Package

@@ -127,11 +127,11 @@ module Create = struct
   ;;
 end
 
-let load_opam_file_with_contents ~contents:opam_file_string file name =
-  let loc = Loc.in_file (Path.source file) in
+let load_opam_file_with_contents ~contents:opam_file_string ~dir file name =
+  let loc = Loc.in_file file in
   let opam =
     let opam =
-      try Ok (parse ~filename:(Path.Source.to_string file) opam_file_string) with
+      try Ok (parse ~filename:(Path.to_string file) opam_file_string) with
       | User_error.E _ as exn -> Error exn
     in
     match opam with
@@ -174,7 +174,6 @@ let load_opam_file_with_contents ~contents:opam_file_string file name =
       >>| List.rev
     | _ -> None
   in
-  let dir = Path.Source.parent_exn file in
   let info =
     Dune_lang.Package_info.create
       ~maintainers:(get_many "maintainer")

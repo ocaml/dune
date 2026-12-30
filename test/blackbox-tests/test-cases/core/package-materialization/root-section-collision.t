@@ -35,15 +35,15 @@ conflicting packages and the install entry:
 
   $ dune build out
   Error: "pkg-a" and "pkg-b" both install "topfind" to section lib_root.
-  The lib_root, share_root, and libexec_root sections install directly to the
-  section root with no per-package subdirectory, so file names must be unique
-  across the set of packages a rule depends on.
+  Neither package depends on the other, so neither takes precedence, and this
+  section has no per-package subdirectory to keep their files apart.
   -> required by _build/default/out
   Hint: Rename one of the install entries.
   [1]
 
-If [pkg-b] depends on [pkg-a], does its file take precedence? Read topfind
-from the first directory on OCAMLPATH to see which file the rule gets:
+When [pkg-b] depends on [pkg-a], its file takes precedence, as it would on a
+PATH listing a package before its dependencies. The rule shows the file
+found through the layout:
 
   $ sed -i.bak 's/(package (name pkg-b))/(package (name pkg-b) (depends pkg-a))/' dune-project
   $ cat >dune <<'EOF'
@@ -60,7 +60,7 @@ known, and the collision remains:
   Error: "pkg-a" and "pkg-b" both install "topfind" to section lib_root.
   [1]
 
-The collision persists even with a lock directory:
+With a lock directory, [pkg-b] provides the file:
 
   $ mkdir dune.lock
   $ cat >dune.lock/lock.dune <<'EOF'
@@ -68,8 +68,5 @@ The collision persists even with a lock directory:
   > (repositories (complete true))
   > EOF
   $ dune build out 2>&1 | head -1
-  Error: "pkg-a" and "pkg-b" both install "topfind" to section lib_root.
-  [1]
   $ cat _build/default/out
-  cat: _build/default/out: No such file or directory
-  [1]
+  from pkg-b

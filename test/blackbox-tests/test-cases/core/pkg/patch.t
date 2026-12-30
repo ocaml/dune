@@ -46,16 +46,16 @@ Ed-format patches are not supported and should give a clear error:
   > EOF
 
   $ build_pkg ed-test
+  File "dune.lock/ed-test.pkg", line 5, characters 9-18:
+  5 |   (patch foo.patch)
+               ^^^^^^^^^
   Error: Could not parse the patch file. Only unified diff format is supported.
   Context diffs and ed commands are not supported.
-  -> required by _build/_private/default/.pkg/ed-test/target
   [1]
 
 Demonstrate that the original source shouldn't be modified:
 
-  $ cat _build/_private/default/.pkg/test/source/foo.ml
-  cat: _build/_private/default/.pkg/test/source/foo.ml: No such file or directory
-  [1]
+  $ test ! -e test-source/foo.ml
 
 Patch action without a source stanza should give an informative error:
 
@@ -82,12 +82,15 @@ what has failed but not why and how to fix it (stop patching an opam file
 without sources).
 
   $ build_pkg no-source
+  File "dune.lock/no-source.pkg", line 4, characters 9-18:
+  4 |   (patch foo.patch)
+               ^^^^^^^^^
   Error: Cannot edit file "foo.ml": file does not exist
-  -> required by _build/_private/default/.pkg/no-source/target
   [1]
 
-Errors from an action that runs after a patch point at the lock directory in
-the source tree:
+Errors from the part of a recipe that runs after its leading patches, which
+are applied when the source is prepared, point at the lock directory in the
+source tree:
 
   $ make_lockpkg residual <<EOF
   > (version 0.0.1)
@@ -149,9 +152,9 @@ Empty patches are treated as a no-op, matching Opam behavior:
   $ build_pkg empty-test
   original content
 
-A package can edit its own sources in place without copying or linking the
-installed outputs of its dependencies into the sandbox. In hardlink mode the
-dependency is not linked into the sandbox at all (1 hardlink), while even a
+A package can edit its sources in place without copying its dependencies'
+installed outputs. In hardlink mode the dependency has two links: the installed
+file and its link in the sandbox's install layout. In contrast, even a
 nested source file gets a private, writable copy.
 
   $ make_lockpkg dep <<'EOF'
@@ -180,17 +183,16 @@ nested source file gets a private, writable copy.
   > EOF
   $ pkg_dir=$(get_build_pkg_dir edit-test)
   $ dune build --cache=disabled --config-file hardlink-config \
-  >   "$pkg_dir/target"
+  >   "$pkg_dir/_install"
   regular file
-  1
+  2
   regular file
   1
   edited
-  $ cat "$pkg_dir/source/nested/input"
+  $ cat "$pkg_dir/nested/input"
   original
 
-In symlink mode the dependency is also accessed directly as a regular file
-outside the sandbox, while the package's source file is a private regular file
+In symlink mode the dependency is a symlink. The source is a regular file
 and editing it leaves the staged source intact.
 Skip this case on Windows, where Dune does not support symlink sandboxing.
 
@@ -199,7 +201,7 @@ Skip this case on Windows, where Dune does not support symlink sandboxing.
   > (sandboxing_preference none symlink)
   > EOF
   $ cat > symlink.expected <<'EOF'
-  > regular file
+  > symbolic link
   > 1
   > regular file
   > 1
@@ -208,14 +210,14 @@ Skip this case on Windows, where Dune does not support symlink sandboxing.
   > EOF
   $ os_type=$(ocamlc -config-var os_type)
   $ if [ "$os_type" != Win32 ]; then
-  >   rm -r "$pkg_dir/target" &&
+  >   rm -r "$pkg_dir/_install" &&
   >   dune build --cache=disabled --config-file symlink-config \
-  >     "$pkg_dir/target" > symlink.out 2>&1 &&
-  >   cat "$pkg_dir/source/nested/input" >> symlink.out &&
+  >     "$pkg_dir/_install" > symlink.out 2>&1 &&
+  >   cat "$pkg_dir/nested/input" >> symlink.out &&
   >   diff symlink.expected symlink.out
   > fi
 
-Patches apply in order. A file edited by two patches gets both edits,
+Leading patches apply in order. A file edited by two patches gets both edits,
 a created file can be in a new directory, a deleted file is gone, and a renamed
 file keeps its contents:
 
@@ -267,8 +269,8 @@ file keeps its contents:
   created
   moved
 
-A hunk that does not match fails the build of the package. The error does not
-say which patch failed:
+A hunk that does not match fails the build of the package. The error points at
+the first leading patch, although the patch that failed is the second one:
 
   $ make_lockpkg_file chain second.patch <<EOF
   > --- a/a
@@ -278,6 +280,8 @@ say which patch failed:
   > +THREE
   > EOF
   $ build_pkg chain
+  File "dune.lock/chain.pkg", line 5, characters 9-20:
+  5 |   (patch first.patch)
+               ^^^^^^^^^^^
   Error: Patch could not be applied to "a": hunk does not match file contents
-  -> required by _build/_private/default/.pkg/chain/target
   [1]

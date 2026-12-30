@@ -14,14 +14,10 @@ package using %{pkg:...}.
   $ (cd _provider && make_dune_project_with_package 3.24 foo)
   $ make_named_package_project consumer 3.26 foo
   $ make_lockdir
-  $ make_lockpkg foo <<EOF
-  > (version 0.0.1)
-  > (source (copy "$PWD/_provider"))
-  > (dune)
-  > EOF
+  $ make_dune_source_lockpkg native foo "$PWD/_provider"
 
-The installation records individual files, not the directory itself, so
-appending a path to the directory pform fails.
+For a native package, the directory pform names the generated directory.
+Appending paths to it gives access to both files.
 
   $ cat > dune <<'EOF'
   > (rule
@@ -33,6 +29,15 @@ appending a path to the directory pform fails.
   >     (cat %{pkg:foo:share:payload}/a.txt)
   >     (cat %{pkg:foo:share:payload}/sub/b.txt)))))
   > EOF
+  $ dune build directory-files
+  $ cat _build/default/directory-files
+  top
+  nested
+
+An opaque installation records individual files, not the directory itself,
+so appending a path to the directory pform fails.
+
+  $ make_dune_source_lockpkg opaque foo "$PWD/_provider"
   $ dune build directory-files
   File "dune", line 7, characters 9-33:
   7 |     (cat %{pkg:foo:share:payload}/a.txt)

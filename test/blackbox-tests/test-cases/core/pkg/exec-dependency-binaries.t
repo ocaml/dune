@@ -18,8 +18,8 @@ Binaries installed by lock-dir dependencies can be run with `dune exec`.
   $ command -v mybin || echo "mybin not on PATH"
   mybin not on PATH
 
-Without a package scope, dune exec looks for its argument in the lock
-directory packages, building them:
+Without a package scope, dune exec looks for its argument in the opaque
+packages, building them:
 
   $ dune exec mybin
   from foo
@@ -38,7 +38,7 @@ Declaring the dependency in a directory scope keeps it available:
   from foo
   $ cd ..
 
-An undeclared package should neither shadow foo's binary nor need a
+An undeclared native package should neither shadow foo's binary nor need a
 readable source for this lookup:
 
   $ mkdir _other
@@ -46,11 +46,7 @@ readable source for this lookup:
   $ echo '(install (section bin) (files mybin))' > _other/dune
   $ printf '#!/bin/sh\necho from other\n' > _other/mybin
   $ chmod +x _other/mybin
-  $ make_lockpkg other <<EOF
-  > (version 0.0.1)
-  > (source (copy "$PWD/_other"))
-  > (dune)
-  > EOF
+  $ make_dune_source_lockpkg native other "$PWD/_other"
   $ dune exec mybin
   from foo
   $ rm -r _other

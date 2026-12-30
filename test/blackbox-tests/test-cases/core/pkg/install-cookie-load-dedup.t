@@ -61,7 +61,7 @@ The install cookies loaded in this build. The cookie of data is loaded once and
 shared by the dependent and %{pkg:...}:
 
   $ loaded_cookies
-  _build/_private/default/.pkg/data/target/cookie
+  _build/default/.pkg/data/_install/cookie
 
 Two locked packages, both depending on package base:
 
@@ -94,4 +94,4 @@ The install cookies loaded in this build. The cookie of base is loaded once and
 shared by a and b:
 
   $ loaded_cookies
-  _build/_private/default/.pkg/base/target/cookie
+  _build/default/.pkg/base/_install/cookie

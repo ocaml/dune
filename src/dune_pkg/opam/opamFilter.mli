@@ -57,7 +57,6 @@ type filtered_formula = (Dune_lang.Package_name.t * condition) OpamFormula.formu
 
 val filter_ident_of_string : string -> fident
 val to_string : t -> string
-val fold_down_left : ('a -> t -> 'a) -> 'a -> t -> 'a
 val string_interp_regex : Re.re
 val desugar_fident : fident -> fident
 

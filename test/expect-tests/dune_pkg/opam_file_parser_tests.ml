@@ -183,7 +183,7 @@ extra-source "a.tar.gz" {
     {|
     standard: synopsis="Fast, portable, and opinionated build system" deps=ocaml & dune & alcotest & odoc & (foo | bar) avail=arch != "arm32" & (os = "linux" | os = "macos") url=https://github.com/ocaml/dune/releases/download/3.16.0/dune-3.16.0.tbz checksums=2
     kitchen-sink: pkg=kitchen-sink.1.2.3~beta+1 flags=3 extra_sources=a.tar.gz,z.tar.gz depexts=2 env=6
-    escapes: synopsis="line1line2 \n\t\r\b\"\\' AB" subpath=sub/dir avail=opam-version >= "2.1"
+    escapes: synopsis="line1line2 \n\t\r\b\"\\' AB" subpath=sub/dir avail=true
     |}]
 ;;
 
@@ -753,7 +753,7 @@ x-locked: "second"|}
        {|opam-version: "2.0"
 x-locked: true|}
    with
-   | Ok _ -> Printf.printf "x-locked-bool: UNEXPECTED OK\n"
+   | Ok _ -> Printf.printf "x-locked-bool: OK\n"
    | Error e -> Printf.printf "x-locked-bool: %s\n" e);
   [%expect
     {|
@@ -763,12 +763,12 @@ x-locked: true|}
     depexts-mixed: [] errs=[depexts: expected list]
     empty-commands: build=0 install=0
     filtered-empty-command: build=1 errs=[]
-    v2.0.1-x-subpath: subpath=pkg avail=opam-version >= "2.1"
+    v2.0.1-x-subpath: subpath=pkg avail=true
     v2.0.1-url-subpath: OK subpath=pkg
     dup-x-subpath: Bad_format: Field x-subpath must be a string
     dup-x-subpath-valid: subpath=first errs=[x-subpath: Duplicate field x-subpath]
-    dup-x-locked-valid: avail=opam-version >= "2.1" errs=[x-locked: Duplicate field x-locked]
-    x-locked-bool: Bad_format: Field x-locked must be a string
+    dup-x-locked-valid: avail=true errs=[]
+    x-locked-bool: OK
     |}]
 ;;
 

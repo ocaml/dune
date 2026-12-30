@@ -11,8 +11,6 @@
 
 (** OPAM file data structures *)
 
-open OpamParserTypes
-
 type bad_format = Stdune.Loc.t option * string
 
 exception Bad_format of bad_format
@@ -77,6 +75,7 @@ module URL : sig
   val checksum : t -> Checksum.t list
   val subpath : t -> string option
   val with_url : Dune_lang.Url.t -> t -> t
+  val with_subpath : string -> t -> t
 end
 
 module OPAM : sig
@@ -142,5 +141,4 @@ module OPAM : sig
   val with_format_errors : (string * bad_format) list -> t -> t
   val cleanup_depopts : OpamFilter.filtered_formula -> OpamFilter.filtered_formula
   val cleanup_conflicts : OpamFilter.filtered_formula -> OpamFilter.filtered_formula
-  val post_parse : x_subpath:value option -> x_locked:value option -> t -> t
 end

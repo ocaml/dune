@@ -163,14 +163,6 @@ let to_string t =
   aux t
 ;;
 
-let rec fold_down_left f acc filter =
-  match filter with
-  | FOp (l, _, r) | FAnd (l, r) | FOr (l, r) ->
-    fold_down_left f (fold_down_left f (f acc filter) l) r
-  | FNot x -> fold_down_left f (f acc filter) x
-  | x -> f acc x
-;;
-
 let rec map_up f = function
   | FOp (l, op, r) -> f (FOp (map_up f l, op, map_up f r))
   | FAnd (l, r) -> f (FAnd (map_up f l, map_up f r))

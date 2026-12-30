@@ -9,7 +9,6 @@
 (*                                                                        *)
 (**************************************************************************)
 
-open OpamParserTypes
 open OpamFormula
 open OpamFilter
 
@@ -174,8 +173,6 @@ module URL = struct
 end
 
 module OPAM = struct
-  module Version_compare = Dune_lang.OpamVersionCompare
-
   let format_version = "2.0"
   let current_version = "2.2.0"
 
@@ -277,45 +274,6 @@ module OPAM = struct
   let with_url url t = { t with url = Some url }
   let with_format_errors format_errors t = { t with format_errors }
 
-  let add_minimal_opam_version min_version t =
-    let opam_version_var = Dune_lang.Package_variable_name.opam_version in
-    if Version_compare.compare t.opam_version min_version >= 0
-    then t
-    else (
-      let available =
-        let opam_restricted =
-          OpamFilter.fold_down_left
-            (fun acc filter ->
-               acc
-               ||
-               match filter with
-               | FOp (FIdent ([], var, None), (Dune_lang.Relop.Eq | Gte), FString version)
-               | FOp (FString version, (Dune_lang.Relop.Eq | Lte), FIdent ([], var, None))
-                 ->
-                 var = opam_version_var
-                 && Version_compare.compare version min_version >= 0
-               | _ -> false)
-            false
-            t.available
-        in
-        if opam_restricted
-        then t.available
-        else (
-          let opam_restriction =
-            FOp
-              ( FIdent ([], opam_version_var, None)
-              , Dune_lang.Relop.Gte
-              , FString min_version )
-          in
-          match t.available with
-          | FBool true -> opam_restriction
-          | available -> FAnd (available, opam_restriction))
-      in
-      { t with available })
-  ;;
-
-  let v_2_1 = "2.1"
-
   let rec is_flat_disj = function
     | OpamFormula.Empty | OpamFormula.Atom _ -> true
     | OpamFormula.Or (a, b) -> is_flat_disj a && is_flat_disj b
@@ -355,32 +313,6 @@ module OPAM = struct
           | And (a, b) -> Or (a, b)
           | f -> f)
         conflicts
-  ;;
-
-  let handle_subpath_2_0 x_subpath t =
-    match x_subpath with
-    | Some { pelem = String subpath; _ } ->
-      let url =
-        match t.url with
-        | Some u -> Some (URL.with_subpath subpath u)
-        | None -> None
-      in
-      add_minimal_opam_version v_2_1 { t with url }
-    | Some { pos; _ } -> bad_format ~pos "Field x-subpath must be a string"
-    | None -> t
-  ;;
-
-  let handle_locked x_locked t =
-    match x_locked with
-    | Some { pelem = String _; _ } -> add_minimal_opam_version v_2_1 t
-    | Some { pos; _ } -> bad_format ~pos "Field x-locked must be a string"
-    | None -> t
-  ;;
-
-  let post_parse ~x_subpath ~x_locked t =
-    if x_subpath = None && x_locked = None
-    then t
-    else t |> handle_subpath_2_0 x_subpath |> handle_locked x_locked
   ;;
 
   let equal o1 o2 = o1 = o2

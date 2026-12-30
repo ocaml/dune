@@ -951,6 +951,22 @@ extra-source "fix" { src: "https://example.org/fix" }|};
     |}]
 ;;
 
+let%expect_test "src takes precedence over archive in either order" =
+  List.iter
+    [ {|archive: "https://example.org/archive" src: "https://example.org/src"|}
+    ; {|src: "https://example.org/src" archive: "https://example.org/archive"|}
+    ]
+    ~f:(fun fields ->
+      show_sources (Printf.sprintf "opam-version: \"2.0\"\nurl { %s }" fields));
+  [%expect
+    {|
+    url: https://example.org/src
+    url.archive: Too many URLs
+    url: https://example.org/src
+    url.archive: Too many URLs
+    |}]
+;;
+
 let%expect_test "a malformed checksum list preserves the URL, mirrors and later fields" =
   show_sources
     {|opam-version: "2.0"

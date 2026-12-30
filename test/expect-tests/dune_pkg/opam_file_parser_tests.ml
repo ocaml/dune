@@ -182,7 +182,7 @@ extra-source "a.tar.gz" {
   [%expect
     {|
     standard: synopsis="Fast, portable, and opinionated build system" deps=ocaml & dune & alcotest & odoc & (foo | bar) avail=arch != "arm32" & (os = "linux" | os = "macos") url=https://github.com/ocaml/dune/releases/download/3.16.0/dune-3.16.0.tbz checksums=2
-    kitchen-sink: pkg=kitchen-sink.1.2.3~beta+1 flags=3 extra_sources=a.tar.gz,z.tar.gz depexts=2 env=6
+    kitchen-sink: pkg=kitchen-sink.1.2.3~beta+1 flags=5 extra_sources=a.tar.gz,z.tar.gz depexts=2 env=6
     escapes: synopsis="line1line2 \n\t\r\b\"\\' AB" subpath=sub/dir avail=true
     |}]
 ;;

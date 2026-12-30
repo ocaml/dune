@@ -956,6 +956,7 @@ module Top_key = struct
     | Version
     | Conflict_class
     | Flags
+    | Tags
     | Setenv
     | Substs
     | Patches
@@ -989,7 +990,7 @@ module Top_key = struct
      ; "authors", Field Skip
      ; "author", Field Skip
      ; "license", Field Skip
-     ; "tags", Field Skip
+     ; "tags", Field (Rare Tags)
      ; "homepage", Field Skip
      ; "doc", Field Skip
      ; "bug-reports", Field Skip
@@ -1207,6 +1208,15 @@ type opam_state =
 let parse_rare_field (t : Lexer.t) (st : opam_state) (key : Top_key.rare) : unit =
   let opam = st.rare_opam in
   let v = parse_value_null_pos t in
+  let add_flags flags =
+    let flags =
+      List.filter flags ~f:(function
+        | OpamFile.Pkgflag_Unknown _ -> false
+        | _ -> true)
+    in
+    st.rare_opam
+    <- { opam with flags = Stdlib.List.sort_uniq Stdlib.compare (flags @ opam.flags) }
+  in
   try
     match key with
     | Name -> st.rare_opam <- { opam with name = Some (ast_pkgname t v) }
@@ -1219,14 +1229,14 @@ let parse_rare_field (t : Lexer.t) (st : opam_state) (key : Top_key.rare) : unit
       st.rare_opam
       <- { opam with conflict_class = ast_map_list ~depth:1 t (ast_pkgname t) v }
     | Flags ->
-      let flags =
-        ast_map_list ~depth:1 t (fun x -> OpamFile.pkg_flag_of_string (ast_ident t x)) v
-        |> List.filter ~f:(function
-          | OpamFile.Pkgflag_Unknown _ -> false
-          | _ -> true)
-      in
-      st.rare_opam
-      <- { opam with flags = Stdlib.List.sort_uniq Stdlib.compare (flags @ opam.flags) }
+      ast_map_list ~depth:1 t (fun x -> OpamFile.pkg_flag_of_string (ast_ident t x)) v
+      |> add_flags
+    | Tags ->
+      ast_map_list ~depth:1 t (ast_string t) v
+      |> List.filter_map ~f:(fun tag ->
+        String.drop_prefix tag ~prefix:"flags:"
+        |> Option.map ~f:OpamFile.pkg_flag_of_string)
+      |> add_flags
     | Setenv ->
       st.rare_opam <- { opam with env = ast_map_list ~depth:2 t (ast_env_binding t) v }
     | Substs ->

@@ -13,15 +13,15 @@ Lock a package that has a version with the tag `flags:avoid-version`.
   > tags: "flags:avoid-version"
   > EOF
 
-BUG: the solver selects the version to avoid:
+The solver does not select the version to avoid:
 
   $ dune pkg lock
   Solution for dune.lock
   
   Dependencies common to all supported platforms:
-  - foo.2
+  - foo.1
 
-The `flags` field works:
+The `flags` field does the same:
 
   $ mkpkg foo 2 <<EOF
   > flags: avoid-version

@@ -80,6 +80,15 @@ let
       sourceDuneForOx
     ]
     ++ builtins.filter (input: lib.getName input != "dune") old.nativeBuildInputs;
+    # OxCaml's expected test outputs are for Dune 3.23, before %{deps} and
+    # similar expanded to paths starting with ./ (#15156).
+    postPatch = (old.postPatch or "") + ''
+      sed -i 's|^File "\([^./]\)|File "./\1|' oxcaml/tests/simd/errors/*.expected
+      sed -i 's|^\([^ ./]\)|./\1|' oxcaml/tests/backend/probes/test_ocamldep.expected
+      sed -i 's| at t3\.ml:| at ./t3.ml:|' oxcaml/tests/backend/probes/t3.expected
+      # Fails on machines without AVX-512, which some CI runners lack.
+      rm -f testsuite/tests/typing-layouts-box/primitive_errors.ml
+    '';
     postFixup = ''
       remove-references-to -t ${sourceDuneForOx} $out/lib/ocaml/Makefile.config
     '';

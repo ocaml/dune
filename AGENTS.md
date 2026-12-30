@@ -104,14 +104,17 @@ This output will appear in cram test diffs, making it easy to observe values.
 
 ## Code & Design Guidelines
 
-Refer to `doc/hacking.rst` for granular instructions on developing Dune. In
-particular, always write code according to the guidelines and style described
-in the hacking document.
+Refer to `doc/hacking.rst` for detailed style and design conventions, and to
+`doc/dev/prompts/review-check.md` for the code review checklist.
 
+- Guard user-visible syntax and behavior changes with `Dune_lang.Syntax.since`
+  (or an extension syntax); see `doc/hacking.rst`.
 - Avoid introducing callbacks, optional arguments, and general ways of
   indirection. Write code that is as direct as possible. If it can't be done,
   explain why not. Propose ways to re-arrange the code so that things can be
   done without indirection.
+- Keep interfaces minimal: do not leave dead `.mli` exports, and inline
+  one-use helpers unless they clearly improve readability.
 - Keep prose, docs, and changelog entries within 80 columns; let
   `./dune.exe fmt` handle OCaml formatting (`.ocamlformat`).
 - Only add comments for complex algorithms or when explicitly requested.

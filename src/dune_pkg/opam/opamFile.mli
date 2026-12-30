@@ -142,11 +142,5 @@ module OPAM : sig
   val with_format_errors : (string * bad_format) list -> t -> t
   val cleanup_depopts : OpamFilter.filtered_formula -> OpamFilter.filtered_formula
   val cleanup_conflicts : OpamFilter.filtered_formula -> OpamFilter.filtered_formula
-
-  val post_parse
-    :  filename:string
-    -> x_subpath:value option
-    -> x_locked:value option
-    -> t
-    -> t
+  val post_parse : x_subpath:value option -> x_locked:value option -> t -> t
 end

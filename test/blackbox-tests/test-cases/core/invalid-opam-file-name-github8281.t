@@ -1,6 +1,7 @@
 Reproduce #8281
 
-Whenever an invalid package name is used, dune crashes when building @doc
+When a secondary .opam file has an invalid package name, dune rejects it cleanly
+instead of crashing when building @doc.
 
   $ make_dune_project 2.4
   $ touch x.opam x.y.opam
@@ -21,14 +22,10 @@ Whenever an invalid package name is used, dune crashes when building @doc
 
   $ cd ..
 
-  $ dune build @doc 2>&1 | awk '/Internal error/,/Raised/'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[gen_rules] returned directory target in a directory that is not a descendant of the directory it was called for",
-     { dir = In_build_dir "default/_doc/_html/x.y"
-     ; example = In_build_dir "default/_doc/_html/x/X"
-     })
-  Raised at Stdune__Code_error.raise in file
+  $ dune build @doc
+  File "x.y.opam", line 1, characters 0-0:
+  Error: "x.y" is an invalid package name.
+  Package names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: x_y would be a correct package name
   [1]

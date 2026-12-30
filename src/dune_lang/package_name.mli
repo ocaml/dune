@@ -26,11 +26,13 @@ module Opam_compatible : sig
   end
   with type package_name := t
 
+val description_of_valid_string : _ Pp.t
+val make_valid : string -> string
 val is_opam_compatible : t -> bool
 val file : t -> dir:Path.Source.t -> Path.Source.t
 val decode_opam_compatible : t Decoder.t
 val opam_fn : t -> Filename.t
-val of_opam_file_basename : Filename.t -> t option
+val of_opam_file_basename : loc:Loc.t -> Filename.t -> (t, User_message.t) result option
 
 (** A set of package names, or every package. Lookups are narrowed to a
     [Selection]; [All] means no narrowing applies. The names may belong to

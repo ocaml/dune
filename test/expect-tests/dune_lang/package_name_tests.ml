@@ -36,16 +36,16 @@ let%expect_test "Package_name.of_string_opt" =
     "0a": true
     "a0": true
     "": false
-    " ": true
-    "123": true
-    "---": true
-    "foo.bar": true
-    "foo&bar": true
-    "lib_that_doesn't_exist": true
-    ".": true
-    "..": true
-    "../foo": true
-    "/foo": true
+    " ": false
+    "123": false
+    "---": false
+    "foo.bar": false
+    "foo&bar": false
+    "lib_that_doesn't_exist": false
+    ".": false
+    "..": false
+    "../foo": false
+    "/foo": false
     |}]
 ;;
 
@@ -74,10 +74,10 @@ let%expect_test "Lib_name.of_string_opt" =
     "c-plugins-b.b": true
     "": false
     ".bar": false
-    "123": true
-    "123.bar": true
-    "foo&bar": true
-    "foo&bar.baz": true
-    "lib_that_doesn't_exist": true
+    "123": false
+    "123.bar": false
+    "foo&bar": false
+    "foo&bar.baz": false
+    "lib_that_doesn't_exist": false
     |}]
 ;;

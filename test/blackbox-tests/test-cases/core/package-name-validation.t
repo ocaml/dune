@@ -19,10 +19,7 @@ META files, pforms, .opam files, CLI flags, and lockdirs.
   File "dune", line 3, characters 14-19:
   3 |  (public_name 123.a))
                     ^^^^^
-  Error: The current scope doesn't define package "123".
-  The only packages for which you can declare elements to be installed in this
-  directory are:
-  - foo (because of foo.opam)
+  Error: "123.a" is an invalid library name.
   Leaving directory 'pub_invalid'
   [1]
 
@@ -36,10 +33,7 @@ META files, pforms, .opam files, CLI flags, and lockdirs.
   File "dune", line 3, characters 14-23:
   3 |  (public_name "foo&bar"))
                     ^^^^^^^^^
-  Error: The current scope doesn't define package "foo&bar".
-  The only packages for which you can declare elements to be installed in this
-  directory are:
-  - foo (because of foo.opam)
+  Error: "foo&bar" is an invalid library name.
   Leaving directory 'pub_invalid'
   [1]
 
@@ -69,10 +63,7 @@ Valid dotted library name with a valid package prefix:
   File "dune", line 3, characters 12-19:
   3 |  (libraries 123.bar))
                   ^^^^^^^
-  Error: Library "123.bar" not found.
-  -> required by library "foo" in _build/default
-  -> required by _build/default/.foo.objs/byte/foo.cmi
-  -> required by alias check
+  Error: "123.bar" is an invalid library name.
   Leaving directory 'lib_dep_invalid'
   [1]
 
@@ -86,10 +77,7 @@ Valid dotted library name with a valid package prefix:
   File "dune", line 3, characters 12-21:
   3 |  (libraries "foo&bar"))
                   ^^^^^^^^^
-  Error: Library "foo&bar" not found.
-  -> required by library "foo" in _build/default
-  -> required by _build/default/.foo.objs/byte/foo.cmi
-  -> required by alias check
+  Error: "foo&bar" is an invalid library name.
   Leaving directory 'lib_dep_invalid'
   [1]
 
@@ -100,6 +88,13 @@ Valid dotted library name with a valid package prefix:
   >  (libraries "foo&bar"))
   > EOF
   $ dune build --root lib_dep_invalid @check
+  Entering directory 'lib_dep_invalid'
+  File "dune", line 4, characters 12-21:
+  4 |  (libraries "foo&bar"))
+                  ^^^^^^^^^
+  Error: "foo&bar" is an invalid library name.
+  Leaving directory 'lib_dep_invalid'
+  [1]
 
 3. Findlib / META packages in OCAMLPATH:
 
@@ -154,6 +149,13 @@ package whose requires field names an invalid library (123):
   >  (libraries 123))
   > EOF
   $ OCAMLPATH="$PWD/findlib_dir" dune build --root meta_invalid @check
+  Entering directory 'meta_invalid'
+  File "dune", line 3, characters 12-15:
+  3 |  (libraries 123))
+                  ^^^
+  Error: "123" is an invalid library name.
+  Leaving directory 'meta_invalid'
+  [1]
 
   $ cat > meta_invalid/dune << EOF
   > (library
@@ -161,6 +163,13 @@ package whose requires field names an invalid library (123):
   >  (libraries "bad&pkg"))
   > EOF
   $ OCAMLPATH="$PWD/findlib_dir" dune build --root meta_invalid @check
+  Entering directory 'meta_invalid'
+  File "dune", line 3, characters 12-21:
+  3 |  (libraries "bad&pkg"))
+                  ^^^^^^^^^
+  Error: "bad&pkg" is an invalid library name.
+  Leaving directory 'meta_invalid'
+  [1]
 
   $ cat > meta_invalid/dune << EOF
   > (library
@@ -168,6 +177,11 @@ package whose requires field names an invalid library (123):
   >  (libraries badreq))
   > EOF
   $ OCAMLPATH="$PWD/findlib_dir" dune build --root meta_invalid @check
+  Entering directory 'meta_invalid'
+  Error: "123" is an invalid library name.
+  -> required by library "use_bad" in _build/default
+  Leaving directory 'meta_invalid'
+  [1]
 
 4. Percent forms %{version:...} and %{pkg:...}:
 
@@ -186,8 +200,10 @@ package whose requires field names an invalid library (123):
   File "dune", line 3, characters 16-30:
   3 |  (action (echo "%{version:123}")))
                       ^^^^^^^^^^^^^^
-  Error: Package "123" doesn't exist in the current project and isn't installed
-  either.
+  Error: "123" is an invalid package name.
+  Package names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: p123 would be a correct package name
   Leaving directory 'pforms'
   [1]
 
@@ -201,8 +217,10 @@ package whose requires field names an invalid library (123):
   File "dune", line 3, characters 16-34:
   3 |  (action (echo "%{version:foo&bar}")))
                       ^^^^^^^^^^^^^^^^^^
-  Error: Package "foo&bar" doesn't exist in the current project and isn't
-  installed either.
+  Error: "foo&bar" is an invalid package name.
+  Package names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: foo_bar would be a correct package name
   Leaving directory 'pforms'
   [1]
 
@@ -231,7 +249,10 @@ package whose requires field names an invalid library (123):
   File "dune", line 3, characters 16-32:
   3 |  (action (echo "%{pkg:123:lib:x}")))
                       ^^^^^^^^^^^^^^^^
-  Error: Package 123 does not exist
+  Error: "123" is an invalid package name.
+  Package names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: p123 would be a correct package name
   Leaving directory 'pforms'
   [1]
 
@@ -243,6 +264,14 @@ package whose requires field names an invalid library (123):
   > EOF
   $ touch opam_numeric/123.opam
   $ dune build --root opam_numeric
+  Entering directory 'opam_numeric'
+  File "123.opam", line 1, characters 0-0:
+  Error: "123" is an invalid package name.
+  Package names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: p123 would be a correct package name
+  Leaving directory 'opam_numeric'
+  [1]
 
   $ mkdir opam_empty
   $ cat > opam_empty/dune-project << EOF
@@ -250,6 +279,14 @@ package whose requires field names an invalid library (123):
   > EOF
   $ touch opam_empty/.opam
   $ dune build --root opam_empty
+  Entering directory 'opam_empty'
+  File ".opam", line 1, characters 0-0:
+  Error: "" is an invalid package name.
+  Package names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: p would be a correct package name
+  Leaving directory 'opam_empty'
+  [1]
 
 6. CLI package selection flags (-p / --only-packages):
 
@@ -259,12 +296,12 @@ package whose requires field names an invalid library (123):
   > (package (name foo) (allow_empty))
   > EOF
   $ (cd cli_pkg && dune build -p 123)
-  Error: I don't know about package 123 (passed through --only-packages)
+  Usage: dune build [--help] [OPTION]… [TARGET]…
+  dune: option '--only-packages': Invalid package name: "123"
   [1]
   $ dune build --root cli_pkg --only-packages "foo&bar"
-  Entering directory 'cli_pkg'
-  Error: I don't know about package foo&bar (passed through --only-packages)
-  Leaving directory 'cli_pkg'
+  Usage: dune build [--help] [OPTION]… [TARGET]…
+  dune: option '--only-packages': Invalid package name: "foo&bar"
   [1]
 
 7. Lockdir with a stray invalid *.pkg filename and invalid %{pkg:...} macro:
@@ -290,6 +327,9 @@ package whose requires field names an invalid library (123):
   File "dune.lock/bar.pkg", line 2, characters 17-35:
   2 | (build (run echo %{pkg:123:version}))
                        ^^^^^^^^^^^^^^^^^^
-  Error: Undefined package variable "version"
+  Error: "123" is an invalid package name.
+  Package names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: p123 would be a correct package name
   Leaving directory 'lockdir_test'
   [1]

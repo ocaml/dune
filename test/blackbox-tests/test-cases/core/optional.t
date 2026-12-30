@@ -13,7 +13,7 @@ Various tests for optional libraries
   >  (public_name foo)
   >  (wrapped false)
   >  (optional)
-  >  (libraries lib_that_doesn't_exist))
+  >  (libraries lib_that_doesnt_exist))
   > EOF
 
   $ cat >x.ml <<EOF
@@ -36,16 +36,16 @@ considered as optional:
   > (library
   >  (name foo)
   >  (public_name foo)
-  >  (libraries lib_that_doesn't_exist))
+  >  (libraries lib_that_doesnt_exist))
   > EOF
 
 The following command should fail because the executable is not optional:
 
   $ dune build @install
-  File "dune", line 4, characters 12-34:
-  4 |  (libraries lib_that_doesn't_exist))
-                  ^^^^^^^^^^^^^^^^^^^^^^
-  Error: Library "lib_that_doesn't_exist" not found.
+  File "dune", line 4, characters 12-33:
+  4 |  (libraries lib_that_doesnt_exist))
+                  ^^^^^^^^^^^^^^^^^^^^^
+  Error: Library "lib_that_doesnt_exist" not found.
   -> required by library "foo" in _build/default
   -> required by _build/default/META.foo
   -> required by _build/install/default/lib/foo/META

@@ -15,8 +15,7 @@ let unquoted env write s = write @@ OpamFilter.expand_string ~default env s
 let expand_interpolations_in_opam src env write =
   (* Determine if the input file parses in opam-file-format *)
   let quoted s =
-    write
-    @@ OpamFilter.expand_string_aux ~escape_value:OpamFilter.escape_value ~default env s
+    write @@ OpamFilter.expand_string ~escape_value:OpamFilter.escape_value ~default env s
   in
   OpamInterpLexer.main (unquoted env write) quoted (Lexing.from_string src)
 ;;

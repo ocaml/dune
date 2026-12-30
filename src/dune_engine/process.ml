@@ -1370,34 +1370,30 @@ let runner_request
   if not metadata.Process_metadata.can_run_in_action_runner
   then None
   else (
-    let same_output = Stdlib.( == ) stdout_to stderr_to in
-    match runner_stdio stdin_from, runner_stdio stdout_to with
-    | Some stdin_from, Some stdout_to ->
-      let stderr_to =
-        if same_output
-        then Some Process_runner.Stderr.Same_as_stdout
-        else (
-          match runner_stdio stderr_to with
-          | None -> None
-          | Some stderr_to -> Some (Process_runner.Stderr.Output stderr_to))
-      in
-      (match stderr_to with
-       | None -> None
-       | Some stderr_to ->
-         Some
-           { Process_runner.dir
-           ; env
-           ; metadata
-           ; prog
-           ; args
-           ; stdin_from
-           ; stdout_to
-           ; stderr_to
-           ; create_process_group = Option.is_some setpgid
-           ; timeout
-           ; queued
-           })
-    | None, _ | _, None -> None)
+    let stdout = runner_stdio stdout_to in
+    let stderr =
+      if Stdlib.( == ) stdout_to stderr_to
+      then Some Process_runner.Stderr.Same_as_stdout
+      else
+        Option.map (runner_stdio stderr_to) ~f:(fun stdio ->
+          Process_runner.Stderr.Output stdio)
+    in
+    match stdout, stderr, runner_stdio stdin_from with
+    | Some stdout_to, Some stderr_to, Some stdin_from ->
+      Some
+        { Process_runner.dir
+        ; env
+        ; metadata
+        ; prog
+        ; args
+        ; stdin_from
+        ; stdout_to
+        ; stderr_to
+        ; create_process_group = Option.is_some setpgid
+        ; timeout
+        ; queued
+        }
+    | _ -> None)
 ;;
 
 let exec_locally

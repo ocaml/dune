@@ -5,9 +5,9 @@ with the Dune codebase.
 
 ## Workflow & Commits
 
-- Every commit must pass the following check `$ dune build @check @fmt @runtest`.
-  For documentation-only changes (including `AGENTS.md`), run
-  `$ dune build @check @fmt` and skip the full test suite (`@runtest`).
+- Every commit must pass `$ ./dune.exe build @check @fmt @runtest`. For
+  documentation-only changes (including `AGENTS.md`), run
+  `$ ./dune.exe build @check @fmt` and skip the full test suite (`@runtest`).
   Changes to code, tests, or build configuration still require all three checks.
   Commits that introduce a failing test should also pass this check even if the
   test introduces failure
@@ -44,34 +44,37 @@ with the Dune codebase.
 ## Building & Testing
 
 ```bash
-dune build @check          # Quick build (recommended for development)
-dune build @install        # Full build
-dune runtest dir/          # Run tests in specific directory
-dune runtest dir/test.t    # Run specific .t test (cram test)
-dune runtest               # Run all tests (567+ tests, very slow)
-dune fmt                   # Auto-format code (always run before committing)
-dune promote               # Accept test output changes
-make dev                   # Full build (bootstraps automatically if needed)
+./dune.exe build @check          # Quick build (recommended for development)
+./dune.exe build @install        # Full build
+./dune.exe runtest dir/          # Run tests in specific directory
+./dune.exe runtest dir/test.t    # Run specific .t test (cram test)
+./dune.exe runtest               # Run all tests (567+ tests, very slow)
+./dune.exe fmt                   # Auto-format code (always run before committing)
+./dune.exe promote               # Accept test output changes
+make dev                         # Full build (bootstraps automatically if needed)
 ```
 
-Note: `dune` refers to `./dune.exe`, which runs `_boot/dune.exe`. If that is
-missing, run `make dev` to create it; there is no need to ask. If it is too old
-to build the current sources, run `make bootstrap`. It is not rebuilt when
-sources change, so to try out your changes by hand, run `make dev` and use
-`_build/install/default/bin/dune`. Cram tests already use the built dune.
+`./dune.exe` runs `_boot/dune.exe` (do not invoke a system `dune` from `PATH`).
+If `_boot/dune.exe` is missing, run `make dev` to create it; there is no need
+to ask. If it is too old to build the current sources, run `make bootstrap`. It
+is not rebuilt when sources change, so to try out your changes by hand, run
+`make dev` and use `_build/install/default/bin/dune`. Cram tests already invoke
+the built `dune`.
 
 **Output Handling:** Dune is generally silent when building and only outputs
-errors. Avoid truncating output from `dune build` and `dune runtest`. If
-`dune runtest` gives too much output, run something of smaller scope instead.
+errors. Avoid truncating output from `./dune.exe build` and
+`./dune.exe runtest`. If `./dune.exe runtest` gives too much output, run
+something of smaller scope instead.
 
-**Test Promotion:** Update expected output with `dune promote <file>`, without
-asking, when your change is meant to cause the diff. If you cannot explain a
-diff by your change, do not promote it or edit the expected output to match,
-even to get a requested test passing: find the bug, or report the failure.
+**Test Promotion:** Update expected output with `./dune.exe promote <file>`,
+without asking, when your change is meant to cause the diff. If you cannot
+explain a diff by your change, do not promote it or edit the expected output to
+match, even to get a requested test passing: find the bug, or report the
+failure.
 
 **Experimentation:** Create cram tests (`.t` files) to experiment with how
-things work. Don't run commands manually - run them through `dune runtest` to
-capture and verify behavior.
+things work. Don't run commands manually - run them through `./dune.exe runtest`
+to capture and verify behavior.
 
 **Printf Debugging:** When confused about behavior, use `Console`
 (commonly aliased as `Console`) for debugging:

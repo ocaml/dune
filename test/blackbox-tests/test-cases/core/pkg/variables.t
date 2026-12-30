@@ -94,25 +94,19 @@ binding should be used:
   $ build_pkg usetwice 2>&1 | grep 'Map.of_list_exn\|x:'
   x: first
 
-Unsupported opam-version in .config is reported as a user error:
+.config files with newer opam-version headers are accepted:
 
-  $ make_lockpkg badver <<'EOF'
+  $ make_lockpkg cfg21 <<'EOF'
   > (version 0.0.1)
   > (build
-  >  (system "\| cat >badver.config <<EOF
+  >  (system "\| cat >cfg21.config <<EOF
   >          "\| opam-version: "2.1"
-  >          "\| variables { x: "1" }
+  >          "\| variables { x: "from21" }
   >          "\| EOF
   >  ))
   > EOF
 
-  $ build_pkg badver 2>&1 | dune_cmd subst 'File .*:' 'File $REDACTED:'
-  Error:
-  File $REDACTED:
-  Error parsing badver.config
-  Reason: unsupported or missing file format version; should be 2.0 or older
-  -> required by _build/_private/default/.pkg/badver/target
-  [1]
+  $ build_pkg cfg21
 
 Versionless 2.0 .config files accept a variables {} section:
 

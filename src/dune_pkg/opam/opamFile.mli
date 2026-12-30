@@ -16,9 +16,7 @@ open OpamParserTypes
 type bad_format = Stdune.Loc.t option * string
 
 exception Bad_format of bad_format
-exception Bad_version of bad_format
 
-val bad_version : ?pos:Stdune.Loc.t -> ('a, unit, string, 'b) format4 -> 'a
 val string_of_bad_format : ?file:string -> exn -> string
 
 module Sys_pkg : sig

@@ -11,43 +11,6 @@
 
 open OpamParserTypes
 
-let scan_digits s start len =
-  let rec loop i acc =
-    if i < len
-    then (
-      match String.unsafe_get s i with
-      | '0' .. '9' as c ->
-        let d = Char.code c - 48 in
-        let acc = if acc > (max_int - d) / 10 then max_int else (acc * 10) + d in
-        loop (i + 1) acc
-      | _ -> i, acc)
-    else i, acc
-  in
-  loop start 0
-;;
-
-let nopatch_end v =
-  let len = String.length v in
-  let i1, maj = scan_digits v 0 len in
-  if i1 = 0
-  then 0, 0, 0
-  else if i1 < len && String.unsafe_get v i1 = '.'
-  then (
-    let i2, min = scan_digits v (i1 + 1) len in
-    if i2 = i1 + 1 then i1, maj, 0 else i2, maj, min)
-  else i1, maj, 0
-;;
-
-let nopatch_version v =
-  let stop, _, _ = nopatch_end v in
-  if stop = String.length v then v else String.sub v 0 stop
-;;
-
-let nopatch v =
-  let _, maj, min = nopatch_end v in
-  maj, min
-;;
-
 let relop : Dune_lang.Relop.t -> string = function
   | Eq -> "="
   | Neq -> "!="
@@ -95,24 +58,6 @@ let escape_string ?(triple = false) s =
     | _ -> Buffer.add_char buf c
   done;
   Buffer.contents buf
-;;
-
-let valid_opamfile_contents = function
-  | { pelem = Variable ("opam-version", { pelem = String ver; _ }); _ } :: items
-    when nopatch ver >= (2, 1) ->
-    let opam_version_field = function
-      | { pelem = Variable ("opam-version", _); _ } -> true
-      | _ -> false
-    in
-    not (List.exists opam_version_field items)
-  | _ :: items ->
-    let greater_2_0_opam_version_field = function
-      | { pelem = Variable ("opam-version", { pelem = String ver; _ }); _ }
-        when nopatch ver >= (2, 1) -> true
-      | _ -> false
-    in
-    not (List.exists greater_2_0_opam_version_field items)
-  | [] -> true
 ;;
 
 let rec format_value fmt v =
@@ -206,7 +151,6 @@ and format_items fmt is =
 ;;
 
 let items l =
-  if not (valid_opamfile_contents l) then invalid_arg "OpamPrinter.items";
   format_items Format.str_formatter l;
   Format.flush_str_formatter ()
 ;;

@@ -1496,9 +1496,7 @@ module Install_action = struct
               ~filename
           with
           | s -> s
-          | exception
-              (OpamFile.Bad_format (loc, message) | OpamFile.Bad_version (loc, message))
-            ->
+          | exception OpamFile.Bad_format (loc, message) ->
             let message_with_loc =
               (* The location is inlined b/c the original config file is going
                  to be deleted, so we don't be able to fetch the part of the

@@ -24,7 +24,6 @@ let parse_value s =
 
 let parse_opam ~filename s =
   try Ok (Parser.parse_opam_file ~contents:s ~filename) with
-  | OpamFile.Bad_version (_, msg) -> Error (`Version msg)
   | OpamFile.Bad_format (_, msg) -> Error (`Format msg)
 ;;
 

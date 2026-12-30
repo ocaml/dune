@@ -5,13 +5,13 @@ Tests for error messages while reading package metadata from opam files
 
   $ make_dune_project 3.12
 
-Empty files are not allowed as they lack the format version.
+Empty opam files are accepted and default to opam-version 2.0.
   $ touch x.opam
   $ dune pkg lock
-  File "x.opam", line 1, characters 0-0:
-  Error: unexpected version
-  unsupported or missing file format version; should be 2.0 or older
-  [1]
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  (none)
 
 Handle the case where opam's parser rejects the file.
   $ cat > x.opam <<EOF
@@ -34,44 +34,14 @@ Handle the case where opam's parser rejects the file.
   Parse error
   [1]
 
-Dotted prerelease versions > 2.0 (such as 2.1~rc.1) must still be the first
-non-comment line:
-  $ cat > x.opam <<EOF
-  > name: "x"
-  > opam-version: "2.1~rc.1"
-  > synopsis: "bar"
-  > EOF
-  $ dune pkg lock
-  File "x.opam", line 1, characters 0-0:
-  Warning: Unable to read opam file. Some information about this package such
-  as its version will be ignored.
-  Reason: File "x.opam", line 2, characters 0-24:
-  Error: opam-version must be the first non-comment line
-  
-  File "x.opam", line 2, characters 0-24:
-  2 | opam-version: "2.1~rc.1"
-      ^^^^^^^^^^^^^^^^^^^^^^^^
-  Error: unable to parse opam file
-  opam-version must be the first non-comment line
-  [1]
-
-Error spans for late opam-version fields should point at the opam-version line
-only rather than bleeding into the following field:
+Newer opam-version headers are accepted anywhere in the file:
   $ cat > x.opam <<EOF
   > name: "foo"
   > opam-version: "2.1"
   > synopsis: "bar"
   > EOF
   $ dune pkg lock
-  File "x.opam", line 1, characters 0-0:
-  Warning: Unable to read opam file. Some information about this package such
-  as its version will be ignored.
-  Reason: File "x.opam", line 2, characters 0-19:
-  Error: opam-version must be the first non-comment line
+  Solution for dune.lock
   
-  File "x.opam", line 2, characters 0-19:
-  2 | opam-version: "2.1"
-      ^^^^^^^^^^^^^^^^^^^
-  Error: unable to parse opam file
-  opam-version must be the first non-comment line
-  [1]
+  Dependencies common to all supported platforms:
+  (none)

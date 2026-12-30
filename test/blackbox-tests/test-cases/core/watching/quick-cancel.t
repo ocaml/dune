@@ -34,7 +34,7 @@ before we're able to cancel the build.
 
   $ echo unstable > x
 
-  $ (wait_for_file_with_timeout go-ahead && echo new-contents > x) & HELPER_PID=$!
+  $ (wait_for_file_with_timeout go-ahead && echo new-contents > .#x && mv .#x x) & HELPER_PID=$!
   $ build y
   Success
   $ wait "$HELPER_PID"

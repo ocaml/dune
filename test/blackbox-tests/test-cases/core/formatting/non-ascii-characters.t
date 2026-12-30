@@ -42,4 +42,4 @@ Escape.escape_to for 1-byte valid UTF-8 control characters):
   $ dune format-dune-file <<'EOF' | LC_ALL=C tr '\000\001\177' 'XYZ'
   > (echo "\000\001\127" "\"\000%{x}")
   > EOF
-  (echo "XYZ" "\"X%{x}")
+  (echo "\000\001\127" "\"\000%{x}")

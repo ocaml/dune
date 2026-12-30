@@ -1,6 +1,13 @@
-let next_valid_utf8_uchar_len s i =
-  let decode = String.get_utf_8_uchar s i in
-  Option.some_if (Uchar.utf_decode_is_valid decode) (Uchar.utf_decode_length decode)
+let next_valid_utf8_multibyte_len s i =
+  if Char.code (String.unsafe_get s i) < 128
+  then None
+  else (
+    let decode = String.get_utf_8_uchar s i in
+    if Uchar.utf_decode_is_valid decode
+    then (
+      let len = Uchar.utf_decode_length decode in
+      if len > 1 then Some len else None)
+    else None)
 ;;
 
 let unescaped_ascii_chars =
@@ -33,7 +40,7 @@ let quote_length s =
           | '%' -> if !i + 1 < len && s.[!i + 1] = '{' then 2 else 1
           | ' ' .. '~' -> 1
           | _ ->
-            (match next_valid_utf8_uchar_len s !i with
+            (match next_valid_utf8_multibyte_len s !i with
              | Some uchar_len ->
                i := !i + uchar_len - 1;
                uchar_len
@@ -63,7 +70,7 @@ let escape_to s ~dst:s' ~ofs =
      | '%' when !i + 1 < len && s.[!i + 1] = '{' -> n := escape s' !n '%'
      | ' ' .. '~' as c -> Bytes.unsafe_set s' !n c
      | c ->
-       (match next_valid_utf8_uchar_len s !i with
+       (match next_valid_utf8_multibyte_len s !i with
         | Some uchar_len ->
           Bytes.unsafe_set s' !n (String.unsafe_get s !i);
           Bytes.unsafe_set s' (!n + 1) (String.unsafe_get s (!i + 1));

@@ -319,3 +319,117 @@ let%quick_test
   in
   assert (dune_sexp_equal clean_block (Quoted_string "hello"))
 ;;
+
+module Escape_input = struct
+  type t = string [@@deriving sexp_of]
+
+  let gen_piece =
+    Gen.weighted_union
+      [ 3.0, Gen.map (Gen.char_uniform_inclusive '\000' '\031') ~f:String.of_char
+      ; ( 3.0
+        , Gen.of_list
+            [ "\000"
+            ; "\001"
+            ; "\031"
+            ; "\127"
+            ; "\""
+            ; "\\"
+            ; "%"
+            ; "{"
+            ; "%{"
+            ; "\n"
+            ; "\r"
+            ; "\t"
+            ; "\b"
+            ; "a"
+            ; " "
+            ; "~"
+            ; "\xc3\xa9"
+            ; "\xe2\x82\xac"
+            ; "\xf0\x9d\x84\x9e"
+            ; "\xc3"
+            ; "\xe2\x82"
+            ; "\xf0\x9d\x84"
+            ; "\x80"
+            ; "\xff"
+            ] )
+      ; 1.0, Gen.map (Gen.char_uniform_inclusive '\000' '\255') ~f:String.of_char
+      ]
+  ;;
+
+  let quickcheck_generator =
+    let* n = Gen.int_uniform_inclusive 0 24 in
+    Gen.list_with_length ~length:n gen_piece |> Gen.map ~f:(String.concat ~sep:"")
+  ;;
+
+  let quickcheck_shrinker = quickcheck_shrinker_string
+end
+
+let ref_escape s =
+  let buf = Buffer.create (String.length s) in
+  let len = String.length s in
+  let rec loop i =
+    if i >= len
+    then Buffer.contents buf
+    else (
+      match String.get s i with
+      | ('\"' | '\\') as c ->
+        Buffer.add_char buf '\\';
+        Buffer.add_char buf c;
+        loop (i + 1)
+      | '\n' ->
+        Buffer.add_string buf "\\n";
+        loop (i + 1)
+      | '\t' ->
+        Buffer.add_string buf "\\t";
+        loop (i + 1)
+      | '\r' ->
+        Buffer.add_string buf "\\r";
+        loop (i + 1)
+      | '\b' ->
+        Buffer.add_string buf "\\b";
+        loop (i + 1)
+      | '%' when i + 1 < len && Char.equal (String.get s (i + 1)) '{' ->
+        Buffer.add_string buf "\\%";
+        loop (i + 1)
+      | ' ' .. '~' as c ->
+        Buffer.add_char buf c;
+        loop (i + 1)
+      | c ->
+        let code = Char.to_int c in
+        let decode = Stdlib.String.get_utf_8_uchar s i in
+        let ulen = Stdlib.Uchar.utf_decode_length decode in
+        if code >= 128 && Stdlib.Uchar.utf_decode_is_valid decode && ulen > 1
+        then (
+          Buffer.add_substring buf s ~pos:i ~len:ulen;
+          loop (i + ulen))
+        else (
+          Printf.bprintf buf "\\%03d" code;
+          loop (i + 1)))
+  in
+  loop 0
+;;
+
+let%quick_test
+    ("Dune_sexp.Escape.quoted and Template.to_string match reference escaper and never \
+      emit raw control bytes"
+     [@config quick_test_config])
+  =
+  fun (s : Escape_input.t) ->
+  let expected = "\"" ^ ref_escape s ^ "\"" in
+  let quoted = Dune_sexp.to_string (Quoted_string s) in
+  assert (String.equal quoted expected);
+  let tmpl_quoted =
+    Dune_sexp.Template.to_string
+      { quoted = true; loc = Stdune.Loc.none; parts = [ Text s ] }
+  in
+  assert (String.equal tmpl_quoted expected);
+  String.iter quoted ~f:(fun c ->
+    let code = Char.to_int c in
+    assert (not (code < 32 || code = 127)));
+  let parsed =
+    Dune_sexp.Parser.parse_string ~fname:"escape" ~mode:Single quoted
+    |> Dune_sexp.Ast.remove_locs
+  in
+  assert (dune_sexp_equal parsed (Quoted_string s))
+;;

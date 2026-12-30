@@ -807,14 +807,14 @@ let ref_dune_sexp_quoted s =
        Buffer.add_string buf "\\%"
      | ' ' .. '~' as c -> Buffer.add_char buf c
      | c ->
+       let a = Char.to_int c in
        let decode = Stdlib.String.get_utf_8_uchar s !i in
-       if Stdlib.Uchar.utf_decode_is_valid decode
+       let uchar_len = Stdlib.Uchar.utf_decode_length decode in
+       if a >= 128 && Stdlib.Uchar.utf_decode_is_valid decode && uchar_len > 1
        then (
-         let uchar_len = Stdlib.Uchar.utf_decode_length decode in
          Buffer.add_substring buf s ~pos:!i ~len:uchar_len;
          i := !i + uchar_len - 1)
        else (
-         let a = Char.to_int c in
          Buffer.add_char buf '\\';
          Buffer.add_char buf (Char.of_int_exn (48 + (a / 100)));
          Buffer.add_char buf (Char.of_int_exn (48 + (a / 10 % 10)));

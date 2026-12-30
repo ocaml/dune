@@ -215,16 +215,16 @@ let%expect_test "escaped - empty string" =
   [%expect {| "" -> "" |}]
 ;;
 
-let%expect_test "escaped - non-ascii bytes are octal-escaped" =
+let%expect_test "escaped - control and invalid non-ascii bytes are decimal-escaped" =
   print_escaped "\x00";
   print_escaped "\x01";
   print_escaped "\x7f";
   print_escaped "\xff";
   [%expect
     {|
-    "\000" -> "\000"
-    "\001" -> "\001"
-    "\127" -> "\127"
+    "\000" -> "\\000"
+    "\001" -> "\\001"
+    "\127" -> "\\127"
     "\255" -> "\\255"
     |}]
 ;;
@@ -241,7 +241,7 @@ let%expect_test "template to_string escapes trailing ASCII control bytes" =
     }
   in
   Printf.printf "%S\n" (Dune_sexp.Template.to_string tmpl);
-  [%expect {| "\"\\\"\000%{x}\001\127\"" |}]
+  [%expect {| "\"\\\"\\000%{x}\\001\\127\"" |}]
 ;;
 
 let%expect_test "escaped - valid utf8 passes through" =
@@ -289,7 +289,7 @@ let%expect_test "escaped lengths match expected values" =
   test "has\"quote" 10;
   test "new\nline" 9;
   test "%{var}" 7;
-  test "\x00\xff" 5;
+  test "\x00\xff" 8;
   test "\xc3\xa9" 2;
   test "\xe2\x82\xac" 3;
   test "\xf0\x9d\x84\x9e" 4;

@@ -3077,14 +3077,17 @@ let package_closure =
       ~input:(module Context_and_package)
       (fun (context, name) ->
          let* workspace = Dune_load.packages () in
+         (* The closure passes through a workspace package on behalf of another
+            package, which only needs it installed. Its test, doc and
+            dev-setup dependencies are for developing it, and often depend
+            back on the package that needs it, so including them would add
+            unrelated packages and false cycles. *)
          let deps name =
            match Package.Name.Map.mem workspace name with
            | false -> locked_package_dependencies context name
            | true ->
              let+ universe = package_universe context in
-             Dune_pkg.Package_universe.selected_dependencies_of_local_package
-               universe
-               name
+             Dune_pkg.Package_universe.install_dependencies_of_local_package universe name
          in
          let* direct = deps name in
          Closure.top_closure ~key:Fun.id ~deps direct

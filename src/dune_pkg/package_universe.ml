@@ -111,6 +111,18 @@ let selected_dependencies_of_local_package t name =
   local_dependencies t name ~with_test:true ~include_depopts:true
 ;;
 
+let install_dependencies_of_local_package t name =
+  let local_package = Package_name.Map.find_exn t.local_packages name in
+  let named =
+    Lock_pkg.local_package_install_dependency_names
+      local_package
+      ~solver_env:(lock_dir_solver_env t)
+    |> Package_name.Set.of_list
+  in
+  selected_dependencies_of_local_package t name
+  |> List.filter ~f:(Package_name.Set.mem named)
+;;
+
 let immediate_dependencies t name =
   match Package_name.Map.find t.lock_packages name with
   | Some pkg ->

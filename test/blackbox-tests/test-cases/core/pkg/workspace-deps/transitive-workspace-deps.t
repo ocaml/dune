@@ -102,13 +102,6 @@ install layout (which would cycle).
   > EOF
 
   $ dune build _build/default/.pkg/mylock/_install
-  Error: Dependency cycle between packages:
-     ws_a
-  -> ws_test
-  -> mylock
-  -> ws_a
-  -> required by _build/default/.pkg/mylock/_install
-  [1]
 
 Case 3: locked package `base` depends on workspace package `ws_mid`, which
 depends on locked package `csexp` (and has a `:with-test` dependency on
@@ -187,16 +180,9 @@ available (on `OCAMLPATH` and built beforehand) without pulling in
   > EOF
 
   $ dune build _build/default/.pkg/base/base_tool.exe 2>&1 | censor
-  Error: Dependency cycle between packages:
-     base
-  -> ws_mid
-  -> test_only_locked
-  -> base
-  -> required by library "ws_mid" in _build/default/ws_mid
-  [1]
+  
   $ _build/default/.pkg/base/base_tool.exe
-  _build/default/.pkg/base/base_tool.exe: No such file or directory
-  [127]
+  (ok)
 
 Case 4: alternating chain `l_top` (locked) -> `ws_1` (workspace) -> `l_mid`
 (locked) -> `ws_0` (workspace). Building `l_top` must transitively make

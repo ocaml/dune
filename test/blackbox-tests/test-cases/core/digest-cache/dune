@@ -1,0 +1,5 @@
+(cram
+ (applies_to same-second-change.t)
+ (alias runtest-windows)
+ (enabled_if
+  (= %{os_type} Win32)))

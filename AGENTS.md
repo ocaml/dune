@@ -92,8 +92,8 @@ failure.
 things work. Don't run commands manually - run them through `./dune.exe runtest`
 to capture and verify behavior.
 
-**Printf Debugging:** When confused about behavior, use `Console`
-(commonly aliased as `Console`) for debugging:
+**Printf Debugging:** When confused about behavior, use `Stdune.Console` (in
+scope as `Console` when `Stdune` or `Import` is opened):
 ```ocaml
 Console.printf "something: %s" (Something.to_dyn something |> Dyn.to_string);
 ```
@@ -112,17 +112,21 @@ in the hacking document.
   indirection. Write code that is as direct as possible. If it can't be done,
   explain why not. Propose ways to re-arrange the code so that things can be
   done without indirection.
-- Keep lines under 80 characters.
+- Keep prose, docs, and changelog entries within 80 columns; let
+  `./dune.exe fmt` handle OCaml formatting (`.ocamlformat`).
 - Only add comments for complex algorithms or when explicitly requested.
 - Don't disable warnings or tests unless prompted.
 - Every `.ml` file needs a corresponding `.mli` (except type-only files).
 - Use `Code_error.raise` instead of `assert false` (and avoid other unreachable
   code).
-- Qualify record construction: `{ Module.field = value }`.
-- Prefer destructuring over projection: `let { Module.field; _ } = record` not
-  `record.Module.field`.
-- Do not write `to_dyn` functions. Write `Repr.t` values and use those to
-  construct `to_dyn`.
+- Qualify record construction: `{ Module.field = value }` (do not use
+  `Module.{ field = value }`).
+- Avoid qualifying record fields on access (`record.Module.field`): prefer
+  unqualified destructuring or projection with a type annotation, and avoid
+  wildcard `; _` where exhaustive matching is desired.
+- Do not write `to_dyn` functions by hand (this supersedes the older `to_dyn`
+  example in `doc/hacking.rst`). Write `Repr.t` values and derive `to_dyn` with
+  `Repr.to_dyn`.
 
 ## Hard Constraints
 

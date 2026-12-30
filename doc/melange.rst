@@ -128,8 +128,9 @@ Melange compilation. Source files are selected separately for each mode:
 - ``foo.melange.mli`` replaces ``foo.mli`` when compiling module ``Foo``'s
   interface in Melange mode.
 
-- Reason sources work the same way: ``foo.melange.re`` and
-  ``foo.melange.rei`` replace ``foo.re`` and ``foo.rei`` in Melange mode.
+- Reason sources and other dialects work the same way. For example,
+  ``foo.melange.re`` and ``foo.melange.rei`` replace ``foo.re`` and
+  ``foo.rei`` in Melange mode.
 
 - A ``*.melange.ml`` or ``*.melange.re`` file can also define a module that
   exists only in the Melange variant, as long as that module is part of the

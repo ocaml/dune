@@ -20,9 +20,6 @@ Building the alias works:
 
   $ dune build @fmt
 
-BUG: `dune fmt` crashes:
+So does `dune fmt`:
 
-  $ dune fmt --preview 2>&1 | grep -E "Internal error|invalid context"
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("invalid context", { context = "default" })
-  [1]
+  $ dune fmt --preview

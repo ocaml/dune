@@ -1,0 +1,10 @@
+(cram
+ ;; On macOS, the watcher misses the tool lock dir appearing.
+ (enabled_if
+  (<> "macosx" %{ocaml-config:system}))
+ (applies_to tool-group-install-watch.t))
+
+(cram
+ (enabled_if
+  (= "macosx" %{ocaml-config:system}))
+ (applies_to tool-group-install-watch-macos.t))

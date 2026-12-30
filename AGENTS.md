@@ -5,12 +5,12 @@ with the Dune codebase.
 
 ## Workflow & Commits
 
-- Every commit must pass `$ ./dune.exe build @check @fmt @runtest`. For
+- Every commit must pass `$ ./dune.exe build @check @fmt` together with the
+  relevant tests: `@runtest-core` for core changes, plus any affected
+  `@runtest-<shard>` (or `@runtest` when all shard tools are available). For
   documentation-only changes (including `AGENTS.md`), run
-  `$ ./dune.exe build @check @fmt` and skip the full test suite (`@runtest`).
-  Changes to code, tests, or build configuration still require all three checks.
-  Commits that introduce a failing test should also pass this check even if the
-  test introduces failure
+  `$ ./dune.exe build @check @fmt` and skip tests. Changes to code, tests, or
+  build configuration always require running tests.
 
 - Unless otherwise stated, prefer to create commits for every logical change
   that you make. When in a `jj` repo, detected by the presence of `.jj/`, use
@@ -20,10 +20,11 @@ with the Dune codebase.
 - In a `jj` repo, orient yourself using `$ jj show` and `$ jj log`. Are you
   working off the right commit? Is it correct to modify the current commit?
 
-- Before fixing a bug, demonstrate it first in a test. Keep regression tests in
-  a separate commit or change from the corresponding fix, with the test change
-  preceding the fix. A fix should ideally flip the output of an existing test
-  from failure to success.
+- Before fixing a bug, demonstrate it first in a test in a separate commit
+  preceding the fix. Because Dune uses cram and expect tests, the reproduction
+  commit should record the current buggy behavior as the expected output so the
+  test suite still passes; the fix commit then updates the expected output to
+  the fixed behavior.
 
 - Before writing large changes, try to estimate the scope of the change you
   intend to make. Attempt to understand how  will the change interact with
@@ -44,14 +45,16 @@ with the Dune codebase.
 ## Building & Testing
 
 ```bash
-./dune.exe build @check          # Quick build (recommended for development)
-./dune.exe build @install        # Full build
-./dune.exe runtest dir/          # Run tests in specific directory
-./dune.exe runtest dir/test.t    # Run specific .t test (cram test)
-./dune.exe runtest               # Run all tests (567+ tests, very slow)
-./dune.exe fmt                   # Auto-format code (always run before committing)
-./dune.exe promote               # Accept test output changes
-make dev                         # Full build (bootstraps automatically if needed)
+./dune.exe build @check           # Quick build (recommended for development)
+./dune.exe build @install         # Full build
+./dune.exe build @runtest-core    # Core tests (no shard tools needed)
+./dune.exe build @runtest-<shard> # Single shard (see dune-file)
+./dune.exe runtest dir/           # Run tests in a specific directory
+./dune.exe runtest dir/test.t     # Run a specific cram test (or build @test.t)
+./dune.exe runtest                # Run all enabled tests (slow)
+./dune.exe fmt                    # Auto-format code (run before committing)
+./dune.exe promote                # Accept test output changes
+make dev                          # Full build (bootstraps if needed)
 ```
 
 `./dune.exe` runs `_boot/dune.exe` (do not invoke a system `dune` from `PATH`).

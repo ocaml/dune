@@ -27,14 +27,15 @@ val tool_group_tools : Workspace.Tool_group.t -> Package.Name.t list Memo.t
 (** The tool groups of the workspace, including the builtins. *)
 val tool_groups : unit -> Workspace.Tool_group.t list Memo.t
 
-(** [tool_of_executable_opt exe] is the tool group and the package in it that
-    provide the executable [exe], if any. *)
-val tool_of_executable_opt
-  :  string
-  -> (Workspace.Tool_group.t * Package.Name.t) option Memo.t
+(** [find_executable groups exe] is the tool group among [groups] and the
+    package in it that provide the executable [exe], if any. *)
+val find_executable
+  :  Workspace.Tool_group.t list
+  -> string
+  -> (Workspace.Tool_group.t * Package.Name.t) option
 
-(** [tool_of_executable exe] is [tool_of_executable_opt exe], but fails if no
-    tool group provides [exe]. *)
+(** [tool_of_executable exe] is the tool group and the package in it that provide
+    the executable [exe]. It fails if there is none. *)
 val tool_of_executable : string -> (Workspace.Tool_group.t * Package.Name.t) Memo.t
 
 val lock_dir_active : Context_name.t -> bool Memo.t

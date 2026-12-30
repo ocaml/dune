@@ -195,10 +195,8 @@ file. This loses earlier output and resets the input offset.
 Shared outputs created via `with-outputs-to` in `progn` and `pipe-stderr` under
 `with-stderr-to` should also run in the action runner and preserve all output.
 
-CR: Both cases reopen the target file and lose earlier output: `with-outputs-to`
-in `progn` loses the first command's output, and `pipe-stderr` under
-`with-stderr-to` breaks `Stdlib.( == )` via `Process.Io.multi_use` so the worker
-opens stdout and stderr separately.
+CR: `with-outputs-to` in `progn` still reopens the target file for the second
+command and loses the first command's output.
 
   $ cat > dune <<'EOF'
   > (rule
@@ -217,6 +215,7 @@ opens stdout and stderr separately.
   out2
   err2
   $ cat _build/default/pipe-err.out
+  first
   second
   $ dune trace cat | jq -s '
   >   include "dune";

@@ -4,6 +4,7 @@ type t =
   | Impl
   | Intf
 
+val equal : t -> t -> bool
 val all : t list
 val choose : t -> impl:'a -> intf:'a -> 'a
 val to_string : t -> string

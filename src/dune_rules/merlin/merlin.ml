@@ -603,10 +603,7 @@ module Processed = struct
          | config :: rest ->
            let same_source { module_config; kind; _ } =
              String.equal config.module_config.unit_name module_config.unit_name
-             &&
-             match config.kind, kind with
-             | None, None | Some Impl, Some Impl | Some Intf, Some Intf -> true
-             | _ -> false
+             && Option.equal Ml_kind.equal config.kind kind
            in
            if allow_ambiguous || List.for_all rest ~f:same_source
            then Some (match_kind, config)

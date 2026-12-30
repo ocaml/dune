@@ -205,25 +205,30 @@ module Io = struct
         }
     | External
 
-  type status =
-    | Keep_open
-    | Close_after_exec
-    | Closed
+  type ownership =
+    | Process_owned
+    | Caller_owned
+    | Never_close
 
   type 'a channel =
     | In_chan : in_channel -> input channel
     | Out_chan : out_channel -> output channel
+
+  type 'a state =
+    | Unopened
+    | Opened_externally
+    | Open_fd of Fd.t
+    | Open_channel of 'a channel
+    | Closed
 
   let descr_of_channel : type a. a channel -> Fd.t = function
     | In_chan ic -> Fd.unsafe_of_unix_file_descr (Unix.descr_of_in_channel ic)
     | Out_chan oc -> Fd.unsafe_of_unix_file_descr (Unix.descr_of_out_channel oc)
   ;;
 
-  let channel_of_descr : type a. Fd.t -> a mode -> a channel =
-    fun fd mode ->
-    match mode with
-    | In -> In_chan (Fd.to_in_channel fd)
-    | Out -> Out_chan (Fd.to_out_channel fd)
+  let mode_of_channel : type a. a channel -> a mode = function
+    | In_chan _ -> In
+    | Out_chan _ -> Out
   ;;
 
   let close_channel : type a. a channel -> unit = function
@@ -233,17 +238,24 @@ module Io = struct
 
   type 'a t =
     { kind : kind
-    ; fd : Fd.t Lazy.t
-    ; channel : 'a channel Lazy.t
-    ; mutable status : status
+    ; mode : 'a mode
+    ; ownership : ownership
+    ; mutable state : 'a state
     }
 
   let terminal ch ~output_on_success ~output_limit =
-    let fd = descr_of_channel ch in
     { kind = Terminal { output_on_success; output_limit }
-    ; fd = lazy fd
-    ; channel = lazy ch
-    ; status = Keep_open
+    ; mode = mode_of_channel ch
+    ; ownership = Never_close
+    ; state = Open_channel ch
+    }
+  ;;
+
+  let external_ ch =
+    { kind = External
+    ; mode = mode_of_channel ch
+    ; ownership = Never_close
+    ; state = Open_channel ch
     }
   ;;
 
@@ -266,80 +278,100 @@ module Io = struct
       ~output_limit:Action_output_limit.default
   ;;
 
-  let null (type a) (mode : a mode) : a t =
-    let fd =
-      lazy
-        (match mode with
-         | In -> Lazy.force Dev_null.in_
-         | Out -> Lazy.force Dev_null.out)
-    in
-    let channel = lazy (channel_of_descr (Lazy.force fd) mode) in
-    { kind = Null; fd; channel; status = Keep_open }
+  let null mode = { kind = Null; mode; ownership = Never_close; state = Unopened }
+
+  let make_file ~ownership fn ?(perm = Permissions.Mode.default_file) mode =
+    { kind = File { id = Id.gen (); path = fn; perm }; mode; ownership; state = Unopened }
   ;;
 
-  let file : type a. _ -> ?perm:Permissions.Mode.t -> a mode -> a t =
-    fun fn ?(perm = Permissions.Mode.default_file) mode ->
-    let fd =
-      lazy
-        (let flags =
-           match mode with
-           | Out -> [ Unix.O_WRONLY; O_CREAT; O_TRUNC ]
-           | In -> [ O_RDONLY ]
-         in
-         Unix.openfile
-           (Path.to_string fn)
-           (O_CLOEXEC :: O_SHARE_DELETE :: flags)
-           (Permissions.Mode.to_int perm)
-         |> Fd.unsafe_of_unix_file_descr)
-    in
-    let channel = lazy (channel_of_descr (Lazy.force fd) mode) in
-    { kind = File { id = Id.gen (); path = fn; perm }
-    ; fd
-    ; channel
-    ; status = Close_after_exec
-    }
+  let file fn ?perm mode = make_file ~ownership:Process_owned fn ?perm mode
+  let owned_file fn ?perm mode = make_file ~ownership:Caller_owned fn ?perm mode
+
+  let open_fd : type a. a t -> Fd.t =
+    fun t ->
+    match t.state with
+    | Open_fd fd -> fd
+    | Open_channel ch -> descr_of_channel ch
+    | Closed -> Code_error.raise "Process.Io.fd: already closed" []
+    | Unopened | Opened_externally ->
+      let fd =
+        match t.kind with
+        | File { id = _; path; perm } ->
+          let flags =
+            match t.mode with
+            | Out -> [ Unix.O_WRONLY; O_CREAT; O_TRUNC ]
+            | In -> [ O_RDONLY ]
+          in
+          Unix.openfile
+            (Path.to_string path)
+            (O_CLOEXEC :: O_SHARE_DELETE :: flags)
+            (Permissions.Mode.to_int perm)
+          |> Fd.unsafe_of_unix_file_descr
+        | Null ->
+          (match t.mode with
+           | In -> Lazy.force Dev_null.in_
+           | Out -> Lazy.force Dev_null.out)
+        | Terminal _ | External ->
+          Code_error.raise
+            "Process.Io.open_fd: terminal or external cannot be unopened"
+            []
+      in
+      t.state <- Open_fd fd;
+      fd
   ;;
 
   let flush : type a. a t -> unit =
     fun t ->
-    match t.status with
+    match t.state with
     | Closed -> Code_error.raise "Process.Io.flush called on closed io" []
-    | Keep_open | Close_after_exec ->
-      if Lazy.is_val t.channel
-      then (
-        match Lazy.force t.channel with
-        | Out_chan oc -> flush oc
-        | In_chan _ -> ())
+    | Open_channel (Out_chan oc) -> flush oc
+    | Open_channel (In_chan _) | Unopened | Opened_externally | Open_fd _ -> ()
   ;;
 
   let fd t =
     flush t;
-    Lazy.force t.fd
+    open_fd t
   ;;
 
   let out_channel (t : output t) =
-    match t.status with
-    | Closed -> Code_error.raise "Process.Io.out_channel called on closed io" []
-    | Keep_open | Close_after_exec ->
-      let (Out_chan oc) = Lazy.force t.channel in
+    match t.state with
+    | Open_channel (Out_chan oc) -> oc
+    | Closed -> Code_error.raise "Process.Io.out_channel: already closed" []
+    | Unopened | Opened_externally | Open_fd _ ->
+      let fd = open_fd t in
+      let oc = Fd.to_out_channel fd in
+      t.state <- Open_channel (Out_chan oc);
       oc
   ;;
 
   let release t =
-    match t.status with
-    | Closed -> ()
-    | Keep_open -> flush t
-    | Close_after_exec ->
-      t.status <- Closed;
-      if Lazy.is_val t.channel
-      then close_channel (Lazy.force t.channel)
-      else Fd.close (Lazy.force t.fd)
+    match t.ownership with
+    | Never_close -> flush t
+    | Process_owned | Caller_owned ->
+      let state = t.state in
+      (match state with
+       | Opened_externally | Closed -> t.state <- Closed
+       | Unopened ->
+         let fd = open_fd t in
+         t.state <- Closed;
+         Fd.close fd
+       | Open_fd fd ->
+         t.state <- Closed;
+         Fd.close fd
+       | Open_channel ch ->
+         t.state <- Closed;
+         close_channel ch)
   ;;
 
-  let multi_use t =
-    match t.status with
-    | Closed -> Code_error.raise "Process.Io.multi_use called on closed io" []
-    | Keep_open | Close_after_exec -> { t with status = Keep_open }
+  let release_for target t =
+    match target, t.ownership with
+    | (`Exec | `Runner), Process_owned -> release t
+    | (`Exec | `Runner), Never_close | `Exec, Caller_owned -> flush t
+    | `Runner, Caller_owned ->
+      (match t.state with
+       | Unopened -> t.state <- Opened_externally
+       | Open_channel _ -> flush t
+       | Opened_externally | Open_fd _ | Closed -> ())
   ;;
 
   let output_on_success (out : output t) =
@@ -1348,8 +1380,8 @@ let spawn
       ~timeout
       ~started_at
       ~queued;
-  Io.release stdout;
-  Io.release stderr;
+  Io.release_for `Exec stdout;
+  Io.release_for `Exec stderr;
   { started_at; pid; is_process_group_leader = Option.is_some setpgid; response_file }
 ;;
 
@@ -1386,9 +1418,10 @@ let runner_request
     let stderr =
       if same_file
       then (
-        match stderr_to.status with
+        match stderr_to.state with
         | Closed -> None
-        | Keep_open | Close_after_exec -> Some Process_runner.Stderr.Same_as_stdout)
+        | Unopened | Opened_externally | Open_fd _ | Open_channel _ ->
+          Some Process_runner.Stderr.Same_as_stdout)
       else
         Option.map (runner_stdio stderr_to) ~f:(fun stdio ->
           Process_runner.Stderr.Output stdio)
@@ -1625,8 +1658,8 @@ let run_internal
             with
             | None -> local ()
             | Some request ->
-              Io.release prepared_outputs.stdout;
-              Io.release prepared_outputs.stderr;
+              Io.release_for `Runner prepared_outputs.stdout;
+              Io.release_for `Runner prepared_outputs.stderr;
               let+ { Process_runner.started_at
                    ; process_info
                    ; termination_reason
@@ -1930,24 +1963,19 @@ let run_capture_line
         User_error.raise ?loc ~compound paragraphs)
 ;;
 
-let run_inherit_std_in_out =
-  let external_ ch =
-    let fd = Io.descr_of_channel ch in
-    { Io.kind = External; fd = lazy fd; channel = lazy ch; status = Keep_open }
-  in
-  fun ?dir ?env prog args ->
-    run_internal
-      ~job_slot:None
-      ?dir
-      ?env
-      ~display:Display.Quiet
-      ~stdout_to:(external_ (Out_chan stdout))
-      ~stderr_to:(external_ (Out_chan stderr))
-      ~stdin_from:(external_ (In_chan stdin))
-      ~setpgid:None
-      Return
-      prog
-      (Array.Immutable.of_list args)
-    >>| fst
-    >>| Failure_mode.exit_code_of_result
+let run_inherit_std_in_out ?dir ?env prog args =
+  run_internal
+    ~job_slot:None
+    ?dir
+    ?env
+    ~display:Display.Quiet
+    ~stdout_to:(Io.external_ (Out_chan stdout))
+    ~stderr_to:(Io.external_ (Out_chan stderr))
+    ~stdin_from:(Io.external_ (In_chan stdin))
+    ~setpgid:None
+    Return
+    prog
+    (Array.Immutable.of_list args)
+  >>| fst
+  >>| Failure_mode.exit_code_of_result
 ;;

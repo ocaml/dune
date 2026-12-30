@@ -427,7 +427,7 @@ module Produced = struct
     aux Path.Local.root contents
   ;;
 
-  let all_dirs_seq { contents; root = _ } =
+  let dir_contents_dirs_seq contents =
     let rec aux path { subdirs; files = _ } =
       Seq.concat
         (Filename.Array.Map.to_seq subdirs
@@ -437,6 +437,8 @@ module Produced = struct
     in
     aux Path.Local.root contents
   ;;
+
+  let all_dirs_seq { contents; root = _ } = dir_contents_dirs_seq contents
 
   (* All traversal functions in this module follow the same order:
      - top-level files are processed.

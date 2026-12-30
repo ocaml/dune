@@ -503,12 +503,13 @@ type target_kind =
       { targets :
           (* All targets of the rule which produced the directory target in question. *)
           Digest.t Targets.Produced.t
+      ; contents : Digest.t Targets.Produced.dir_contents
       }
 
 let target_kind_equal a b =
   match a, b with
   | File_target, File_target -> true
-  | Dir_target { targets = a }, Dir_target { targets = b } ->
+  | Dir_target { targets = a; contents = _ }, Dir_target { targets = b; contents = _ } ->
     Targets.Produced.equal a b ~equal:Digest.equal
   | File_target, Dir_target _ | Dir_target _, File_target -> false
 ;;
@@ -578,10 +579,10 @@ and build_file_digest path =
   | `Outside (External path) -> Fs_memo.file_digest_exn ~loc:current_rule_loc path
   | `Inside path -> Memo.exec (Lazy.force build_file_memo) path >>| fst
 
-and build_directory_targets path =
+and build_dir_target path =
   let+ (_ : Digest.t), kind = Memo.exec (Lazy.force build_file_memo) path in
   match kind with
-  | Dir_target { targets } -> targets
+  | Dir_target { targets; contents } -> targets, contents
   | File_target ->
     User_error.raise
       ~needs_stack_trace:true
@@ -590,6 +591,7 @@ and build_directory_targets path =
           (Path.to_string (Path.drop_optional_build_context (Path.build path)))
       ]
 
+and build_directory_targets path = build_dir_target path >>| fst
 and eval_pred file_selector = Memo.exec (Lazy.force eval_pred_memo) file_selector
 and execute_rule rule = Memo.exec (Lazy.force execute_rule_memo) rule
 
@@ -1115,7 +1117,7 @@ and build_file_impl path =
      | Some (Left digest) -> Memo.return (digest, File_target)
      | Some (Right contents) ->
        let digest = Targets.Produced.digest_dir_contents contents in
-       Memo.return (digest, Dir_target { targets })
+       Memo.return (digest, Dir_target { targets; contents })
      | None ->
        (* CR-someday amokhov: The most important reason we end up here is
           [No_such_file]. I think some of the outcomes above are impossible
@@ -1345,6 +1347,15 @@ let files_of ~dir =
          | None -> Filename.Array.Set.empty
        in
        Filename_set.create ~dir filenames)
+;;
+
+let directory_target_subdirs dir =
+  Load_rules.is_under_directory_target dir
+  >>= function
+  | false -> Memo.return None
+  | true ->
+    let+ _, contents = build_dir_target dir in
+    Some (Targets.Produced.dir_contents_dirs_seq contents |> List.of_seq)
 ;;
 
 let caused_by_cancellation (exn : Exn_with_backtrace.t) =

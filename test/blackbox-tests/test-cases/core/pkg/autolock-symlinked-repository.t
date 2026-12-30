@@ -11,9 +11,15 @@ Automatic locking with a local repository that contains a symlink.
   $ ls _build/_private/default/.lock/dune.lock | grep foo
   foo.1.pkg
 
-BUG: a version added behind the symlink is not noticed:
+A version added behind the symlink is noticed:
 
   $ cp -r foo-versions/foo.1 foo-versions/foo.2
   $ dune build @pkg-install
   $ ls _build/_private/default/.lock/dune.lock | grep foo
-  foo.1.pkg
+  foo.2.pkg
+
+A cycle of symlinks is not followed forever:
+
+  $ mkdir mock-opam-repository/.links
+  $ ln -s "$PWD/mock-opam-repository" mock-opam-repository/.links/cycle
+  $ dune build @pkg-install

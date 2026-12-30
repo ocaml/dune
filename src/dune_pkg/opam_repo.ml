@@ -146,7 +146,7 @@ let resolve_repositories ~available_repos ~repositories =
 let content_digest t =
   match t.source with
   | Git repo -> Rev_store.At_rev.rev repo |> Rev_store.Object.to_hex |> Dune_digest.string
-  | Path path -> Path_digest.digest_with_lstat path
+  | Path path -> Path_digest.digest path
 ;;
 
 let load_opam_package_from_dir ~(dir : Path.t) package =

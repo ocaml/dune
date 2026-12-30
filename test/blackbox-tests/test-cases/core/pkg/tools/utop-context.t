@@ -1,5 +1,6 @@
-`dune utop --context foo` locks the utop dev tool when the default context uses
-package management, whether foo uses it or not.
+The utop dev tool can only be used in the context its tool group inherits,
+the default context here. `dune utop --context foo` rejects it when foo uses
+package management, and uses the utop of foo otherwise.
 
   $ mkrepo
 
@@ -45,24 +46,23 @@ the [Clflags] the generated toplevel uses:
   $ touch lib/lib.ml
 
 The default context uses package management, foo does not.
-BUG: utop is locked even though foo does not use package management.
 
   $ dune pkg lock dune.lock > /dev/null 2>&1
-  $ dune utop --context foo lib
-  Solution for _build/.dev-tools.locks/utop:
-  - utop.0.0.1
-  utop dev tool
-
-foo uses package management, the default context does not.
-BUG: utop is not locked even though foo uses package management.
-
-  $ rm -r dune.lock _build
-  $ dune pkg lock foo.lock > /dev/null 2>&1
   $ dune utop --context foo lib
   File "_build/foo/lib", line 1, characters 0-0:
   Error: Library "utop" not found.
   -> required by _build/foo/lib/.utop/.utop.eobjs/byte/dune__exe__Utop.cmo
   -> required by _build/foo/lib/.utop/utop.bc
+  [1]
+
+foo uses package management, the default context does not.
+
+  $ rm -r dune.lock _build
+  $ dune pkg lock foo.lock > /dev/null 2>&1
+  $ dune utop --context foo lib
+  Error: The utop dev tool cannot be used in context "foo".
+  Its tool group "utop" inherits another context, and a dev tool can only be
+  used in the context its tool group inherits.
   [1]
 
 foo does not use package management, but the utop lock directory exists. The
@@ -73,8 +73,18 @@ default context uses it, foo does not:
   $ test -d _build/.dev-tools.locks && echo exists || echo absent
   absent
   $ dune utop --context foo lib
+  File "_build/foo/lib", line 1, characters 0-0:
+  Error: Library "utop" not found.
+  -> required by _build/foo/lib/.utop/.utop.eobjs/byte/dune__exe__Utop.cmo
+  -> required by _build/foo/lib/.utop/utop.bc
+  [1]
+  $ dune utop lib
   Solution for _build/.dev-tools.locks/utop:
   - utop.0.0.1
   utop dev tool
-  $ dune utop lib
-  utop dev tool
+  $ dune utop --context foo lib
+  File "_build/foo/lib", line 1, characters 0-0:
+  Error: Library "utop" not found.
+  -> required by _build/foo/lib/.utop/.utop.eobjs/byte/dune__exe__Utop.cmo
+  -> required by _build/foo/lib/.utop/utop.bc
+  [1]

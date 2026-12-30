@@ -39,6 +39,11 @@ val tool_of_executable_opt
 val tool_of_executable : string -> (Workspace.Tool_group.t * Package.Name.t) Memo.t
 
 val lock_dir_active : Context_name.t -> bool Memo.t
+
+(** [dev_tools_enabled ctx] is whether [ctx] uses dev tools: when dev tool
+    locking is enabled or when [ctx] uses package management. *)
+val dev_tools_enabled : Context_name.t -> bool Memo.t
+
 val get_path : Context_name.t -> Path.t option Memo.t
 val context : Build_context.t
 

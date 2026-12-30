@@ -1,7 +1,7 @@
-(* CR-soon Alizter: The program should exit. Destroying a loop closes the
-   sockets of its wakeup pipe with [close] instead of [closesocket], so Winsock
-   still lists their handles. At exit, [Unix] calls [WSACleanup], which operates
-   on whatever reused these handles, and blocks if it has a pending read. *)
+(* Destroying a loop must close the sockets of its wakeup pipe with
+   [closesocket], so that Winsock no longer lists their handles. Otherwise
+   [WSACleanup], which [Unix] calls at exit, operates on whatever reused these
+   handles, and blocks if it has a pending read. *)
 
 let child () =
   let pipes = List.init 50 (fun _ -> Unix.pipe ~cloexec:true ()) in

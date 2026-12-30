@@ -101,6 +101,26 @@ This output will appear in cram test diffs, making it easy to observe values.
 **Trace Inspection:** Use `dune trace cat | jq` to inspect build traces. See
 `doc/hacking.rst` for details on using jq with traces in cram tests.
 
+## Benchmarking & Profiling
+
+- **Use `--release` or `--profile=bench`:** Never benchmark with the default
+  `dev` profile—it passes `-opaque` and disables cross-module inlining,
+  producing much slower code. Build Dune with `--release` (e.g.
+  `./dune.exe build --release @install` and benchmark
+  `_build/install/default/bin/dune`) or `--profile=bench` (which also enables
+  the microbenchmark executables in `bench/micro/`).
+- **Instruction Counts:** Prefer deterministic instruction counts over noisy
+  wall-clock times when comparing changes—use `perf` (e.g. `perf stat`) on x86
+  and QEMU instruction counting on ARM.
+- **Allocation Profiler:** Dune has a built-in allocation profiler exposed as
+  the `alloc` trace category. Enable it with `DUNE_TRACE=+alloc` (optionally
+  configured via `DUNE_TRACE_ALLOC="rate=...,stack=...,top=..."`) and inspect
+  results with `dune trace cat | jq 'select(.cat == "alloc")'`.
+- **Benchmarks in `bench/`:** Microbenchmarks live in `bench/micro/` (`dune`,
+  `memo`, `thread_pool`, `digest`, `fiber`, `path`) and run with
+  `--profile=bench` via `./bench/micro/runner.sh <name>`. End-to-end and
+  synthetic benchmarks also live in `bench/` (see `doc/hacking.rst`).
+
 ## Code & Design Guidelines
 
 Refer to `doc/hacking.rst` for detailed style and design conventions, and to

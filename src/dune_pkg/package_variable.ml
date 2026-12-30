@@ -65,10 +65,10 @@ let of_macro_invocation ~loc ({ Pform.Macro_invocation.macro; _ } as macro_invoc
     let package_name, variable_name =
       Pform.Macro_invocation.Args.lsplit2_exn macro_invocation loc
     in
-    Ok
-      (package_scoped
-         (Package_variable_name.of_string variable_name)
-         (Package_name.of_string package_name))
+    let package_name =
+      Package_name.of_string_user_error (loc, package_name) |> User_error.ok_exn
+    in
+    Ok (package_scoped (Package_variable_name.of_string variable_name) package_name)
   | _ -> Error `Unexpected_macro
 ;;
 

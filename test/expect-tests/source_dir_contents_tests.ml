@@ -36,6 +36,8 @@ let%expect_test "mixed directory entries" =
       Path.mkdir_p (Path.relative dir "dir");
       Unix.symlink "a.ml" (Path.to_string (Path.relative dir "file-link"));
       Unix.symlink "dir" (Path.to_string (Path.relative dir "dir-link"));
+      Unix.symlink "a.ml" (Path.to_string (Path.relative dir "#file-link#"));
+      Unix.symlink "dir" (Path.to_string (Path.relative dir "#dir-link#"));
       Unix.symlink "missing" (Path.to_string (Path.relative dir "broken-link"));
       let path = Path.as_in_source_tree_exn dir in
       let contents =
@@ -48,5 +50,5 @@ let%expect_test "mixed directory entries" =
   [%expect
     {|
     files: a.ml, broken-link, file-link
-    dirs: .git, dir, dir-link |}]
+    dirs: #dir-link#, .git, dir, dir-link |}]
 ;;

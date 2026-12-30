@@ -6,7 +6,9 @@ Source directories whose names look like temporary files of editors.
   >   echo "(rule (alias runtest) (action (echo \"$dir\\n\")))" > "$dir/dune"
   > done
 
-BUG: Dune ignores 4913 and #fixtures#:
+Dune does not ignore them:
 
   $ dune runtest
+  #fixtures#
+  4913
   normal

@@ -29,18 +29,15 @@ module Version = struct
   ;;
 
   let compare a b = OpamVersionCompare.compare a b
+  let repr = Stdune.Repr.string
+  let to_dyn = Stdune.Repr.to_dyn repr
 
-  module Map = struct
-    include Map.Make (struct
-        type nonrec t = t
+  module Map = Stdune.Map.Make (struct
+      type nonrec t = t
 
-        let compare = compare
-      end)
-
-    let keys map = List.rev (fold (fun k _ acc -> k :: acc) map [])
-    let values map = List.rev (fold (fun _ v acc -> v :: acc) map [])
-    let of_list l = List.fold_left (fun map (k, v) -> add k v map) empty l
-  end
+      let compare a b = Stdune.Ordering.of_int (compare a b)
+      let to_dyn = to_dyn
+    end)
 end
 
 let name_of_opam_string x =
@@ -99,12 +96,19 @@ let compare nv1 nv2 =
 let equal nv1 nv2 = compare nv1 nv2 = 0
 let hash nv = Hashtbl.hash nv
 
-module Map = struct
-  include Map.Make (struct
-      type nonrec t = t
+let repr =
+  Stdune.Repr.record
+    "opam-package"
+    [ Stdune.Repr.field "name" Package_name.repr ~get:name
+    ; Stdune.Repr.field "version" Version.repr ~get:version
+    ]
+;;
 
-      let compare = compare
-    end)
+let to_dyn = Stdune.Repr.to_dyn repr
 
-  let values map = List.rev (fold (fun _ v acc -> v :: acc) map [])
-end
+module Map = Stdune.Map.Make (struct
+    type nonrec t = t
+
+    let compare a b = Stdune.Ordering.of_int (compare a b)
+    let to_dyn = to_dyn
+  end)

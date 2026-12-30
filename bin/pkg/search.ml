@@ -17,7 +17,7 @@ let packages_in_repo ~query repo =
     let open Fiber.O in
     let versions =
       Opam_repo.all_packages_versions_map [ repo ] name
-      |> OpamPackage.Version.Map.bindings
+      |> OpamPackage.Version.Map.to_list
       |> List.rev
     in
     let rec find_newest = function

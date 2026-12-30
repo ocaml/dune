@@ -221,7 +221,7 @@ let load_releases repo ~package_globs ~gaps =
     let+ result =
       Fiber.collect_errors (fun () ->
         Opam_repo.all_packages_versions_map [ repo ] name
-        |> OpamPackage.Version.Map.bindings
+        |> OpamPackage.Version.Map.to_list
         |> List.rev
         |> load_latest_non_avoid ~fallback:None)
     in

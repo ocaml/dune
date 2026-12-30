@@ -124,13 +124,7 @@ module Context = struct
           constraint_.name, Package_dependency.to_opam_filtered_formula constraint_)
       |> Package_name.Map.map ~f:OpamFormula.ands
     in
-    let module Opam_package_key = struct
-      include OpamPackage
-
-      let to_dyn = Opam_dyn.package
-    end
-    in
-    let platform_available_cache = Table.create (module Opam_package_key) 1 in
+    let platform_available_cache = Table.create (module OpamPackage) 1 in
     let expanded_packages = Table.create (module Package_name) 1 in
     let local_constraints =
       lazy
@@ -337,7 +331,7 @@ module Context = struct
   let repo_candidate t name =
     let versions =
       Opam_repo.all_packages_versions_map t.repos name
-      |> OpamPackage.Version.Map.filter (fun version _ ->
+      |> OpamPackage.Version.Map.filteri ~f:(fun version _ ->
         let package = OpamPackage.create name version in
         not (refuted_on_all_platforms t package))
     in
@@ -986,14 +980,14 @@ module Solver = struct
 
       let somewhere_var t package =
         let name = OpamPackage.name package in
-        match OpamPackage.Map.find_opt package t.somewhere_vars with
+        match OpamPackage.Map.find t.somewhere_vars package with
         | Some v -> v
         | None ->
           (* The user data attached to this SAT variable is opaque to the SAT
              engine — we use Dummy since the variable doesn't represent a real
              package selection. *)
           let v = Sat.add_variable t.sat Input.Dummy in
-          t.somewhere_vars <- OpamPackage.Map.add package v t.somewhere_vars;
+          t.somewhere_vars <- OpamPackage.Map.set t.somewhere_vars package v;
           Groups.add t.per_name name v;
           v
       ;;
@@ -1058,7 +1052,7 @@ module Solver = struct
               in
               (match version_selection with
                | Some (key, selection_var) when Input.Impl.avoid impl ->
-                 avoids := OpamPackage.Map.add key selection_var !avoids
+                 avoids := OpamPackage.Map.set !avoids key selection_var
                | Some _ | None -> ());
               match expand_deps with
               | `No_expand -> Fiber.return ()
@@ -2198,7 +2192,7 @@ let resolve_url (file_url : OpamFile.URL.t) =
 let resolve_opam_packages opam_packages_to_lock candidates_cache =
   let resolve_package name version =
     let entry : Context.candidates = Table.find_exn candidates_cache name in
-    OpamPackage.Version.Map.find version entry.resolved
+    OpamPackage.Version.Map.find_exn entry.resolved version
   in
   Fiber.parallel_map opam_packages_to_lock ~f:(fun opam_package ->
     let name = OpamPackage.name opam_package in
@@ -2333,8 +2327,8 @@ let solve_lock_dir
           in
           let* candidates_cache = Fiber.Cache.to_table context.candidates_cache in
           let resolve_package name version =
-            (Table.find_exn candidates_cache name).resolved
-            |> OpamPackage.Version.Map.find version
+            let entry : Context.candidates = Table.find_exn candidates_cache name in
+            OpamPackage.Version.Map.find_exn entry.resolved version
           in
           let* pkgs_by_name =
             let+ package_branches =

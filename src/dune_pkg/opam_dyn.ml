@@ -54,12 +54,3 @@ let filter_or_constraint
 
 let condition = formula (filter_or_constraint filter)
 let filtered_formula = formula (Dyn.pair package_name condition)
-
-let package_version package_version_ =
-  Dyn.string (OpamPackage.Version.to_string package_version_)
-;;
-
-let package (package_ : OpamPackage.t) =
-  Dyn.record
-    [ "name", package_name package_.name; "version", package_version package_.version ]
-;;

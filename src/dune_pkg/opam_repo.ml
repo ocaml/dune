@@ -265,9 +265,9 @@ let all_packages_versions_map ts opam_package_name =
   List.concat_map ts ~f:(fun t -> List.rev (all_package_versions t opam_package_name))
   |> List.fold_left ~init:OpamPackage.Version.Map.empty ~f:(fun acc key ->
     let version = OpamPackage.version (Key.opam_package key) in
-    if OpamPackage.Version.Map.mem version acc
+    if OpamPackage.Version.Map.mem acc version
     then acc
-    else OpamPackage.Version.Map.add version key acc)
+    else OpamPackage.Version.Map.set acc version key)
 ;;
 
 let load_keys keys =
@@ -297,7 +297,7 @@ let load_all_versions_by_keys ts =
   let+ resolved = OpamPackage.Version.Map.values ts |> load_keys in
   List.rev_map resolved ~f:(fun (opam_package, resolved_package) ->
     OpamPackage.version opam_package, resolved_package)
-  |> OpamPackage.Version.Map.of_list
+  |> OpamPackage.Version.Map.of_list_exn
 ;;
 
 let load_all_versions ts opam_package_name =

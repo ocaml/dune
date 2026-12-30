@@ -103,7 +103,7 @@ let better_candidate
       |> List.exists ~f:(fun (name', _) -> Package_name.equal pkg_name name'))
   in
   let all_versions = Opam_repo.all_packages_versions_map repos pkg_name in
-  match OpamPackage.Version.Map.max_binding_opt all_versions with
+  match OpamPackage.Version.Map.max_binding all_versions with
   | None -> Package_not_found pkg.info.name
   | Some (version, _key) ->
     (match

@@ -14,13 +14,7 @@
 module Version : sig
   type t
 
-  module Map : sig
-    include Map.S with type key = t
-
-    val keys : 'a t -> key list
-    val values : 'a t -> 'a list
-    val of_list : (key * 'a) list -> 'a t
-  end
+  module Map : Stdune.Map.S with type key = t
 
   val compare : t -> t -> int
   val to_string : t -> string
@@ -44,9 +38,6 @@ val create : Dune_lang.Package_name.t -> Version.t -> t
 val compare : t -> t -> int
 val equal : t -> t -> bool
 val hash : t -> int
+val to_dyn : t -> Dyn.t
 
-module Map : sig
-  include Map.S with type key = t
-
-  val values : 'a t -> 'a list
-end
+module Map : Stdune.Map.S with type key = t

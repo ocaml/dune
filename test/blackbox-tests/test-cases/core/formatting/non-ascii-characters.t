@@ -34,3 +34,12 @@ Utf8 characters are handled for now, this is also related to the issue #9728
   (echo "\192")
   $ bash -c "printf '(echo \"%b\")' '\xf0'"| dune format-dune-file
   (echo "\240")
+
+ASCII control characters must remain decimal-escaped rather than being emitted
+as raw bytes (which also triggered an out-of-bounds read/write in
+Escape.escape_to for 1-byte valid UTF-8 control characters):
+
+  $ dune format-dune-file <<'EOF' | LC_ALL=C tr '\000\001\177' 'XYZ'
+  > (echo "\000\001\127" "\"\000%{x}")
+  > EOF
+  (echo "XYZ" "\"X%{x}")

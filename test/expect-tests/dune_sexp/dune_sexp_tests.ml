@@ -229,6 +229,21 @@ let%expect_test "escaped - non-ascii bytes are octal-escaped" =
     |}]
 ;;
 
+let%expect_test "template to_string escapes trailing ASCII control bytes" =
+  let tmpl =
+    { Dune_sexp.Template.quoted = true
+    ; loc = Loc.none
+    ; parts =
+        [ Text "\"\x00"
+        ; Pform { loc = Loc.none; name = "x"; payload = None }
+        ; Text "\x01\x7f"
+        ]
+    }
+  in
+  Printf.printf "%S\n" (Dune_sexp.Template.to_string tmpl);
+  [%expect {| "\"\\\"\000%{x}\001\127\"" |}]
+;;
+
 let%expect_test "escaped - valid utf8 passes through" =
   (* 2-byte: é *)
   print_escaped "\xc3\xa9";

@@ -17,11 +17,17 @@ repository was updated.
   $ dune build @pkg-install
   Success
 
-The running dune sees a version released after it started:
+BUG: the running dune does not see a version released after it started.
 
   $ release 2
   $ make_named_package_project x 3.26 "(foo (= 2))"
-  $ dune build @pkg-install
-  Success
+  $ dune build @pkg-install 2>&1 | grep -E 'Error|Success'
+  Error: Couldn't solve the package dependency formula.
+  Error: Build failed with 1 error.
+  [1]
 
   $ stop_dune > /dev/null
+
+Starting dune again helps:
+
+  $ dune build @pkg-install

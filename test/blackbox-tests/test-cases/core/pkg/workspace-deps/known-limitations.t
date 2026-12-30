@@ -152,7 +152,13 @@ Findlib lookup:
   > let () = Printf.printf "%d\n" Alt_lib.v
   > EOF
   $ dune build app/app.bc 2>&1 | censor
-  
+  File "app/dune", line 1, characters 47-54:
+  1 | (executable (name app) (modes byte) (libraries alt_lib))
+                                                     ^^^^^^^
+  Error: Library "alt_lib" not found.
+  -> required by _build/default/app/.app.eobjs/byte/dune__exe__App.cmo
+  -> required by _build/default/app/app.bc
+  [1]
   $ cd ..
 
 4. Undeclared workspace-to-workspace dependency combined with a `:with-test`

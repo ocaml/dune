@@ -53,6 +53,8 @@ val package_closure : Context_name.t -> Package.Name.t -> Package.Name.t list Me
 
 (** Whether a package is locked and its closure contains [owner], the
     requester's package, or any workspace package when [owner] is [None].
+    Library lookup does not scan such a package for libraries not named after
+    it: scanning builds the package, and that build would need the workspace.
     Can raise the package universe's "dependencies of local package ...
     could not be satisfied" error, and errors for dependencies that are not
     enabled on the platform or are excluded by [--only-packages]. *)

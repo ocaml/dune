@@ -594,16 +594,25 @@ module DB = struct
         `Native public
     in
     let candidate_names () = Pkg_rules.locked_package_names context in
+    (* A library named after its locked package is always looked up by name.
+       The scan for other names skips opaque packages whose dependency closure
+       reaches the requester's package or, for code in no package, any
+       workspace package: scanning builds the package, and that build would
+       need the workspace. *)
     let opaque names =
       Memo.List.filter names ~f:(fun name ->
         eligible_opaque name
         >>= function
         | false -> Memo.return false
         | true ->
-          Pkg_rules.find_locked context name
-          >>| (function
-           | Opaque _ -> true
-           | Native _ | Not_locked -> false))
+          Pkg_rules.reaches_workspace context name ~owner
+          >>= (function
+           | true -> Memo.return false
+           | false ->
+             Pkg_rules.find_locked context name
+             >>| (function
+              | Opaque _ -> true
+              | Native _ | Not_locked -> false)))
     in
     let search name packages =
       Memo.parallel_map packages ~f:(fun package ->

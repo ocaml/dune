@@ -1,6 +1,6 @@
 (executable
  (name update_version)
- (libraries stdune dune_rpc re))
+ (libraries stdune))
 
 (enabled_if
  (= %{profile} dev)

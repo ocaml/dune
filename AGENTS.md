@@ -14,8 +14,8 @@ with the Dune codebase.
 
 - Unless otherwise stated, prefer to create commits for every logical change
   that you make. When in a `jj` repo, detected by the presence of `.jj/`, use
-  the `jj` tool create commits. Commits should come with a brief description of
-  the change.
+  `jj` to create commits. Commits should come with a brief description of the
+  change.
 
 - In a `jj` repo, orient yourself using `$ jj show` and `$ jj log`. Are you
   working off the right commit? Is it correct to modify the current commit?
@@ -26,10 +26,9 @@ with the Dune codebase.
   test suite still passes; the fix commit then updates the expected output to
   the fixed behavior.
 
-- Before writing large changes, try to estimate the scope of the change you
-  intend to make. Attempt to understand how  will the change interact with
-  other features, what will be the testing strategy to make sure the test is
-  correctly implemented.
+- Before writing large changes, estimate the scope of the change, understand
+  how it will interact with other features, and plan a testing strategy to
+  verify it.
 
 - Push back against user requirements before working on large changes. Ask for
   clarifying questions.
@@ -133,10 +132,11 @@ Refer to `doc/hacking.rst` for detailed style and design conventions, and to
 
 ## Hard Constraints
 
-- NEVER create files unless absolutely necessary.
 - NEVER proactively create documentation files (`*.md`) or README files.
-- NEVER run `dune clean`.
-- NEVER use the `--force` argument.
-- NEVER run dune in parallel.
-- NEVER delete the dune lock file.
-- ALWAYS prefer editing existing files over creating new ones.
+- NEVER run `./dune.exe clean` or `make clean`.
+- NEVER pass `--force` to `./dune.exe` (or destructive `--force` flags to
+  `git`/`jj`).
+- NEVER run multiple `./dune.exe` invocations in parallel in the same
+  workspace.
+- NEVER delete `_build/.lock` (wait for any running dune invocation to finish
+  instead).

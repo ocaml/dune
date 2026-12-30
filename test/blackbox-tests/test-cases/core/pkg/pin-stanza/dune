@@ -5,3 +5,22 @@
 (cram
  (applies_to sibling-pins.t)
  (deps %{bin:awk}))
+
+(cram
+ (applies_to
+  git-source.t
+  ignored-dirs.t
+  mixed-opam-dune.t
+  multiple-packages.t
+  no-package.t
+  opam-only.t
+  overriding.t
+  pin-depends-multiple.t
+  pin-depends.t
+  pin-depopts.t
+  pin-dune.t
+  recursive.t
+  unknown-dune-version.t
+  update-non-dune-local-pin.t
+  workspace.t)
+ (alias runtest-windows))

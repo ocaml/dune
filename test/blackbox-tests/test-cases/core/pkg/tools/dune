@@ -1,7 +1,9 @@
 (cram
  (applies_to
+  tool-group-failed-install.t
   tool-group-inherit.t
   tool-group-invalid-name.t
+  tool-group-lockdir-loads.t
   tool-group-stanza-errors.t
   tool-group-stanza.t)
  (alias runtest-windows))

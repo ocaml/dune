@@ -1,0 +1,12 @@
+(cram
+ (applies_to
+  depopts-added-to-deps-when-available.t
+  depopts-optional.t
+  depopts-with-conflicting-constraints.t
+  depopts-with-constraints.t
+  depopts.t
+  multiple-depopts-gh11058.t
+  opam-package-with-depopts.t
+  pinned-project-depopts-gh11698.t
+  workspace-select.t)
+ (alias runtest-windows))

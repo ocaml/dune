@@ -11,10 +11,10 @@ and linker of Visual Studio.
   $ chmod +x toolchain/assembler
   $ make_lockpkg toolchain <<EOF
   > (version 0.0.1)
-  > (source (copy $(native_pwd)/toolchain))
+  > (source (copy $PWD/toolchain))
   > (install (run sh -c "mkdir -p \$1 && cp assembler \$1/internal" install %{bin}))
   > (exported_env
-  >  (+= PATH $(native_pwd)/toolchain)
+  >  (+= PATH $PWD/toolchain)
   >  (= TOOLCHAIN_INCLUDE include))
   > EOF
   $ cat > find.sh <<'EOF'

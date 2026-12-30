@@ -20,3 +20,7 @@
 (enabled_if
  (= %{profile} dev)
  (plugin.dune_rules check-sh))
+
+(cram
+ (applies_to ocamlformat-solving-fails.t)
+ (alias runtest-windows))

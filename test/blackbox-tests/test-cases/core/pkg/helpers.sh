@@ -9,25 +9,23 @@ export DUNE_CONFIG__SYS_OCAML_VERSION=5.4.0+fake
 
 dune="dune"
 
+# Dune is a native program on Windows: it does not understand the paths of
+# Cygwin and MSYS2.
+if [ "${OS:-}" = Windows_NT ]; then
+  pwd() { cygpath -m "$(builtin pwd)"; }
+  cd() { builtin cd "$@" && PWD=$(pwd); }
+  PWD=$(pwd)
+fi
+
 pkg_root="_build/_private/default/.pkg"
 
 default_lock_dir="dune.lock"
 source_lock_dir="${default_lock_dir}"
 mock_packages="mock-opam-repository/packages"
 
-# The current directory, as Dune understands it. It doesn't understand the paths
-# of Cygwin and MSYS2.
-native_pwd() {
-  if [ "${OS:-}" = Windows_NT ]; then
-    cygpath -m "$PWD"
-  else
-    echo "$PWD"
-  fi
-}
-
 # this needs to be a function, because it might be called from a subdir
 default_repo_path() {
-  echo "file://$(native_pwd)/mock-opam-repository"
+  echo "file://$PWD/mock-opam-repository"
 }
 
 # Prints the directory containing the package target and source dirs within the
@@ -607,7 +605,8 @@ dune_pkg_lock_normalized() {
     if [ "${DUNE_CONFIG__PORTABLE_LOCK_DIR:-}" = "disabled" ]; then
       cp "${out}" "${processed}"
     else
-        awk '/Solution/{printf"%s:\n",$0;f=0};f{print};/Dependencies.*:/{f=1}' "${out}" \
+        tr -d '\r' < "${out}" \
+        | awk '/Solution/{printf"%s:\n",$0;f=0};f{print};/Dependencies.*:/{f=1}' \
         | dune_cmd subst '\(none\)' '(no dependencies to lock)' \
         > "${processed}"
     fi

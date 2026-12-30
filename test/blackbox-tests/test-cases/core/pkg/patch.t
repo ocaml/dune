@@ -46,9 +46,11 @@ Ed-format patches are not supported and should give a clear error:
   > EOF
 
   $ build_pkg ed-test
+  File "dune.lock/ed-test.pkg", line 5, characters 9-18:
+  5 |   (patch foo.patch)
+               ^^^^^^^^^
   Error: Could not parse the patch file. Only unified diff format is supported.
   Context diffs and ed commands are not supported.
-  -> required by _build/default/.pkg/ed-test/_install
   [1]
 
 Demonstrate that the original source shouldn't be modified:
@@ -80,8 +82,10 @@ what has failed but not why and how to fix it (stop patching an opam file
 without sources).
 
   $ build_pkg no-source
+  File "dune.lock/no-source.pkg", line 4, characters 9-18:
+  4 |   (patch foo.patch)
+               ^^^^^^^^^
   Error: Cannot edit file "foo.ml": file does not exist
-  -> required by _build/default/.pkg/no-source/_install
   [1]
 
 Errors from the part of a recipe that runs after its leading patches, which
@@ -276,6 +280,8 @@ the first leading patch, although the patch that failed is the second one:
   > +THREE
   > EOF
   $ build_pkg chain
+  File "dune.lock/chain.pkg", line 5, characters 9-20:
+  5 |   (patch first.patch)
+               ^^^^^^^^^^^
   Error: Patch could not be applied to "a": hunk does not match file contents
-  -> required by _build/default/.pkg/chain/_install
   [1]

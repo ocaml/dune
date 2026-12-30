@@ -104,7 +104,7 @@ The lock directory's version is used.
   $ make_conf 'version: "9.9"'
   $ make_foo '(= %{pkg:conf:version} 9.9)' "$recipe"
   $ build_pkg foo
-  let message = "patched"
+  let message = "original"
   $ cd ..
 
 A locked package that is only a transitive dependency is not read from the

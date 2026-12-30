@@ -1584,6 +1584,35 @@ let layout_env { Layout.context; root; dependencies } =
 
 module Package_action = Dune_lang.Action
 
+let resolve_package_variable candidates candidate { Package_variable.scope; name } =
+  let default ~present =
+    match default_package_variable ~present ~recipe:false name with
+    | Some value -> Ok [ value ]
+    | None -> Error (if present then `Unavailable else `Undefined_pkg_var name)
+  in
+  let self = Candidate.name candidate in
+  let package =
+    match scope with
+    | Self -> self
+    | Package package -> package
+  in
+  match Package.Name.Map.find candidates package with
+  | None ->
+    let+ packages = Dune_load.packages () in
+    if Package.Name.Map.mem packages package
+    then Error `Unavailable
+    else default ~present:false
+  | Some { Candidate.lock_pkg = { info; _ }; _ }
+    when Package.Name.equal package self
+         || Package.Name.Set.mem (Candidate.dependencies candidate) package ->
+    let variables = Pkg_info.variables info in
+    Memo.return
+      (match Package_variable_name.Map.find variables name with
+       | Some value -> Ok (Variable.dune_value value)
+       | None -> default ~present:true)
+  | Some _ -> Memo.return (Error `Unavailable)
+;;
+
 let rec action_contains_source_transformation = function
   | Package_action.Patch _ | Substitute _ -> true
   | Progn actions | Concurrent actions | Pipe (_, actions) ->
@@ -1598,6 +1627,78 @@ let rec action_contains_source_transformation = function
   | Withenv (_, action)
   | When (_, action) -> action_contains_source_transformation action
   | _ -> false
+;;
+
+(* Each action is paired with the environment updates in its scope, innermost
+   first, so that it can be run outside of its [progn]. *)
+let rec flatten_progn envs = function
+  | Package_action.Progn actions -> List.concat_map actions ~f:(flatten_progn envs)
+  | Withenv (env, action) -> flatten_progn (env :: envs) action
+  | action -> [ envs, action ]
+;;
+
+let in_scope (envs, action) =
+  List.fold_left envs ~init:action ~f:(fun action env ->
+    Package_action.Withenv (env, action))
+;;
+
+let expand_condition_pform candidates (candidate : Candidate.t) ~source = function
+  | Pform.Var (Pkg ((Switch | User | Group | Os _ | Arch | Sys_ocaml_version) as var)) ->
+    let paths = Paths.map_path candidate.paths ~f:Path.build in
+    Action_expander.Expander.expand_pkg paths var >>| Result.ok
+  | Var (Pkg Jobs) ->
+    Memo.return (Ok [ Value.String (Int.to_string !Clflags.concurrency) ])
+  | Macro invocation ->
+    let loc = Dune_sexp.Template.Pform.loc source in
+    (match Package_variable.of_macro_invocation ~loc invocation with
+     | Ok variable -> resolve_package_variable candidates candidate variable
+     | Error `Unexpected_macro -> Memo.return (Error `Unavailable))
+  | _ -> Memo.return (Error `Unavailable)
+;;
+
+let eval_source_condition candidates candidate condition =
+  Slang_expand.eval_blang_if_available
+    condition
+    ~dir:(Path.build (Candidate.artifact_root candidate))
+    ~f:(fun sw ->
+      String_expander.Memo.expand_result_deferred_concat
+        sw
+        ~mode:Many
+        ~f:(expand_condition_pform candidates candidate))
+;;
+
+(* The patches a recipe applies before doing anything else, and the recipe
+   left to run after them. Substitutions read package variables while they run,
+   so a recipe containing one is left to its opaque build. *)
+let leading_patches candidates candidate = function
+  | (None | Some Build_command.Dune) as build -> Memo.return ([], build, true)
+  | Some (Action action) ->
+    let rec loop patches actions =
+      let stop () =
+        let actions = List.map actions ~f:in_scope in
+        Memo.return
+          ( List.rev patches
+          , Some (Build_command.Action (Progn actions))
+          , not (List.exists actions ~f:action_contains_source_transformation) )
+      in
+      match actions with
+      | (_, Package_action.Patch path) :: rest ->
+        (match String_with_vars.text_only path with
+         | Some patch ->
+           let loc = String_with_vars.loc path in
+           loop ((loc, Path.Local.parse_string_exn ~loc patch) :: patches) rest
+         | None -> stop ())
+      | (envs, Package_action.When (condition, action)) :: rest
+        when action_contains_source_transformation action ->
+        let condition = Slang.Blang.remove_locs condition |> Slang.simplify_blang in
+        eval_source_condition candidates candidate condition
+        >>= (function
+         | None -> stop ()
+         | Some true -> loop patches (flatten_progn envs action @ rest)
+         | Some false -> loop patches rest)
+      | _ -> stop ()
+    in
+    loop [] (flatten_progn [] action)
 ;;
 
 let prepared_source context name =
@@ -1623,7 +1724,9 @@ let exec_dir context dir =
 module Preparation = struct
   type t =
     { backing : Backing.t
-    ; native : bool (** False if the recipe transforms the source. *)
+    ; patches : (Loc.t * Path.Local.t) list
+    ; build : Build_command.t option (** Recipe after applying [patches]. *)
+    ; native : bool (** False if [build] still transforms the source. *)
     }
 end
 
@@ -1638,19 +1741,16 @@ let preparation =
          | None -> Memo.return None
          | Some candidate ->
            let { Candidate.lock_pkg; build; _ } = candidate in
-           let native =
-             match build with
-             | None | Some Build_command.Dune -> true
-             | Some (Action action) -> not (action_contains_source_transformation action)
-           in
+           let* patches, rest, native = leading_patches candidates candidate build in
            let* { Source_input.files; directories } = lock_dir_files candidate in
            if
              List.is_non_empty files
              || List.length directories > 1
              || List.is_non_empty lock_pkg.info.extra_sources
+             || List.is_non_empty patches
            then (
              let backing = Backing.Build (prepared_source context name) in
-             Memo.return (Some { Preparation.backing; native }))
+             Memo.return (Some { Preparation.backing; patches; build = rest; native }))
            else
              let* root = Candidate.fetched_source_root candidate in
              (match root with
@@ -1659,7 +1759,7 @@ let preparation =
                 let+ input = listing ~loc:(Candidate.source_loc candidate) dir in
                 if List.is_empty input.files
                 then None
-                else Some { Preparation.backing = dir; native }))
+                else Some { Preparation.backing = dir; patches; build; native }))
   in
   fun context name -> Memo.exec memo (context, name)
 ;;
@@ -2461,7 +2561,7 @@ let candidate_source_input candidate =
   files @ Source_input.files_at lock_files lock_root @ extra_sources, directories
 ;;
 
-let prepared_source_rule input ~target =
+let prepared_source_rule input ~target ~patches =
   let build =
     let open Action_builder.O in
     let* files, directories = Action_builder.of_memo input in
@@ -2478,11 +2578,21 @@ let prepared_source_rule input ~target =
              ; Copy_source.action (src, dst)
              ]))
     in
-    Action.Full.make copies ~sandbox:Sandbox_config.needs_sandboxing
+    let patches =
+      List.map patches ~f:(fun (_loc, patch) ->
+        Dune_patch.action ~patch:(Path.build (Path.Build.append_local target patch))
+        |> Action.chdir target)
+    in
+    Action.progn (copies :: patches)
+    |> Action.Full.make ~sandbox:Sandbox_config.needs_sandboxing
   in
   Action_builder.with_no_targets build
   |> Action_builder.With_targets.add_directories ~directory_targets:[ target ]
-  |> rule ~loc:Loc.none
+  |> rule
+       ~loc:
+         (match patches with
+          | (loc, _) :: _ -> loc
+          | [] -> Loc.none)
 ;;
 
 module Gen_rules = Build_config.Gen_rules
@@ -2561,7 +2671,9 @@ let gen_dev_tool_rule tool name =
       match files with
       | [] -> Memo.return (Action_builder.return ())
       | _ :: _ ->
-        let+ () = prepared_source_rule (Memo.return input) ~target:source_dir in
+        let+ () =
+          prepared_source_rule (Memo.return input) ~target:source_dir ~patches:[]
+        in
         Action_builder.path (Path.build source_dir)
     in
     let inputs =
@@ -2591,12 +2703,12 @@ let setup_rules ~components ~dir ctx =
     let+ candidate = find_candidate ctx name
     and+ preparation = preparation ctx name in
     (match candidate, preparation with
-     | Some candidate, Some _ ->
+     | Some candidate, Some { patches; _ } ->
        let target = prepared_source ctx name in
        let input = candidate_source_input candidate in
        Gen_rules.make
          ~directory_targets:(Path.Build.Map.singleton target Loc.none)
-         (Rules.collect_unit (fun () -> prepared_source_rule input ~target))
+         (Rules.collect_unit (fun () -> prepared_source_rule input ~target ~patches))
      | _ -> Gen_rules.no_rules)
   | true, [ ".dev-tool"; name; package ] ->
     let* names = Lock_dir.tool_names () in
@@ -3156,22 +3268,25 @@ let gen_mounted_rule context candidate =
     candidate
   in
   let* preparation = preparation context name in
-  let source =
+  let source, build =
     match preparation with
-    | None -> Action_builder.return ()
-    | Some { backing; _ } ->
-      let open Action_builder.O in
-      let* { Source_input.files; directories } =
-        Action_builder.of_memo (listing ~loc:(Candidate.source_loc candidate) backing)
+    | None -> Action_builder.return (), build
+    | Some { backing; build; _ } ->
+      let source =
+        let open Action_builder.O in
+        let* { Source_input.files; directories } =
+          Action_builder.of_memo (listing ~loc:(Candidate.source_loc candidate) backing)
+        in
+        let mounted =
+          Path.Set.of_list_map ~f:(fun local ->
+            Path.build (Path.Build.append_local source_dir local))
+        in
+        Dep.Set.of_source_files
+          ~files:(mounted files)
+          ~empty_directories:(mounted directories)
+        |> Action_builder.deps
       in
-      let mounted =
-        Path.Set.of_list_map ~f:(fun local ->
-          Path.build (Path.Build.append_local source_dir local))
-      in
-      Dep.Set.of_source_files
-        ~files:(mounted files)
-        ~empty_directories:(mounted directories)
-      |> Action_builder.deps
+      source, build
   in
   let inputs =
     let open Action_builder.O in

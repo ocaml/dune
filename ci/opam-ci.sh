@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: ci/opam-ci.sh prepare
 #        ci/opam-ci.sh cache-key COMPILER
-#        ci/opam-ci.sh setup VERSION
+#        ci/opam-ci.sh setup
 #        ci/opam-ci.sh deps
 #        ci/opam-ci.sh test
 #
@@ -14,8 +14,8 @@
 #            MSVC port if it is set.
 #   cache-key  Name the cache of the dependencies at this commit.
 #   setup    After setup-ocaml: install the dependencies dune needs to build
-#            itself, pinning the repository at VERSION, and set up the macOS
-#            runner.
+#            itself, pinning the repository at the version that
+#            ci/dune-version.sh gives, and set up the macOS runner.
 #   deps     Install the test dependencies, if RUN_TESTS is true.
 #   test     Run the test suite, if RUN_TESTS is true.
 #
@@ -89,9 +89,10 @@ case ${1:-} in
 
   setup)
     enable_dune_cache
-    version=${2:?Usage: ci/opam-ci.sh setup VERSION}
+    # The packages of the repository depend on the version of Dune in
+    # development, which opam must take the pin for.
+    opam pin -n . --with-version="$(bash ci/dune-version.sh)"
     # Install ocamlfind-secondary and ocaml-secondary-compiler, if needed
-    opam pin -n . --with-version="$version"
     opam install dune --deps-only
     if [ "$os" = macOS ]; then
       brew install coreutils pkg-config file
@@ -161,7 +162,7 @@ case ${1:-} in
     ;;
 
   *)
-    echo "Usage: ci/opam-ci.sh prepare|cache-key COMPILER|setup VERSION|deps|test" >&2
+    echo "Usage: ci/opam-ci.sh prepare|cache-key COMPILER|setup|deps|test" >&2
     exit 2
     ;;
 esac

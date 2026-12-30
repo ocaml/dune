@@ -248,7 +248,7 @@ jobs:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
 
       - name: Set up opam
-        run: bash ci/opam-ci.sh setup %%VERSION%%
+        run: bash ci/opam-ci.sh setup
 
       # dune doesn't have any additional dependencies so we can build it right
       # away this makes it possible to see build errors as soon as possible

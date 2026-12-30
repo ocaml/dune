@@ -137,10 +137,10 @@ let build_archive ~sctx ~mode ~obj_dir ~lib ~top_sorted_modules ~modules =
     in
     let cm = List.map instances ~f:(fun { target; _ } -> Path.build target) in
     let object_files =
-      List.filter_map instances ~f:(fun { o_target; _ } ->
-        Option.map o_target ~f:Path.build)
+      Dep.Set.of_list_filter_map instances ~f:(fun { o_target; _ } ->
+        Option.map o_target ~f:(fun p -> Dep.file (Path.build p)))
     in
-    Command.Args.S [ Deps cm; Hidden_deps (Dep.Set.of_files object_files) ]
+    Command.Args.S [ Deps cm; Hidden_deps object_files ]
   in
   add_ocaml_rule
     ~sctx

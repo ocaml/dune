@@ -35,19 +35,13 @@ let find_or_add t key ~f =
 
 let to_table t =
   let* () = return () in
-  let+ values_by_key =
-    Table.foldi t.table ~init:[] ~f:(fun key ivar acc -> (key, ivar) :: acc)
-    |> map_reduce
-         ~empty:Appendable_list.empty
-         ~combine:Appendable_list.( @ )
-         ~f:(fun (key, ivar) ->
-           let+ value_result = Ivar.read ivar in
-           match value_result with
-           | Ok value -> Appendable_list.singleton (key, value)
-           | Error _ -> Appendable_list.empty)
-    >>| Appendable_list.to_list
+  let table = Table.create t.key_module (Table.length t.table) in
+  let+ () =
+    parallel_iter (Table.to_list t.table) ~f:(fun (key, ivar) ->
+      let+ value_result = Ivar.read ivar in
+      match value_result with
+      | Ok value -> Table.add_exn table key value
+      | Error _ -> ())
   in
-  let table = Table.create t.key_module 1 in
-  List.iter values_by_key ~f:(fun (key, value) -> Table.add_exn table key value);
   table
 ;;

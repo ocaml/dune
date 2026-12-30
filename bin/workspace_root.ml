@@ -68,7 +68,7 @@ let find from =
       candidate
     | files ->
       let files =
-        Array.to_list files |> List.map ~f:Filename.of_string_exn |> Filename.Set.of_list
+        Array.to_list_map files ~f:Filename.of_string_exn |> Filename.Set.of_list
       in
       let candidate =
         let candidate_priority =
@@ -115,8 +115,7 @@ let create ~from ~default_is_cwd ~specified_by_user () =
       { kind
       ; dir
       ; to_cwd
-      ; reach_from_root_prefix =
-          String.concat ~sep:"" (List.map to_cwd ~f:(sprintf "%s/"))
+      ; reach_from_root_prefix = String.concat_map to_cwd ~sep:"" ~f:(sprintf "%s/")
       }
 ;;
 

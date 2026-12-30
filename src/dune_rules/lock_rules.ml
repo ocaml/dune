@@ -101,10 +101,7 @@ module Spec = struct
                Sexp.Atom (Dune_lang.Package_name.to_string pkg_name))) )
       ; ( "pins"
         , List
-            (Dune_lang.Package_name.Map.to_list pins
-             |> List.sort ~compare:(fun (a, _) (b, _) ->
-               Dune_lang.Package_name.compare a b)
-             |> List.map ~f:(fun (pkg_name, resolved_pkg) ->
+            (Dune_lang.Package_name.Map.to_list_map pins ~f:(fun pkg_name resolved_pkg ->
                let name = Dune_lang.Package_name.to_string pkg_name in
                let digest =
                  Resolved_package.digest resolved_pkg |> Dune_digest.to_string
@@ -235,9 +232,9 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
                 |> Option.value ~default
               in
               let available_repos =
-                List.map workspace.repos ~f:(fun repo ->
-                  Pkg_workspace.Repository.name repo, repo)
-                |> Pkg_workspace.Repository.Name.Map.of_list_exn
+                Pkg_workspace.Repository.Name.Map.of_list_map_exn
+                  workspace.repos
+                  ~f:(fun repo -> Pkg_workspace.Repository.name repo, repo)
               in
               Opam_repo.resolve_repositories ~available_repos ~repositories
               |> Memo.of_non_reproducible_fiber))

@@ -48,7 +48,7 @@ rule block = parse
   | "  >"
     { after_comment_line (loc lexbuf) [ "  >" ] lexbuf }
   | "  " [^'\n']*
-    { after_output_line (loc lexbuf) lexbuf }
+    { after_output_line lexbuf }
   | ' ' ((nonspace not_nl*) as rest)
     { after_comment_line (loc lexbuf) [ " " ^ rest ] lexbuf }
   | ' ' '\n'
@@ -70,9 +70,9 @@ and after_comment_line loc content = parse
   | '\n' { Lexing.new_line lexbuf; comment loc content lexbuf }
   | eof  { comment loc content lexbuf }
 
-and after_output_line loc = parse
-  | '\n' { Lexing.new_line lexbuf; output loc [] lexbuf }
-  | eof  { output loc [] lexbuf }
+and after_output_line = parse
+  | '\n' { Lexing.new_line lexbuf; output None lexbuf }
+  | eof  { None }
 
 and eol_then_command_or_finish loc str = parse
   | '\n' { Lexing.new_line lexbuf; Some (command_cont loc [ str ] lexbuf) }
@@ -101,35 +101,44 @@ and after_comment_line_in_comment loc str acc = parse
   | '\n' { Lexing.new_line lexbuf; comment loc (str :: acc) lexbuf }
   | eof  { comment loc (str :: acc) lexbuf }
 
-and output loc maybe_comment = parse
+and output maybe_comment = parse
   | eof
-    { let loc = Loc.set_stop loc (Lexing.lexeme_start_p lexbuf) in
-      create_comment_from_acc loc maybe_comment }
+    { match maybe_comment with
+      | None -> None
+      | Some (loc, acc) -> create_comment_from_acc loc acc }
   | "  $ " ([^'\n']* as str)
     { eol_then_command_or_finish (loc_of_dollar lexbuf) str lexbuf }
   | ' ' ((nonspace not_nl*) as rest)
-    { after_comment_line_in_output loc ((" " ^ rest) :: maybe_comment) lexbuf }
+    { let loc, acc =
+        match maybe_comment with
+        | None -> loc lexbuf, [ " " ^ rest ]
+        | Some (l, acc) ->
+          Loc.set_stop l (Lexing.lexeme_end_p lexbuf), (" " ^ rest) :: acc
+      in
+      after_comment_line_in_output loc acc lexbuf }
   | ' ' '\n'
-    { Lexing.new_line lexbuf;
-      output loc (" " :: maybe_comment) lexbuf }
+    { let stop = pos_before_newline lexbuf in
+      let maybe_comment =
+        match maybe_comment with
+        | None -> Some (Loc.set_stop (loc lexbuf) stop, [ " " ])
+        | Some (l, acc) -> Some (Loc.set_stop l stop, " " :: acc)
+      in
+      Lexing.new_line lexbuf;
+      output maybe_comment lexbuf }
   | "  " [^'\n']*
-    { after_output_line_in_output loc maybe_comment lexbuf }
+    { after_output_line_in_output maybe_comment lexbuf }
   | ""
     { match maybe_comment with
-      | [] -> block lexbuf
-      | l ->
-        let loc = Loc.set_stop loc (Lexing.lexeme_start_p lexbuf) in
-        comment loc l lexbuf }
+      | None -> block lexbuf
+      | Some (loc, l) -> comment loc l lexbuf }
 
-and after_output_line_in_output loc maybe_comment = parse
-  | '\n' { Lexing.new_line lexbuf; output loc maybe_comment lexbuf }
-  | eof  { output loc maybe_comment lexbuf }
+and after_output_line_in_output maybe_comment = parse
+  | '\n' { Lexing.new_line lexbuf; output maybe_comment lexbuf }
+  | eof  { output maybe_comment lexbuf }
 
-and after_comment_line_in_output loc maybe_comment = parse
-  | '\n' { Lexing.new_line lexbuf; comment loc maybe_comment lexbuf }
-  | eof  {
-    let loc = Loc.set_stop loc (Lexing.lexeme_start_p lexbuf) in
-    Some (loc, Comment (List.rev maybe_comment)) }
+and after_comment_line_in_output loc acc = parse
+  | '\n' { Lexing.new_line lexbuf; comment loc acc lexbuf }
+  | eof  { Some (loc, Comment (List.rev acc)) }
 
 and command_cont loc acc = parse
   | "  > " ([^'\n']* as str)

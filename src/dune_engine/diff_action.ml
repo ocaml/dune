@@ -126,10 +126,8 @@ let kind_of_path ~loc path =
 ;;
 
 let list_directory ~loc path =
-  match Path.Untracked.readdir_unsorted_with_kinds path with
-  | Ok entries ->
-    List.sort entries ~compare:(fun (x, _) (y, _) -> Filename.compare x y)
-    |> List.map ~f:fst
+  match Path.Untracked.readdir_unsorted path with
+  | Ok entries -> List.sort entries ~compare:Filename.compare
   | Error e ->
     User_error.raise
       ~loc

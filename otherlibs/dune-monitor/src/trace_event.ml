@@ -411,7 +411,7 @@ let summary { cat; name; dur; kind } =
       pid_str ^ format_cmd prog args
     | Sandbox { loc; dir } -> join_opt [ Some name; loc; dir ]
     | Build_start { run_id; _ } ->
-      Option.map run_id ~f:format_run_id |> Option.value ~default:"started"
+      Option.value_map run_id ~default:"started" ~f:format_run_id
     | Build_restart { run_id; reasons } ->
       let reason_part =
         match reasons with
@@ -461,9 +461,7 @@ let summary { cat; name; dur; kind } =
         match List.truncate ~max_length:4 fields with
         | `Truncated fields | `Not_truncated fields -> fields
       in
-      fields
-      |> List.map ~f:(fun (k, v) -> Printf.sprintf "%s=%s" k v)
-      |> String.concat ~sep:" "
+      String.concat_map fields ~sep:" " ~f:(fun (k, v) -> Printf.sprintf "%s=%s" k v)
   in
   let header = Printf.sprintf "%s/%s%s" cat name dur_str in
   let line = if String.is_empty detail then header else header ^ " " ^ detail in

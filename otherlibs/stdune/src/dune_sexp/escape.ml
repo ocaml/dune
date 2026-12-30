@@ -3,27 +3,44 @@ let next_valid_utf8_uchar_len s i =
   Option.some_if (Uchar.utf_decode_is_valid decode) (Uchar.utf_decode_length decode)
 ;;
 
+let unescaped_ascii_chars =
+  Bytes.Ascii_set.of_predicate (function
+    | '\"' | '\\' | '%' -> false
+    | ' ' .. '~' -> true
+    | _ -> false)
+;;
+
 let quote_length s =
-  let n = ref 0 in
   let len = String.length s in
-  let i = ref 0 in
-  while !i < len do
-    (n
-     := !n
-        +
-        match String.unsafe_get s !i with
-        | '\"' | '\\' | '\n' | '\t' | '\r' | '\b' -> 2
-        | '%' -> if !i + 1 < len && s.[!i + 1] = '{' then 2 else 1
-        | ' ' .. '~' -> 1
-        | _ ->
-          (match next_valid_utf8_uchar_len s !i with
-           | Some uchar_len ->
-             i := !i + uchar_len - 1;
-             uchar_len
-           | None -> 4));
-    incr i
-  done;
-  !n
+  let first =
+    Bytes.skip_while_ascii_set_unchecked
+      (Bytes.unsafe_of_string s)
+      ~pos:0
+      ~len
+      unescaped_ascii_chars
+  in
+  if first = len
+  then len
+  else (
+    let n = ref first in
+    let i = ref first in
+    while !i < len do
+      (n
+       := !n
+          +
+          match String.unsafe_get s !i with
+          | '\"' | '\\' | '\n' | '\t' | '\r' | '\b' -> 2
+          | '%' -> if !i + 1 < len && s.[!i + 1] = '{' then 2 else 1
+          | ' ' .. '~' -> 1
+          | _ ->
+            (match next_valid_utf8_uchar_len s !i with
+             | Some uchar_len ->
+               i := !i + uchar_len - 1;
+               uchar_len
+             | None -> 4));
+      incr i
+    done;
+    !n)
 ;;
 
 let escape_to s ~dst:s' ~ofs =

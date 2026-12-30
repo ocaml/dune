@@ -17,8 +17,8 @@ val add_deps : t -> Dep.Facts.t -> expand_aliases:bool -> unit Fiber.t
 
 (** Run [f] with a sandboxing context.
 
-    [mode = None] maps paths to themselves and removes targets if [f] fails.
-    It is not affected by the live-sandbox throttle. *)
+    [mode = None] maps paths to themselves and is not affected by the
+    live-sandbox throttle. *)
 val with_
   :  mode:Sandbox_mode.some option
   -> cancellation:Fiber.Cancel.t option
@@ -29,7 +29,6 @@ val with_
   -> unstaged_deps:Path.Set.t
   -> rule_dir:Path.Build.t
   -> rule_digest:Digest.t
-  -> targets:Targets.Validated.t
   -> f:(t -> 'a Fiber.t)
   -> 'a Fiber.t
 

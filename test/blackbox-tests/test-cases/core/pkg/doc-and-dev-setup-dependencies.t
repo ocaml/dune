@@ -131,7 +131,57 @@ They cannot be set both ways:
   not allowed.
   [1]
 
-The field is only available starting with Dune 3.26:
+The qualifiers field also conflicts with unset_solver_vars. It determines
+all three qualifiers, even those omitted from the list.
+
+  $ write_workspace "(qualifiers with-doc) (unset_solver_vars with-doc)"
+  $ dune pkg lock
+  File "dune-workspace", line 4, characters 42-50:
+  4 |  (qualifiers with-doc) (unset_solver_vars with-doc))
+                                                ^^^^^^^^
+  Error: "with-doc" is set in 'qualifiers' and unset in 'unset_solver_vars',
+  which is not allowed.
+  [1]
+
+  $ write_workspace "(qualifiers with-test) (unset_solver_vars with-dev-setup)"
+  $ dune pkg lock
+  File "dune-workspace", line 4, characters 43-57:
+  4 |  (qualifiers with-test) (unset_solver_vars with-dev-setup))
+                                                 ^^^^^^^^^^^^^^
+  Error: "with-dev-setup" is set in 'qualifiers' and unset in
+  'unset_solver_vars', which is not allowed.
+  [1]
+
+Without a qualifiers field, unsetting with-dev-setup leaves the project
+default in effect for local packages. The with-doc override applies to
+both local and locked packages.
+
+  $ write_workspace "(solver_env (with-doc true))\
+  >  (unset_solver_vars with-dev-setup)"
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - dep.0.0.1
+  - dev-setup-dep.0.0.1
+  - doc-dep.0.0.1
+  - transitive-doc-dep.0.0.1
+
+An empty qualifiers field disables all qualifiers. Removing the field on
+the next solve restores the project defaults.
+
+  $ write_workspace "(qualifiers)"
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - dep.0.0.1
+  $ dune pkg validate-lockdir
+
+  $ write_workspace ""
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - dep.0.0.1
+  - dev-setup-dep.0.0.1
+  $ dune pkg validate-lockdir
+
+The qualifiers field is only available starting with Dune 3.26:
 
   $ write_workspace "(qualifiers with-doc)"
   $ sed -i.bak 's/(lang dune 3.26)/(lang dune 3.25)/' dune-workspace

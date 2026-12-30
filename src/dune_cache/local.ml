@@ -195,10 +195,8 @@ module Artifacts = struct
     let store entries ~mode ~rule_digest : Store_result.t =
       let metadata = { entries } in
       let path_in_cache = Layout.metadata_path ~rule_or_action_digest:rule_digest in
-      match
-        let content = Csexp.to_string (to_sexp metadata) in
-        Util.write_atomically ~mode ~content path_in_cache
-      with
+      let content = Csexp.to_string (to_sexp metadata) in
+      match Util.write_atomically ~mode ~content path_in_cache with
       | Ok -> Stored
       | Error e -> Error e
       | Already_present ->
@@ -211,15 +209,18 @@ module Artifacts = struct
            Error (Failure "Race in artifact metadata store")
          | Error e -> Error e
          | Restored existing_content ->
-           (match matches_existing_entry metadata ~existing_content with
-            | Mismatch details -> Will_not_store_due_to_non_determinism details
-            | Match ->
-              (* At this point we could in principle overwrite the existing metadata
-                 file with the new [content] because it seems fresher. We choose not
-                 to do that because in practice we end up here only due to racing. The
-                 racing processes are not totally ordered, so neither content is
-                 really fresher than the other. *)
-              Already_present))
+           if String.equal content existing_content
+           then Already_present
+           else (
+             match matches_existing_entry metadata ~existing_content with
+             | Mismatch details -> Will_not_store_due_to_non_determinism details
+             | Match ->
+               (* At this point we could in principle overwrite the existing metadata
+                  file with the new [content] because it seems fresher. We choose not
+                  to do that because in practice we end up here only due to racing. The
+                  racing processes are not totally ordered, so neither content is
+                  really fresher than the other. *)
+               Already_present))
     ;;
 
     let restore ~rule_digest =

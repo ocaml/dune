@@ -83,7 +83,7 @@ module Register_backend (M : Backend) = struct
 
   let written_by_user_or_scan ~written_by_user ~to_scan =
     Memo.Option.value written_by_user ~default:(fun () ->
-      Memo.parallel_map to_scan ~f:get >>| List.filter_opt)
+      Memo.List.filter_map to_scan ~f:get)
     >>| function
     | [] -> Error No_backend_found
     | l -> Ok l

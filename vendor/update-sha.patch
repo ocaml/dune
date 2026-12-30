@@ -1,0 +1,903 @@
+--- a/bitfn.h
++++ b/bitfn.h
+@@ -47,7 +47,7 @@
+ #if (defined(__i386__) || defined(__x86_64__)) && !defined(NO_INLINE_ASM)
+ static inline unsigned int swap32(unsigned int a)
+ {
+-	asm ("bswap %0" : "=r" (a) : "0" (a));
++	__asm__ ("bswap %0" : "=r" (a) : "0" (a));
+ 	return a;
+ }
+ #else
+@@ -60,7 +60,7 @@
+ #if defined(__x86_64__) && !defined(NO_INLINE_ASM)
+ static inline uint64_t swap64(uint64_t a)
+ {
+-	asm ("bswap %0" : "=r" (a) : "0" (a));
++	__asm__ ("bswap %0" : "=r" (a) : "0" (a));
+ 	return a;
+ }
+ #else
+--- a/sha256.h
++++ b/sha256.h
+@@ -22,7 +22,6 @@
+ #include <string.h>
+ #include <stdio.h>
+ #include "bitfn.h"
+-#include "util.h"
+ 
+ struct sha256_ctx
+ {
+@@ -50,14 +49,6 @@
+ 	ctx->h[7] = 0x5be0cd19;
+ }
+ 
+-/**
+- * sha256_copy - Copy SHA256 context
+- */
+-static void sha256_copy(struct sha256_ctx *dst, struct sha256_ctx *src)
+-{
+-	memcpy(dst, src, sizeof(*dst));
+-}
+-
+ /* 232 times the cube root of the first 64 primes 2..311 */
+ static const unsigned int k[] = {
+ 	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+@@ -211,18 +202,6 @@
+ }
+ 
+ /**
+- * sha256_to_bin - Transform the SHA256 digest into a binary data
+- */
+-static void sha256_to_bin(sha256_digest *digest, char *out)
+-{
+-	uint32_t *ptr = (uint32_t *) out;
+-	int i;
+-
+-	for (i = 0; i < 8; i++)
+-		ptr[i] = digest->digest[i];
+-}
+-
+-/**
+  * sha256_to_hex - Transform the SHA256 digest into a readable data
+  */
+ static void sha256_to_hex(sha256_digest *digest, char *out)
+@@ -234,22 +213,4 @@
+ 		snprintf(p, 9, "%08x", be32_to_cpu(digest->digest[i]));
+ }
+ 
+-/**
+- * sha256_of_bin - Transform binary data into the SHA256 digest
+- */
+-static void sha256_of_bin(const char *in, sha256_digest *digest)
+-{
+-	memcpy(digest->digest, in, sizeof(*digest));
+-}
+-
+-/**
+- * sha256_of_hex - Transform readable data into the SHA256 digest
+- */
+-static void sha256_of_hex(const char *in, sha256_digest *digest)
+-{
+-	if (strlen(in) != 64)
+-		return;
+-	of_hex((unsigned char *) digest->digest, in, 64);
+-}
+-
+ #endif
+--- a/sha256.ml
++++ b/sha256.ml
+@@ -17,81 +17,35 @@
+  *)
+ 
+ type ctx
+-type buf = (int, Bigarray.int8_unsigned_elt, Bigarray.c_layout) Bigarray.Array1.t
+ type t
+ 
+ external init: unit -> ctx = "stub_sha256_init"
+ external unsafe_update_substring: ctx -> string -> int -> int -> unit = "stub_sha256_update"
+-external update_buffer: ctx -> buf -> unit = "stub_sha256_update_bigarray"
+ external finalize: ctx -> t = "stub_sha256_finalize"
+-external copy : ctx -> ctx = "stub_sha256_copy"
+-external to_bin: t -> string = "stub_sha256_to_bin"
+ external to_hex: t -> string = "stub_sha256_to_hex"
+-external of_bin: bytes -> t = "stub_sha256_of_bin"
+-external of_hex: string -> t = "stub_sha256_of_hex"
+-external file_fast: string -> t = "stub_sha256_file"
+-external equal: t -> t -> bool = "stub_sha256_equal"
+ 
+ let blksize = 4096
+ 
+-let update_substring ctx s ofs len =
+-	if len <= 0 && String.length s < ofs + len then
+-		invalid_arg "substring";
+-	unsafe_update_substring ctx s ofs len
+-
+-let update_string ctx s =
+-	unsafe_update_substring ctx s 0 (String.length s)
+-
+ let string s =
+ 	let ctx = init () in
+ 	unsafe_update_substring ctx s 0 (String.length s);
+ 	finalize ctx
+ 
+-let zero = string ""
+-
+-let substring s ofs len =
+-	if len <= 0 && String.length s < ofs + len then
+-		invalid_arg "substring";
+-	let ctx = init () in
+-	unsafe_update_substring ctx s ofs len;
+-	finalize ctx
+-
+-let buffer buf =
+-	let ctx = init () in
+-	update_buffer ctx buf;
+-	finalize ctx
+-
+-let channel chan len =
+-	let ctx = init ()
+-	and buf = Bytes.create blksize in
+-
+-	let left = ref len and eof = ref false in
+-	while (!left == -1 || !left > 0) && not !eof
+-	do
+-		let len = if !left < 0 then blksize else (min !left blksize) in
+-		let readed = Stdlib.input chan buf 0 len in
+-		if readed = 0 then
+-			eof := true
+-		else (
+-                        let buf = Bytes.unsafe_to_string buf in
+-                        unsafe_update_substring ctx buf 0 readed;
+-                        (* [unsafe_update_substring] does not hold on to [buf],
+-                           so we can mutate it again now *)
+-			if !left <> -1 then left := !left - readed
+-		)
+-	done;
+-	if !left > 0 && !eof then
+-		raise End_of_file;
+-	finalize ctx
+-
+ let file name =
+ 	let chan = open_in_bin name in
+-	let digest = channel chan (-1) in
+-	close_in chan;
+-	digest
+-
+-let input chan =
+-	channel chan (-1)
+-
+-let output chan digest =
+-	output_string chan (to_hex digest)
++	Fun.protect
++		~finally:(fun () -> close_in_noerr chan)
++		(fun () ->
++			let ctx = init ()
++			and buf = Bytes.create blksize in
++			let eof = ref false in
++			while not !eof do
++				let readed = Stdlib.input chan buf 0 blksize in
++				if readed = 0 then
++					eof := true
++				else (
++					let buf = Bytes.unsafe_to_string buf in
++					unsafe_update_substring ctx buf 0 readed
++				)
++			done;
++			finalize ctx)
+--- a/sha256.mli
++++ b/sha256.mli
+@@ -17,86 +17,14 @@
+ 
+ (** SHA256 OCaml binding *)
+ 
+-(** Context type - opaque. *)
+-type ctx
+-
+-(** Buffer type. *)
+-type buf = (int, Bigarray.int8_unsigned_elt, Bigarray.c_layout) Bigarray.Array1.t
+-
+ (** Digest type - opaque. *)
+ type t
+ 
+-(** The zero digest. *)
+-val zero : t
+-
+-(** Create a new context. *)
+-external init : unit -> ctx = "stub_sha256_init"
+-
+-(** [Sha256.unsafe_update_substring ctx s ofs len] updates the context with the
+-   substring of [s] starting at character number [ofs] and containing [len]
+-   characters. Unsafe: No range checking! *)
+-external unsafe_update_substring : ctx -> string -> int -> int -> unit = "stub_sha256_update"
+-
+-(** [Sha256.update_substring ctx s ofs len] updates the context with the
+-   substring of [s] starting at character number [ofs] and containing [len]
+-   characters. *)
+-val update_substring : ctx -> string -> int -> int -> unit
+-
+-(** [Sha256.update_string ctx s] updates the context with [s]. *)
+-val update_string : ctx -> string -> unit
+-
+-(** [Sha256.update_buffer ctx a] updates the context with [a]. Runs parallel to
+-   other threads if any exist. *)
+-external update_buffer : ctx -> buf -> unit = "stub_sha256_update_bigarray"
+-
+-(** Finalize the context and return digest. *)
+-external finalize : ctx -> t = "stub_sha256_finalize"
+-
+-(** Return a copy of the context. *)
+-external copy : ctx -> ctx = "stub_sha256_copy"
+-
+ (** Return the digest of the given string. *)
+ val string : string -> t
+ 
+-(** [Sha256.substring s ofs len] returns the digest of the substring of [s]
+-   starting at character number [ofs] and containing [len] characters. *)
+-val substring : string -> int -> int -> t
+-
+-(** Return the digest of the given buffer. *)
+-val buffer : buf -> t
+-
+-(** If [len] is nonnegative, [Sha256.channel ic len] reads [len] characters from
+-   channel [ic] and returns their digest, or raises [End_of_file] if end-of-file
+-   is reached before [len] characters are read. If [len] is negative,
+-   [Sha256.channel ic len] reads all characters from [ic] until end-of-file is
+-   reached and return their digest. *)
+-val channel : in_channel -> int -> t
+-
+ (** Return the digest of the file whose name is given. *)
+ val file : string -> t
+ 
+-(** Return the digest of the file whose name is given using fast C function. *)
+-val file_fast : string -> t
+-
+-(** Write a digest on the given output channel. *)
+-val output : out_channel -> t -> unit
+-
+-(** Read a digest from the given input channel. *)
+-val input : in_channel -> t
+-
+-(** Return a binary representation of the given digest. *)
+-val to_bin : t -> string
+-
+ (** Return a printable hexadecimal representation of the given digest. *)
+ val to_hex : t -> string
+-
+-(** Returns whether two hashes are equal. *)
+-val equal : t -> t -> bool
+-
+-(** Sha256.of_bin digest converts the binary representation of a digest to the
+-   internal representation of Sha256.t. *)
+-val of_bin : bytes -> t
+-
+-(** Sha256.of_hex digest converts the hexadecimal representation of a digest to
+-   the internal representation of Sha256.t. *)
+-val of_hex : string -> t
+--- a/sha256_stubs.c
++++ b/sha256_stubs.c
+@@ -16,65 +16,23 @@
+  * SHA256 implementation
+  */
+ 
+-#define _GNU_SOURCE
+-#ifdef _MSC_VER
+-#include <BaseTsd.h>
+-typedef SSIZE_T ssize_t;
+-#define alloca _alloca
+-#else
+-#include <unistd.h>
+-#endif
+-#include <string.h>
+-#include <fcntl.h>
+-#include <string.h>
+ #include "sha256.h"
+ 
+-static inline int sha256_file(char *filename, sha256_digest *digest)
+-{
+-	#define BLKSIZE 4096
+-	unsigned char buf[BLKSIZE];
+-	int fd; ssize_t n;
+-	struct sha256_ctx ctx;
+-
+-#ifndef O_CLOEXEC
+-	fd = open(filename, O_RDONLY);
+-#else
+-	fd = open(filename, O_RDONLY | O_CLOEXEC);
+-#endif
+-	if (fd == -1)
+-		return 1;
+-	sha256_init(&ctx);
+-	while ((n = read(fd, buf, BLKSIZE)) > 0)
+-		sha256_update(&ctx, buf, n);
+-	if (n == 0)
+-		sha256_finalize(&ctx, digest);
+-	close(fd);
+-	return n < 0;
+-	#undef BLKSIZE
+-}
+-
+ /* this part implement the OCaml binding */
+ #include <caml/mlvalues.h>
+ #include <caml/memory.h>
+ #include <caml/alloc.h>
+-#include <caml/custom.h>
+-#include <caml/fail.h>
+-#include <caml/bigarray.h>
+-#include <caml/threads.h>
+-
+-#include <caml/version.h>
+-#if OCAML_VERSION < 40600
+-#define Bytes_val(x) ((unsigned char *) Bp_val(x))
+-#endif
+ 
+ #define GET_CTX_STRUCT(a) ((struct sha256_ctx *) a)
+ 
++#define WSIZE_FOR(t) ((sizeof(t) + sizeof(value) - 1) / sizeof(value))
++
+ CAMLexport value stub_sha256_init(value unit)
+ {
+ 	CAMLparam1(unit);
+ 	CAMLlocal1(result);
+ 
+-	result = caml_alloc(sizeof(struct sha256_ctx), Abstract_tag);
++	result = caml_alloc(WSIZE_FOR(struct sha256_ctx), Abstract_tag);
+ 	sha256_init(GET_CTX_STRUCT(result));
+ 
+ 	CAMLreturn(result);
+@@ -89,79 +47,17 @@
+ 	CAMLreturn(Val_unit);
+ }
+ 
+-CAMLprim value stub_sha256_update_bigarray(value ctx, value buf)
+-{
+-	CAMLparam2(ctx, buf);
+-	struct sha256_ctx ctx_dup;
+-	unsigned char *data = Caml_ba_data_val(buf);
+-	size_t len = Caml_ba_array_val(buf)->dim[0];
+-
+-	ctx_dup = *GET_CTX_STRUCT(ctx);
+-	caml_release_runtime_system();
+-	sha256_update(&ctx_dup, data, len);
+-	caml_acquire_runtime_system();
+-	*GET_CTX_STRUCT(ctx) = ctx_dup;
+-
+-	CAMLreturn(Val_unit);
+-}
+-
+ CAMLprim value stub_sha256_finalize(value ctx)
+ {
+ 	CAMLparam1(ctx);
+ 	CAMLlocal1(result);
+ 
+-	result = caml_alloc(sizeof(sha256_digest), Abstract_tag);
++	result = caml_alloc(WSIZE_FOR(sha256_digest), Abstract_tag);
+ 	sha256_finalize(GET_CTX_STRUCT(ctx), (sha256_digest *) result);
+ 
+ 	CAMLreturn(result);
+ }
+ 
+-CAMLprim value stub_sha256_copy(value ctx)
+-{
+-	CAMLparam1(ctx);
+-	CAMLlocal1(result);
+-
+-	result = caml_alloc(sizeof(struct sha256_ctx), Abstract_tag);
+-	sha256_copy(GET_CTX_STRUCT(result), GET_CTX_STRUCT(ctx));
+-
+-	CAMLreturn(result);
+-}
+-
+-#ifndef strdupa
+-#define strdupa(s) strcpy(alloca(strlen(s)+1),s)
+-#endif
+-
+-CAMLprim value stub_sha256_file(value name)
+-{
+-	CAMLparam1(name);
+-	CAMLlocal1(result);
+-
+-	char *name_dup = strdupa(String_val(name));
+-	sha256_digest digest;
+-
+-	caml_release_runtime_system();
+-	if (sha256_file(name_dup, &digest)) {
+-	    caml_acquire_runtime_system();
+-	    caml_failwith("file error");
+-	}
+-	caml_acquire_runtime_system();
+-	result = caml_alloc(sizeof(sha256_digest), Abstract_tag);
+-	memcpy((sha256_digest *)result, &digest, sizeof(sha256_digest));
+-
+-	CAMLreturn(result);
+-}
+-
+-CAMLprim value stub_sha256_to_bin(value digest)
+-{
+-	CAMLparam1(digest);
+-	CAMLlocal1(result);
+-
+-	result = caml_alloc_string(32);
+-	sha256_to_bin((sha256_digest *) digest, &Byte(result, 0));
+-
+-	CAMLreturn(result);
+-}
+-
+ CAMLprim value stub_sha256_to_hex(value digest)
+ {
+ 	CAMLparam1(digest);
+@@ -172,32 +68,3 @@
+ 
+ 	CAMLreturn(result);
+ }
+-
+-CAMLprim value stub_sha256_equal(value t1, value t2)
+-{
+-	CAMLparam2(t1, t2);
+-	int b = memcmp((sha256_digest *) t1, (sha256_digest *) t2, sizeof(sha256_digest)) == 0;
+-	CAMLreturn(Val_bool(b));
+-}
+-
+-CAMLprim value stub_sha256_of_bin(value bin)
+-{
+-	CAMLparam1(bin);
+-	CAMLlocal1(result);
+-
+-	result = caml_alloc(sizeof(sha256_digest), Abstract_tag);
+-	sha256_of_bin((const char *) Bytes_val(bin), (sha256_digest *) result);
+-
+-	CAMLreturn(result);
+-}
+-
+-CAMLprim value stub_sha256_of_hex(value hex)
+-{
+-	CAMLparam1(hex);
+-	CAMLlocal1(result);
+-
+-	result = caml_alloc(sizeof(sha256_digest), Abstract_tag);
+-	sha256_of_hex(String_val(hex), (sha256_digest *) result);
+-
+-	CAMLreturn(result);
+-}
+--- a/sha512.h
++++ b/sha512.h
+@@ -23,7 +23,6 @@
+ #include <string.h>
+ #include <stdio.h>
+ #include "bitfn.h"
+-#include "util.h"
+ 
+ struct sha512_ctx
+ {
+@@ -51,14 +50,6 @@
+ 	ctx->h[7] = 0x5be0cd19137e2179ULL;
+ }
+ 
+-/**
+- * sha512_copy - Copy SHA512 context
+- */
+-static void sha512_copy(struct sha512_ctx *dst, struct sha512_ctx *src)
+-{
+-	memcpy(dst, src, sizeof(*dst));
+-}
+-
+ /* 232 times the cube root of the first 64 primes 2..311 */
+ static const uint64_t k[] = {
+ 	0x428a2f98d728ae22ULL, 0x7137449123ef65cdULL, 0xb5c0fbcfec4d3b2fULL,
+@@ -233,19 +224,6 @@
+ }
+ 
+ /**
+- * sha512_to_bin - Transform the SHA512 digest into a binary data
+- */
+-static void sha512_to_bin(sha512_digest *digest, char *out)
+-{
+-	uint64_t *ptr = (uint64_t *) out;
+-	int i;
+-
+-	for (i = 0; i < 8; i++)
+-		ptr[i] = digest->digest[i];
+-}
+-
+-
+-/**
+  * sha512_to_hex - Transform the SHA512 digest into a readable data
+  */
+ static void sha512_to_hex(sha512_digest *digest, char *out)
+@@ -258,22 +236,4 @@
+                          (unsigned long long) be64_to_cpu(digest->digest[i]));
+ }
+ 
+-/**
+- * sha512_of_bin - Transform binary data into the SHA512 digest
+- */
+-static void sha512_of_bin(const char *in, sha512_digest *digest)
+-{
+-	memcpy(digest->digest, in, sizeof(*digest));
+-}
+-
+-/**
+- * sha512_of_hex - Transform readable data into the SHA512 digest
+- */
+-static void sha512_of_hex(const char *in, sha512_digest *digest)
+-{
+-	if (strlen(in) != 128)
+-		return;
+-	of_hex((unsigned char *) digest->digest, in, 128);
+-}
+-
+ #endif
+--- a/sha512.ml
++++ b/sha512.ml
+@@ -17,81 +17,35 @@
+  *)
+ 
+ type ctx
+-type buf = (int, Bigarray.int8_unsigned_elt, Bigarray.c_layout) Bigarray.Array1.t
+ type t
+ 
+ external init: unit -> ctx = "stub_sha512_init"
+ external unsafe_update_substring: ctx -> string -> int -> int -> unit = "stub_sha512_update"
+-external update_buffer: ctx -> buf -> unit = "stub_sha512_update_bigarray"
+ external finalize: ctx -> t = "stub_sha512_finalize"
+-external copy : ctx -> ctx = "stub_sha512_copy"
+-external to_bin: t -> string = "stub_sha512_to_bin"
+ external to_hex: t -> string = "stub_sha512_to_hex"
+-external of_bin: bytes -> t = "stub_sha256_of_bin"
+-external of_hex: string -> t = "stub_sha256_of_hex"
+-external file_fast: string -> t = "stub_sha512_file"
+-external equal: t -> t -> bool = "stub_sha512_equal"
+ 
+ let blksize = 4096
+ 
+-let update_substring ctx s ofs len =
+-	if len <= 0 && String.length s < ofs + len then
+-		invalid_arg "substring";
+-	unsafe_update_substring ctx s ofs len
+-
+-let update_string ctx s =
+-	unsafe_update_substring ctx s 0 (String.length s)
+-
+ let string s =
+ 	let ctx = init () in
+ 	unsafe_update_substring ctx s 0 (String.length s);
+ 	finalize ctx
+ 
+-let zero = string ""
+-
+-let substring s ofs len =
+-	if len <= 0 && String.length s < ofs + len then
+-		invalid_arg "substring";
+-	let ctx = init () in
+-	unsafe_update_substring ctx s ofs len;
+-	finalize ctx
+-
+-let buffer buf =
+-	let ctx = init () in
+-	update_buffer ctx buf;
+-	finalize ctx
+-
+-let channel chan len =
+-	let ctx = init ()
+-	and buf = Bytes.create blksize in
+-
+-	let left = ref len and eof = ref false in
+-	while (!left == -1 || !left > 0) && not !eof
+-	do
+-		let len = if !left < 0 then blksize else (min !left blksize) in
+-		let readed = Stdlib.input chan buf 0 len in
+-		if readed = 0 then
+-			eof := true
+-		else (
+-                        let buf = Bytes.unsafe_to_string buf in
+-                        unsafe_update_substring ctx buf 0 readed;
+-                        (* [unsafe_update_substring] does not hold on to [buf],
+-                           so we can mutate it again now *)
+-			if !left <> -1 then left := !left - readed
+-		)
+-	done;
+-	if !left > 0 && !eof then
+-		raise End_of_file;
+-	finalize ctx
+-
+ let file name =
+ 	let chan = open_in_bin name in
+-	let digest = channel chan (-1) in
+-	close_in chan;
+-	digest
+-
+-let input chan =
+-	channel chan (-1)
+-
+-let output chan digest =
+-	output_string chan (to_hex digest)
++	Fun.protect
++		~finally:(fun () -> close_in_noerr chan)
++		(fun () ->
++			let ctx = init ()
++			and buf = Bytes.create blksize in
++			let eof = ref false in
++			while not !eof do
++				let readed = Stdlib.input chan buf 0 blksize in
++				if readed = 0 then
++					eof := true
++				else (
++					let buf = Bytes.unsafe_to_string buf in
++					unsafe_update_substring ctx buf 0 readed
++				)
++			done;
++			finalize ctx)
+--- a/sha512.mli
++++ b/sha512.mli
+@@ -17,86 +17,14 @@
+ 
+ (** SHA512 OCaml binding *)
+ 
+-(** Context type - opaque. *)
+-type ctx
+-
+-(** Buffer type. *)
+-type buf = (int, Bigarray.int8_unsigned_elt, Bigarray.c_layout) Bigarray.Array1.t
+-
+ (** Digest type - opaque. *)
+ type t
+ 
+-(** The zero digest. *)
+-val zero : t
+-
+-(** Create a new context. *)
+-external init : unit -> ctx = "stub_sha512_init"
+-
+-(** [Sha512.unsafe_update_substring ctx s ofs len] updates the context with the
+-   substring of [s] starting at character number [ofs] and containing [len]
+-   characters. Unsafe: No range checking! *)
+-external unsafe_update_substring : ctx -> string -> int -> int -> unit = "stub_sha512_update"
+-
+-(** [Sha512.update_substring ctx s ofs len] updates the context with the
+-   substring of [s] starting at character number [ofs] and containing [len]
+-   characters. *)
+-val update_substring : ctx -> string -> int -> int -> unit
+-
+-(** [Sha512.update_string ctx s] updates the context with [s]. *)
+-val update_string : ctx -> string -> unit
+-
+-(** [Sha512.update_buffer ctx a] updates the context with [a]. Runs parallel to
+-   other threads if any exist. *)
+-external update_buffer : ctx -> buf -> unit = "stub_sha512_update_bigarray"
+-
+-(** Finalize the context and return digest. *)
+-external finalize : ctx -> t = "stub_sha512_finalize"
+-
+-(** Return a copy of the context. *)
+-external copy : ctx -> ctx = "stub_sha512_copy"
+-
+ (** Return the digest of the given string. *)
+ val string : string -> t
+ 
+-(** [Sha512.substring s ofs len] returns the digest of the substring of [s]
+-   starting at character number [ofs] and containing [len] characters. *)
+-val substring : string -> int -> int -> t
+-
+-(** Return the digest of the given buffer. *)
+-val buffer : buf -> t
+-
+-(** If [len] is nonnegative, [Sha512.channel ic len] reads [len] characters from
+-   channel [ic] and returns their digest, or raises [End_of_file] if end-of-file
+-   is reached before [len] characters are read. If [len] is negative,
+-   [Sha512.channel ic len] reads all characters from [ic] until end-of-file is
+-   reached and return their digest. *)
+-val channel : in_channel -> int -> t
+-
+ (** Return the digest of the file whose name is given. *)
+ val file : string -> t
+ 
+-(** Return the digest of the file whose name is given using fast C function. *)
+-val file_fast : string -> t
+-
+-(** Write a digest on the given output channel. *)
+-val output : out_channel -> t -> unit
+-
+-(** Read a digest from the given input channel. *)
+-val input : in_channel -> t
+-
+-(** Return a binary representation of the given digest. *)
+-val to_bin : t -> string
+-
+ (** Return a printable hexadecimal representation of the given digest. *)
+ val to_hex : t -> string
+-
+-(** Returns whether two hashes are equal. *)
+-val equal : t -> t -> bool
+-
+-(** Sha512.of_bin digest converts the binary representation of a digest to the
+-   internal representation of Sha512.t. *)
+-val of_bin : bytes -> t
+-
+-(** Sha512.of_hex digest converts the hexadecimal representation of a digest to
+-   the internal representation of Sha512.t. *)
+-val of_hex : string -> t
+--- a/sha512_stubs.c
++++ b/sha512_stubs.c
+@@ -16,65 +16,23 @@
+  * SHA512 implementation
+  */
+ 
+-#define _GNU_SOURCE
+-#ifdef _MSC_VER
+-#include <BaseTsd.h>
+-typedef SSIZE_T ssize_t;
+-#define alloca _alloca
+-#else
+-#include <unistd.h>
+-#endif
+-#include <string.h>
+-#include <fcntl.h>
+-#include <string.h>
+ #include "sha512.h"
+ 
+-static inline int sha512_file(char *filename, sha512_digest *digest)
+-{
+-	#define BLKSIZE 4096
+-	unsigned char buf[BLKSIZE];
+-	int fd; ssize_t n;
+-	struct sha512_ctx ctx;
+-
+-#ifndef O_CLOEXEC
+-	fd = open(filename, O_RDONLY);
+-#else
+-	fd = open(filename, O_RDONLY | O_CLOEXEC);
+-#endif
+-	if (fd == -1)
+-		return 1;
+-	sha512_init(&ctx);
+-	while ((n = read(fd, buf, BLKSIZE)) > 0)
+-		sha512_update(&ctx, buf, n);
+-	if (n == 0)
+-		sha512_finalize(&ctx, digest);
+-	close(fd);
+-	return n < 0;
+-	#undef BLKSIZE
+-}
+-
+ /* this part implement the OCaml binding */
+ #include <caml/mlvalues.h>
+ #include <caml/memory.h>
+ #include <caml/alloc.h>
+-#include <caml/custom.h>
+-#include <caml/fail.h>
+-#include <caml/bigarray.h>
+-#include <caml/threads.h>
+-
+-#include <caml/version.h>
+-#if OCAML_VERSION < 40600
+-#define Bytes_val(x) ((unsigned char *) Bp_val(x))
+-#endif
+ 
+ #define GET_CTX_STRUCT(a) ((struct sha512_ctx *) a)
+ 
++#define WSIZE_FOR(t) ((sizeof(t) + sizeof(value) - 1) / sizeof(value))
++
+ CAMLexport value stub_sha512_init(value unit)
+ {
+ 	CAMLparam1(unit);
+ 	CAMLlocal1(result);
+ 
+-	result = caml_alloc(sizeof(struct sha512_ctx), Abstract_tag);
++	result = caml_alloc(WSIZE_FOR(struct sha512_ctx), Abstract_tag);
+ 	sha512_init(GET_CTX_STRUCT(result));
+ 
+ 	CAMLreturn(result);
+@@ -89,79 +47,17 @@
+ 	CAMLreturn(Val_unit);
+ }
+ 
+-CAMLprim value stub_sha512_update_bigarray(value ctx, value buf)
+-{
+-	CAMLparam2(ctx, buf);
+-	struct sha512_ctx ctx_dup;
+-	unsigned char *data = Caml_ba_data_val(buf);
+-	size_t len = Caml_ba_array_val(buf)->dim[0];
+-
+-	ctx_dup = *GET_CTX_STRUCT(ctx);
+-	caml_release_runtime_system();
+-	sha512_update(&ctx_dup, data, len);
+-	caml_acquire_runtime_system();
+-	*GET_CTX_STRUCT(ctx) = ctx_dup;
+-
+-	CAMLreturn(Val_unit);
+-}
+-
+ CAMLprim value stub_sha512_finalize(value ctx)
+ {
+ 	CAMLparam1(ctx);
+ 	CAMLlocal1(result);
+ 
+-	result = caml_alloc(sizeof(sha512_digest), Abstract_tag);
++	result = caml_alloc(WSIZE_FOR(sha512_digest), Abstract_tag);
+ 	sha512_finalize(GET_CTX_STRUCT(ctx), (sha512_digest *) result);
+ 
+ 	CAMLreturn(result);
+ }
+ 
+-CAMLprim value stub_sha512_copy(value ctx)
+-{
+-	CAMLparam1(ctx);
+-	CAMLlocal1(result);
+-
+-	result = caml_alloc(sizeof(struct sha512_ctx), Abstract_tag);
+-	sha512_copy(GET_CTX_STRUCT(result), GET_CTX_STRUCT(ctx));
+-
+-	CAMLreturn(result);
+-}
+-
+-#ifndef strdupa
+-#define strdupa(s) strcpy(alloca(strlen(s)+1),s)
+-#endif
+-
+-CAMLprim value stub_sha512_file(value name)
+-{
+-	CAMLparam1(name);
+-	CAMLlocal1(result);
+-
+-	char *name_dup = strdupa(String_val(name));
+-	sha512_digest digest;
+-
+-	caml_release_runtime_system();
+-	if (sha512_file(name_dup, &digest)) {
+-	    caml_acquire_runtime_system();
+-	    caml_failwith("file error");
+-	}
+-	caml_acquire_runtime_system();
+-	result = caml_alloc(sizeof(sha512_digest), Abstract_tag);
+-	memcpy((sha512_digest *)result, &digest, sizeof(sha512_digest));
+-
+-	CAMLreturn(result);
+-}
+-
+-CAMLprim value stub_sha512_to_bin(value digest)
+-{
+-	CAMLparam1(digest);
+-	CAMLlocal1(result);
+-
+-	result = caml_alloc_string(64);
+-	sha512_to_bin((sha512_digest *) digest, &Byte(result, 0));
+-
+-	CAMLreturn(result);
+-}
+-
+ CAMLprim value stub_sha512_to_hex(value digest)
+ {
+ 	CAMLparam1(digest);
+@@ -172,32 +68,3 @@
+ 
+ 	CAMLreturn(result);
+ }
+-
+-CAMLprim value stub_sha512_equal(value t1, value t2)
+-{
+-	CAMLparam2(t1, t2);
+-	int b = memcmp((sha512_digest *) t1, (sha512_digest *) t2, sizeof(sha512_digest)) == 0;
+-	CAMLreturn(Val_bool(b));
+-}
+-
+-CAMLprim value stub_sha512_of_bin(value bin)
+-{
+-	CAMLparam1(bin);
+-	CAMLlocal1(result);
+-
+-	result = caml_alloc(sizeof(sha512_digest), Abstract_tag);
+-	sha512_of_bin((const char *) Bytes_val(bin), (sha512_digest *) result);
+-
+-	CAMLreturn(result);
+-}
+-
+-CAMLprim value stub_sha512_of_hex(value hex)
+-{
+-	CAMLparam1(hex);
+-	CAMLlocal1(result);
+-
+-	result = caml_alloc(sizeof(sha512_digest), Abstract_tag);
+-	sha512_of_hex(String_val(hex), (sha512_digest *) result);
+-
+-	CAMLreturn(result);
+-}

@@ -1,6 +1,6 @@
 (enabled_if
  (= %{profile} dev)
- (plugin.dune_rules check-sh helpers.sh))
+ (plugin.dune_rules check-sh))
 
 (cram
  (applies_to :whole_subtree)

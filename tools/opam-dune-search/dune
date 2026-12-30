@@ -9,7 +9,6 @@
   dune_scheduler
   dune_util
   fiber
-  opam_format
   stdune
   unix))
 

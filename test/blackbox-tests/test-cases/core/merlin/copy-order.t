@@ -61,7 +61,7 @@ overwrites the intermediate with other.txt.
   $ with_intermediate '(with-stdout-to intermediate.txt (cat input.txt))'
   let value = 42
   ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file other.txt. Try calling 'dune build'."))
   $ tail -1 _build/default/intermediate.txt
   let value = 43
 
@@ -77,7 +77,7 @@ When a copy# also writes the redirected output, check which write survives.
   > }
   $ redirect '(copy# input.txt foo.ml) (cat other.txt)'
   let value = 43
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
   $ redirect '(run cat %{dep:other.txt}) (copy# input.txt foo.ml)'
   # 1 "input.txt"
   let value = 42

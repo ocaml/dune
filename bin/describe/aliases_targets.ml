@@ -109,8 +109,8 @@ let ls_term (fetch_results : Load_rules.Loaded.build -> string list) =
 
 module Aliases_cmd = struct
   let fetch_results (build : Load_rules.Loaded.build) =
-    Dune_engine.Alias.Name.Map.keys build.aliases
-    |> List.map ~f:Dune_engine.Alias.Name.to_string
+    Dune_engine.Alias.Name.Map.to_list_map build.aliases ~f:(fun name _ ->
+      Dune_engine.Alias.Name.to_string name)
   ;;
 
   let term = ls_term fetch_results

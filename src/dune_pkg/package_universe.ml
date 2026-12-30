@@ -137,10 +137,9 @@ let dependency_closure t ~seen start =
 let check_for_unnecessary_packages_in_lock_dir t =
   let all_dependencies_of_local_packages =
     Package_name.Map.keys t.local_packages
-    |> List.map ~f:(fun p ->
+    |> Package_name.Set.union_map ~f:(fun p ->
       concrete_dependencies_of_local_package ~with_test:true t p
       |> Package_name.Set.of_list)
-    |> Package_name.Set.union_all
   in
   let packages = t.lock_packages in
   let unneeded_packages_in_lock_dir =
@@ -343,7 +342,7 @@ let opam_package_dependencies_of_package t package ~which ~traverse =
   get_deps t package ~traverse
   |> Package_name.Set.to_list_map ~f:(fun package_name ->
     OpamPackage.create
-      (Package_name.to_opam_package_name package_name)
+      package_name
       (Package_name.Map.find_exn t.version_by_package_name package_name
        |> Package_version.to_opam_package_version))
 ;;
@@ -351,7 +350,7 @@ let opam_package_dependencies_of_package t package ~which ~traverse =
 let opam_package_of_package t package_name =
   check_contains_package t package_name;
   OpamPackage.create
-    (Package_name.to_opam_package_name package_name)
+    package_name
     (Package_name.Map.find_exn t.version_by_package_name package_name
      |> Package_version.to_opam_package_version)
 ;;

@@ -17,6 +17,7 @@ module Path : sig
     val compare : t -> t -> int
     val remove_extension : t -> t
     val check_suffix : t -> string -> bool
+    val drop_suffix : t -> suffix:string -> string option
   end
 
   type t
@@ -51,10 +52,33 @@ module Path : sig
 end
 
 module Sexp : sig
-  include module type of Dune_rpc.Private.Rule_plugin.Sexp
+  include
+    module type of Dune_rpc.Private.Rule_plugin.Sexp
+    with module Decoder := Dune_rpc.Private.Rule_plugin.Sexp.Decoder
+
+  module Decoder : sig
+    include module type of Dune_rpc.Private.Rule_plugin.Sexp.Decoder
+
+    (** Dispatch on a leading command keyword and decode the remaining
+        arguments with the matching decoder. *)
+    val command : (string * 'a t) list -> 'a t
+
+    (** Decode one or more elements as an ordinary list. *)
+    val repeat1_list : 'a t -> 'a list t
+
+    (** Decode a single path component ({!Path.Filename.t}). *)
+    val filename : Path.Filename.t t
+  end
 
   val list : t list -> t
   val quoted : string -> t
+
+  (** [string s] constructs an atom when [s] is a valid Dune atom, and a quoted
+      string otherwise. *)
+  val string : string -> t
+
+  (** [form name args] constructs the tagged s-expression [(name args...)]. *)
+  val form : string -> t list -> t
 
   (** [var name] constructs the variable percent form [%{name}]. *)
   val var : string -> t
@@ -94,11 +118,13 @@ module Query : sig
     val ( and+ ) : 'a t -> 'b t -> ('a * 'b) t
   end
 
-  (** The source directory containing the invocation. *)
-  val directory : Path.t t
-
   (** The build profile active for the invocation's context. *)
   val profile : string t
+
+  (** Look up a variable from the target context's [ocamlc -config] output (for
+      example ["version"], ["os_type"], or ["system"]), or [None] if the
+      variable is unknown. *)
+  val ocaml_config : string -> string option t
 
   module Dir_contents : sig
     type t =
@@ -131,6 +157,13 @@ end
     wrapping it as an unexpected plugin failure. *)
 val error : loc:Loc.t -> string -> _
 
+(** Formatted variant of {!error}. *)
+val errorf : loc:Loc.t -> ('a, unit, string, _) format4 -> 'a
+
+(** Read Dune's RPC endpoint from the [DUNE_RPC] environment variable set when
+    Dune spawns the plugin. Raises [Invalid_argument] if [DUNE_RPC] is unset. *)
+val where_from_env : unit -> Dune_rpc.V1.Where.t
+
 module Make
     (Fiber : Dune_rpc.Private.Fiber)
     (Chan : sig
@@ -146,12 +179,21 @@ module Make
     (** The source directory containing the invocation. *)
     val dir : t -> Path.t
 
+    (** The root directory of the enclosing [dune-project]. *)
+    val project_root : t -> Path.t
+
     val arguments : t -> Sexp.Ast.t list
 
     (** [decode decoder request] decodes [arguments request] as a sequence of
         s-expressions using [decoder], preserving source locations for error
         reporting. *)
     val decode : 'a Sexp.Decoder.t -> t -> 'a
+
+    (** Raise a user error located at [loc request]. *)
+    val error : t -> string -> _
+
+    (** Formatted variant of {!error}. *)
+    val errorf : t -> ('a, unit, string, _) format4 -> 'a
 
     (** [query request q] evaluates [q] in Dune in the context of [request].
         Combined queries are batched into a single RPC request; pure queries

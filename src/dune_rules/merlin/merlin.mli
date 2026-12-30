@@ -57,7 +57,16 @@ module Processed : sig
       A build may change the mappings between requests. *)
   val file : Path.Build.t -> file
 
-  val get : t -> file:file -> Sexp.t option
+  (** Destinations reachable through [copy#] in the same build context, in
+      lookup order. *)
+  val copy_destinations : file -> Path.Build.t list
+
+  type match_kind =
+    | Source
+    | Copy
+    | Without_extension
+
+  val get : t -> file:file -> (match_kind * Sexp.t) option
 
   (** Unlike [get], this omits matches whose source kind or copy destination is
       ambiguous. Counterparts refer only to files present in the source tree. *)

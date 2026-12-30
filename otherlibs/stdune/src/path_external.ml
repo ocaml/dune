@@ -119,8 +119,34 @@ include (
 
 let to_string_maybe_quoted t = String.maybe_quoted (to_string t)
 
+let is_path_sep =
+  if Sys.win32 || Sys.cygwin
+  then
+    function
+    | '/' | '\\' -> true
+    | _ -> false
+  else Char.equal '/'
+;;
+
+let strip_trailing_seps s =
+  let rec loop i = if Stdlib.(i > 0) && is_path_sep s.[i - 1] then loop (i - 1) else i in
+  String.take s (loop (String.length s))
+;;
+
 let is_descendant b ~of_:a =
-  is_root a || String.starts_with ~prefix:(to_string a ^ "/") (to_string b)
+  is_root a
+  ||
+  let a_s = strip_trailing_seps (to_string a) in
+  if String.is_empty a_s
+  then true
+  else (
+    let b_s = strip_trailing_seps (to_string b) in
+    equal a_s b_s
+    ||
+    let a_len = String.length a_s in
+    Stdlib.(String.length b_s > a_len)
+    && is_path_sep b_s.[a_len]
+    && String.starts_with ~prefix:a_s b_s)
 ;;
 
 module Map = String.Map

@@ -11,7 +11,7 @@ let info =
 let format_section title entries =
   [ Pp.textf "%s:" title
   ; Pp.enumerate entries ~f:(fun (method_, versions) ->
-      let versions = List.map versions ~f:Int.to_string |> String.concat ~sep:", " in
+      let versions = String.concat_map versions ~sep:", " ~f:Int.to_string in
       Pp.textf "%s (%s)" (Dune_rpc.Method.Name.to_string method_) versions)
   ]
 ;;

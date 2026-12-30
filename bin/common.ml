@@ -212,16 +212,14 @@ module Options_implied_by_dash_p = struct
         | None -> ksprintf (fun s -> Error (`Msg s)) "Invalid package name: %S" s
       in
       String.split s ~on:','
-      |> List.map ~f:parse_one
-      |> Result.List.all
+      |> Result.List.map ~f:parse_one
       |> Result.map ~f:Package.Name.Set.of_list
     in
     let printer ppf set =
       Format.pp_print_string
         ppf
-        (String.concat
-           ~sep:","
-           (Package.Name.Set.to_list set |> List.map ~f:Package.Name.to_string))
+        (Package.Name.Set.to_list set
+         |> String.concat_map ~sep:"," ~f:Package.Name.to_string)
     in
     Arg.conv ~docv:"PACKAGES" (parser, printer)
   ;;
@@ -492,11 +490,10 @@ let shared_with_config_file ~allow_pkg_flag =
                (Printf.sprintf
                   "Set sandboxing mode. Some actions require a certain sandboxing mode, \
                    so they will ignore this setting. The allowed values are: %s."
-                  (String.concat
+                  (String.concat_map
+                     Sandbox_mode.all_except_patch_back_source_tree
                      ~sep:", "
-                     (List.map
-                        Sandbox_mode.all_except_patch_back_source_tree
-                        ~f:Sandbox_mode.to_string)))))
+                     ~f:Sandbox_mode.to_string))))
   and+ terminal_persistence =
     let modes = Terminal_persistence.all in
     let doc =
@@ -504,7 +501,7 @@ let shared_with_config_file ~allow_pkg_flag =
       Printf.sprintf
         "Change how the log of build results are displayed to the console between \
          rebuilds while in $(b,--watch) mode. Supported modes: %s."
-        (List.map ~f modes |> String.concat ~sep:", ")
+        (String.concat_map modes ~sep:", " ~f)
     in
     Arg.(
       value
@@ -1243,9 +1240,7 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
          (match trace_config with
           | `Default ->
             let path = Path.to_string trace in
-            (match Fpath.rename_exn path (path ^ ".old") with
-             | () -> ()
-             | exception Unix.Unix_error _ -> ())
+            ignore (Fpath.rename ~src:path ~dst:(path ^ ".old") : (unit, _) result)
           | `User_specified _ -> ());
          let stats = Dune_trace.Out.create (`Path trace) in
          Dune_trace.set_global stats ~path:trace;

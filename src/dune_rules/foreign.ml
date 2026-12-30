@@ -209,9 +209,9 @@ module Objects = struct
     let open Dune_lang.Decoder in
     let+ t = repeat (located Object_name.decode) in
     (* Check for duplicate names *)
-    match String.Map.of_list (List.map t ~f:Tuple.T2.swap) with
+    match String.Map.of_list_map t ~f:Tuple.T2.swap with
     | Ok _ -> t
-    | Error (name, loc, loc') ->
+    | Error (name, (loc, _), (loc', _)) ->
       let main_message = sprintf "Duplicate object name: %s." name in
       let compound =
         let main = User_message.make ~loc [ Pp.text main_message ] in

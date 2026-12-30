@@ -41,3 +41,26 @@ Autolocking correctly handles packages with extra files (patches)
   $ dune build @pkg-install 2>&1
   patched
 
+Autolocking a local pin laid out with an opam/ directory and no sibling files/
+directory should succeed without failing to stat the missing files/ directory:
+
+  $ mkdir -p pinned/opam
+  $ cat > pinned/opam/opam <<EOF
+  > opam-version: "2.0"
+  > EOF
+  $ cat > dune-project <<EOF
+  > (lang dune 3.21)
+  > 
+  > (pin
+  >  (url "file://$PWD/pinned")
+  >  (package
+  >   (name pinned)
+  >   (version 1.0)))
+  > 
+  > (package
+  >  (name foo)
+  >  (allow_empty)
+  >  (depends pinned))
+  > EOF
+  $ dune build _build/_private/default/.lock/dune.lock
+

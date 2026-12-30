@@ -80,14 +80,29 @@ module L = struct
   let to_strings t ~dir = List.map t ~f:(to_string ~dir)
   let compare_vals ~dir = List.compare ~compare:(compare_vals ~dir)
 
+  let is_valid_version s =
+    let len = String.length s in
+    len > 0
+    &&
+    let rec loop i =
+      if i = len
+      then true
+      else (
+        match String.unsafe_get s i with
+        | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '-' | '_' | '+' | '.' | '~' ->
+          loop (i + 1)
+        | _ -> false)
+    in
+    loop 0
+  ;;
+
   let compare_versions ~dir (x_loc, x) (y_loc, y) =
     let versions ~loc =
       List.map ~f:(fun v ->
         let s = to_string ~dir v in
-        match OpamPackage.Version.of_string s with
-        | (_ : OpamPackage.Version.t) -> s
-        | exception Failure _ ->
-          User_error.raise ~loc [ Pp.textf "%S is not a valid version." s ])
+        if is_valid_version s
+        then s
+        else User_error.raise ~loc [ Pp.textf "%S is not a valid version." s ])
     in
     let x = versions ~loc:x_loc x in
     let y = versions ~loc:y_loc y in
@@ -126,9 +141,7 @@ module Deferred_concat = struct
       List.map ts ~f:parts |> List.intersperse ~sep:[ String sep ] |> List.concat
   ;;
 
-  let force_string values ~dir =
-    List.map values ~f:(to_string ~dir) |> String.concat ~sep:""
-  ;;
+  let force_string values ~dir = String.concat_map values ~sep:"" ~f:(to_string ~dir)
 
   let force t ~dir =
     match t with

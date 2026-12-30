@@ -11,10 +11,12 @@ include struct
   module Pkg_info = Lock_dir.Pkg_info
   module Depexts = Lock_dir.Depexts
   module Dune_dep = Dune_dep
+  module OpamFile = OpamFile
+  module OpamFilter = OpamFilter
 end
 
 module Variable = struct
-  type value = OpamVariable.variable_contents =
+  type value = OpamFilter.variable_contents =
     | B of bool
     | S of string
     | L of string list
@@ -460,6 +462,7 @@ module Action_expander = struct
       ; context : Context_name.t
       ; version : Package_version.t
       ; env : Value.t list Env.Map.t
+      ; self_installed : bool
       }
 
     let map_exe _ x =
@@ -532,7 +535,7 @@ module Action_expander = struct
         Memo.return [ Value.Dir dir ]
     ;;
 
-    let expand_pkg_macro ~loc (paths : _ Paths.t) deps macro_invocation =
+    let expand_pkg_macro ~loc (paths : _ Paths.t) ~self_installed deps macro_invocation =
       let* deps = deps in
       let { Package_variable.name = variable_name; scope } =
         match Package_variable.of_macro_invocation ~loc macro_invocation with
@@ -543,12 +546,12 @@ module Action_expander = struct
              encoding"
             []
       in
+      let is_self, package_name =
+        match scope with
+        | Self -> true, paths.name
+        | Package package_name -> Package.Name.equal package_name paths.name, package_name
+      in
       let variables, paths =
-        let package_name =
-          match scope with
-          | Self -> paths.name
-          | Package package_name -> package_name
-        in
         match Package.Name.Map.find deps package_name with
         | None -> Package_variable_name.Map.empty, None
         | Some (var, paths) -> var, Some paths
@@ -556,13 +559,13 @@ module Action_expander = struct
       match Package_variable_name.Map.find variables variable_name with
       | Some v -> Memo.return @@ Ok (Variable.dune_value v)
       | None ->
-        let present = Option.is_some paths in
+        let installed = if is_self then self_installed else Option.is_some paths in
         (* TODO we should be looking it up in all packages now *)
         (match Package_variable_name.to_string variable_name with
          | "pinned" -> Memo.return @@ Ok [ Value.false_ ]
          | "enable" ->
-           Memo.return @@ Ok [ Value.String (if present then "enable" else "disable") ]
-         | "installed" -> Memo.return @@ Ok [ Value.String (Bool.to_string present) ]
+           Memo.return @@ Ok [ Value.String (if installed then "enable" else "disable") ]
+         | "installed" -> Memo.return @@ Ok [ Value.String (Bool.to_string installed) ]
          | "build-id" ->
            (* build-id is used by some packages (e.g., relocatable-compiler) for
               caching across opam switches. Since dune doesn't do this, we use a
@@ -584,7 +587,15 @@ module Action_expander = struct
     ;;
 
     let expand_pform
-          { env = _; paths; artifacts = _; context; depends; version = _; depexts = _ }
+          { env = _
+          ; paths
+          ; artifacts = _
+          ; context
+          ; depends
+          ; version = _
+          ; depexts = _
+          ; self_installed
+          }
           ~source
           (pform : Pform.t)
       : (Value.t list, [ `Undefined_pkg_var of Package_variable_name.t ]) result Memo.t
@@ -601,7 +612,7 @@ module Action_expander = struct
         in
         Ok [ Value.Path make ]
       | Macro ({ macro = Pkg | Pkg_self; _ } as macro_invocation) ->
-        expand_pkg_macro ~loc paths depends macro_invocation
+        expand_pkg_macro ~loc paths ~self_installed depends macro_invocation
       | _ -> Expander0.isn't_allowed_in_this_position ~source
     ;;
 
@@ -643,8 +654,9 @@ module Action_expander = struct
     let expand_pform_str t sw =
       let+ parts = expand_pform_deferred_concat t sw in
       Value.Deferred_concat.parts parts
-      |> List.map ~f:(value_to_string ~paths:t.paths ~dir:t.paths.source_dir)
-      |> String.concat ~sep:""
+      |> String.concat_map
+           ~sep:""
+           ~f:(value_to_string ~paths:t.paths ~dir:t.paths.source_dir)
     ;;
 
     let slang_expander t sw =
@@ -664,14 +676,13 @@ module Action_expander = struct
     ;;
 
     let filtered_depexts t =
-      Memo.List.filter_map t.depexts ~f:(fun (depexts : Depexts.t) ->
+      Memo.List.concat_map t.depexts ~f:(fun (depexts : Depexts.t) ->
         let+ enabled =
           match depexts.enabled_if with
           | `Always -> Memo.return true
           | `Conditional condition -> eval_blang t condition
         in
-        if enabled then Some depexts.external_package_names else None)
-      >>| List.concat
+        if enabled then depexts.external_package_names else [])
       >>| List.sort_uniq ~compare:String.compare
     ;;
 
@@ -745,7 +756,7 @@ module Action_expander = struct
         }
 
       let name = "substitute"
-      let version = 5
+      let version = 6
       let runs_process = false
       let can_run_in_action_runner = false
       let bimap t f g = { t with src = f t.src; dst = g t.dst }
@@ -784,7 +795,7 @@ module Action_expander = struct
       let action { expander; depends = _; artifacts = _; src; dst } ~ectx:_ ~eenv:_ =
         let open Fiber.O in
         let* () = Fiber.return () in
-        let env (var : Substs.Variable.t) =
+        let env ({ scope; variable = name } : Dune_pkg.OpamFilter.Full_variable.t) =
           let open Memo.O in
           ((* TODO loc *)
            let loc = Loc.none in
@@ -794,16 +805,20 @@ module Action_expander = struct
              { Dune_sexp.Template.Pform.loc; name = ""; payload = None }
            in
            let pform =
-             match var with
-             | Package var -> Package_variable.to_pform var
-             | Global n ->
+             match scope with
+             | Self ->
+               Package_variable.to_pform
+                 { Package_variable.scope = Package expander.paths.name; name }
+             | Package p ->
+               Package_variable.to_pform { Package_variable.scope = Package p; name }
+             | Global ->
                (match
-                  Package_variable_name.to_string n
+                  Package_variable_name.to_string name
                   |> Pform.Var.of_opam_global_variable_name
                 with
                 | Some v -> Pform.Var v
                 | None ->
-                  Package_variable.to_pform { Package_variable.name = n; scope = Self })
+                  Package_variable.to_pform { Package_variable.name; scope = Self })
            in
            Expander.expand_pform expander ~source pform
            >>| function
@@ -819,7 +834,7 @@ module Action_expander = struct
               | xs -> Variable.L xs))
           >>| Option.some
         in
-        Substs.subst env expander.paths.name ~src ~dst |> Memo.run
+        Substs.subst env ~src ~dst |> Memo.run
       ;;
     end
 
@@ -974,7 +989,7 @@ module Action_expander = struct
     type artifacts_and_deps =
       { binaries : Path.t Filename.Map.t
       ; dep_info :
-          (OpamVariable.variable_contents Package_variable_name.Map.t * Path.t Paths.t)
+          (OpamFilter.variable_contents Package_variable_name.Map.t * Path.t Paths.t)
             Package.Name.Map.t
       }
 
@@ -1013,7 +1028,7 @@ module Action_expander = struct
     ;;
   end
 
-  let expander context (pkg : Pkg.t) =
+  let expander context (pkg : Pkg.t) ~self_installed =
     let closure =
       Memo.lazy_
         ~name:"package-dependency-closure"
@@ -1046,12 +1061,13 @@ module Action_expander = struct
     ; depexts = pkg.depexts
     ; version = pkg.info.version
     ; env
+    ; self_installed
     }
   ;;
 
   let expand context (pkg : Pkg.t) action =
     let+ action =
-      let expander = expander context pkg in
+      let expander = expander context pkg ~self_installed:false in
       let dir = Path.as_in_build_dir_exn pkg.paths.source_dir in
       expand action ~expander >>| Action.chdir dir
     in
@@ -1283,7 +1299,10 @@ end = struct
       in
       let+ exported_env =
         let expander =
-          Action_expander.expander (Package_universe.context_name package_universe) t
+          Action_expander.expander
+            (Package_universe.context_name package_universe)
+            t
+            ~self_installed:true
         in
         Memo.parallel_map exported_env ~f:(Action_expander.exported_env expander)
       in
@@ -1473,36 +1492,15 @@ module Install_action = struct
       match Fpath.exists (Path.to_string config_file) with
       | false -> []
       | true ->
-        let config =
+        let bindings =
           let filename = Path.to_string config_file in
           match
-            Io.read_file_exn config_file
-            |> OpamFile.Dot_config.read_from_string
-                 ~filename:(OpamFile.make (OpamFilename.of_string filename))
+            Dune_pkg.Opam_file_parser.parse_dot_config
+              ~contents:(Io.read_file_exn config_file)
+              ~filename
           with
           | s -> s
-          | exception OpamPp.Bad_format (pos, message) ->
-            let loc =
-              Option.map
-                pos
-                ~f:(fun { OpamParserTypes.FullPos.filename = _; start; stop } ->
-                  let file_contents = Io.read_file_exn config_file in
-                  let bols = ref [ 0 ] in
-                  String.iteri file_contents ~f:(fun i ch ->
-                    if ch = '\n' then bols := (i + 1) :: !bols);
-                  let bols = Array.of_list (List.rev !bols) in
-                  let make_pos (line, column) =
-                    let pos_bol = bols.(line - 1) in
-                    { Lexing.pos_fname = filename
-                    ; pos_lnum = line
-                    ; pos_bol
-                    ; pos_cnum = pos_bol + column
-                    }
-                  in
-                  let start = make_pos start in
-                  let stop = make_pos stop in
-                  Loc.create ~start ~stop)
-            in
+          | exception OpamFile.Bad_format (loc, message) ->
             let message_with_loc =
               (* The location is inlined b/c the original config file is going
                  to be deleted, so we don't be able to fetch the part of the
@@ -1521,8 +1519,7 @@ module Install_action = struct
             in
             User_error.raise [ message_with_loc; User_error.reason (Pp.verbatim message) ]
         in
-        OpamFile.Dot_config.bindings config
-        |> List.map ~f:(fun (name, value) -> Package_variable_name.of_opam name, value)
+        bindings
     ;;
 
     (* On Windows, .install files may omit .exe for bin/sbin entries.
@@ -1709,11 +1706,9 @@ let rule ?loc { Action_builder.With_targets.build; targets } =
 ;;
 
 let source_files root ~loc =
-  let skip_dir = function
-    | ".hg" | ".git" | "_darcs" | "_opam" | "_build" | "_esy" -> true
-    | _ -> false
-  in
-  let skip_file = String.starts_with ~prefix:".#" in
+  (* Skip what the file watcher ignores, such as editor temporary files.
+     Otherwise we would not notice when they are deleted and keep a stale
+     listing in watch mode. *)
   let rec loop path =
     let full_path = Path.Outside_build_dir.append_local root path in
     Fs_memo.dir_contents full_path
@@ -1735,19 +1730,25 @@ let source_files root ~loc =
           (* TODO handle links and cycles correctly *)
           let name_s = Filename.to_string name in
           let relative = Path.Local.relative_fname path name in
-          match kind with
-          | S_DIR -> if skip_dir name_s then Skip else Right relative
-          | _ -> if skip_file name_s then Skip else Left relative)
+          if File_watcher.is_excluded_name name_s
+          then Skip
+          else (
+            match kind with
+            | S_DIR -> if String.equal name_s "_build" then Skip else Right relative
+            | _ -> Left relative))
       in
-      Memo.map_reduce
-        dirs
-        ~f:loop
-        ~empty:(Ok (Path.Local.Set.of_list files))
-        ~combine:(fun left right ->
-          let open Result.O in
-          let* left = left in
-          let+ right = right in
-          Path.Local.Set.union left right)
+      let+ subdir_files =
+        Memo.map_reduce
+          dirs
+          ~f:loop
+          ~empty:(Ok Path.Local.Set.empty)
+          ~combine:(fun left right ->
+            let open Result.O in
+            let* left = left in
+            let+ right = right in
+            Path.Local.Set.union left right)
+      in
+      Result.map subdir_files ~f:(Path.Local.Set.union (Path.Local.Set.of_list files))
   in
   loop Path.Local.root
 ;;
@@ -1830,37 +1831,34 @@ let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
   source_deps, Memo.parallel_iter copy_rules ~f:(fun (loc, copy) -> rule ~loc copy)
 ;;
 
-let rec scan_contents p =
-  let module P = Path.Build in
-  let dir_contents =
-    match Readdir.read_directory_with_kinds (P.to_string p) with
-    | Error (Unix.ENOENT, _, _) ->
-      (* Directory doesn't exist - package has no extra files *)
-      []
-    | Ok dir_contents -> dir_contents
-    | Error e ->
-      Code_error.raise
-        "Failure to enumerate files"
-        [ "error", Unix_error.Detailed.to_dyn e ]
+let scan_contents root =
+  let root = Path.build root in
+  let unsupported ~dir fname kind _acc =
+    let path = Path.relative_fname (Path.relative root dir) fname in
+    Code_error.raise
+      "Unsupported directory content"
+      [ "path", Path.to_dyn path; "file_kind", File_kind.to_dyn kind ]
   in
-  List.fold_left
-    dir_contents
-    ~init:(P.Set.empty, P.Set.empty)
-    ~f:(fun (files, empty_directories) (file_name, file_kind) ->
-      let p = P.relative_fname p file_name in
-      match (file_kind : Unix.file_kind) with
-      | S_REG -> P.Set.add files p, empty_directories
-      | S_DIR ->
-        let recursive_files, recursive_empty_dir = scan_contents p in
-        (match P.Set.is_empty recursive_files, P.Set.is_empty recursive_empty_dir with
-         | true, true -> files, P.Set.add empty_directories p
-         | false, _ | true, false ->
-           ( P.Set.union files recursive_files
-           , P.Set.union empty_directories recursive_empty_dir ))
-      | otherwise ->
-        Code_error.raise
-          "Unsupported directory content"
-          [ "path", P.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
+  Fpath.traverse
+    ~dir:(Path.to_string root)
+    ~init:Path.Set.empty
+    ~on_file:(fun ~dir fname acc ->
+      let path = Path.relative_fname (Path.relative root dir) fname in
+      Path.Set.add acc path)
+    ~on_other:(`Call unsupported)
+    ~on_symlink:(`Call (fun ~dir fname acc -> unsupported ~dir fname Unix.S_LNK acc))
+    ~on_error:
+      (`Call
+          (fun ~dir:_ err acc ->
+            match err with
+            | Unix.ENOENT, _, _ ->
+              (* Directory doesn't exist - package has no extra files *)
+              acc
+            | e ->
+              Code_error.raise
+                "Failure to enumerate files"
+                [ "error", Unix_error.Detailed.to_dyn e ]))
+    ()
 ;;
 
 let rec scan_external dir =
@@ -1894,22 +1892,11 @@ let files (path : Path.t) =
       Path.build (Path.Build.append_source Lock_dir.context.build_dir src_dir)
     in
     let+ _, files = Source_deps.files prefix in
-    (prefix, files), Dep.Set.of_files_set files
+    prefix, files
   | External ext_dir ->
     let+ files = scan_external ext_dir in
-    (Path.external_ ext_dir, files), Dep.Set.of_files_set files
-  | In_build_dir build_dir ->
-    let files, empty_directories = scan_contents build_dir in
-    let to_path_set set =
-      Path.Build.Set.fold
-        set
-        ~f:(fun e acc -> Path.Set.add acc (Path.build e))
-        ~init:Path.Set.empty
-    in
-    let files = to_path_set files in
-    let empty_directories = to_path_set empty_directories in
-    Memo.return
-      ((Path.build build_dir, files), Dep.Set.of_source_files ~files ~empty_directories)
+    Path.external_ ext_dir, files
+  | In_build_dir build_dir -> Memo.return (Path.build build_dir, scan_contents build_dir)
 ;;
 
 module Prepare_source = struct
@@ -1976,23 +1963,24 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
         let+ copy_action =
           let+ () = Memo.return () in
           let open Action_builder.O in
-          [ Action_builder.with_no_targets
-            @@ (Action_builder.of_memo (Memo.of_thunk (fun () -> files pkg.files_dir))
-                |> Action_builder.dyn_deps
-                >>= fun (prefix, source_deps) ->
-                Path.Set.to_list_map source_deps ~f:(fun src ->
-                  let dst =
-                    let local_path = Path.drop_prefix_exn src ~prefix in
-                    Path.Build.append_local pkg.write_paths.source_dir local_path
-                  in
-                  Action.progn
-                    [ Action.mkdir (Path.Build.parent_exn dst)
-                    ; Action.remove_tree dst
-                    ; Action.copy src dst
-                    ])
-                |> Action.concurrent
-                |> Action.Full.make
-                |> Action_builder.return)
+          [ (Action_builder.with_no_targets
+             @@
+             let* prefix, source_deps =
+               Action_builder.of_memo (Memo.of_thunk (fun () -> files pkg.files_dir))
+             in
+             let+ () = Action_builder.path_set source_deps in
+             Path.Set.to_list_map source_deps ~f:(fun src ->
+               let dst =
+                 let local_path = Path.drop_prefix_exn src ~prefix in
+                 Path.Build.append_local pkg.write_paths.source_dir local_path
+               in
+               Action.progn
+                 [ Action.mkdir (Path.Build.parent_exn dst)
+                 ; Action.remove_tree dst
+                 ; Action.copy src dst
+                 ])
+             |> Action.concurrent
+             |> Action.Full.make)
           ]
         in
         copy_action
@@ -2157,15 +2145,14 @@ let setup_pkg_install_alias =
     (* Fetching the package target implies that we will also fetch the extra
        sources. *)
     let open Action_builder.O in
-    let* packages =
+    let* paths =
       Action_builder.of_memo
         (let open Memo.O in
          let+ db = DB.get (Dependencies ctx_name) in
-         Package.Name.Map.keys db.pkg_table)
+         Package.Name.Map.to_list_map db.pkg_table ~f:(fun package _ ->
+           Paths.make (Dependencies ctx_name) package |> Paths.target_dir |> Path.build))
     in
-    List.map packages ~f:(fun package ->
-      Paths.make (Dependencies ctx_name) package |> Paths.target_dir |> Path.build)
-    |> Action_builder.paths
+    Action_builder.paths paths
   in
   fun ~dir ctx_name ->
     (* We only need to build when the build_dir is the root of the context *)
@@ -2306,8 +2293,7 @@ let describe_packages : Package.Name.Selection.t -> string = function
   | All -> "all packages"
   | Only packages ->
     Package.Name.Set.to_list packages
-    |> List.map ~f:Package.Name.to_string
-    |> String.concat ~sep:", "
+    |> String.concat_map ~sep:", " ~f:Package.Name.to_string
 ;;
 
 module Context_and_packages = struct
@@ -2497,7 +2483,7 @@ let resolve_installed_file ~loc ~context_name ~pkg_name ~section ~file =
 let all_filtered_depexts context =
   let* all_project_deps = all_project_deps context in
   Memo.List.concat_map all_project_deps ~f:(fun (pkg : Pkg.t) ->
-    let expander = Action_expander.expander context pkg in
+    let expander = Action_expander.expander context pkg ~self_installed:false in
     Action_expander.Expander.filtered_depexts expander)
   >>| List.sort_uniq ~compare:String.compare
 ;;

@@ -234,30 +234,28 @@ let get_with_path =
             Load.load path))
   in
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
-    Memo.lazy_ ~name:"lock-dir-get" (fun () ->
-      let* path =
-        get_path ctx
-        >>| function
-        | Some p -> p
-        | None ->
-          Code_error.raise
-            "No lock dir path for context available"
-            [ "context", Context_name.to_dyn ctx ]
-      in
-      read_lockdir path
-      >>= function
-      | Error e -> Memo.return (Error e)
-      | Ok lock_dir ->
-        let+ workspace_lock_dir = get_workspace_lock_dir ctx
-        and+ dune_version = Source_tree.root_dune_version () in
-        Solver_stats.Expanded_variable_bindings.validate_against_solver_env
-          lock_dir.expanded_solver_variable_bindings
-          (Workspace.Lock_dir.combined_solver_env
-             workspace_lock_dir
-             ~dune_version
-             ~current_system:None);
-        Ok (path, lock_dir))
-    |> Memo.Lazy.force)
+    let* path =
+      get_path ctx
+      >>| function
+      | Some p -> p
+      | None ->
+        Code_error.raise
+          "No lock dir path for context available"
+          [ "context", Context_name.to_dyn ctx ]
+    in
+    read_lockdir path
+    >>= function
+    | Error e -> Memo.return (Error e)
+    | Ok lock_dir ->
+      let+ workspace_lock_dir = get_workspace_lock_dir ctx
+      and+ dune_version = Source_tree.root_dune_version () in
+      Solver_stats.Expanded_variable_bindings.validate_against_solver_env
+        lock_dir.expanded_solver_variable_bindings
+        (Workspace.Lock_dir.combined_solver_env
+           workspace_lock_dir
+           ~dune_version
+           ~current_system:None);
+      Ok (path, lock_dir))
   |> Staged.unstage
 ;;
 
@@ -271,14 +269,12 @@ let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_pac
   let+ lock_dir = get_exn context
   and+ platform = Sys_vars.solver_env in
   let roots =
-    let shared = List.map shared_packages ~f:snd in
+    let shared = Package_name.Set.of_list_map shared_packages ~f:snd in
     match lock_dir.ocaml with
     | None -> shared
-    | Some (_, compiler) -> compiler :: shared
+    | Some (_, compiler) -> Package_name.Set.add shared compiler
   in
-  match
-    transitive_dependency_closure lock_dir ~platform (Package_name.Set.of_list roots)
-  with
+  match transitive_dependency_closure lock_dir ~platform roots with
   | Error (`Missing_packages missing) ->
     User_error.raise
       ~loc:group.loc
@@ -286,13 +282,11 @@ let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_pac
           "The following shared packages are not in the lock directory of context %S: %s"
           (Context_name.to_string context)
           (Package_name.Set.to_list missing
-           |> List.map ~f:Package_name.to_string
-           |> String.concat ~sep:", ")
+           |> String.concat_map ~sep:", " ~f:Package_name.to_string)
       ]
   | Ok closure ->
     let packages = packages_on_platform lock_dir ~platform in
-    Package_name.Set.to_list closure
-    |> List.filter_map ~f:(fun name ->
+    Package_name.Set.to_list_filter_map closure ~f:(fun name ->
       Package_name.Map.find packages name
       |> Option.map ~f:(fun (pkg : Pkg.t) ->
         { Dune_lang.Package_dependency.name
@@ -489,21 +483,23 @@ let dev_tool_external_lock_dir dev_tool =
 let lock_dirs_of_workspace (workspace : Workspace.t) =
   let module Set = Path.Source.Set in
   let+ lock_dirs_from_ctx =
-    Memo.List.map workspace.contexts ~f:(function
+    Memo.List.filter_map workspace.contexts ~f:(function
       | Opam _ | Default { lock_dir = None; _ } -> Memo.return None
       | Default { lock_dir = Some selection; _ } ->
         let+ path = select_lock_dir selection in
         Some path)
-    >>| List.filter_opt
   in
   match lock_dirs_from_ctx, workspace.lock_dirs with
   | [], [] -> Set.singleton default_source_path
   | lock_dirs_from_ctx, lock_dirs_from_toplevel ->
     let lock_paths_from_toplevel =
-      List.filter_map lock_dirs_from_toplevel ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
-        Path.as_in_source_tree lock_dir.path)
+      Set.of_list
+        (List.filter_map
+           lock_dirs_from_toplevel
+           ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
+             Path.as_in_source_tree lock_dir.path))
     in
-    Set.union (Set.of_list lock_paths_from_toplevel) (Set.of_list lock_dirs_from_ctx)
+    Set.union lock_paths_from_toplevel (Set.of_list lock_dirs_from_ctx)
 ;;
 
 let lock_dir_active ctx =
@@ -512,7 +508,7 @@ let lock_dir_active ctx =
     Workspace.workspace ()
   in
   match pkg_enabled with
-  | Set (_, `Enabled) -> Memo.return true
+  | Set (_, `Enabled) -> get_source_path_for_context ctx >>| Option.is_some
   | Set (_, `Disabled) -> Memo.return false
   | Unset ->
     get_source_path_for_context ctx

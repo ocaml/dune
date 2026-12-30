@@ -1,6 +1,16 @@
 (library
  (name dune_sexp_tests)
+ (modules :standard \ dune_sexp_quick_tests)
  (inline_tests)
  (libraries dune_tests_common stdune)
  (preprocess
   (pps ppx_expect)))
+
+(library
+ (name dune_sexp_quick_tests)
+ (modules dune_sexp_quick_tests)
+ (optional)
+ (inline_tests)
+ (libraries dyn stdune base ppx_inline_test.config)
+ (preprocess
+  (pps ppx_quick_test)))

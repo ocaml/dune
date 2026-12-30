@@ -56,4 +56,4 @@
 
 (enabled_if
  (= %{profile} dev)
- (plugin.dune_rules check-sh fakegit.sh))
+ (plugin.dune_rules check-sh))

@@ -35,7 +35,7 @@ let rec to_string t =
   match t with
   | Atom (A s) -> s
   | Quoted_string s -> Escape.quoted s
-  | List l -> Printf.sprintf "(%s)" (List.map l ~f:to_string |> String.concat ~sep:" ")
+  | List l -> Printf.sprintf "(%s)" (String.concat_map l ~sep:" " ~f:to_string)
   | Template t -> Template.to_string t
 ;;
 

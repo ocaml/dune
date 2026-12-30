@@ -28,6 +28,16 @@ module Fs_memo : sig
       -> ino:int
       -> t
 
+    val equal_fields
+      :  t
+      -> mtime:Time.t
+      -> ctime:Time.t
+      -> size:int
+      -> perm:Unix.file_perm
+      -> dev:int
+      -> ino:int
+      -> bool
+
     val mtime : t -> Time.t
     val ctime : t -> Time.t
     val size : t -> int
@@ -84,6 +94,8 @@ module Rule_cache : sig
          generation of all of its parents. *)
     ; mutable generation : int
     }
+
+  val is_generation_valid : t -> Path.Build.t -> generation:int -> bool
 end
 
 val file : Path.t

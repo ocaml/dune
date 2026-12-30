@@ -19,4 +19,4 @@ fi
 IFS=: read -r test main <<< "${benchmarks[$1]}"
 shift;
 export BENCH_LIB="$test"
-exec ./dune.exe exec --release -- "./bench/micro/$main.exe" -fork -run-without-cross-library-inlining "$@"
+exec ./dune.exe exec --profile=bench -- "./bench/micro/$main.exe" -fork -run-without-cross-library-inlining "$@"

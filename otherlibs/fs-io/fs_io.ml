@@ -81,6 +81,18 @@ let read_all_unless_large =
 
 let read_file_chan fn = with_file_in fn ~f:read_all_unless_large
 
+let rec openfile path flags perm =
+  match Unix.openfile path flags perm with
+  | fd -> fd
+  | exception Unix.Unix_error (Unix.EINTR, _, _) -> openfile path flags perm
+;;
+
+let rec fstat fd =
+  match Unix.LargeFile.fstat fd with
+  | st -> st
+  | exception Unix.Unix_error (Unix.EINTR, _, _) -> fstat fd
+;;
+
 let read_all_fd =
   let rec read fd buf pos left =
     if left = 0
@@ -88,10 +100,11 @@ let read_all_fd =
     else (
       match Unix.read fd buf pos left with
       | 0 -> `Eof
-      | n -> read fd buf (pos + n) (left - n))
+      | n -> read fd buf (pos + n) (left - n)
+      | exception Unix.Unix_error (Unix.EINTR, _, _) -> read fd buf pos left)
   in
   fun fd ~max_size ->
-    match Unix.LargeFile.fstat fd with
+    match fstat fd with
     | exception Unix.Unix_error (e, x, y) -> Error (`Unix (e, x, y))
     | { Unix.LargeFile.st_kind = S_DIR; _ } ->
       (* Empty directories can report size zero (e.g. on Btrfs), so reject
@@ -113,7 +126,7 @@ let read_all_fd =
 ;;
 
 let with_file_in_fd fn ~f =
-  Exn.protectx (Unix.openfile fn [ O_RDONLY; O_CLOEXEC ] 0) ~f ~finally:Unix.close
+  Exn.protectx (openfile fn [ O_RDONLY; O_CLOEXEC ] 0) ~f ~finally:Unix.close
 ;;
 
 let read_file fn =
@@ -145,8 +158,9 @@ let write_fd =
   let rec write fd str pos left =
     if left > 0
     then (
-      let written = Unix.single_write_substring fd str pos left in
-      write fd str (pos + written) (left - written))
+      match Unix.single_write_substring fd str pos left with
+      | written -> write fd str (pos + written) (left - written)
+      | exception Unix.Unix_error (Unix.EINTR, _, _) -> write fd str pos left)
   in
   fun fd data ->
     match write fd data 0 (String.length data) with
@@ -156,7 +170,7 @@ let write_fd =
 
 let write_file ~perm ~path ~data =
   match
-    Unix.openfile path [ O_WRONLY; O_CLOEXEC; O_CREAT; O_TRUNC ] perm
+    openfile path [ O_WRONLY; O_CLOEXEC; O_CREAT; O_TRUNC ] perm
     |> Exn.protectx ~finally:Unix.close ~f:(fun fd -> write_fd fd data)
   with
   | result -> result

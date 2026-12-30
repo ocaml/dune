@@ -1,31 +1,29 @@
 open Import
 
 module T = struct
-  type t = OpamVariable.t
+  type t = string
 
-  let repr = Repr.view Repr.string ~to_:OpamVariable.to_string
+  let repr = Repr.string
   let to_dyn = Repr.to_dyn repr
-  let compare x y = Ordering.of_int (OpamVariable.compare x y)
+  let compare = String.compare
 end
 
 module Map = Map.Make (T)
 module Set = Set.Make (T) (Map)
 include T
 
-let to_opam = Fun.id
-let of_opam = Fun.id
-let equal = OpamVariable.equal
+let equal = String.equal
 
 include (
   Dune_util.Stringlike.Make (struct
-    type t = OpamVariable.t
+    type t = string
 
-    let to_string x = OpamVariable.to_string x
+    let to_string x = x
     let module_ = "Variable_name"
     let description = "variable name"
     let description_of_valid_string = None
     let hint_valid = None
-    let of_string_opt s = if s = "" then None else Some (OpamVariable.of_string s)
+    let of_string_opt s = if String.is_empty s then None else Some s
   end) :
     Dune_util.Stringlike with type t := t)
 
@@ -46,6 +44,7 @@ let build = of_string "build"
 let post = of_string "post"
 let dev = of_string "dev"
 let installed = of_string "installed"
+let enable = of_string "enable"
 let one_of t xs = List.mem xs ~equal t
 
 (** Returns the slang value of a variable for an absent package. Returns None
@@ -121,7 +120,7 @@ let check_typo_underscore_instead_of_dash =
 
 let decode =
   let open Decoder in
-  let+ loc, t = located (string >>| of_string) in
+  let+ loc, t = decode_loc in
   check_typo_underscore_instead_of_dash loc t;
   t
 ;;

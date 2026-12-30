@@ -769,7 +769,7 @@ let%expect_test "parallel_map preserves input order" =
           let+ () = Fiber.Ivar.read ivar in
           i)
     in
-    printfn "%s" (String.concat ~sep:"," (List.map result ~f:Int.to_string))
+    printfn "%s" (String.concat_map result ~sep:"," ~f:Int.to_string)
   in
   let fill () =
     let* () = Scheduler.yield () in
@@ -892,7 +892,7 @@ let%expect_test "parallel_iter and parallel_iter_seq with Return_t and errors" =
     printfn
       "%s mixed: %s"
       name
-      (List.rev !log |> List.map ~f:Int.to_string |> String.concat ~sep:",");
+      (List.rev !log |> String.concat_map ~sep:"," ~f:Int.to_string);
     let res =
       Scheduler.run
         (Fiber.collect_errors (fun () ->
@@ -926,7 +926,7 @@ let%expect_test "parallel_iter and parallel_iter_seq with Return_t and errors" =
 
 let%expect_test "parallel_map and Make_parallel_map Return_t fast paths and errors" =
   let module Int_map_parallel = Fiber.Make_parallel_map (Int.Map) in
-  let show_list l = List.map l ~f:Int.to_string |> String.concat ~sep:"," in
+  let show_list l = String.concat_map l ~sep:"," ~f:Int.to_string in
   let run_cases name map =
     printfn "%s empty: %s" name (show_list (Scheduler.run (map [] ~f:Fiber.return)));
     printfn
@@ -1003,7 +1003,7 @@ let%expect_test "parallel_map and Make_parallel_map Return_t fast paths and erro
   in
   run_cases "list" Fiber.parallel_map;
   run_cases "map" (fun l ~f ->
-    let m = Int.Map.of_list_exn (List.map l ~f:(fun x -> x, x)) in
+    let m = Int.Map.of_list_map_exn l ~f:(fun x -> x, x) in
     let+ m = Int_map_parallel.parallel_map m ~f:(fun _ v -> f v) in
     Int.Map.values m);
   [%expect
@@ -1032,4 +1032,261 @@ let%expect_test "parallel_map and Make_parallel_map Return_t fast paths and erro
       ; { exn = "Failure(\"sync-2\")"; backtrace = "" }
       ; { exn = "Failure(\"sync-5\")"; backtrace = "" }
       ] |}]
+;;
+
+let%expect_test
+    "parallel_iter and parallel_iter_seq trailing Return_t () and mixed errors"
+  =
+  let run_case name iter =
+    let ran = ref [] in
+    Scheduler.run
+      (iter [ 1; 2; 3; 4; 5 ] ~f:(fun i ->
+         ran := i :: !ran;
+         if i = 1
+         then
+           let+ () = Scheduler.yield () in
+           ran := -i :: !ran
+         else Fiber.return ()));
+    printfn
+      "%s first-yield: %s"
+      name
+      (List.rev !ran |> String.concat_map ~sep:"," ~f:Int.to_string);
+    let res =
+      Scheduler.run
+        (Fiber.collect_errors (fun () ->
+           iter [ 1; 2; 3; 4; 5 ] ~f:(fun i ->
+             match i with
+             | 1 ->
+               let* () = Scheduler.yield () in
+               failwith "async-1"
+             | 2 -> Fiber.return ()
+             | 3 -> failwith "sync-3"
+             | 4 -> Fiber.return ()
+             | _ ->
+               let* () = Scheduler.yield () in
+               failwith "async-5")))
+    in
+    printfn
+      "%s mixed-errors: %s"
+      name
+      (Dyn.to_string (backtrace_result unit (sorted_failures res)))
+  in
+  run_case "list" Fiber.parallel_iter;
+  run_case "seq" (fun l ~f -> Fiber.parallel_iter_seq (List.to_seq l) ~f);
+  let seq_boom_1 =
+    let rec make i () =
+      if i = 2 then failwith "seq-boom-1" else Seq.Cons (i, make (i + 1))
+    in
+    make 1
+  in
+  let res_boom_1 =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.parallel_iter_seq seq_boom_1 ~f:(fun _ ->
+           let* () = Scheduler.yield () in
+           failwith "elem-1-err")))
+  in
+  printfn
+    "seq lookahead-1: %s"
+    (Dyn.to_string (backtrace_result unit (sorted_failures res_boom_1)));
+  let seq_boom_2 =
+    let rec make i () =
+      if i = 3 then failwith "seq-boom-2" else Seq.Cons (i, make (i + 1))
+    in
+    make 1
+  in
+  let called_2 = ref false in
+  let res_boom_2 =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.parallel_iter_seq seq_boom_2 ~f:(fun i ->
+           if i = 2 then called_2 := true;
+           let* () = Scheduler.yield () in
+           Fiber.return ())))
+  in
+  printfn
+    "seq lookahead-2 (called_2=%b): %s"
+    !called_2
+    (Dyn.to_string (backtrace_result unit (sorted_failures res_boom_2)));
+  [%expect
+    {|
+    list first-yield: 1,2,3,4,5,-1
+    list mixed-errors: Error
+      [ { exn = "Failure(\"async-1\")"; backtrace = "" }
+      ; { exn = "Failure(\"async-5\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-3\")"; backtrace = "" }
+      ]
+    seq first-yield: 1,2,3,4,5,-1
+    seq mixed-errors: Error
+      [ { exn = "Failure(\"async-1\")"; backtrace = "" }
+      ; { exn = "Failure(\"async-5\")"; backtrace = "" }
+      ; { exn = "Failure(\"sync-3\")"; backtrace = "" }
+      ]
+    seq lookahead-1: Error
+      [ { exn = "Failure(\"elem-1-err\")"; backtrace = "" }
+      ; { exn = "Failure(\"seq-boom-1\")"; backtrace = "" }
+      ]
+    seq lookahead-2 (called_2=false): Error [ { exn = "Failure(\"seq-boom-2\")"; backtrace = "" } ]
+    |}]
+;;
+
+let%expect_test "fork_and_join and fork_and_join_unit Return_t fast paths and errors" =
+  let a, b =
+    Scheduler.run
+      (Fiber.fork_and_join (fun () -> Fiber.return 1) (fun () -> Fiber.return 2))
+  in
+  printfn "both-ret = (%d, %d)" a b;
+  let a, b =
+    Scheduler.run
+      (Fiber.fork_and_join
+         (fun () -> Fiber.return 1)
+         (fun () ->
+            let+ () = Scheduler.yield () in
+            2))
+  in
+  printfn "left-ret = (%d, %d)" a b;
+  let a, b =
+    Scheduler.run
+      (Fiber.fork_and_join
+         (fun () ->
+            let+ () = Scheduler.yield () in
+            1)
+         (fun () -> Fiber.return 2))
+  in
+  printfn "right-ret = (%d, %d)" a b;
+  let u1 =
+    Scheduler.run
+      (Fiber.fork_and_join_unit (fun () -> Fiber.return ()) (fun () -> Fiber.return 42))
+  in
+  let u2 =
+    Scheduler.run
+      (Fiber.fork_and_join_unit
+         (fun () -> Fiber.return ())
+         (fun () ->
+            let+ () = Scheduler.yield () in
+            43))
+  in
+  printfn "unit = %d, %d" u1 u2;
+  let err_left_sync_right_async =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.fork_and_join
+           (fun () -> failwith "left-sync")
+           (fun () ->
+              let* () = Scheduler.yield () in
+              failwith "right-async")))
+  in
+  printfn
+    "left-sync/right-async = %s"
+    (Dyn.to_string
+       (backtrace_result (pair int int) (sorted_failures err_left_sync_right_async)));
+  let err_left_ret_right_sync =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.fork_and_join (fun () -> Fiber.return 1) (fun () -> failwith "right-sync")))
+  in
+  printfn
+    "left-ret/right-sync = %s"
+    (Dyn.to_string (backtrace_result (pair int int) err_left_ret_right_sync));
+  let err_unit_both =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.fork_and_join_unit
+           (fun () -> failwith "u-left")
+           (fun () ->
+              let* () = Scheduler.yield () in
+              failwith "u-right")))
+  in
+  printfn
+    "unit both errors = %s"
+    (Dyn.to_string (backtrace_result int (sorted_failures err_unit_both)));
+  [%expect
+    {|
+    both-ret = (1, 2)
+    left-ret = (1, 2)
+    right-ret = (1, 2)
+    unit = 42, 43
+    left-sync/right-async = Error
+      [ { exn = "Failure(\"left-sync\")"; backtrace = "" }
+      ; { exn = "Failure(\"right-async\")"; backtrace = "" }
+      ]
+    left-ret/right-sync = Error [ { exn = "Failure(\"right-sync\")"; backtrace = "" } ]
+    unit both errors = Error
+      [ { exn = "Failure(\"u-left\")"; backtrace = "" }
+      ; { exn = "Failure(\"u-right\")"; backtrace = "" }
+      ] |}]
+;;
+
+let%expect_test
+    "sequential_map, sequential_iter, sequential_iter_seq fast paths and errors"
+  =
+  let show_list l = String.concat_map l ~sep:"," ~f:Int.to_string in
+  printfn
+    "is_return empty iter = %b"
+    (Fiber.is_return (Fiber.sequential_iter [] ~f:Fiber.return));
+  printfn
+    "is_return empty map = %b"
+    (Fiber.is_return (Fiber.sequential_map [] ~f:Fiber.return));
+  printfn
+    "map single-ret = %s"
+    (show_list (Scheduler.run (Fiber.sequential_map [ 7 ] ~f:Fiber.return)));
+  printfn
+    "map mixed = %s"
+    (show_list
+       (Scheduler.run
+          (Fiber.sequential_map [ 1; 2; 3; 4 ] ~f:(fun x ->
+             if x mod 2 = 0
+             then
+               let+ () = Scheduler.yield () in
+               x * 10
+             else Fiber.return (x * 10)))));
+  let ran = ref [] in
+  let map_err =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.sequential_map [ 1; 2; 3 ] ~f:(fun x ->
+           ran := x :: !ran;
+           if x = 2 then failwith "stop" else Fiber.return x)))
+  in
+  printfn
+    "map error (ran=%s): %s"
+    (show_list (List.rev !ran))
+    (Dyn.to_string (backtrace_result (list int) map_err));
+  let seq_ran = ref [] in
+  let failing_seq =
+    let rec make i () =
+      if i = 3 then failwith "seq-boom";
+      Seq.Cons (i, make (i + 1))
+    in
+    make 1
+  in
+  let seq_err =
+    Scheduler.run
+      (Fiber.collect_errors (fun () ->
+         Fiber.sequential_iter_seq failing_seq ~f:(fun x ->
+           seq_ran := x :: !seq_ran;
+           if x = 2 then Scheduler.yield () else Fiber.return ())))
+  in
+  printfn
+    "seq error (ran=%s): %s"
+    (show_list (List.rev !seq_ran))
+    (Dyn.to_string (backtrace_result unit seq_err));
+  let rec deep_iter n =
+    if n = 0
+    then Fiber.return ()
+    else
+      Fiber.of_thunk (fun () ->
+        Fiber.sequential_iter [ () ] ~f:(fun () -> deep_iter (n - 1)))
+  in
+  Scheduler.run (deep_iter 100_000);
+  print_endline "deep_iter ok";
+  [%expect
+    {|
+    is_return empty iter = true
+    is_return empty map = true
+    map single-ret = 7
+    map mixed = 10,20,30,40
+    map error (ran=1,2): Error [ { exn = "Failure(\"stop\")"; backtrace = "" } ]
+    seq error (ran=1,2): Error [ { exn = "Failure(\"seq-boom\")"; backtrace = "" } ]
+    deep_iter ok |}]
 ;;

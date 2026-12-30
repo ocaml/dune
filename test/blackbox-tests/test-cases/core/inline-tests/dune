@@ -18,10 +18,12 @@
 (cram
  (applies_to force-color-inline-tests-github6607.t)
  (deps
-  (package stdune)
-  (package dyn)
-  (package ordering)
   (package pp)
-  (package top-closure)
-  (package csexp)
-  (package fs-io)))
+  (package csexp)))
+
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules
+  cram-packages
+  (applies_to force-color-inline-tests-github6607.t)
+  (packages stdune)))

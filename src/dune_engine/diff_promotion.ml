@@ -210,12 +210,11 @@ let compare_op a b =
 ;;
 
 let group_by_targets db =
-  List.map db ~f:(fun op ->
+  Path.Source.Map.of_list_multi_map db ~f:(fun op ->
     match op with
     | Create_directory p -> p, op
     | Delete (_, f) -> f, op
     | File { File.src = _; staging = _; dst } -> dst, op)
-  |> Path.Source.Map.of_list_multi
   (* Sort the list of possible sources for deterministic behavior *)
   |> Path.Source.Map.map ~f:(List.sort ~compare:compare_op)
 ;;
@@ -325,11 +324,7 @@ let do_promote_by_prefix by_targets files =
           remaining, matched))
   in
   let remaining = List.rev remaining |> List.concat in
-  let missing =
-    Path.Source.Set.filter files ~f:(fun requested ->
-      not (Path.Source.Set.mem matched requested))
-    |> Path.Source.Set.to_list
-  in
+  let missing = Path.Source.Set.diff files matched |> Path.Source.Set.to_list in
   remaining, missing
 ;;
 

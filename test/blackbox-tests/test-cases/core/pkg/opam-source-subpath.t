@@ -273,3 +273,71 @@ An escaping `x-subpath` is rejected when locking:
   File "$TESTCASE_ROOT/mock-opam-repository/packages/bad-subpath/bad-subpath.0.0.1/opam", line 1, characters 0-0:
   Error: subpath "../sub" points outside of the source
   [1]
+
+Duplicate x-subpath fields should keep the first value rather than silently
+overwriting it:
+
+  $ rm -rf ${default_lock_dir}
+  $ mkpkg dup-subpath <<EOF
+  > x-subpath: "sub"
+  > x-subpath: "nested/pkg"
+  > url {
+  >   src: "http://0.0.0.0:1/mono.tar.gz"
+  >   checksum: "$checksum"
+  > }
+  > EOF
+  $ solve_project <<EOF
+  > (lang dune 3.26)
+  > (package
+  >  (name x)
+  >  (depends dup-subpath))
+  > EOF
+  Solution for dune.lock:
+  - dup-subpath.0.0.1
+  $ grep subpath ${default_lock_dir}/dup-subpath.0.0.1.pkg
+    (subpath sub)))
+
+In opam-version "2.0.1", x-subpath should be handled just like in 2.0, and
+url.subpath should be accepted on 2.0 files:
+
+  $ rm -rf ${default_lock_dir}
+  $ mkdir -p mock-opam-repository/packages/subpath-201/subpath-201.0.0.1
+  $ cat > mock-opam-repository/packages/subpath-201/subpath-201.0.0.1/opam <<EOF
+  > opam-version: "2.0.1"
+  > x-subpath: "sub"
+  > url {
+  >   src: "http://0.0.0.0:1/mono.tar.gz"
+  >   checksum: "$checksum"
+  > }
+  > EOF
+  $ solve_project <<EOF
+  > (lang dune 3.26)
+  > (package
+  >  (name x)
+  >  (depends subpath-201))
+  > EOF
+  Solution for dune.lock:
+  - subpath-201.0.0.1
+  $ grep subpath ${default_lock_dir}/subpath-201.0.0.1.pkg
+    (subpath sub)))
+
+  $ rm -rf ${default_lock_dir}
+  $ mkdir -p mock-opam-repository/packages/url-subpath-20/url-subpath-20.0.0.1
+  $ cat > mock-opam-repository/packages/url-subpath-20/url-subpath-20.0.0.1/opam <<EOF
+  > opam-version: "2.0"
+  > url {
+  >   src: "http://0.0.0.0:1/mono.tar.gz"
+  >   checksum: "$checksum"
+  >   subpath: "sub"
+  > }
+  > EOF
+  $ solve_project <<EOF
+  > (lang dune 3.26)
+  > (package
+  >  (name x)
+  >  (depends url-subpath-20))
+  > EOF
+  Solution for dune.lock:
+  - url-subpath-20.0.0.1
+  $ grep subpath ${default_lock_dir}/url-subpath-20.0.0.1.pkg
+    (subpath sub)))

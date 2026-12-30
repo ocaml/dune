@@ -654,11 +654,9 @@ let create_with_paths ~paths context_name =
 
 let create =
   Per_context.create_by_name ~name:"findlib" (fun context_name ->
-    Memo.lazy_ ~name:"findlib" (fun () ->
-      let* context = Context.DB.get context_name in
-      let* paths = Context.findlib_paths context in
-      create_with_paths context_name ~paths)
-    |> Memo.Lazy.force)
+    let* context = Context.DB.get context_name in
+    let* paths = Context.findlib_paths context in
+    create_with_paths context_name ~paths)
   |> Staged.unstage
 ;;
 

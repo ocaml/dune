@@ -1,5 +1,3 @@
-export XDG_CACHE_HOME="$PWD/.cache"
-
 # Set the default platform for the purposes of solving dependencies so that the
 # output of tests is platform-independent.
 export DUNE_CONFIG__OS=linux
@@ -17,9 +15,19 @@ default_lock_dir="dune.lock"
 source_lock_dir="${default_lock_dir}"
 mock_packages="mock-opam-repository/packages"
 
+# The current directory, as Dune understands it. It doesn't understand the paths
+# of Cygwin and MSYS2.
+native_pwd() {
+  if [ "${OS:-}" = Windows_NT ]; then
+    cygpath -m "$PWD"
+  else
+    echo "$PWD"
+  fi
+}
+
 # this needs to be a function, because it might be called from a subdir
 default_repo_path() {
-  echo "file://$(pwd)/mock-opam-repository"
+  echo "file://$(native_pwd)/mock-opam-repository"
 }
 
 # Prints the directory containing the package target and source dirs within the

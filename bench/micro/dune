@@ -41,11 +41,10 @@
  (libraries base stdune core_bench.inline_benchmarks))
 
 (enabled_if
- (= %{profile} dev)
+ (or
+  (= %{profile} dev)
+  (= %{profile} bench))
+ (plugin.dune_rules check-sh)
  (plugin.dune_rules
   bench-mains
-  memo_bench
-  thread_pool_bench
-  digest_bench
-  fiber_bench
-  path_bench))
+  (exclude dune_bench)))

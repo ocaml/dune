@@ -216,8 +216,14 @@ that contains submodules:
 
 Errors are raised if:
   * A submodule definition is missing `path` or `url`
-  * A submodule path doesn't exist in the repository tree
   * Multiple submodules reference the same path with different commits
+
+A submodule is only used if it has both an entry in the repository tree and a
+definition in `.gitmodules`:
+  * A definition left in `.gitmodules` for a submodule that is no longer in
+    the tree is skipped, as Git does
+  * A submodule in the tree that `.gitmodules` does not define is left out, as
+    `git clone --recurse-submodules` does
 
 Note that submodules are fetched sequentially rather than in parallel due to
 lock management requirements. This allows Dune to present a unified view of

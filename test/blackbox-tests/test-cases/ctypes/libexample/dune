@@ -1,14 +1,3 @@
-; On macOS, a shared library linked without -install_name records its
-; output path (e.g. "./libexample.so") as its install name. dlopen
-; treats any slash-containing name as a literal path and never consults
-; DYLD_LIBRARY_PATH, so stubs linked against it abort at load time.
-; Use @rpath and let consumers supply the rpath (see pkgconfig/libexample.pc).
-
 (enabled_if
  (= %{profile} dev)
- (plugin.dune_rules
-  cram-c-library
-  (name example)
-  (source example.c)
-  (header example.h)
-  (macos_rpath)))
+ (plugin.dune_rules cram-c-library example))

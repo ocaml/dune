@@ -166,7 +166,7 @@ module Variables = struct
     else
       Pp.concat
         ~sep:(Pp.text "; ")
-        (List.map (Package_variable_name.Map.to_list t) ~f:(fun (variable, value) ->
+        (Package_variable_name.Map.to_list_map t ~f:(fun variable value ->
            Pp.textf
              "%s = %s"
              (Package_variable_name.to_string variable)
@@ -229,14 +229,11 @@ module Variables = struct
     ]
   ;;
 
-  let to_env t variable =
-    match OpamVariable.Full.scope variable with
+  let to_env t (variable : OpamFilter.Full_variable.t) =
+    match variable.scope with
     | Self | Package _ -> None
     | Global ->
-      OpamVariable.Full.variable variable
-      |> Package_variable_name.of_opam
-      |> get t
-      |> Option.map ~f:Variable_value.to_opam_variable_contents
+      get t variable.variable |> Option.map ~f:Variable_value.to_opam_variable_contents
   ;;
 
   let add_sentinel_values_for_unset_platform_vars t =
@@ -326,7 +323,7 @@ let without_test t =
 
 let default_variables =
   [ ( Package_variable_name.opam_version
-    , OpamVersion.to_string OpamVersion.current |> Variable_value.string )
+    , Variable_value.string OpamFile.OPAM.current_version )
   ; Package_variable_name.post, Variable_value.true_
   ]
   |> List.fold_left ~init:Variables.empty ~f:(fun acc (name, value) ->
@@ -355,16 +352,14 @@ let combine ~dune_version ~current_system ~context ~qualifiers ~unset =
   }
 ;;
 
-let to_env ~local { variables; qualifiers } variable =
+let to_env ~local { variables; qualifiers } (variable : OpamFilter.Full_variable.t) =
   match Variables.to_env variables variable with
   | Some _ as value -> value
   | None ->
-    (match OpamVariable.Full.scope variable with
+    (match variable.scope with
      | Self | Package _ -> None
      | Global ->
-       let variable_name =
-         OpamVariable.Full.variable variable |> Package_variable_name.of_opam
-       in
+       let variable_name = variable.variable in
        let value =
          if Package_variable_name.equal variable_name Package_variable_name.with_test
          then Some qualifiers.with_test
@@ -375,5 +370,5 @@ let to_env ~local { variables; qualifiers } variable =
          then Some qualifiers.with_dev_setup
          else None
        in
-       Option.map value ~f:(fun value -> OpamVariable.B (value && local)))
+       Option.map value ~f:(fun value -> OpamFilter.B (value && local)))
 ;;

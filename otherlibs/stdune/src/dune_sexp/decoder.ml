@@ -95,17 +95,14 @@ end = struct
   ;;
 
   let unparsed_ast =
-    let rec loop acc = function
-      | [] -> acc
-      | (x : Unparsed.t) :: xs ->
-        loop
-          (x.entry :: acc)
-          (match x.prev with
-           | None -> xs
-           | Some p -> p :: xs)
+    let rec add_chain (x : Unparsed.t) acc =
+      let acc = x.entry :: acc in
+      match x.prev with
+      | None -> acc
+      | Some p -> add_chain p acc
     in
     fun { unparsed; _ } ->
-      loop [] (Name.Map.values unparsed)
+      Name.Map.fold unparsed ~init:[] ~f:add_chain
       |> List.sort ~compare:(fun a b ->
         loc_compare_start_pos_cnum (Ast.loc a) (Ast.loc b))
   ;;
@@ -857,7 +854,7 @@ let unit_number_generic ~of_string ~mul name suffixes =
     | _ ->
       let possible_suffixes () =
         (* We take the first suffix in the list to be the suggestion *)
-        String.concat ~sep:", " (List.map ~f:(fun x -> List.hd @@ fst x) suffixes)
+        String.concat_map ~sep:", " suffixes ~f:(fun x -> List.hd @@ fst x)
       in
       let n, suffix =
         let f c = not (Char.is_digit c) in
@@ -868,11 +865,11 @@ let unit_number_generic ~of_string ~mul name suffixes =
             [ Pp.textf "missing suffix, use one of %s" (possible_suffixes ()) ]
         | Some i -> String.split_n s i
       in
-      let suffixes =
-        List.concat_map suffixes ~f:(fun (xs, y) -> List.map ~f:(fun x -> x, y) xs)
-      in
       let factor =
-        match List.assoc suffixes suffix with
+        match
+          List.find_map suffixes ~f:(fun (xs, y) ->
+            Option.some_if (List.mem xs suffix ~equal:String.equal) y)
+        with
         | Some f -> f
         | None ->
           User_error.raise

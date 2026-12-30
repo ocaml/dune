@@ -9,6 +9,7 @@
 #ifdef _MSC_VER
 #include <io.h>
 typedef SSIZE_T	ssize_t;
+#define write _write
 #else
 #include <unistd.h>
 #endif

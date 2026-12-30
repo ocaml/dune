@@ -107,6 +107,18 @@ module Make (Key : Key) : S with type key = Key.t = struct
   let to_list = bindings
   let to_list_map t ~f = foldi t ~init:[] ~f:(fun k v acc -> f k v :: acc) |> List.rev
 
+  let to_list_filter_map t ~f =
+    foldi t ~init:[] ~f:(fun k v acc ->
+      match f k v with
+      | None -> acc
+      | Some x -> x :: acc)
+    |> List.rev
+  ;;
+
+  let to_list_concat_map t ~f =
+    foldi t ~init:[] ~f:(fun k v acc -> List.rev_append (f k v) acc) |> List.rev
+  ;;
+
   let of_list =
     let rec loop acc = function
       | [] -> Result.Ok acc
@@ -173,6 +185,12 @@ module Make (Key : Key) : S with type key = Key.t = struct
 
   let of_list_multi l =
     List.fold_left (List.rev l) ~init:empty ~f:(fun acc (key, data) ->
+      add_multi acc key data)
+  ;;
+
+  let of_list_multi_map l ~f =
+    List.fold_left (List.rev l) ~init:empty ~f:(fun acc x ->
+      let key, data = f x in
       add_multi acc key data)
   ;;
 
@@ -252,7 +270,7 @@ module Make (Key : Key) : S with type key = Key.t = struct
     | exception Found e -> Some e
   ;;
 
-  let to_dyn f t = Dyn.Map (to_list t |> List.map ~f:(fun (k, v) -> Key.to_dyn k, f v))
+  let to_dyn f t = Dyn.Map (to_list_map t ~f:(fun k v -> Key.to_dyn k, f v))
   let to_seq = to_seq
 
   module Multi = struct

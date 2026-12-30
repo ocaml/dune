@@ -88,8 +88,10 @@ let to_list t =
   Map.foldi t ~init:[] ~f:(fun var value acc -> (var, Value.to_string value) :: acc)
 ;;
 
-let render (var, value) = String.append_with_char (Var.to_string var) ~sep:'=' value
-let to_unix t = List.map (to_list t) ~f:render
+let to_unix t =
+  Map.foldi t ~init:[] ~f:(fun var value acc ->
+    String.append_with_char (Var.to_string var) ~sep:'=' (Value.to_string value) :: acc)
+;;
 
 let to_windows_block t =
   match to_unix t with
@@ -104,23 +106,20 @@ let to_windows_block t =
     Buffer.contents block
 ;;
 
-let map_of_unix arr =
-  Array.to_list arr
-  |> List.map ~f:(fun s ->
+let of_unix arr =
+  Array.fold_left arr ~init:Map.empty ~f:(fun acc s ->
     match String.lsplit2 s ~on:'=' with
     | None ->
       Code_error.raise
         "Env.of_unix: entry without '=' found in the environment"
         [ "var", String s ]
-    | Some (k, v) -> Var.of_string k, v)
-  |> Map.of_list_multi
-  |> Map.map ~f:(function
-    | [] -> assert false
-    | x :: _ -> x)
+    | Some (k, v) ->
+      Map.update acc (Var.of_string k) ~f:(function
+        | Some _ as old -> old
+        | None -> Some (Value.of_string v)))
 ;;
 
-let initial = of_map (map_of_unix (Unix.environment ()))
-let of_unix u = of_map (map_of_unix u)
+let initial = of_unix (Unix.environment ())
 
 let add t ~var ~value =
   Map.update t var ~f:(function
@@ -148,8 +147,8 @@ let update t ~var ~f =
 ;;
 
 let of_string_map m =
-  String.Map.foldi m ~init:Map.empty ~f:(fun k v acc -> Map.set acc (Var.of_string k) v)
-  |> of_map
+  String.Map.foldi m ~init:Map.empty ~f:(fun k v acc ->
+    Map.set acc (Var.of_string k) (Value.of_string v))
 ;;
 
 let iter t ~f = Map.iteri t ~f:(fun var value -> f var (Value.to_string value))

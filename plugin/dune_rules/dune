@@ -1,5 +1,7 @@
 (enabled_if
- (= %{profile} dev)
+ (or
+  (= %{profile} dev)
+  (= %{profile} bench))
  (executable
   (name main)
   (libraries dune-rules-plugin dune_scheduler dune_util fiber rpc stdune))

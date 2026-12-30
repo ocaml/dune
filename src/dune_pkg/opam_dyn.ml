@@ -7,19 +7,22 @@ let rec formula atom_to_dyn (formula_ : _ OpamFormula.formula) =
   | Or (lhs, rhs) -> Dyn.variant "Or" [ Dyn.list (formula atom_to_dyn) [ lhs; rhs ] ]
 ;;
 
-let relop = function
-  | `Eq -> Dyn.variant "Eq" []
-  | `Neq -> Dyn.variant "Neq" []
-  | `Geq -> Dyn.variant "Geq" []
-  | `Gt -> Dyn.variant "Gt" []
-  | `Leq -> Dyn.variant "Leq" []
-  | `Lt -> Dyn.variant "Lt" []
+let relop : Dune_lang.Relop.t -> Dyn.t = function
+  | Eq -> Dyn.variant "Eq" []
+  | Neq -> Dyn.variant "Neq" []
+  | Gte -> Dyn.variant "Geq" []
+  | Gt -> Dyn.variant "Gt" []
+  | Lte -> Dyn.variant "Leq" []
+  | Lt -> Dyn.variant "Lt" []
 ;;
 
-let variable variable_ = Dyn.string (OpamVariable.to_string variable_)
-let package_name package_name_ = Dyn.string (OpamPackage.Name.to_string package_name_)
+let variable variable_ = Dyn.string (Dune_lang.Package_variable_name.to_string variable_)
 
-let rec filter (filter_ : OpamTypes.filter) =
+let package_name package_name_ =
+  Dyn.string (Dune_lang.Package_name.to_string package_name_)
+;;
+
+let rec filter (filter_ : OpamFilter.t) =
   match filter_ with
   | FBool bool -> Dyn.variant "FBool" [ Dyn.bool bool ]
   | FString string -> Dyn.variant "FString" [ Dyn.string string ]
@@ -42,7 +45,7 @@ let rec filter (filter_ : OpamTypes.filter) =
 
 let filter_or_constraint
       atom_to_dyn
-      (filter_or_constraint_ : _ OpamTypes.filter_or_constraint)
+      (filter_or_constraint_ : _ OpamFilter.filter_or_constraint)
   =
   match filter_or_constraint_ with
   | Filter filter_ -> Dyn.variant "Filter" [ filter filter_ ]
@@ -51,12 +54,3 @@ let filter_or_constraint
 
 let condition = formula (filter_or_constraint filter)
 let filtered_formula = formula (Dyn.pair package_name condition)
-
-let package_version package_version_ =
-  Dyn.string (OpamPackage.Version.to_string package_version_)
-;;
-
-let package (package_ : OpamPackage.t) =
-  Dyn.record
-    [ "name", package_name package_.name; "version", package_version package_.version ]
-;;

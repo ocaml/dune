@@ -50,7 +50,7 @@ type dep_evaluation_result =
 let to_action_builder = function
   | Simple paths ->
     let* paths = Action_builder.of_memo paths in
-    let+ () = Action_builder.all_unit (List.map ~f:Action_builder.path paths) in
+    let+ () = Action_builder.paths paths in
     paths
   | Other x -> x
   | Include_result pair -> Action_builder.map pair ~f:fst
@@ -258,38 +258,41 @@ let package ~explicit loc pkg_name (context : Build_context.t) ~dune_version =
    packages that own those libraries. *)
 let expand_package_set context package_names =
   let open Memo.O in
-  Memo.map_reduce_seq
-    (Package.Name.Set.to_seq package_names)
-    ~empty:package_names
-    ~combine:Package.Name.Set.union
-    ~f:(fun package_name ->
-      (* Find all the libraries present in a given package. *)
-      let+ libs =
-        Package_db.find_package context package_name
-        >>= function
-        | None -> Memo.return []
-        | Some (Installed { entries; _ }) ->
-          let* lib_db = Scope.DB.public_libs context in
-          Lib_name.Map.keys entries |> Memo.List.filter_map ~f:(Lib.DB.find lib_db)
-        | Some (Local pkg) ->
-          let* { Scope.DB.Lib_entry.Set.libraries; deprecated_library_names } =
-            Scope.DB.lib_entries_of_package context (Package.name pkg)
-          in
-          let+ redirected =
+  let+ expanded =
+    Memo.map_reduce_seq
+      (Package.Name.Set.to_seq package_names)
+      ~empty:Package.Name.Set.empty
+      ~combine:Package.Name.Set.union
+      ~f:(fun package_name ->
+        (* Find all the libraries present in a given package. *)
+        let+ libs =
+          Package_db.find_package context package_name
+          >>= function
+          | None -> Memo.return []
+          | Some (Installed { entries; _ }) ->
             let* lib_db = Scope.DB.public_libs context in
-            Memo.List.filter_map deprecated_library_names ~f:(fun redirect ->
-              Lib.DB.find lib_db (Deprecated_library_name.old_public_name redirect))
-          in
-          List.map libraries ~f:Lib.Local.to_lib @ redirected
-        | Some (Build _) ->
-          (* We cannot know the libraries of a given dune pkg package so
-             easily, however the dependency on that package already expands
-             correctly to include the closure we are after. *)
-          Memo.return []
-      in
-      Lib.descriptive_closure libs ~with_pps:false ~for_:Compilation_mode.Ocaml
-      |> List.filter_map ~f:(fun lib -> Lib_info.package (Lib.info lib))
-      |> Package.Name.Set.of_list)
+            Lib_name.Map.keys entries |> Memo.List.filter_map ~f:(Lib.DB.find lib_db)
+          | Some (Local pkg) ->
+            let* { Scope.DB.Lib_entry.Set.libraries; deprecated_library_names } =
+              Scope.DB.lib_entries_of_package context (Package.name pkg)
+            in
+            let+ redirected =
+              let* lib_db = Scope.DB.public_libs context in
+              Memo.List.filter_map deprecated_library_names ~f:(fun redirect ->
+                Lib.DB.find lib_db (Deprecated_library_name.old_public_name redirect))
+            in
+            List.map libraries ~f:Lib.Local.to_lib @ redirected
+          | Some (Build _) ->
+            (* We cannot know the libraries of a given dune pkg package so
+               easily, however the dependency on that package already expands
+               correctly to include the closure we are after. *)
+            Memo.return []
+        in
+        Lib.descriptive_closure libs ~with_pps:false ~for_:Compilation_mode.Ocaml
+        |> Package.Name.Set.of_list_filter_map ~f:(fun lib ->
+          Lib_info.package (Lib.info lib)))
+  in
+  Package.Name.Set.union package_names expanded
 ;;
 
 let rec dep expander : Dep_conf.t -> _ = function
@@ -330,7 +333,7 @@ let rec dep expander : Dep_conf.t -> _ = function
         | With paths ->
           Other
             (let* paths = paths in
-             let+ () = Action_builder.all_unit (List.map ~f:Action_builder.path paths) in
+             let+ () = Action_builder.paths paths in
              paths)))
   | Alias s ->
     Other
@@ -420,18 +423,16 @@ and combined_package_deps_builder expander pkgs =
       loc, package, found)
   in
   let local_package_names =
-    List.filter_map classified ~f:(fun (_, _, found) ->
+    Package.Name.Set.of_list_filter_map classified ~f:(fun (_, _, found) ->
       match found with
       | Some (Package_db.Local pkg) -> Some (Package.name pkg)
       | _ -> None)
-    |> Package.Name.Set.of_list
   in
   let lockdir_package_names =
-    List.filter_map classified ~f:(fun (_, pkg, found) ->
+    Package.Name.Set.of_list_filter_map classified ~f:(fun (_, pkg, found) ->
       match found with
       | Some (Package_db.Build _) -> Some pkg
       | _ -> None)
-    |> Package.Name.Set.of_list
   in
   let* env =
     let* local_env =
@@ -521,10 +522,9 @@ and named_paths_builder ~expander l =
                 | None -> envs)
             in
             (match
-               Option.List.all
-                 (List.map x ~f:(function
-                    | Simple x -> Some x
-                    | Other _ | Include_result _ -> None))
+               Option.List.traverse x ~f:(function
+                 | Simple x -> Some x
+                 | Other _ | Include_result _ -> None)
              with
              | Some x ->
                let open Memo.O in
@@ -638,12 +638,9 @@ let unnamed sandbox ~expander l =
 let unnamed_get_paths ~expander l =
   let expander = prepare_expander expander in
   ( (let+ paths =
-       List.fold_left l ~init:(Action_builder.return []) ~f:(fun acc x ->
-         let+ acc = acc
-         and+ paths = to_action_builder (dep expander x) in
-         paths :: acc)
+       Action_builder.List.map l ~f:(fun x -> to_action_builder (dep expander x))
      in
-     Path.Set.of_list (List.concat paths))
+     Path.Set.union_map paths ~f:Path.Set.of_list)
   , List.fold_left l ~init:None ~f:(fun acc (config : Dep_conf.t) ->
       match acc, config with
       | None, Sandbox_config _ ->

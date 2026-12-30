@@ -2,8 +2,6 @@ open Import
 
 type t
 
-val to_opam : t -> OpamVariable.t
-val of_opam : OpamVariable.t -> t
 val repr : t Repr.t
 val compare : t -> t -> Ordering.t
 val to_dyn : t -> Dyn.t
@@ -15,6 +13,7 @@ module Map : Map.S with type key = t
 module Set : Set.S with type elt = t and type 'a map = 'a Map.t
 
 val of_string : string -> t
+val of_string_opt : string -> t option
 val to_string : t -> string
 val hash : t -> int
 val arch : t
@@ -33,6 +32,7 @@ val post : t
 val build : t
 val dev : t
 val installed : t
+val enable : t
 val one_of : t -> t list -> bool
 
 (** Returns the slang value of a variable for an absent package. Returns None

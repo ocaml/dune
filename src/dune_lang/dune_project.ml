@@ -370,13 +370,12 @@ module Extension = struct
 
   let explicit_extensions_map explicit_extensions =
     match
-      Syntax.Name.Map.of_list
-        (List.map explicit_extensions ~f:(fun (e : instance) ->
-           let syntax =
-             let (Packed e) = e.extension in
-             e.syntax
-           in
-           Syntax.name syntax, e))
+      Syntax.Name.Map.of_list_map explicit_extensions ~f:(fun (e : instance) ->
+        let syntax =
+          let (Packed e) = e.extension in
+          e.syntax
+        in
+        Syntax.name syntax, e)
     with
     | Error (name, _, ext) ->
       let name = Syntax.Name.to_string name in
@@ -579,8 +578,7 @@ let default_name ~dir ~(packages : Package.t Package.Name.Map.t) =
 
 let make_exclusive_dir_packages packages =
   match
-    Package.Name.Map.values packages
-    |> List.filter_map ~f:(fun package ->
+    Package.Name.Map.to_list_filter_map packages ~f:(fun _ package ->
       Package.exclusive_dir package
       |> Option.map ~f:(fun (loc, dir) -> loc, dir, Package.id package))
     |> Path.Source.Map.of_list_map ~f:(fun (_loc, dir, id) -> dir, id)

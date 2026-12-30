@@ -71,8 +71,10 @@ module Mask = struct
     in
     fun version rule ->
       match Stanza.repr rule with
-      | Rule_conf.T { mode; _ } | Menhir_stanza.T { mode; _ } ->
-        is_promoted_mode version mode
+      | Rule_conf.T { mode; _ }
+      | Menhir_stanza.T { mode; _ }
+      | Parser_generators.Ocamllex.T { mode; _ }
+      | Parser_generators.Ocamlyacc.T { mode; _ } -> is_promoted_mode version mode
       | Copy_files.T { mode; _ } -> version >= (3, 26) && is_promoted_mode version mode
       | _ -> false
   ;;
@@ -335,13 +337,10 @@ end = struct
         ~plugin_contents
     =
     let ocamlc_config =
-      let vars =
-        Ocaml_config.to_list ocaml_config
-        |> List.map ~f:(fun (k, v) -> k, Ocaml_config.Value.to_string v)
-      in
+      let vars = Ocaml_config.to_list ocaml_config in
       let longest = String.longest_map vars ~f:fst in
-      List.map vars ~f:(fun (k, v) -> sprintf "%-*S , %S" (longest + 2) k v)
-      |> String.concat ~sep:"\n      ; "
+      String.concat_map vars ~sep:"\n      ; " ~f:(fun (k, v) ->
+        sprintf "%-*S , %S" (longest + 2) k (Ocaml_config.Value.to_string v))
     in
     let vars =
       Printf.sprintf

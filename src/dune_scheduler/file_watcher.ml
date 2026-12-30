@@ -354,27 +354,51 @@ let create_should_exclude_predicate ~watch_exclusions =
   Re.execp (Re.compile (Re.alt (List.map watch_exclusions ~f:Re.Posix.re)))
 ;;
 
-let standard_watch_exclusions =
-  [ {|^_opam(/|$)|}
-  ; {|/_opam(/|$)|}
-  ; {|^_esy(/|$)|}
-  ; {|/_esy(/|$)|}
-  ; {|^\.#.*|} (* Such files can be created by Emacs and also Dune itself. *)
-  ; {|/\.#.*|}
-  ; {|~$|}
-  ; {|^#[^#]*#$|}
-  ; {|/#[^#]*#$|}
-  ; {|^#[0-9]+$|} (* Linux O_TMPFILE synthetic inotify names (#<inode>). *)
-  ; {|/#[0-9]+$|}
-  ; {|^4913$|} (* https://github.com/neovim/neovim/issues/3460 *)
-  ; {|/4913$|}
-  ; {|^\.git(/|$)|}
-  ; {|/\.git(/|$)|}
-  ; {|^\.hg(/|$)|}
-  ; {|/\.hg(/|$)|}
-  ; {|:/windows|}
-  ]
-;;
+(* Regular expressions for single path components that the file watcher
+   ignores. *)
+module Exclusions = struct
+  (* VCS and package manager directories. Everything under them is excluded
+     too. *)
+  let dirs = [ {|_opam|}; {|_esy|}; {|\.git|}; {|\.hg|}; {|_darcs|} ]
+
+  (* Editor and Dune temporary files/directories. Everything under a matching
+     directory is excluded too. *)
+  let temp_subtrees =
+    [ {|\.#[^/]*|} (* Such files can be created by Emacs and also Dune itself. *) ]
+  ;;
+
+  (* Editor temporary files (descendants under a matching directory are not
+     excluded, though events on the directory itself still are). *)
+  let temp_files =
+    [ {|[^/]*~|}
+    ; {|[^/]*\.swp|} (* Vim swap files *)
+    ; {|#[^#/]*#|} (* Emacs autosave files *)
+    ; {|4913|} (* https://github.com/neovim/neovim/issues/3460 *)
+    ]
+  ;;
+
+  (* Linux O_TMPFILE synthetic inotify names (#<inode>). These never show up
+     in a directory listing. *)
+  let synthetic_names = [ {|#[0-9]+|} ]
+  let in_path ~suffix re = [ "^" ^ re ^ suffix; "/" ^ re ^ suffix ]
+
+  let paths =
+    List.concat_map (dirs @ temp_subtrees) ~f:(in_path ~suffix:"(/|$)")
+    @ List.concat_map (temp_files @ synthetic_names) ~f:(in_path ~suffix:"$")
+    @ [ {|:/windows|} ]
+  ;;
+
+  let matcher l =
+    Re.execp (Re.compile (Re.whole_string (Re.alt (List.map l ~f:Re.Posix.re))))
+  ;;
+
+  let is_temp_name = matcher (temp_subtrees @ temp_files)
+  let is_excluded_name = matcher (dirs @ temp_subtrees @ temp_files)
+end
+
+let standard_watch_exclusions = Exclusions.paths
+let is_excluded_name = Exclusions.is_excluded_name
+let is_temp_name = Exclusions.is_temp_name
 
 let%expect_test "watch exclusion patterns" =
   let should_exclude =
@@ -395,6 +419,7 @@ let%expect_test "watch exclusion patterns" =
   test "#file#";
   test "dir/#file#";
   test "dir/#subdir#/file";
+  test "#a/b#";
   test "#12345";
   test "dir/#12345";
   test "#12345.ml";
@@ -424,6 +449,18 @@ let%expect_test "watch exclusion patterns" =
   test "_esy/foo";
   test "_esy_foo";
   test "dir/_esy.ml";
+  test "_darcs";
+  test "dir/_darcs/patches";
+  test "_darcs_foo";
+  test "dir/_darcs.ml";
+  test "file~";
+  test "dir/file~";
+  test "dir~/file";
+  test "file~1";
+  test "file.swp";
+  test "dir/.file.ml.swp";
+  test "dir.swp/file";
+  test "file.swp1";
   [%expect
     {|
     should_exclude(file.ml) = false
@@ -438,6 +475,7 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(#file#) = true
     should_exclude(dir/#file#) = true
     should_exclude(dir/#subdir#/file) = false
+    should_exclude(#a/b#) = false
     should_exclude(#12345) = true
     should_exclude(dir/#12345) = true
     should_exclude(#12345.ml) = false
@@ -467,6 +505,72 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(_esy/foo) = true
     should_exclude(_esy_foo) = false
     should_exclude(dir/_esy.ml) = false
+    should_exclude(_darcs) = true
+    should_exclude(dir/_darcs/patches) = true
+    should_exclude(_darcs_foo) = false
+    should_exclude(dir/_darcs.ml) = false
+    should_exclude(file~) = true
+    should_exclude(dir/file~) = true
+    should_exclude(dir~/file) = false
+    should_exclude(file~1) = false
+    should_exclude(file.swp) = true
+    should_exclude(dir/.file.ml.swp) = true
+    should_exclude(dir.swp/file) = false
+    should_exclude(file.swp1) = false
+    |}]
+;;
+
+let%expect_test "excluded names" =
+  let test name =
+    Printf.printf
+      "%s: excluded = %b, temp = %b\n"
+      name
+      (is_excluded_name name)
+      (is_temp_name name)
+  in
+  List.iter
+    ~f:test
+    [ "file.ml"
+    ; ".git"
+    ; ".gitignore"
+    ; ".hg"
+    ; "_darcs"
+    ; "_esy"
+    ; "_opam"
+    ; "_opam_foo"
+    ; ".#file"
+    ; "#file#"
+    ; "#file"
+    ; "file~"
+    ; "file~1"
+    ; "file.swp"
+    ; "file.swp1"
+    ; "4913"
+    ; "4913.ml"
+    ; "84913"
+    ; "#12345"
+    ];
+  [%expect
+    {|
+    file.ml: excluded = false, temp = false
+    .git: excluded = true, temp = false
+    .gitignore: excluded = false, temp = false
+    .hg: excluded = true, temp = false
+    _darcs: excluded = true, temp = false
+    _esy: excluded = true, temp = false
+    _opam: excluded = true, temp = false
+    _opam_foo: excluded = false, temp = false
+    .#file: excluded = true, temp = true
+    #file#: excluded = true, temp = true
+    #file: excluded = false, temp = false
+    file~: excluded = true, temp = true
+    file~1: excluded = false, temp = false
+    file.swp: excluded = true, temp = true
+    file.swp1: excluded = false, temp = false
+    4913: excluded = true, temp = true
+    4913.ml: excluded = false, temp = false
+    84913: excluded = false, temp = false
+    #12345: excluded = false, temp = false
     |}]
 ;;
 
@@ -670,6 +774,59 @@ let prepare_sync () =
      | `Already_exists | `Created -> ())
 ;;
 
+let%expect_test "only the current file watcher sync marker completes a flush" =
+  Path.Build.set_build_dir (Path.Outside_build_dir.of_string "_build");
+  prepare_sync ();
+  let open Sync in
+  let pending = Table.create () in
+  let first = Table.create_sync pending in
+  let second = Table.create_sync pending in
+  let consume sync retries =
+    let path = sync_path sync.id ~retries in
+    match Table.consume_event pending path with
+    | None -> print_endline "ignored"
+    | Some completed ->
+      assert (Id.equal completed.id sync.id);
+      print_endline "completed"
+  in
+  (* An overflow replaces both markers. Delayed events for the old ones and
+     duplicate events for the new ones must not complete another flush. *)
+  Table.retry_all pending;
+  consume first 0;
+  consume second 1;
+  consume second 1;
+  consume first 1;
+  assert (Table.retry_expired pending first = Ok `Finished);
+  [%expect
+    {|
+    ignored
+    completed
+    ignored
+    completed |}];
+  (* Force a write failure without relying on permissions or a real timeout. *)
+  let sync = Table.create_sync pending in
+  let blocked = sync_path sync.id ~retries:1 in
+  Unix.mkdir blocked 0o700;
+  Exn.protect
+    ~finally:(fun () -> Unix.rmdir blocked)
+    ~f:(fun () ->
+      (* CR: A failed overflow retry currently escapes the watcher thread. *)
+      (match Table.retry_all pending with
+       | () -> print_endline "handled"
+       | exception Unix.Unix_error _ -> print_endline "exception escaped");
+      sync.deadline <- Time.now ();
+      match Table.retry_expired pending sync with
+      | Error _ -> print_endline "timeout retry returned the error"
+      | Ok _ -> print_endline "unexpected success");
+  consume sync 0;
+  assert (not (Sys.file_exists (sync_path sync.id ~retries:0)));
+  [%expect
+    {|
+    exception escaped
+    timeout retry returned the error
+    ignored |}]
+;;
+
 let spawn_external_watcher ~backend ~watch_exclusions =
   prepare_sync ();
   let prog, args = command ~backend ~watch_exclusions in
@@ -733,7 +890,7 @@ let create_external_fswatch ~sync_table ~event_channel ~backend ~watch_exclusion
             else (
               let path = Path.Expert.try_localize_external (Path.of_string path_s) in
               [ Filesystem_event
-                  (Fs_memo_event (Fs_memo_event.create ~kind:File_changed ~path))
+                  (Fs_memo_event (Fs_memo_event.create ~kind:Unknown ~path))
               ])
           in
           enqueue events;
@@ -1014,9 +1171,9 @@ let fswatch_win_event ~sync_table ~should_exclude event =
     else None
   | path ->
     let normalized_filename =
-      String.concat
-        ~sep:"/"
-        (String.split_on_char ~sep:'\\' (String.lowercase_ascii filename))
+      String.map filename ~f:(function
+        | '\\' -> '/'
+        | c -> Char.lowercase_ascii c)
     in
     if should_exclude normalized_filename
     then None

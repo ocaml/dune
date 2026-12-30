@@ -143,9 +143,7 @@ Dune correctly notices that the contents of . changed because [d1] was created.
   }
 
 
-Here [path_stat] of [d1] changed, because it didn't exist before the build. Dune
-later recomputed [path_stat] once again, when [d1/b] was modified, and the
-result remained unchanged (because fields like [mtime] are ignored). The
+Here [path_stat] of [d1] changed, because it didn't exist before the build. The
 [dir_contents] cache may be unchanged, or skipped while a force-update has
 evicted its entry. In either case, it must not report a change.
 
@@ -170,39 +168,8 @@ evicted its entry. In either case, it must not report a change.
     "path": "d1",
     "result": "changed"
   }
-  {
-    "cache_type": "dir_contents",
-    "path": "d1",
-    "changed": false
-  }
-  {
-    "cache_type": "file_digest",
-    "path": "d1",
-    "result": "skipped"
-  }
-  {
-    "cache_type": "path_stat",
-    "path": "d1",
-    "result": "unchanged"
-  }
 
-Events below occurred because we replaced file [d1/b] with a directory. Dune
-undid this change to bring the promoted directory target up to date, which
-explains why [file_digest] remained unchanged.
+Promoting [d1] finishes writing all files before subscribing to their digests,
+so no spurious cache events are emitted for [d1/b].
 
   $ dune trace cat | jq_dune 'cacheEvent("d1/b")'
-  {
-    "cache_type": "dir_contents",
-    "path": "d1/b",
-    "result": "skipped"
-  }
-  {
-    "cache_type": "file_digest",
-    "path": "d1/b",
-    "result": "unchanged"
-  }
-  {
-    "cache_type": "path_stat",
-    "path": "d1/b",
-    "result": "skipped"
-  }

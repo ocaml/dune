@@ -100,30 +100,6 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
-  ; { path = "vendor/sha"
-    ; main_module_name = None
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
-  ; { path = "vendor/opam/src/core"
-    ; main_module_name = None
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
-  ; { path = "vendor/opam-file-format"
-    ; main_module_name = None
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
-  ; { path = "vendor/opam/src/format"
-    ; main_module_name = None
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
   ; { path = "src/predicate_lang"
     ; main_module_name = Some "Predicate_lang"
     ; include_subdirs = No
@@ -259,6 +235,12 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
+  ; { path = "vendor/sha"
+    ; main_module_name = None
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
   ; { path = "src/dune_vcs"
     ; main_module_name = Some "Dune_vcs"
     ; include_subdirs = No
@@ -279,7 +261,7 @@ let local_libraries =
     }
   ; { path = "src/dune_pkg"
     ; main_module_name = Some "Dune_pkg"
-    ; include_subdirs = No
+    ; include_subdirs = Unqualified
     ; special_builtin_support = None
     ; root_module = None
     }
@@ -409,21 +391,6 @@ let main =
             ; "Memo"
             ; "Ocaml"
             ; "Ocaml_config"
-            ; "OpamFile"
-            ; "OpamFilter"
-            ; "OpamFormat"
-            ; "OpamFormatConfig"
-            ; "OpamFormula"
-            ; "OpamInterpLexer"
-            ; "OpamLineLexer"
-            ; "OpamPackage"
-            ; "OpamPp"
-            ; "OpamRepositoryName"
-            ; "OpamSwitch"
-            ; "OpamSysPkg"
-            ; "OpamTypes"
-            ; "OpamTypesBase"
-            ; "OpamVariable"
             ; "Predicate_lang"
             ; "Re"
             ; "Rpc"

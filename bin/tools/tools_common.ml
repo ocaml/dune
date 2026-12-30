@@ -277,8 +277,10 @@ let env_command =
     if fish
     then (
       let space_separated_paths =
-        List.map (dev_tool_bin_dirs @ lock_dir_bin_dirs) ~f:Path.to_string_maybe_quoted
-        |> String.concat ~sep:" "
+        String.concat_map
+          (dev_tool_bin_dirs @ lock_dir_bin_dirs)
+          ~sep:" "
+          ~f:Path.to_string_maybe_quoted
       in
       print_endline (sprintf "fish_add_path --prepend %s" space_separated_paths))
     else (

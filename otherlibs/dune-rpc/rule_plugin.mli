@@ -14,6 +14,7 @@ module Path : sig
     val compare : t -> t -> int
     val remove_extension : t -> t
     val check_suffix : t -> string -> bool
+    val drop_suffix : t -> suffix:string -> string option
     val sexp : t Stdune.Conv.value
   end
 
@@ -55,6 +56,7 @@ module Request : sig
   type t =
     { id : Invocation_id.t
     ; dir : Path.t
+    ; project_root : Path.t
     ; loc : Loc.t
     ; arguments : Sexp.Ast.t list
     }
@@ -74,8 +76,8 @@ module Query : sig
   end
 
   type t =
-    | Directory
     | Profile
+    | Ocaml_config of string
     | File_exists of Path.t
     | Dir_exists of Path.t
     | File_contents of Path.t
@@ -85,8 +87,8 @@ module Query : sig
 
   module Response : sig
     type t =
-      | Directory of Path.t
       | Profile of string
+      | Ocaml_config of string option
       | File_exists of bool
       | Dir_exists of bool
       | File_contents of string option
@@ -108,6 +110,7 @@ module Query : sig
 end
 
 val instance_id_env_var : string
+val where_from_env : unit -> Where.t
 val user_error : loc:Loc.t -> string -> _
 val user_error_of_exn : exn -> Stdune.User_message.t option
 val user_message_to_string : Stdune.User_message.t -> string

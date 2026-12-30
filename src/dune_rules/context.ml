@@ -121,13 +121,13 @@ module Builder = struct
   ;;
 
   let extend_paths t ~env =
-    let t =
-      let f (var, t) =
+    let to_absolute_filename s = Path.of_string s |> Path.to_absolute_filename in
+    let sep = String.make 1 Bin.path_sep in
+    let standard = Env_path.path env |> List.map ~f:(fun p -> None, Path.to_string p) in
+    let vars =
+      Env.Map.of_list_map_exn t ~f:(fun (var, t) ->
         let var = Env.Var.of_string var in
         let parse ~loc s = Some loc, s in
-        let standard =
-          Env_path.path env |> List.map ~f:(fun p -> None, Path.to_string p)
-        in
         let eq (_, a) (_, b) = String.equal a b in
         let dirs = Ordered_set_lang.eval t ~parse ~standard ~eq in
         (match Env.Var.compare var Env_path.var with
@@ -136,7 +136,7 @@ module Builder = struct
            List.iter dirs ~f:(function
              | None, _ -> ()
              | Some loc, dir ->
-               if Global.is_in_build_dir (Path.of_string dir |> Path.to_absolute_filename)
+               if Global.is_in_build_dir (to_absolute_filename dir)
                then
                  User_error.raise
                    ~loc
@@ -145,16 +145,7 @@ module Builder = struct
                         build directory are not visible to build rules."
                        dir
                    ]));
-        var, List.map dirs ~f:snd
-      in
-      List.map ~f t
-    in
-    let vars =
-      let to_absolute_filename s = Path.of_string s |> Path.to_absolute_filename in
-      let sep = String.make 1 Bin.path_sep in
-      let env = Env.Map.of_list_exn t in
-      let f l = String.concat ~sep (List.map ~f:to_absolute_filename l) in
-      Env.Map.map ~f env
+        var, String.concat_map ~sep dirs ~f:(fun (_, s) -> to_absolute_filename s))
     in
     Env.extend ~vars env
   ;;
@@ -326,8 +317,7 @@ end = struct
       in
       Dune_sexp.Parser.parse_string ~fname:"<opam output>" ~mode:Single s
       |> Dune_sexp.Decoder.(parse (enter (repeat (pair string string))) Univ_map.empty)
-      |> List.map ~f:(fun (var, value) -> Env.Var.of_string var, value)
-      |> Env.Map.of_list_multi
+      |> Env.Map.of_list_multi_map ~f:(fun (var, value) -> Env.Var.of_string var, value)
       |> Env.Map.mapi ~f:(fun var values ->
         match List.rev values with
         | [] -> assert false
@@ -416,8 +406,7 @@ let make_installed_env env name findlib env_nodes profile =
       (Execution_env.Inside_dune.value (In_context (Context_name.build_dir name)))
   in
   Env.extend env ~vars
-  |> Env.extend_env
-       (Option.value ~default:Env.empty (Option.map findlib ~f:Findlib_config.env))
+  |> Env.extend_env (Option.value_map findlib ~default:Env.empty ~f:Findlib_config.env)
   |> Env.extend_env (Env_nodes.extra_env env_nodes profile)
 ;;
 

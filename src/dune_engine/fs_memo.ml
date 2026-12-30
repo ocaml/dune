@@ -75,6 +75,17 @@ module Cached_digest = struct
         ~ino:stat.ino
     ;;
 
+    let equal_stat t (stat : Stat.t) =
+      Workspace_cache.Fs_memo.Stats.equal_fields
+        t
+        ~mtime:stat.mtime
+        ~ctime:stat.ctime
+        ~size:stat.size
+        ~perm:stat.perm
+        ~dev:stat.dev
+        ~ino:stat.ino
+    ;;
+
     include Repr.Poly (struct
         type nonrec t = t
 
@@ -240,8 +251,7 @@ module Cached_digest = struct
            with
            | Error e -> Error e
            | Ok stats ->
-             let reduced_stats = Stats.of_stat stats in
-             if Stats.equal x.stats reduced_stats
+             if Stats.equal_stat x.stats stats
              then (
                (* Even though we're modifying the [stats_checked] field, we don't
                   need to mark the workspace cache dirty here. This is because
@@ -252,6 +262,7 @@ module Cached_digest = struct
                x.stats_checked <- cache.checked_key;
                Ok x.contents)
              else (
+               let reduced_stats = Stats.of_stat stats in
                let contents = f path stats in
                Result.iter contents ~f:(fun contents ->
                  emit
@@ -387,9 +398,7 @@ module Source_file_copy_cache = struct
         ; _
         }
       when Path.Source.equal src cached_src
-           && Cached_digest.Stats.equal
-                cached_src_stats
-                (Cached_digest.Stats.of_stat src_stats) -> Some dst_digest
+           && Cached_digest.Stats.equal_stat cached_src_stats src_stats -> Some dst_digest
     | None | Some _ -> None
   ;;
 
@@ -729,6 +738,7 @@ end
 (* Watching and invalidating paths. *)
 module Watcher : sig
   val init : dune_file_watcher:Dune_scheduler.File_watcher.t option -> Memo.Invalidation.t
+  val enabled : unit -> bool
 
   (* Watch a path. You should call this function *before* accessing the file
      system to prevent possible races.
@@ -782,6 +792,12 @@ end = struct
        can be called multiple times. Since these tests don't use the file watcher,
        it shouldn't be a problem. *)
   let state = ref (Waiting_for_file_watcher [])
+
+  let enabled () =
+    match !state with
+    | No_file_watcher -> false
+    | Waiting_for_file_watcher _ | File_watcher _ -> true
+  ;;
 
   (* CR-someday aalekseyev: For [watch_path] to work correctly we need to ensure
      that the parent directory of [path] exists. That's certainly not guaranteed
@@ -1095,12 +1111,15 @@ let dir_contents ?(force_update = false) path =
    [with_lexbuf_from_file], so perhaps we could just replace this more general
    function with two simpler ones that can be cached independently. *)
 let tracking_file_digest path =
-  let+ () = Watcher.watch ~try_to_watch_via_parent:true path in
-  (* This is a bit of a hack. By reading [file_digest], we cause the [path] to
-     be recorded in the [Fs_cache.Untracked.file_digest], so the build will be
-     restarted if the digest changes. *)
-  let (_ : Digest_result.t) = Fs_cache.read Fs_cache.Untracked.file_digest path in
-  ()
+  if not (Watcher.enabled ())
+  then Memo.return ()
+  else
+    let+ () = Watcher.watch ~try_to_watch_via_parent:true path in
+    (* This is a bit of a hack. By reading [file_digest], we cause the [path] to
+       be recorded in the [Fs_cache.Untracked.file_digest], so the build will be
+       restarted if the digest changes. *)
+    let (_ : Digest_result.t) = Fs_cache.read Fs_cache.Untracked.file_digest path in
+    ()
 ;;
 
 let with_lexbuf_from_file path ~f =

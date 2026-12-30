@@ -1,3 +1,7 @@
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules check-sh))
+
 ; Coq for macos does not support native compilation yet.
 ; TODO Enable tests when ready
 

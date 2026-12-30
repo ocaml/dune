@@ -3,7 +3,8 @@ open Memo.O
 
 module Spec = struct
   type t =
-    { test_name_alias : Alias.Name.t
+    { stanza_loc : Loc.t option
+    ; test_name_alias : Alias.Name.t
     ; extra_aliases : Alias.Name.Set.t
     ; sandbox : Sandbox_config.t Action_builder.t
     ; env : Env.t Action_builder.t
@@ -17,7 +18,8 @@ module Spec = struct
     }
 
   let make_empty ~test_name_alias =
-    { test_name_alias
+    { stanza_loc = None
+    ; test_name_alias
     ; extra_aliases = Alias.Name.Set.empty
     ; enabled_if = []
     ; locks = Action_builder.return Path.Set.empty
@@ -33,6 +35,15 @@ module Spec = struct
 end
 
 type error = Missing_run_t of Cram_test.t
+
+module Description = struct
+  type t =
+    { alias : Alias.Name.t
+    ; packages : Package.Name.Set.t
+    ; enabled : bool
+    ; loc : Loc.t
+    }
+end
 
 let missing_run_t (error : Cram_test.t) =
   let dir =
@@ -55,6 +66,7 @@ let test_rule
       ~dir
       ({ test_name_alias
        ; extra_aliases
+       ; stanza_loc = _
        ; enabled_if
        ; locks
        ; sandbox
@@ -361,14 +373,18 @@ let spec_for_test ~stanzas ~dune_version test =
             @ List.filter acc.setup_scripts ~f:(fun x ->
               not (List.mem more_current_scripts x ~equal:Path.equal))
           in
+          let stanza_loc =
+            if Loc.is_none stanza.loc then acc.stanza_loc else Some stanza.loc
+          in
           ( runtest_alias
-          , { Spec.enabled_if
-            ; locks
+          , { Spec.stanza_loc
             ; test_name_alias
             ; extra_aliases
-            ; packages
             ; sandbox
             ; env
+            ; enabled_if
+            ; locks
+            ; packages
             ; timeout
             ; conflict_markers
             ; setup_scripts
@@ -438,8 +454,7 @@ let cram_tests dir =
     let path = Source_tree.Dir.path dir in
     let file_tests =
       Source_tree.Dir.filenames dir
-      |> Filename.Array.Set.to_list
-      |> List.filter_map ~f:(fun s ->
+      |> Filename.Array.Set.to_list_filter_map ~f:(fun s ->
         if Cram_test.is_cram_suffix s
         then Some (Ok (Cram_test.File (Path.Source.relative_fname path s)))
         else None)
@@ -447,7 +462,7 @@ let cram_tests dir =
     let+ dir_tests =
       Source_tree.Dir.sub_dirs dir
       |> Filename.Array.Map.to_list
-      |> Memo.parallel_map ~f:(fun (name, sub_dir) ->
+      |> Memo.List.filter_map ~f:(fun (name, sub_dir) ->
         match Cram_test.is_cram_suffix name with
         | false -> Memo.return None
         | true ->
@@ -466,9 +481,31 @@ let cram_tests dir =
               (if Filename.Array.Set.mem files fname
                then Ok test
                else Error (Missing_run_t test)))
-      >>| List.filter_opt
     in
     file_tests @ dir_tests
+;;
+
+let describe_tests ~dir ~dune_version ~tests =
+  match tests with
+  | [] -> Memo.return []
+  | tests ->
+    let* stanzas = collect_stanzas ~dir in
+    Memo.parallel_map tests ~f:(function
+      | Error (Missing_run_t _) -> Memo.return None
+      | Ok test ->
+        let* spec = spec_for_test ~stanzas ~dune_version (Ok test) in
+        let { Spec.stanza_loc; test_name_alias; packages; enabled_if; _ } = spec in
+        let loc =
+          match stanza_loc with
+          | Some loc -> loc
+          | None -> Loc.in_file (Path.source (Cram_test.script test))
+        in
+        let+ enabled =
+          Memo.List.for_all enabled_if ~f:(fun (expander, blang) ->
+            Expander.eval_blang expander blang)
+        in
+        Some { Description.alias = test_name_alias; packages; enabled; loc })
+    >>| List.filter_opt
 ;;
 
 let rules ~sctx ~dir source_dir =

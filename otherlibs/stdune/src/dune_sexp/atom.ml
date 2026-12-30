@@ -12,6 +12,12 @@ let non_ascii_error_message =
    characters."
 ;;
 
+let simple_atom_chars =
+  Bytes.Ascii_set.of_predicate (function
+    | '%' | '"' | '(' | ')' | ';' | '\000' .. '\032' | '\127' .. '\255' -> false
+    | _ -> true)
+;;
+
 let is_valid =
   let rec loop s i len =
     i = len
@@ -30,7 +36,17 @@ let is_valid =
   in
   fun s ->
     let len = String.length s in
-    len > 0 && loop s 0 len
+    if len = 0
+    then false
+    else (
+      let i =
+        Bytes.skip_while_ascii_set_unchecked
+          (Bytes.unsafe_of_string s)
+          ~pos:0
+          ~len
+          simple_atom_chars
+      in
+      i = len || (String.unsafe_get s i = '%' && after_percent s (i + 1) len))
 ;;
 
 let of_string s =

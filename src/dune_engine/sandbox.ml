@@ -64,11 +64,11 @@ type real =
 
 type t =
   | Sandboxed of real
-  | No_sandbox of { targets : Targets.Validated.t }
+  | No_sandbox
 
 let root = function
   | Sandboxed { dir; _ } -> Some (Path.build dir)
-  | No_sandbox _ -> None
+  | No_sandbox -> None
 ;;
 
 let map_real_path t p = Path.Build.append t.dir p
@@ -76,7 +76,7 @@ let map_real_path t p = Path.Build.append t.dir p
 let map_path t p =
   match t with
   | Sandboxed t -> map_real_path t p
-  | No_sandbox _ -> p
+  | No_sandbox -> p
 ;;
 
 let link_function ~(mode : Sandbox_mode.some) =
@@ -181,7 +181,7 @@ let rec is_covered paths path =
 
 let map_dep_path t p =
   match t with
-  | No_sandbox _ -> p
+  | No_sandbox -> p
   | Sandboxed t ->
     let path = Path.build p in
     if
@@ -232,7 +232,7 @@ let unlinked_deps t deps =
 
 let add_deps t facts ~expand_aliases =
   match t with
-  | No_sandbox _ -> Fiber.return ()
+  | No_sandbox -> Fiber.return ()
   | Sandboxed t ->
     let { Dep.Facts.For_sandboxing.staged = deps; dirs; unstaged = _ } =
       Dep.Facts.for_sandboxing facts ~expand_aliases
@@ -390,12 +390,13 @@ let create_real
 let rename_optional_file ~src ~dst =
   let src = Path.Build.to_string src in
   let dst = Path.Build.to_string dst in
-  match Unix.rename src dst with
-  | () -> ()
-  | exception Unix.Unix_error ((ENOENT | ENOTDIR), _, _) ->
+  match Fpath.rename ~src ~dst with
+  | Ok () -> ()
+  | Error (`Not_found | `Not_a_dir) ->
     (match Unix.unlink dst with
      | exception Unix.Unix_error (ENOENT, _, _) -> ()
      | () -> ())
+  | Error err -> Fpath.rename_error_to_unix_error ~src err |> Unix_error.Detailed.raise
 ;;
 
 let register_snapshot_promotion t (targets : Targets.Validated.t) ~old_snapshot =
@@ -501,7 +502,7 @@ let move_real_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t
         then rename_optional_file ~src:(map_real_path t target) ~dst:target)
       ~dir:(fun target ->
         let src_dir = map_real_path t target in
-        (match Path.Untracked.stat (Path.build target) with
+        (match Path.Untracked.lstat (Path.build target) with
          | Error (Unix.ENOENT, _, _) -> ()
          | Error e ->
            User_error.raise
@@ -521,8 +522,11 @@ let move_real_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t
                  (Path.Build.to_string_maybe_quoted target)
                  (File_kind.to_string_hum st_kind)
              ]);
-        if Fpath.exists (Path.Build.to_string src_dir)
-        then Unix.rename (Path.Build.to_string src_dir) (Path.Build.to_string target))
+        let src = Path.Build.to_string src_dir in
+        match Fpath.rename ~src ~dst:(Path.Build.to_string target) with
+        | Ok () | Error `Not_found -> ()
+        | Error err ->
+          Fpath.rename_error_to_unix_error ~src err |> Unix_error.Detailed.raise)
   in
   let stop = Time.now () in
   Dune_trace.emit ~buffered:true Sandbox (fun () ->
@@ -531,37 +535,26 @@ let move_real_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t
 
 let move_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t) =
   match t with
-  | No_sandbox _ -> Fiber.return ()
+  | No_sandbox -> Fiber.return ()
   | Sandboxed t -> move_real_targets_to_build_dir t ~skip_files ~targets
 ;;
 
-let failed_to_delete_sandbox dir reason =
-  User_error.raise
-    [ Pp.textf "failed to delete sandbox in %s" (Path.Build.to_string_maybe_quoted dir)
-    ; User_error.reason reason
-    ]
-;;
-
-let destroy = function
-  | No_sandbox { targets } ->
-    Targets.Validated.iter
-      targets
-      ~file:(fun path -> Path.Build.to_string path |> Fpath.unlink_no_err)
-      ~dir:(fun path -> Path.rm_rf ~chmod:true (Path.build path));
-    Fiber.return ()
-  | Sandboxed t ->
-    let open Fiber.O in
-    let+ start, stop, queued =
-      maybe_async (fun () ->
-        try Path.rm_rf ~chmod:true (Path.build t.dir) with
-        | Sys_error e -> failed_to_delete_sandbox t.dir (Pp.verbatim e)
-        | Unix.Unix_error (error, syscall, arg) ->
-          failed_to_delete_sandbox
-            t.dir
-            (Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg)))
-    in
-    Dune_trace.emit ~buffered:true Sandbox (fun () ->
-      Dune_trace.Event.sandbox `Destroy ~start ~stop ~queued t.loc ~dir:t.dir)
+let destroy_real t =
+  let open Fiber.O in
+  let+ start, stop, queued =
+    maybe_async (fun () ->
+      try Path.rm_rf ~chmod:true (Path.build t.dir) with
+      | Unix.Unix_error (error, syscall, arg) ->
+        User_error.raise
+          [ Pp.textf
+              "failed to delete sandbox in %s"
+              (Path.Build.to_string_maybe_quoted t.dir)
+          ; User_error.reason
+              (Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg))
+          ])
+  in
+  Dune_trace.emit ~buffered:true Sandbox (fun () ->
+    Dune_trace.Event.sandbox `Destroy ~start ~stop ~queued t.loc ~dir:t.dir)
 ;;
 
 let with_
@@ -574,22 +567,10 @@ let with_
       ~unstaged_deps
       ~rule_dir
       ~rule_digest
-      ~targets
       ~f
   =
   match mode with
-  | None ->
-    let open Fiber.O in
-    let sandbox = No_sandbox { targets } in
-    Fiber.collect_errors (fun () -> f sandbox)
-    >>= (function
-     | Ok result -> Fiber.return result
-     | Error errors ->
-       let* cleanup = Fiber.collect_errors (fun () -> destroy sandbox) in
-       Fiber.reraise_all
-         (match cleanup with
-          | Ok () -> errors
-          | Error cleanup_errors -> errors @ cleanup_errors))
+  | None -> f No_sandbox
   | Some mode ->
     with_live_sandbox_slot ~cancellation ~f:(fun () ->
       let open Fiber.O in
@@ -604,10 +585,11 @@ let with_
           ~rule_dir
           ~rule_digest
       in
-      let sandbox = Sandboxed sandbox in
       (* CR-someday rgrinberg: Dynamic actions may discover dependencies
          while this slot is held. If all sandbox slots are held by such
          actions, sandboxed rules for the discovered dependencies cannot start.
       *)
-      Fiber.finalize ~finally:(fun () -> destroy sandbox) (fun () -> f sandbox))
+      Fiber.finalize
+        ~finally:(fun () -> destroy_real sandbox)
+        (fun () -> f (Sandboxed sandbox)))
 ;;

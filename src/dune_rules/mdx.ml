@@ -117,14 +117,14 @@ module Deps = struct
     | Error e -> Memo.return (Error e)
     | Ok (dirs, files) ->
       let dep_set = Dep.Set.of_files files in
-      let+ deps =
+      let+ dir_deps =
         Memo.map_reduce
           dirs
           ~f:(fun dir -> Source_deps.files dir >>| fst)
-          ~empty:dep_set
+          ~empty:Dep.Set.empty
           ~combine:Dep.Set.union
       in
-      Ok deps
+      Ok (Dep.Set.union dep_set dir_deps)
   ;;
 end
 
@@ -281,8 +281,7 @@ let files_to_mdx t ~sctx ~dir =
   let build_path src_path = Path.Build.append_source build_dir src_path in
   Path.Build.drop_build_context_exn dir
   |> Source_tree.files_of
-  >>| Path.Source.Set.to_list
-  >>| List.filter_map ~f:(fun src_path ->
+  >>| Path.Source.Set.to_list_filter_map ~f:(fun src_path ->
     if must_mdx src_path then Some (build_path src_path) else None)
 ;;
 

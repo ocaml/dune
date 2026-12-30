@@ -30,3 +30,27 @@ Test that copy-mode cache trim keeps recently restored entries.
   false
   $ dune_cmd exists _build/default/beacon_copy_b
   true
+
+Also verify that storing a new rule whose artifact content is already present
+in the cache refreshes that artifact's ctime:
+
+  $ dune cache clear
+  $ rm -rf _build
+  $ cat >> dune <<EOF
+  > (rule
+  >   (targets copy_c)
+  >   (action (bash "touch beacon_copy_c; printf '%10000s' a > copy_c")))
+  > EOF
+
+  $ dune build copy_a
+  $ dune_cmd wait-for-fs-clock-to-advance
+  $ dune build copy_b
+  $ dune_cmd wait-for-fs-clock-to-advance
+  $ dune build copy_c
+  $ dune cache trim --trimmed-size 6000B > /dev/null
+  $ rm -rf _build
+  $ dune build copy_b copy_c
+  $ dune_cmd exists _build/default/beacon_copy_c
+  false
+  $ dune_cmd exists _build/default/beacon_copy_b
+  true

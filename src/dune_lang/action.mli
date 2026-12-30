@@ -53,7 +53,7 @@ end
 
 module Env_update : sig
   module Op : sig
-    type t = OpamParserTypes.env_update_op =
+    type t =
       | Eq
       | PlusEq
       | EqPlus

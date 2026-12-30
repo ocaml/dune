@@ -19,40 +19,52 @@ directly at the offending source location.
   > 
   > let decode =
   >   let open Sexp.Decoder in
-  >   let* cmd =
-  >     enum
-  >       [ ( "make"
-  >         , fields
-  >             (let+ target = field "target" string
-  >              and+ count = field "count" (located int) in
+  >   command
+  >     [ ( "make"
+  >       , fields
+  >           (let+ target = field "target" filename
+  >            and+ count = field "count" (located int) in
+  >            fun _req ->
   >              let loc, count = count in
-  >              if count <= 0 then error ~loc "count must be positive";
-  >              [ Sexp.List
-  >                  [ Sexp.atom "rule"
-  >                  ; List [ Sexp.atom "target"; Sexp.atom target ]
-  >                  ; List
-  >                      [ Sexp.atom "action"
-  >                      ; List
-  >                          [ Sexp.atom "write-file"
-  >                          ; Sexp.atom target
-  >                          ; Quoted_string (string_of_int count ^ "\n")
-  >                          ]
+  >              if count <= 0 then errorf ~loc "count must be positive (got %d)" count;
+  >              let target = Sexp.string (Path.Filename.to_string target) in
+  >              [ Sexp.form
+  >                  "rule"
+  >                  [ Sexp.form "target" [ target ]
+  >                  ; Sexp.form
+  >                      "action"
+  >                      [ Sexp.form
+  >                          "write-file"
+  >                          [ target; Sexp.quoted (string_of_int count ^ "\n") ]
   >                      ]
   >                  ]
   >              ]) )
-  >       ; ( "no-loc"
-  >         , let+ () = return () in
+  >     ; ( "join"
+  >       , let+ parts = repeat1_list string in
+  >         fun _req ->
+  >           [ Sexp.form
+  >               "rule"
+  >               [ Sexp.form
+  >                   "write-file"
+  >                   [ Sexp.string "joined"; Sexp.string (String.concat " " parts ^ "\n") ]
+  >               ]
+  >           ] )
+  >     ; ( "req-err"
+  >       , let+ detail = string in
+  >         fun req -> Request.errorf req "request error: %s" detail )
+  >     ; ( "no-loc"
+  >       , let+ () = return () in
+  >         fun _req ->
   >           prerr_endline "plugin diagnostic before error";
   >           error ~loc:Loc.none "missing location falls back to invocation" )
-  >       ; ( "crash"
-  >         , let+ () = return () in
-  >           failwith "unexpected bug" )
-  >       ]
-  >   in
-  >   cmd
+  >     ; ( "crash"
+  >       , let+ () = return () in
+  >         fun _req -> failwith "unexpected bug" )
+  >     ]
   > ;;
   > 
-  > let () = Lwt_main.run (run (Lwt.wrap1 (Request.decode decode)))
+  > let () =
+  >   Lwt_main.run (run (Lwt.wrap1 (fun req -> Request.decode decode req req)))
   > EOF
 
 A valid invocation builds normally.
@@ -136,7 +148,43 @@ offending argument without wrapping as a plugin failure.
   File "use/dune", line 3, characters 8-9:
   3 |  (count 0))
               ^
-  Error: count must be positive
+  Error: count must be positive (got 0)
+  [1]
+
+`Sexp.Decoder.filename` rejects invalid single-component filenames at their
+source location.
+
+  $ cat > use/dune <<'EOF'
+  > (plugin.generate make
+  >  (target sub/out)
+  >  (count 1))
+  > EOF
+  $ dune build use/out
+  File "use/dune", line 2, characters 9-16:
+  2 |  (target sub/out)
+               ^^^^^^^
+  Error: Invalid filename "sub/out"
+  [1]
+
+`Sexp.Decoder.repeat1_list` and `Sexp.string` handle strings requiring quoting.
+
+  $ cat > use/dune <<'EOF'
+  > (plugin.generate join hello world)
+  > EOF
+  $ dune build use/joined
+  $ cat _build/default/use/joined
+  hello world
+
+`Request.errorf` reports a formatted error at the invocation location.
+
+  $ cat > use/dune <<'EOF'
+  > (plugin.generate req-err "bad input")
+  > EOF
+  $ dune build use
+  File "use/dune", line 1, characters 0-37:
+  1 | (plugin.generate req-err "bad input")
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: request error: bad input
   [1]
 
 A user error raised with `Loc.none` falls back to the invocation location and

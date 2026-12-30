@@ -17,6 +17,7 @@ include struct
   module Pform = Pform
   module Blang = Blang
   module Slang = Slang
+  module Package_name = Package_name
   module Package_variable_name = Package_variable_name
 end
 
@@ -24,5 +25,3 @@ include struct
   open Dune_engine
   module Process = Process
 end
-
-module OpamUrl = OpamUrl0

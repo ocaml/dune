@@ -1,6 +1,6 @@
 (** Parsing and interpretation of opam files *)
 
-open Stdune
+open Import
 
 (** [opam_file_of_string_exn ~contents p] creates an [OpamFile.OPAM.t] from
     [content] and stores [p] as the location of the OPAM file. *)
@@ -16,24 +16,17 @@ val opam_file_with
   -> OpamFile.OPAM.t
   -> OpamFile.OPAM.t
 
-type value := OpamParserTypes.FullPos.value
+type value := OpamParserTypes.value
 
 (** Type of opam files *)
-type t = OpamParserTypes.FullPos.opamfile
-
-(** Extracts a field *)
-val get_field : t -> string -> value option
+type t = OpamParserTypes.opamfile
 
 (** Parse the contents of an opam file *)
-val parse : Lexing.lexbuf -> t
+val parse : filename:string -> string -> t
 
 (** Parse just a value *)
-val parse_value : Lexing.lexbuf -> value
+val parse_value : filename:string -> string -> value
 
-(** Replace all [pos] value by a triplet [(fname, line, absolute_offset)] *)
-val absolutify_positions : file_contents:string -> t -> t
-
-val nopos : OpamParserTypes.FullPos.pos
 val existing_variables : t -> String.Set.t
 
 module Create : sig

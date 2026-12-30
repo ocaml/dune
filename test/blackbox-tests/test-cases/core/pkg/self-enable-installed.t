@@ -27,5 +27,37 @@ Dune currently diverges in both build commands and substs files:
   > EOF
 
   $ build_pkg foo
-  cmd: enable=enable _:enable=enable installed=true _:installed=true
-  subst: enable=enable _:enable=enable installed=true _:installed=true
+  cmd: enable=disable _:enable=disable installed=false _:installed=false
+  subst: enable=disable _:enable=disable installed=false _:installed=false
+
+In opam, self-references by explicit package name (%{bar:installed}%,
+%{bar:enable}%) also evaluate to false / disable during build, while installed
+dependencies (%{dep:installed}%, %{dep:enable}%) evaluate to true / enable:
+
+  $ mkpkg dep <<'EOF'
+  > EOF
+  $ mkpkg bar <<'EOF'
+  > depends: ["dep"]
+  > substs: ["out.txt"]
+  > build: [
+  >   ["echo" "cmd: bar:installed=%{bar:installed}% bar:enable=%{bar:enable}% dep:installed=%{dep:installed}% dep:enable=%{dep:enable}%"]
+  >   ["cat" "out.txt"]
+  > ]
+  > EOF
+
+  $ solve bar
+  Solution for dune.lock:
+  - bar.0.0.1
+  - dep.0.0.1
+  $ append_to_lockpkg bar.0.0.1 <<EOF
+  > (source (copy $PWD/bar-source))
+  > EOF
+
+  $ mkdir bar-source
+  $ cat > bar-source/out.txt.in <<'EOF'
+  > subst: bar:installed=%{bar:installed}% bar:enable=%{bar:enable}% dep:installed=%{dep:installed}% dep:enable=%{dep:enable}%
+  > EOF
+
+  $ build_pkg bar
+  cmd: bar:installed=false bar:enable=disable dep:installed=true dep:enable=enable
+  subst: bar:installed=false bar:enable=disable dep:installed=true dep:enable=enable

@@ -77,7 +77,7 @@ end = struct
       =
       let a_names = String.Set.of_list_map ~f:snd (Nonempty_list.to_list a.names) in
       let b_names = String.Set.of_list_map ~f:snd (Nonempty_list.to_list b.names) in
-      String.Set.inter a_names b_names |> String.Set.is_empty |> not
+      not (String.Set.are_disjoint a_names b_names)
     ;;
 
     let tests_conflict (a : Dune_rules.Tests.t) (b : Dune_rules.Tests.t) =

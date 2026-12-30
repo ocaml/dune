@@ -28,10 +28,10 @@ let all =
 
 let list () = Memo.Lazy.force all >>| Context_name.Map.keys
 
-let create_db ?cutoff ~name:_name f =
+let create_db ?cutoff ~name f =
   let cutoff = Option.map cutoff ~f:(fun equal -> Context_name.Map.equal ~equal) in
   let map =
-    Memo.lazy_ ~name:"per-context-map" ?cutoff (fun () ->
+    Memo.lazy_ ~name:(sprintf "per-context-%s" name) ?cutoff (fun () ->
       let+ map = Memo.Lazy.force all in
       Context_name.Map.mapi map ~f)
   in
@@ -45,9 +45,12 @@ let or_invalid ctx = function
   | None -> Code_error.raise "invalid context" [ "context", Context_name.to_dyn ctx ]
 ;;
 
-let create_by_name ~name f =
-  let f = Staged.unstage @@ create_db ~name (fun k _ -> f k) in
-  Staged.stage (fun name -> f name >>= or_invalid name)
+let create_by_name ?cutoff ~name f =
+  let f =
+    Staged.unstage
+    @@ create_db ~name (fun k _ -> Memo.lazy_ ?cutoff ~name (fun () -> f k))
+  in
+  Staged.stage (fun name -> f name >>| or_invalid name >>= Memo.Lazy.force)
 ;;
 
 let profile =

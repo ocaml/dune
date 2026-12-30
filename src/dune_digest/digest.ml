@@ -13,99 +13,12 @@ module C = Comparable.Make (T)
 module Set = C.Set
 module Map = C.Map
 
-module Hasher = struct
-  let singleton = lazy (Blake3_mini.create ())
-  let singleton_in_use = ref false
-
-  let with_singleton f x =
-    if !singleton_in_use
-    then
-      Code_error.raise
-        "[Hasher.with_singleton] called within argument function to \
-         [Hasher.with_singleton], which is not allowed."
-        []
-    else (
-      let hasher = Lazy.force singleton in
-      singleton_in_use := true;
-      match
-        f hasher x;
-        Blake3_mini.digest hasher
-      with
-      | digest ->
-        Blake3_mini.reset hasher;
-        singleton_in_use := false;
-        digest
-      | exception exn ->
-        let exn = Exn_with_backtrace.capture exn in
-        Blake3_mini.reset hasher;
-        singleton_in_use := false;
-        Exn_with_backtrace.reraise exn)
-  ;;
-
-  let pool = ref []
-  let pool_mutex = Mutex.create ()
-
-  let take_pooled () =
-    Mutex.lock pool_mutex;
-    let entry =
-      match !pool with
-      | entry :: rest ->
-        pool := rest;
-        entry
-      | [] -> Blake3_mini.create (), Bytes.create 32768
-    in
-    Mutex.unlock pool_mutex;
-    entry
-  ;;
-
-  let release_pooled entry =
-    Mutex.lock pool_mutex;
-    pool := entry :: !pool;
-    Mutex.unlock pool_mutex
-  ;;
-
-  let with_pooled f x =
-    let ((hasher, _) as entry) = take_pooled () in
-    match
-      f entry x;
-      Blake3_mini.digest hasher
-    with
-    | digest ->
-      Blake3_mini.reset hasher;
-      release_pooled entry;
-      digest
-    | exception exn ->
-      let exn = Exn_with_backtrace.capture exn in
-      Blake3_mini.reset hasher;
-      release_pooled entry;
-      Exn_with_backtrace.reraise exn
-  ;;
-end
-
-let open_for_digest file =
-  (* On Windows, if this function is invoked in a background thread,
-     if can happen that the file is not properly closed.
-     [O_SHARE_DELETE] ensures that the main thread can delete it even if it
-     is still open. See #8243. *)
-  Unix.openfile file [ Unix.O_RDONLY; O_SHARE_DELETE; O_CLOEXEC ] 0
-  |> Fd.unsafe_of_unix_file_descr
-;;
-
-let digest_and_close_fd fd =
-  let start = Counter.Timer.start () in
-  let res =
-    Exn.protectx
-      fd
-      ~f:(fun fd -> Blake3_mini.fd (Fd.unsafe_to_unix_file_descr fd))
-      ~finally:Fd.close
-  in
-  Counter.Timer.stop Metrics.Digest.File.time start;
-  res
-;;
-
 let file file =
   Counter.incr Metrics.Digest.File.count;
-  open_for_digest file |> digest_and_close_fd
+  let start = Counter.Timer.start () in
+  let res = Blake3_mini.file file in
+  Counter.Timer.stop Metrics.Digest.File.time start;
+  res
 ;;
 
 let file_async =
@@ -221,7 +134,11 @@ module Manual = struct
     t.pos <- t.pos + 8
   ;;
 
-  let int t value = int64 t (Int64.of_int value)
+  let int t value =
+    if t.pos + 8 > buffer_length then flush t;
+    Stdlib.Bytes.set_int64_le t.buffer t.pos (Int64.of_int value);
+    t.pos <- t.pos + 8
+  ;;
 
   let bool t value =
     if t.pos >= buffer_length then flush t;
@@ -260,9 +177,16 @@ module Manual = struct
       f t x
   ;;
 
+  let rec iter_list t f = function
+    | [] -> ()
+    | x :: xs ->
+      f t x;
+      iter_list t f xs
+  ;;
+
   let list t ~f xs =
     int t (List.length xs);
-    List.iter xs ~f:(f t)
+    iter_list t f xs
   ;;
 
   let rec sexp t = function
@@ -323,11 +247,15 @@ module Manual = struct
          repr t r x)
     | List r ->
       int t 6;
-      list t ~f:(fun t x -> repr t r x) value
+      int t (List.length value);
+      repr_list t r value
     | Array r ->
       int t 7;
-      int t (Array.length value);
-      Array.iter value ~f:(repr t r)
+      let len = Array.length value in
+      int t len;
+      for i = 0 to len - 1 do
+        repr t r (Array.unsafe_get value i)
+      done
     | Pair (left, right) ->
       int t 8;
       let left_value, right_value = value in
@@ -357,12 +285,26 @@ module Manual = struct
         "Digest.repr does not support Repr.abstract"
         [ "repr", Dyn.string "<abstract>" ]
 
+  and repr_list : type a. t -> a Repr.t -> a list -> unit =
+    fun t r -> function
+    | [] -> ()
+    | x :: xs ->
+      repr t r x;
+      repr_list t r xs
+
+  and repr_fields_loop : type a. t -> a Repr.field list -> a -> unit =
+    fun t fields value ->
+    match fields with
+    | [] -> ()
+    | Repr.Field { name; repr = r; get; mutable_ = _ } :: rest ->
+      string t name;
+      repr t r (get value);
+      repr_fields_loop t rest value
+
   and repr_fields : type a. t -> a Repr.field list -> a -> unit =
     fun t fields value ->
     int t (List.length fields);
-    List.iter fields ~f:(fun (Repr.Field { name; repr = r; get; mutable_ = _ }) ->
-      string t name;
-      repr t r (get value))
+    repr_fields_loop t fields value
 
   and repr_cases : type a. t -> a Repr.case list -> a -> unit =
     fun t cases value ->
@@ -389,7 +331,11 @@ module Manual = struct
        | None -> repr_cases t rest value)
   ;;
 
-  let digest t value = feed_string t (Blake3_mini.Digest.to_binary value)
+  let digest t value =
+    if t.pos + 16 > buffer_length then flush t;
+    Blake3_mini.Digest.blit_to_bytes value ~dst:t.buffer ~dst_pos:t.pos;
+    t.pos <- t.pos + 16
+  ;;
 
   let get t =
     match
@@ -408,8 +354,11 @@ module Manual = struct
   let reset = release
 end
 
-let string s = Hasher.with_singleton feed_string_raw s
-let string_pooled s = Hasher.with_pooled (fun (hasher, _) -> feed_string_raw hasher) s
+let string s =
+  Counter.add Metrics.Digest.Value.bytes (String.length s);
+  Blake3_mini.string s
+;;
+
 let to_string_raw s = Blake3_mini.Digest.to_binary s
 let digest_repr = Repr.view Repr.string ~to_:to_string
 
@@ -429,36 +378,53 @@ let repr repr a =
   res
 ;;
 
-let repr_pooled repr a =
-  let start = Counter.Timer.start () in
-  Counter.incr Metrics.Digest.Value.count;
-  let res =
-    Hasher.with_pooled
-      (fun (hasher, buffer) value ->
-         let t = { Manual.hasher; buffer; pos = 0 } in
-         Manual.repr t repr value;
-         Manual.flush t)
-      a
+let repr_pooled =
+  let pool = ref [] in
+  let pool_mutex = Mutex.create () in
+  let take () =
+    Mutex.lock pool_mutex;
+    match !pool with
+    | t :: rest ->
+      pool := rest;
+      Mutex.unlock pool_mutex;
+      t.Manual.pos <- 0;
+      t
+    | [] ->
+      Mutex.unlock pool_mutex;
+      Manual.make_state ()
   in
-  Counter.Timer.stop Metrics.Digest.Value.time start;
-  res
+  let release t =
+    let { Manual.hasher; _ } = t in
+    Blake3_mini.reset hasher;
+    Mutex.lock pool_mutex;
+    pool := t :: !pool;
+    Mutex.unlock pool_mutex
+  in
+  fun repr a ->
+    let start = Counter.Timer.start () in
+    Counter.incr Metrics.Digest.Value.count;
+    let ({ Manual.hasher; _ } as t) = take () in
+    let res =
+      match
+        Manual.repr t repr a;
+        Manual.flush t;
+        Blake3_mini.digest hasher
+      with
+      | digest ->
+        release t;
+        digest
+      | exception exn ->
+        let exn = Exn_with_backtrace.capture exn in
+        release t;
+        Exn_with_backtrace.reraise exn
+    in
+    Counter.Timer.stop Metrics.Digest.Value.time start;
+    res
 ;;
 
-let path_with_executable_bit_with string_digest =
-  let string_and_bool ~digest_hex ~bool =
-    let suffix = if bool then "\001" else "\000" in
-    string_digest (Blake3_mini.Digest.to_hex digest_hex ^ suffix)
-  in
-  fun ~executable ~content_digest ->
-    string_and_bool ~digest_hex:content_digest ~bool:executable
-;;
-
-let path_with_executable_bit = path_with_executable_bit_with string
-let path_with_executable_bit_pooled = path_with_executable_bit_with string_pooled
-
-let file_with_executable_bit_pooled ~executable path =
-  let content_digest = file path in
-  path_with_executable_bit_pooled ~content_digest ~executable
+let path_with_executable_bit ~executable ~content_digest =
+  Counter.add Metrics.Digest.Value.bytes 33;
+  Blake3_mini.digest_hex_with_bool content_digest executable
 ;;
 
 module Stats_for_digest = struct
@@ -505,15 +471,15 @@ let path_with_stats ~allow_dirs path (stats : Stats_for_digest.t) =
     | S_LNK ->
       Unix_error.Detailed.catch
         (fun path ->
-           let contents = Path.to_string path |> Unix.readlink |> string_pooled in
-           path_with_executable_bit_pooled
-             ~executable:stats.executable
-             ~content_digest:contents)
+           let contents = Path.to_string path |> Unix.readlink |> string in
+           path_with_executable_bit ~executable:stats.executable ~content_digest:contents)
         path
       |> Result.map_error ~f:(fun x -> Path_digest_error.Unix_error x)
     | S_REG ->
       Unix_error.Detailed.catch
-        (file_with_executable_bit_pooled ~executable:stats.executable)
+        (fun path ->
+           let content_digest = file path in
+           path_with_executable_bit ~content_digest ~executable:stats.executable)
         path
       |> Result.map_error ~f:(fun x -> Path_digest_error.Unix_error x)
     | S_DIR when allow_dirs ->

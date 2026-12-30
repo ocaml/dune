@@ -5,6 +5,7 @@ module Digest : sig
   val equal : t -> t -> bool
   val compare : t -> t -> int
   val to_binary : t -> string
+  val blit_to_bytes : t -> dst:bytes -> dst_pos:int -> unit
   val to_hex : t -> string
   val of_hex : string -> t option
 end
@@ -24,5 +25,8 @@ val feed_bigstring_release_lock
   -> unit
 
 val digest : t -> Digest.t
+val string : string -> Digest.t
+val digest_hex_with_bool : Digest.t -> bool -> Digest.t
 val fd : Unix.file_descr -> Digest.t
+val file : string -> Digest.t
 val file_with_size : string -> Digest.t * int

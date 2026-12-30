@@ -1,5 +1,5 @@
-Rule plugins can query Dune for invocation metadata such as the directory and
-build profile, combining queries into a single RPC request.
+Rule plugins can query Dune for build metadata and source files, combining
+queries into a single RPC request.
 
   $ cat > dune-project <<'EOF'
   > (lang dune 3.26)
@@ -36,15 +36,15 @@ build profile, combining queries into a single RPC request.
   >   | "combined" ->
   >     let q =
   >       let open Query.O in
-  >       let+ dir = Query.directory
-  >       and+ prof = Query.profile
-  >       and+ dir2 = Query.directory in
+  >       let+ prof = Query.profile
+  >       and+ safe_string = Query.ocaml_config "safe_string"
+  >       and+ prof2 = Query.profile in
   >       Printf.sprintf
-  >         "dir=%s dir2=%s req_dir=%s profile=%s"
-  >         (Path.to_string dir)
-  >         (Path.to_string dir2)
+  >         "dir=%s profile=%s profile2=%s safe_string=%s"
   >         (Path.to_string (Request.dir req))
   >         prof
+  >         prof2
+  >         (Option.value safe_string ~default:"<none>")
   >     in
   >     let+ info = Request.query req q in
   >     write_rule "info" info
@@ -52,21 +52,32 @@ build profile, combining queries into a single RPC request.
   >     let+ value = Request.query req (Query.return "no-rpc") in
   >     write_rule "pure" value
   >   | "sequential" ->
-  >     let* dir = Request.query req Query.directory in
-  >     let+ prof = Request.query req Query.profile in
-  >     write_rule "seq" (Printf.sprintf "%s:%s" (Path.to_string dir) prof)
+  >     let* prof = Request.query req Query.profile in
+  >     let+ has_dune =
+  >       Request.query req (Query.file_exists (Path.relative_exn (Request.dir req) "dune"))
+  >     in
+  >     write_rule "seq" (Printf.sprintf "%s:%b" prof has_dune)
   >   | "all" ->
   >     let+ items =
   >       Request.query
   >         req
-  >         (Query.all [ Query.map Query.directory ~f:Path.to_string; Query.profile ])
+  >         (Query.all
+  >            [ Query.profile
+  >            ; Query.map
+  >                (Query.file_exists (Path.relative_exn (Request.dir req) "dune"))
+  >                ~f:string_of_bool
+  >            ])
   >     in
   >     write_rule "all" (String.concat "," items)
   >   | "parallel" ->
-  >     let+ dir, prof =
-  >       Lwt.both (Request.query req Query.directory) (Request.query req Query.profile)
+  >     let+ prof, has_dune =
+  >       Lwt.both
+  >         (Request.query req Query.profile)
+  >         (Request.query
+  >            req
+  >            (Query.file_exists (Path.relative_exn (Request.dir req) "dune")))
   >     in
-  >     write_rule "par" (Printf.sprintf "%s:%s" (Path.to_string dir) prof)
+  >     write_rule "par" (Printf.sprintf "%s:%b" prof has_dune)
   >   | "paths" ->
   >     let dir = Request.dir req in
   >     let parent = Option.get (Path.parent dir) in
@@ -87,6 +98,8 @@ build profile, combining queries into a single RPC request.
   >       ; "reach_from_root=" ^ Path.reach a_path ~from:Path.root
   >       ; "stem=" ^ Path.Filename.to_string (Path.Filename.remove_extension a_fn)
   >       ; "is_txt=" ^ string_of_bool (Path.Filename.check_suffix a_fn ".txt")
+  >       ; "drop_txt=" ^ Option.value (Path.Filename.drop_suffix a_fn ~suffix:".txt") ~default:"<none>"
+  >       ; "drop_ml=" ^ Option.value (Path.Filename.drop_suffix a_fn ~suffix:".ml") ~default:"<none>"
   >       ; "escape_none=" ^ string_of_bool (Option.is_none (Path.relative dir "../../outside"))
   >       ; "abs_none=" ^ string_of_bool (Option.is_none (Path.relative dir "/etc/hosts"))
   >       ; "bad_fn_slash=" ^ string_of_bool (Option.is_none (Path.Filename.of_string "a/b"))
@@ -162,6 +175,25 @@ build profile, combining queries into a single RPC request.
   >     let build_dir = Path.relative_exn Path.root "_build" in
   >     let* _ = Request.query req (Query.dir_exists build_dir) in
   >     Lwt.return []
+  >   | "toolchain" ->
+  >     let dune_project = Path.relative_exn (Request.project_root req) "dune-project" in
+  >     let q =
+  >       let open Query.O in
+  >       let+ has_dune_project = Query.file_exists dune_project
+  >       and+ version = Query.ocaml_config "version"
+  >       and+ safe_string = Query.ocaml_config "safe_string"
+  >       and+ unknown = Query.ocaml_config "no_such_ocaml_config_key" in
+  >       String.concat
+  >         "\n"
+  >         [ "project_root=" ^ Path.to_string (Request.project_root req)
+  >         ; "has_dune_project=" ^ string_of_bool has_dune_project
+  >         ; "has_version=" ^ string_of_bool (Option.is_some version)
+  >         ; "safe_string=" ^ Option.value safe_string ~default:"<none>"
+  >         ; "unknown=" ^ Option.value unknown ~default:"<none>"
+  >         ]
+  >     in
+  >     let+ report = Request.query req q in
+  >     write_rule "toolchain" report
   >   | other -> error ~loc:(Request.loc req) ("unknown mode: " ^ other)
   > ;;
   > 
@@ -181,7 +213,7 @@ Combined queries (including duplicates) batch into a single RPC request.
   $ echo '(plugin.inspect combined)' > dir_a/dune
   $ DUNE_TRACE=rpc dune build dir_a/info
   $ cat _build/default/dir_a/info
-  dir=dir_a dir2=dir_a req_dir=dir_a profile=dev
+  dir=dir_a profile=dev profile2=dev safe_string=true
   $ query_count
   1
 
@@ -190,7 +222,7 @@ Query.all also batches into a single RPC request.
   $ echo '(plugin.inspect all)' > dir_a/dune
   $ DUNE_TRACE=rpc dune build dir_a/all
   $ cat _build/default/dir_a/all
-  dir_a,dev
+  dev,true
   $ query_count
   1
 
@@ -209,13 +241,13 @@ invocation.
   $ echo '(plugin.inspect sequential)' > dir_a/dune
   $ DUNE_TRACE=rpc dune build dir_a/seq
   $ cat _build/default/dir_a/seq
-  dir_a:dev
+  dev:true
   $ query_count
   2
   $ echo '(plugin.inspect parallel)' > dir_a/dune
   $ DUNE_TRACE=rpc dune build dir_a/par
   $ cat _build/default/dir_a/par
-  dir_a:dev
+  dev:true
   $ query_count
   2
 
@@ -226,15 +258,15 @@ directories.
   $ echo '(plugin.inspect combined)' > dir_b/nested/dune
   $ dune build --profile release dir_a/info dir_b/nested/info
   $ cat _build/default/dir_a/info
-  dir=dir_a dir2=dir_a req_dir=dir_a profile=release
+  dir=dir_a profile=release profile2=release safe_string=true
   $ cat _build/default/dir_b/nested/info
-  dir=dir_b/nested dir2=dir_b/nested req_dir=dir_b/nested profile=release
+  dir=dir_b/nested profile=release profile2=release safe_string=true
 
 Custom profile names are returned verbatim.
 
   $ dune build --profile custom dir_a/info
   $ cat _build/default/dir_a/info
-  dir=dir_a dir2=dir_a req_dir=dir_a profile=custom
+  dir=dir_a profile=custom profile2=custom safe_string=true
 
 Cross-context builds report the target context's profile rather than the host
 context's profile.
@@ -252,7 +284,7 @@ context's profile.
   > EOF
   $ dune build _build/cross/dir_a/info
   $ cat _build/cross/dir_a/info
-  dir=dir_a dir2=dir_a req_dir=dir_a profile=release
+  dir=dir_a profile=release profile2=release safe_string=true
 
 `Request.dir`, `Path`, and `Path.Filename` manipulate normalized source paths
 and basenames without issuing an RPC query.
@@ -272,6 +304,8 @@ and basenames without issuing an RPC query.
   reach_from_root=dir_a/a.txt
   stem=a
   is_txt=true
+  drop_txt=a
+  drop_ml=<none>
   escape_none=true
   abs_none=true
   bad_fn_slash=true
@@ -331,3 +365,39 @@ Paths inside `_build` are rejected cleanly by Dune.
   Error: Rule plugin "inspect" failed:
   Invalid_argument("Dune_rules_plugin.Request.query: source path \"_build\" is in the build directory")
   [1]
+
+Project root and OCaml configuration can be queried together in a single RPC
+request.
+
+  $ echo '(plugin.inspect toolchain)' > dir_a/dune
+  $ DUNE_TRACE=rpc dune build dir_a/toolchain
+  $ cat _build/default/dir_a/toolchain
+  project_root=.
+  has_dune_project=true
+  has_version=true
+  safe_string=true
+  unknown=<none>
+  $ query_count
+  1
+
+In a nested subproject, `Request.project_root` returns that subproject's root.
+
+  $ mkdir -p subproj/plugin subproj/nested
+  $ cat > subproj/dune-project <<'EOF'
+  > (lang dune 3.26)
+  > (using plugin 0.1)
+  > EOF
+  $ cat > subproj/plugin/dune <<'EOF'
+  > (executable
+  >  (name rules)
+  >  (libraries dune-rules-plugin-lwt lwt.unix))
+  > (plugin
+  >  (name sub_inspect)
+  >  (executable ./rules.exe))
+  > EOF
+  $ cp plugin/rules.ml subproj/plugin/rules.ml
+  $ echo '(plugin.sub_inspect toolchain)' > subproj/nested/dune
+  $ dune build subproj/nested/toolchain
+  $ head -n 2 _build/default/subproj/nested/toolchain
+  project_root=subproj
+  has_dune_project=true

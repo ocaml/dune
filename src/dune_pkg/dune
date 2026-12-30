@@ -14,9 +14,16 @@
  (action
   (write-file ppx-extra-flags "")))
 
+(include_subdirs unqualified)
+
+(ocamllex opam_file_lexer)
+
 (library
  (name dune_pkg)
  (synopsis "[Internal] Dune's packaging support")
+ (foreign_stubs
+  (language c)
+  (names sys_poll_stubs))
  (inline_tests)
  (preprocess
   (pps ppx_expect -- %{read-lines:ppx-extra-flags}))
@@ -32,9 +39,8 @@
   dune_lang
   dune_digest
   re
+  sha
   dune_vcs
-  opam_format
   build_info
   sat
-  unix
-  xdg))
+  unix))

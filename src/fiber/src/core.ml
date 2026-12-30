@@ -61,9 +61,7 @@ and 'a continuation =
   | Unwind_to : 'a continuation -> 'a continuation
   | Unwind_map_reduce_to : ('a, 'b) result continuation -> 'a continuation
   | Parallel_unit_complete : int ref * unit continuation -> unit continuation
-  | Map_reduce_complete :
-      'a ref * int ref * ('a -> 'a -> 'a) * 'a continuation
-      -> 'a continuation
+  | Map_reduce_complete : 'a map_reduce_state -> 'a continuation
   | Array_map_complete : 'a array_map_state * int -> 'a continuation
   | Fork_join_left :
       ('a, 'b) fork_and_join_state ref * ('a * 'b) continuation
@@ -87,6 +85,13 @@ and 'a continuation =
   | Finalize_finally_complete :
       ('a, Exn_with_backtrace.t Appendable_list.t) result * 'a continuation
       -> (unit, Exn_with_backtrace.t Appendable_list.t) result continuation
+
+and 'a map_reduce_state =
+  { mutable current : 'a
+  ; mutable running : int
+  ; combine : 'a -> 'a -> 'a
+  ; k : 'a continuation
+  }
 
 and 'a array_map_state =
   { results : 'a array ref
@@ -144,8 +149,22 @@ and work =
   | Nfork_work : 'a * 'a list * ('a -> eff) -> work
   | Nforki_work : int * 'a * 'a list * (int -> 'a -> eff) -> work
   | Nfork_seq_work : int ref * 'a * 'a Seq.t * ('a -> eff) -> work
-  | Nfork_array_work : 'a array * int * ('a -> eff) -> work
   | Apply_thunk_work : (unit -> 'a t) * 'a continuation -> work
+  | Parallel_iter_rest_work :
+      int ref * unit continuation * 'a list * ('a -> unit t) * unit continuation
+      -> work
+  | Parallel_iter_seq_rest_work :
+      int ref * unit continuation * 'a * 'a Seq.t * ('a -> unit t) * unit continuation
+      -> work
+  | Map_reduce_rest_work :
+      'b map_reduce_state * 'b continuation * 'a list * ('a -> 'b t)
+      -> work
+  | Map_reduce_array_rest_work :
+      'b map_reduce_state * 'b continuation * 'a array * int * int * ('a -> 'b t)
+      -> work
+  | Map_reduce_seq_rest_work :
+      'b map_reduce_state * 'b continuation * 'a * 'a Seq.t * ('a -> 'b t)
+      -> work
 
 and 'a ivar = { mutable state : ('a, [ `Full | `Empty ]) ivar_state }
 
@@ -231,10 +250,11 @@ let rec continue : type a. a continuation -> a -> eff =
   | Parallel_unit_complete (running, k) ->
     decr running;
     if !running = 0 then continue k () else End_of_fiber ()
-  | Map_reduce_complete (current, running, combine, k) ->
-    current := combine !current x;
-    decr running;
-    if !running = 0 then continue k !current else End_of_fiber ()
+  | Map_reduce_complete state ->
+    state.current <- state.combine state.current x;
+    let running = state.running - 1 in
+    state.running <- running;
+    if running = 0 then continue state.k state.current else End_of_fiber ()
   | Array_map_complete (state, i) -> complete_array_map state i x
   | Fork_join_left (state, k) ->
     (match !state with
@@ -429,13 +449,221 @@ let rec nfork_seq left_over x (seq : _ Seq.t) f =
      | eff -> Fork (eff, Nfork_seq_work (left_over, y, seq, f)))
 ;;
 
-let rec nfork_array a i f =
-  if i = Array.length a - 1
-  then f a.(i)
+let make_failed_map_reduce_state acc combine =
+  let state = { current = acc; running = 2; combine; k = Never_called } in
+  state, Map_reduce_complete state
+;;
+
+let rec run_map_reduce_rest state complete l f =
+  match l with
+  | [] ->
+    let running = state.running - 1 in
+    state.running <- running;
+    if running = 0 then continue state.k state.current else End_of_fiber ()
+  | x :: rest ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match rest with
+        | [] -> Reraise exn
+        | _ :: _ ->
+          state.running <- state.running + 1;
+          Fork (Reraise exn, Map_reduce_rest_work (state, complete, rest, f)))
+     | Return_t v ->
+       (match state.combine state.current v with
+        | exception exn ->
+          let exn = Exn_with_backtrace.capture exn in
+          (match rest with
+           | [] -> Reraise exn
+           | _ :: _ ->
+             state.running <- state.running + 1;
+             Fork (Reraise exn, Map_reduce_rest_work (state, complete, rest, f)))
+        | acc ->
+          state.current <- acc;
+          run_map_reduce_rest state complete rest f)
+     | t ->
+       (match rest with
+        | [] -> eval_t t complete
+        | _ :: _ ->
+          state.running <- state.running + 1;
+          (match eval_t t complete with
+           | End_of_fiber () -> run_map_reduce_rest state complete rest f
+           | eff -> Fork (eff, Map_reduce_rest_work (state, complete, rest, f)))))
+;;
+
+let rec run_map_reduce_array_rest state complete a i len f =
+  if i = len
+  then (
+    let running = state.running - 1 in
+    state.running <- running;
+    if running = 0 then continue state.k state.current else End_of_fiber ())
   else (
-    match apply f a.(i) with
-    | End_of_fiber () -> nfork_array a (i + 1) f
-    | eff -> Fork (eff, Nfork_array_work (a, i + 1, f)))
+    let next = i + 1 in
+    match f a.(i) with
+    | exception exn ->
+      let exn = Exn_with_backtrace.capture exn in
+      if next = len
+      then Reraise exn
+      else (
+        state.running <- state.running + 1;
+        Fork (Reraise exn, Map_reduce_array_rest_work (state, complete, a, next, len, f)))
+    | Return_t v ->
+      (match state.combine state.current v with
+       | exception exn ->
+         let exn = Exn_with_backtrace.capture exn in
+         if next = len
+         then Reraise exn
+         else (
+           state.running <- state.running + 1;
+           Fork
+             (Reraise exn, Map_reduce_array_rest_work (state, complete, a, next, len, f)))
+       | acc ->
+         state.current <- acc;
+         run_map_reduce_array_rest state complete a next len f)
+    | t ->
+      if next = len
+      then eval_t t complete
+      else (
+        state.running <- state.running + 1;
+        match eval_t t complete with
+        | End_of_fiber () -> run_map_reduce_array_rest state complete a next len f
+        | eff -> Fork (eff, Map_reduce_array_rest_work (state, complete, a, next, len, f))))
+;;
+
+let rec run_map_reduce_seq_rest state complete x (seq : _ Seq.t) f =
+  match seq () with
+  | Nil ->
+    (match f x with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t v ->
+       (match state.combine state.current v with
+        | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+        | acc ->
+          state.current <- acc;
+          let running = state.running - 1 in
+          state.running <- running;
+          if running = 0 then continue state.k state.current else End_of_fiber ())
+     | t -> eval_t t complete)
+  | Cons (y, seq) ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       state.running <- state.running + 1;
+       Fork (Reraise exn, Map_reduce_seq_rest_work (state, complete, y, seq, f))
+     | Return_t v ->
+       (match state.combine state.current v with
+        | exception exn ->
+          let exn = Exn_with_backtrace.capture exn in
+          state.running <- state.running + 1;
+          Fork (Reraise exn, Map_reduce_seq_rest_work (state, complete, y, seq, f))
+        | acc ->
+          state.current <- acc;
+          run_map_reduce_seq_rest state complete y seq f)
+     | t ->
+       state.running <- state.running + 1;
+       (match eval_t t complete with
+        | End_of_fiber () -> run_map_reduce_seq_rest state complete y seq f
+        | eff -> Fork (eff, Map_reduce_seq_rest_work (state, complete, y, seq, f))))
+;;
+
+let discard_unit_k : unit continuation = Function (fun () -> End_of_fiber ())
+
+let rec run_parallel_iter_discard l f =
+  match l with
+  | [] -> End_of_fiber ()
+  | x :: rest ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match rest with
+        | [] -> Reraise exn
+        | _ :: _ ->
+          Fork (Reraise exn, Function_work (fun () -> run_parallel_iter_discard rest f)))
+     | Return_t () -> run_parallel_iter_discard rest f
+     | t ->
+       (match rest with
+        | [] -> eval_t t discard_unit_k
+        | _ :: _ ->
+          (match eval_t t discard_unit_k with
+           | End_of_fiber () -> run_parallel_iter_discard rest f
+           | eff -> Fork (eff, Function_work (fun () -> run_parallel_iter_discard rest f)))))
+;;
+
+let rec run_parallel_iter_rest left_over complete l f k =
+  match l with
+  | [] ->
+    decr left_over;
+    if !left_over = 0 then continue k () else End_of_fiber ()
+  | x :: rest ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match rest with
+        | [] -> Reraise exn
+        | _ :: _ ->
+          Fork (Reraise exn, Function_work (fun () -> run_parallel_iter_discard rest f)))
+     | Return_t () -> run_parallel_iter_rest left_over complete rest f k
+     | t ->
+       (match rest with
+        | [] -> eval_t t complete
+        | _ :: _ ->
+          incr left_over;
+          (match eval_t t complete with
+           | End_of_fiber () -> run_parallel_iter_rest left_over complete rest f k
+           | eff -> Fork (eff, Parallel_iter_rest_work (left_over, complete, rest, f, k)))))
+;;
+
+let rec run_parallel_iter_seq_discard_elem x (seq : _ Seq.t) f =
+  match seq () with
+  | Nil ->
+    (match f x with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t () -> End_of_fiber ()
+     | t -> eval_t t discard_unit_k)
+  | Cons (y, seq) ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       Fork
+         ( Reraise exn
+         , Function_work (fun () -> run_parallel_iter_seq_discard_elem y seq f) )
+     | Return_t () -> run_parallel_iter_seq_discard_elem y seq f
+     | t ->
+       (match eval_t t discard_unit_k with
+        | End_of_fiber () -> run_parallel_iter_seq_discard_elem y seq f
+        | eff ->
+          Fork (eff, Function_work (fun () -> run_parallel_iter_seq_discard_elem y seq f))))
+;;
+
+let run_parallel_iter_seq_discard (seq : _ Seq.t) f =
+  match seq () with
+  | Nil -> End_of_fiber ()
+  | Cons (x, seq) -> run_parallel_iter_seq_discard_elem x seq f
+;;
+
+let rec run_parallel_iter_seq_rest left_over complete x (seq : _ Seq.t) f k =
+  match seq () with
+  | Nil ->
+    (match f x with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t () ->
+       decr left_over;
+       if !left_over = 0 then continue k () else End_of_fiber ()
+     | t -> eval_t t complete)
+  | Cons (y, seq) ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       Fork
+         ( Reraise exn
+         , Function_work (fun () -> run_parallel_iter_seq_discard_elem y seq f) )
+     | Return_t () -> run_parallel_iter_seq_rest left_over complete y seq f k
+     | t ->
+       incr left_over;
+       (match eval_t t complete with
+        | End_of_fiber () -> run_parallel_iter_seq_rest left_over complete y seq f k
+        | eff ->
+          Fork (eff, Parallel_iter_seq_rest_work (left_over, complete, y, seq, f, k))))
 ;;
 
 let run_work = function
@@ -443,8 +671,16 @@ let run_work = function
   | Nfork_work (x, l, f) -> nfork x l f
   | Nforki_work (i, x, l, f) -> nforki_from i x l f
   | Nfork_seq_work (left_over, x, seq, f) -> nfork_seq left_over x seq f
-  | Nfork_array_work (a, i, f) -> nfork_array a i f
   | Apply_thunk_work (f, k) -> apply_t f () k
+  | Parallel_iter_rest_work (left_over, complete, l, f, k) ->
+    run_parallel_iter_rest left_over complete l f k
+  | Parallel_iter_seq_rest_work (left_over, complete, x, seq, f, k) ->
+    run_parallel_iter_seq_rest left_over complete x seq f k
+  | Map_reduce_rest_work (state, complete, l, f) -> run_map_reduce_rest state complete l f
+  | Map_reduce_array_rest_work (state, complete, a, i, len, f) ->
+    run_map_reduce_array_rest state complete a i len f
+  | Map_reduce_seq_rest_work (state, complete, x, seq, f) ->
+    run_map_reduce_seq_rest state complete x seq f
 ;;
 
 let rec run_parallel_iter_seq (seq : _ Seq.t) f k =
@@ -454,90 +690,255 @@ let rec run_parallel_iter_seq (seq : _ Seq.t) f k =
     (match f x with
      | exception exn ->
        let exn = Exn_with_backtrace.capture exn in
-       (match seq () with
-        | Nil -> Reraise exn
-        | Cons (y, seq) ->
-          let left_over = ref 2 in
-          let complete = Parallel_unit_complete (left_over, k) in
-          let f' x = apply_t f x complete in
-          Fork (Reraise exn, Nfork_seq_work (left_over, y, seq, f')))
+       Fork (Reraise exn, Function_work (fun () -> run_parallel_iter_seq_discard seq f))
      | Return_t () -> run_parallel_iter_seq seq f k
      | t ->
        (match seq () with
+        | exception exn ->
+          let exn = Exn_with_backtrace.capture exn in
+          Fork (Reraise exn, Function_work (fun () -> eval_t t discard_unit_k))
         | Nil -> eval_t t k
         | Cons (y, seq) ->
           let left_over = ref 2 in
           let complete = Parallel_unit_complete (left_over, k) in
-          let f' x = apply_t f x complete in
           (match eval_t t complete with
-           | End_of_fiber () -> nfork_seq left_over y seq f'
-           | eff -> Fork (eff, Nfork_seq_work (left_over, y, seq, f')))))
+           | End_of_fiber () -> run_parallel_iter_seq (fun () -> Seq.Cons (y, seq)) f k
+           | eff ->
+             Fork (eff, Parallel_iter_seq_rest_work (left_over, complete, y, seq, f, k)))))
 ;;
 
 let parallel_iter_seq seq ~f = primitive2 run_parallel_iter_seq seq f
+
+let rec run_map_reduce_seq_loop_elem acc x (seq : _ Seq.t) f combine k =
+  match f x with
+  | exception exn ->
+    let exn = Exn_with_backtrace.capture exn in
+    (match seq () with
+     | exception seq_exn ->
+       let seq_exn = Exn_with_backtrace.capture seq_exn in
+       Fork (Reraise exn, Function_work (fun () -> Reraise seq_exn))
+     | Nil -> Reraise exn
+     | Cons (y, seq) ->
+       let state, complete = make_failed_map_reduce_state acc combine in
+       Fork (Reraise exn, Map_reduce_seq_rest_work (state, complete, y, seq, f)))
+  | Return_t v ->
+    (match combine acc v with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match seq () with
+        | exception seq_exn ->
+          let seq_exn = Exn_with_backtrace.capture seq_exn in
+          Fork (Reraise exn, Function_work (fun () -> Reraise seq_exn))
+        | Nil -> Reraise exn
+        | Cons (y, seq) ->
+          let state, complete = make_failed_map_reduce_state acc combine in
+          Fork (Reraise exn, Map_reduce_seq_rest_work (state, complete, y, seq, f)))
+     | acc -> run_map_reduce_seq_loop acc seq f combine k)
+  | t ->
+    (match seq () with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       let _state, complete = make_failed_map_reduce_state acc combine in
+       Fork (Reraise exn, Function_work (fun () -> eval_t t complete))
+     | Nil -> eval_t t (Map ((fun v -> combine acc v), k))
+     | Cons (y, seq) ->
+       let state = { current = acc; running = 2; combine; k } in
+       let complete = Map_reduce_complete state in
+       (match eval_t t complete with
+        | End_of_fiber () -> run_map_reduce_seq_loop_elem state.current y seq f combine k
+        | eff -> Fork (eff, Map_reduce_seq_rest_work (state, complete, y, seq, f))))
+
+and run_map_reduce_seq_loop acc (seq : _ Seq.t) f combine k =
+  match seq () with
+  | Nil -> continue k acc
+  | Cons (x, seq) -> run_map_reduce_seq_loop_elem acc x seq f combine k
+;;
 
 let run_map_reduce_seq (seq : _ Seq.t) f empty combine k =
   match seq () with
   | Nil -> continue k empty
   | Cons (x, seq) ->
-    let current = ref empty in
-    let running = ref 1 in
-    let complete = Map_reduce_complete (current, running, combine, k) in
-    let f' x = apply_t f x complete in
-    nfork_seq running x seq f'
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match seq () with
+        | exception seq_exn ->
+          let seq_exn = Exn_with_backtrace.capture seq_exn in
+          Fork (Reraise exn, Function_work (fun () -> Reraise seq_exn))
+        | Nil -> Reraise exn
+        | Cons (y, seq) ->
+          let state, complete = make_failed_map_reduce_state empty combine in
+          Fork (Reraise exn, Map_reduce_seq_rest_work (state, complete, y, seq, f)))
+     | Return_t v ->
+       (match seq () with
+        | Nil -> continue k v
+        | Cons (y, seq) ->
+          (match combine empty v with
+           | exception exn ->
+             let exn = Exn_with_backtrace.capture exn in
+             let state, complete = make_failed_map_reduce_state empty combine in
+             Fork (Reraise exn, Map_reduce_seq_rest_work (state, complete, y, seq, f))
+           | acc -> run_map_reduce_seq_loop_elem acc y seq f combine k))
+     | t ->
+       (match seq () with
+        | exception exn ->
+          let exn = Exn_with_backtrace.capture exn in
+          let _state, complete = make_failed_map_reduce_state empty combine in
+          Fork (Reraise exn, Function_work (fun () -> eval_t t complete))
+        | Nil -> eval_t t k
+        | Cons (y, seq) ->
+          let state = { current = empty; running = 2; combine; k } in
+          let complete = Map_reduce_complete state in
+          (match eval_t t complete with
+           | End_of_fiber () ->
+             run_map_reduce_seq_loop_elem state.current y seq f combine k
+           | eff -> Fork (eff, Map_reduce_seq_rest_work (state, complete, y, seq, f)))))
 ;;
 
 let map_reduce_seq seq ~f ~empty ~combine =
   primitive4 run_map_reduce_seq seq f empty combine
 ;;
 
+let rec run_map_reduce_array_loop acc a i len f combine k =
+  if i = len
+  then continue k acc
+  else (
+    let next = i + 1 in
+    match f a.(i) with
+    | exception exn ->
+      let exn = Exn_with_backtrace.capture exn in
+      if next = len
+      then Reraise exn
+      else (
+        let state, complete = make_failed_map_reduce_state acc combine in
+        Fork (Reraise exn, Map_reduce_array_rest_work (state, complete, a, next, len, f)))
+    | Return_t v ->
+      (match combine acc v with
+       | exception exn ->
+         let exn = Exn_with_backtrace.capture exn in
+         if next = len
+         then Reraise exn
+         else (
+           let state, complete = make_failed_map_reduce_state acc combine in
+           Fork
+             (Reraise exn, Map_reduce_array_rest_work (state, complete, a, next, len, f)))
+       | acc -> run_map_reduce_array_loop acc a next len f combine k)
+    | t ->
+      if next = len
+      then eval_t t (Map ((fun v -> combine acc v), k))
+      else (
+        let state = { current = acc; running = 2; combine; k } in
+        let complete = Map_reduce_complete state in
+        match eval_t t complete with
+        | End_of_fiber () ->
+          run_map_reduce_array_loop state.current a next len f combine k
+        | eff -> Fork (eff, Map_reduce_array_rest_work (state, complete, a, next, len, f))))
+;;
+
 let run_map_reduce_array a f empty combine k =
   match Array.length a with
   | 0 -> continue k empty
-  | len ->
-    let current = ref empty in
-    let running = ref len in
-    let complete = Map_reduce_complete (current, running, combine, k) in
-    let f' x = apply_t f x complete in
-    nfork_array a 0 f'
+  | 1 ->
+    (match f a.(0) with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t v -> continue k v
+     | t -> eval_t t k)
+  | len -> run_map_reduce_array_loop empty a 0 len f combine k
 ;;
 
 let map_reduce_array a ~f ~empty ~combine =
   primitive4 run_map_reduce_array a f empty combine
 ;;
 
+let rec run_map_reduce_loop acc l f combine k =
+  match l with
+  | [] -> continue k acc
+  | x :: rest ->
+    (match f x with
+     | exception exn ->
+       let exn = Exn_with_backtrace.capture exn in
+       (match rest with
+        | [] -> Reraise exn
+        | _ :: _ ->
+          let state, complete = make_failed_map_reduce_state acc combine in
+          Fork (Reraise exn, Map_reduce_rest_work (state, complete, rest, f)))
+     | Return_t v ->
+       (match combine acc v with
+        | exception exn ->
+          let exn = Exn_with_backtrace.capture exn in
+          (match rest with
+           | [] -> Reraise exn
+           | _ :: _ ->
+             let state, complete = make_failed_map_reduce_state acc combine in
+             Fork (Reraise exn, Map_reduce_rest_work (state, complete, rest, f)))
+        | acc -> run_map_reduce_loop acc rest f combine k)
+     | t ->
+       (match rest with
+        | [] -> eval_t t (Map ((fun v -> combine acc v), k))
+        | _ :: _ ->
+          let state = { current = acc; running = 2; combine; k } in
+          let complete = Map_reduce_complete state in
+          (match eval_t t complete with
+           | End_of_fiber () -> run_map_reduce_loop state.current rest f combine k
+           | eff -> Fork (eff, Map_reduce_rest_work (state, complete, rest, f)))))
+;;
+
 let run_map_reduce l f empty combine k =
   match l with
   | [] -> continue k empty
-  | x :: l ->
-    let current = ref empty in
-    let running = ref (List.length l + 1) in
-    let complete = Map_reduce_complete (current, running, combine, k) in
-    let f' x = apply_t f x complete in
-    nfork x l f'
+  | [ x ] ->
+    (match f x with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t v -> continue k v
+     | t -> eval_t t k)
+  | _ :: _ -> run_map_reduce_loop empty l f combine k
 ;;
 
 let map_reduce l ~f ~empty ~combine = primitive4 run_map_reduce l f empty combine
 
 let run_fork_and_join fa fb k =
-  let state = ref Nothing_yet in
-  let ka = Fork_join_left (state, k) in
-  let kb = Fork_join_right (state, k) in
-  match apply_t fa () ka with
-  | End_of_fiber () -> apply_t fb () kb
-  | eff -> Fork (eff, Apply_thunk_work (fb, kb))
+  match fa () with
+  | exception exn ->
+    let exn = Exn_with_backtrace.capture exn in
+    Fork (Reraise exn, Apply_thunk_work (fb, Function (fun _ -> End_of_fiber ())))
+  | Return_t a ->
+    (match fb () with
+     | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+     | Return_t b -> continue k (a, b)
+     | tb -> eval_t tb (Map ((fun b -> a, b), k)))
+  | ta ->
+    let state = ref Nothing_yet in
+    let ka = Fork_join_left (state, k) in
+    (match eval_t ta ka with
+     | End_of_fiber () ->
+       (match !state with
+        | Got_a a ->
+          (match fb () with
+           | exception exn -> Reraise (Exn_with_backtrace.capture exn)
+           | Return_t b -> continue k (a, b)
+           | tb -> eval_t tb (Map ((fun b -> a, b), k)))
+        | Nothing_yet | Got_b _ -> apply_t fb () (Fork_join_right (state, k)))
+     | eff -> Fork (eff, Apply_thunk_work (fb, Fork_join_right (state, k))))
 ;;
 
 let fork_and_join fa fb = primitive2 run_fork_and_join fa fb
 
 let run_fork_and_join_unit fa fb k =
-  let state = ref Nothing_yet in
-  let pair = Map (snd, k) in
-  let ka = Fork_join_left (state, pair) in
-  let kb = Fork_join_right (state, pair) in
-  match apply_t fa () ka with
-  | End_of_fiber () -> apply_t fb () kb
-  | eff -> Fork (eff, Apply_thunk_work (fb, kb))
+  match fa () with
+  | exception exn ->
+    let exn = Exn_with_backtrace.capture exn in
+    Fork (Reraise exn, Apply_thunk_work (fb, Function (fun _ -> End_of_fiber ())))
+  | Return_t () -> apply_t fb () k
+  | ta ->
+    let state = ref Nothing_yet in
+    let pair = Map (snd, k) in
+    let ka = Fork_join_left (state, pair) in
+    (match eval_t ta ka with
+     | End_of_fiber () ->
+       (match !state with
+        | Got_a () -> apply_t fb () k
+        | Nothing_yet | Got_b _ -> apply_t fb () (Fork_join_right (state, pair)))
+     | eff -> Fork (eff, Apply_thunk_work (fb, Fork_join_right (state, pair))))
 ;;
 
 let fork_and_join_unit fa fb = primitive2 run_fork_and_join_unit fa fb
@@ -654,26 +1055,55 @@ let both a b =
     return (x, y)
 ;;
 
+let rec run_sequential_map_loop acc l f k =
+  match l with
+  | [] -> continue k (List.rev acc)
+  | x :: rest ->
+    (match f x with
+     | Return_t y -> run_sequential_map_loop (y :: acc) rest f k
+     | t ->
+       (match rest with
+        | [] -> Run (t, Map ((fun y -> List.rev (y :: acc)), k))
+        | _ :: _ ->
+          Run
+            ( t
+            , Bind ((fun y -> Primitive4_t (run_sequential_map_cont, y, acc, rest, f)), k)
+            )))
+
+and run_sequential_map_cont y acc rest f k = run_sequential_map_loop (y :: acc) rest f k
+
+let run_sequential_map l f k =
+  match l with
+  | [] -> continue k []
+  | [ x ] ->
+    (match f x with
+     | Return_t y -> continue k [ y ]
+     | t -> Run (t, Map ((fun y -> [ y ]), k)))
+  | _ :: _ -> run_sequential_map_loop [] l f k
+;;
+
 let sequential_map l ~f =
-  let rec loop l acc =
-    match l with
-    | [] -> return (List.rev acc)
-    | x :: l ->
-      let* x = f x in
-      loop l (x :: acc)
-  in
-  loop l []
+  match l with
+  | [] -> Return_t []
+  | _ :: _ -> primitive2 run_sequential_map l f
+;;
+
+let rec run_sequential_iter l f k =
+  match l with
+  | [] -> continue k ()
+  | x :: rest ->
+    (match f x with
+     | Return_t () -> run_sequential_iter rest f k
+     | t ->
+       (match rest with
+        | [] -> Run (t, k)
+        | _ :: _ -> Run (t, Bind ((fun () -> primitive2 run_sequential_iter rest f), k))))
 ;;
 
 let sequential_iter l ~f =
-  let rec loop l =
-    match l with
-    | [] -> return ()
-    | x :: l ->
-      let* () = f x in
-      loop l
-  in
-  loop l
+  match l with
+  | [] -> Return_t ()
+  | _ :: _ -> primitive2 run_sequential_iter l f
 ;;
 
 let rec run_parallel_iter l f k =
@@ -685,22 +1115,18 @@ let rec run_parallel_iter l f k =
        let exn = Exn_with_backtrace.capture exn in
        (match rest with
         | [] -> Reraise exn
-        | y :: rest ->
-          let left_over = ref (List.length rest + 2) in
-          let complete = Parallel_unit_complete (left_over, k) in
-          let f' x = apply_t f x complete in
-          Fork (Reraise exn, Nfork_work (y, rest, f')))
+        | _ :: _ ->
+          Fork (Reraise exn, Function_work (fun () -> run_parallel_iter_discard rest f)))
      | Return_t () -> run_parallel_iter rest f k
      | t ->
        (match rest with
         | [] -> eval_t t k
-        | y :: rest ->
-          let left_over = ref (List.length rest + 2) in
+        | _ :: _ ->
+          let left_over = ref 2 in
           let complete = Parallel_unit_complete (left_over, k) in
-          let f' x = apply_t f x complete in
           (match eval_t t complete with
-           | End_of_fiber () -> nfork y rest f'
-           | eff -> Fork (eff, Nfork_work (y, rest, f')))))
+           | End_of_fiber () -> run_parallel_iter rest f k
+           | eff -> Fork (eff, Parallel_iter_rest_work (left_over, complete, rest, f, k)))))
 ;;
 
 let parallel_iter l ~f = primitive2 run_parallel_iter l f
@@ -809,13 +1235,16 @@ let all = sequential_map ~f:Fun.id
 let all_concurrently = parallel_map ~f:Fun.id
 let all_concurrently_unit l = parallel_iter l ~f:Fun.id
 
-let rec sequential_iter_seq (seq : _ Seq.t) ~f =
+let rec run_sequential_iter_seq (seq : _ Seq.t) f k =
   match seq () with
-  | Nil -> return ()
+  | Nil -> continue k ()
   | Cons (x, seq) ->
-    let* () = f x in
-    sequential_iter_seq seq ~f
+    (match f x with
+     | Return_t () -> run_sequential_iter_seq seq f k
+     | t -> Run (t, Bind ((fun () -> primitive2 run_sequential_iter_seq seq f), k)))
 ;;
+
+let sequential_iter_seq seq ~f = primitive2 run_sequential_iter_seq seq f
 
 module Make_parallel_map (S : sig
     type 'a t

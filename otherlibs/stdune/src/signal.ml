@@ -130,7 +130,7 @@ let to_int =
 ;;
 
 let of_int =
-  let table = Int.Map.of_list_exn (List.map all ~f:(fun (t, i) -> i, t)) in
+  let table = Int.Map.of_list_map_exn all ~f:(fun (t, i) -> i, t) in
   fun i ->
     match Int.Map.find table i with
     | None -> Unknown i

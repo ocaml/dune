@@ -1,3 +1,7 @@
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules check-sh))
+
 (cram
  (deps wait-for-file.sh))
 

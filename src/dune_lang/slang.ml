@@ -98,18 +98,10 @@ let decode =
     >>| (fun (loc, x) -> Form (loc, x))
     <|> decode_literal
     <|>
-    (* The decoders for the blang and slang DSLs are mutually recursive
-       since blang expressions can appear as the conditions in slang
-       expressions and slang expressions can be compared in blang
-       expressions, and also produce blang literals. When encountering
-       a form which is not valid syntax for slang nor blang each
-       decoder will attempt to invoke the other leading to infinite
-       recursion. to prevent this, only attempt to parse [literal _] values
-       when the blang parser parses literals.*)
-    let+ loc, x =
-      located
-        (Blang.Ast.decode ~override_decode_bare_literal:(Some decode_literal) decode)
-    in
+    (* Bare literals are already handled by [decode_literal] above, so only
+       decode compound blang forms here to avoid infinite recursion on
+       unrecognized forms. *)
+    let+ loc, x = located (Blang.Ast.decode_compound decode) in
     Form (loc, Blang x))
 ;;
 
@@ -262,7 +254,7 @@ let rec simplify = function
         | [ x ] -> x
         | xs ->
           let simple_terms =
-            List.map xs ~f:(function
+            Option.List.traverse xs ~f:(function
               | Literal sw ->
                 (match String_with_vars.text_only sw with
                  | Some text -> Some (`Text text)
@@ -272,22 +264,21 @@ let rec simplify = function
                     | None -> None))
               | _ -> None)
           in
-          if List.for_all simple_terms ~f:Option.is_some
-          then (
-            (* Each element of the concatenated list is either a string or pform
-               so it's trivial to combine them into a single [String_with_vars.t].
-            *)
-            let parts = List.filter_opt simple_terms in
-            let quoted =
-              (* only quote strings when not quoting them would be an error *)
-              not
-                (List.for_all parts ~f:(function
-                   | `Pform _ -> true
-                   | `Text s -> Atom.is_valid s))
-            in
-            let combined_sw = String_with_vars.make ~quoted loc parts in
-            Literal combined_sw)
-          else Form (loc, Concat xs))
+          (match simple_terms with
+           | None -> Form (loc, Concat xs)
+           | Some parts ->
+             (* Each element of the concatenated list is either a string or pform
+                so it's trivial to combine them into a single [String_with_vars.t].
+             *)
+             let quoted =
+               (* only quote strings when not quoting them would be an error *)
+               not
+                 (List.for_all parts ~f:(function
+                    | `Pform _ -> true
+                    | `Text s -> Atom.is_valid s))
+             in
+             let combined_sw = String_with_vars.make ~quoted loc parts in
+             Literal combined_sw))
      | When (condition, t) ->
        (match (simplify_blang condition : blang) with
         | Const true -> simplify t

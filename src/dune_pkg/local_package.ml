@@ -20,8 +20,8 @@ type pins = pin Package_name.Map.t
 type command_source =
   | Assume_defaults
   | Opam_file of
-      { build : OpamTypes.command list
-      ; install : OpamTypes.command list
+      { build : OpamFile.command list
+      ; install : OpamFile.command list
       }
 
 type t =
@@ -84,14 +84,13 @@ let to_opam_file
   (* CR-rgrinberg: it's OK to ignore pins here since the solver doesn't touch
      them *)
   OpamFile.OPAM.empty
-  |> OpamFile.OPAM.with_name (Package_name.to_opam_package_name name)
+  |> OpamFile.OPAM.with_name name
   |> OpamFile.OPAM.with_version (Package_version.to_opam_package_version version)
   |> OpamFile.OPAM.with_depends (Dependency_formula.to_filtered_formula dependencies)
   |> OpamFile.OPAM.with_conflicts
        (List.map conflicts ~f:Package_dependency.to_opam_filtered_formula
         |> OpamFormula.ors)
-  |> OpamFile.OPAM.with_conflict_class
-       (List.map conflict_class ~f:Package_name.to_opam_package_name)
+  |> OpamFile.OPAM.with_conflict_class conflict_class
   |> OpamFile.OPAM.with_depopts
        (List.map depopts ~f:Package_dependency.to_opam_filtered_formula |> OpamFormula.ors)
   |> OpamFile.OPAM.with_install install
@@ -142,27 +141,23 @@ let of_package (t : Dune_lang.Package.t) =
     let depopts =
       OpamFile.OPAM.depopts opam_file |> Package_dependency.list_of_opam_disjunction loc
     in
-    let conflict_class =
-      OpamFile.OPAM.conflict_class opam_file
-      |> List.map ~f:Package_name.of_opam_package_name
-    in
+    let conflict_class = OpamFile.OPAM.conflict_class opam_file in
     let pins =
       match
         OpamFile.OPAM.pin_depends opam_file
-        |> List.map ~f:(fun (pkg, url) ->
-          let name = Package_name.of_opam_package_name (OpamPackage.name pkg) in
+        |> Package_name.Map.of_list_map ~f:(fun (pkg, url) ->
+          let name = OpamPackage.name pkg in
           let version =
             Package_version.of_opam_package_version (OpamPackage.version pkg)
           in
           let loc = Loc.in_file (Path.source file) in
           name, { loc; version; url = loc, url; name; origin = Opam_file })
-        |> Package_name.Map.of_list
       with
       | Ok x -> x
-      | Error (_, pkg, _) ->
+      | Error (name, _, _) ->
         User_error.raise
-          ~loc:pkg.loc
-          [ Pp.textf "package %s is already pinned" (Package_name.to_string pkg.name) ]
+          ~loc:(Loc.in_file (Path.source file))
+          [ Pp.textf "package %s is already pinned" (Package_name.to_string name) ]
     in
     { name
     ; version

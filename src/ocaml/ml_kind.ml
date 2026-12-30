@@ -4,6 +4,12 @@ type t =
   | Impl
   | Intf
 
+let equal x y =
+  match x, y with
+  | Impl, Impl | Intf, Intf -> true
+  | Impl, Intf | Intf, Impl -> false
+;;
+
 let all = [ Impl; Intf ]
 
 let choose t ~impl ~intf =

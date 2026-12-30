@@ -610,7 +610,7 @@ module Toplevel_index = struct
   ;;
 
   let html_list_items t =
-    List.map t ~f:(fun { name; version; link } ->
+    String.concat_map t ~sep:"\n      " ~f:(fun { name; version; link } ->
       let link = sp {|<a href="%s">%s</a>|} link name in
       let version_suffix =
         match version with
@@ -618,7 +618,6 @@ module Toplevel_index = struct
         | Some v -> sp {| <span class="version">%s</span>|} (Package_version.to_string v)
       in
       sp "<li>%s%s</li>" link version_suffix)
-    |> String.concat ~sep:"\n      "
   ;;
 
   let html t =
@@ -1037,15 +1036,14 @@ let setup_package_aliases_format sctx (pkg : Package.t) (output : Output_format.
     in
     Rules.Produce.Alias.add_deps alias deps
   | Html | Json ->
-    let libs =
-      Context.name ctx |> libs_of_pkg ~pkg:name >>| List.map ~f:(fun lib -> Lib lib)
-    in
+    let libs = Context.name ctx |> libs_of_pkg ~pkg:name in
     let deps =
       let open Action_builder.O in
       let* libs = Action_builder.of_memo libs in
-      Pkg name :: libs
-      |> List.map ~f:(Dep.format_alias output ctx)
-      |> Dune_engine.Dep.Set.of_list_map ~f:(fun f -> Dune_engine.Dep.alias f)
+      let dep t = Dep.format_alias output ctx t |> Dune_engine.Dep.alias in
+      Dune_engine.Dep.Set.add
+        (Dune_engine.Dep.Set.of_list_map libs ~f:(fun lib -> dep (Lib lib)))
+        (dep (Pkg name))
       |> Action_builder.deps
     in
     Rules.Produce.Alias.add_deps alias deps
@@ -1200,15 +1198,9 @@ let gen_rules sctx ~dir rest =
   | [ "_markdown" ] ->
     let* packages = Dune_load.packages () in
     let ctx = Super_context.context sctx in
-    let all_package_dirs =
-      Package.Name.Map.to_list packages
-      |> List.map ~f:(fun (_, (pkg : Package.t)) ->
-        let pkg_name = Package.name pkg in
-        Paths.markdown ctx (Pkg pkg_name))
-    in
     let directory_targets =
-      List.fold_left all_package_dirs ~init:Path.Build.Map.empty ~f:(fun acc dir ->
-        Path.Build.Map.set acc dir Loc.none)
+      Package.Name.Map.foldi packages ~init:Path.Build.Map.empty ~f:(fun pkg_name _ acc ->
+        Path.Build.Map.set acc (Paths.markdown ctx (Pkg pkg_name)) Loc.none)
     in
     has_rules
       ~directory_targets

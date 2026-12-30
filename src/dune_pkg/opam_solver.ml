@@ -1,6 +1,6 @@
 (*
    This file includes code from the 0install library. It is distributed under
-   the LGPL-2.1-or-later licence. See src/sdune_pkg/COPYING.md for the full
+   the LGPL-2.1-or-later licence. See src/dune_pkg/COPYING for the full
    license.
 
    Copyright (C) 2013, Thomas Leonard
@@ -42,11 +42,7 @@ module Priority = struct
   ;;
 
   let make (package : OpamFile.OPAM.t) =
-    let avoid =
-      List.exists package.flags ~f:(function
-        | OpamTypes.Pkgflag_AvoidVersion -> true
-        | _ -> false)
-    in
+    let avoid = OpamFile.OPAM.has_flag Pkgflag_AvoidVersion package in
     let version = OpamFile.OPAM.package package |> OpamPackage.version in
     { version; avoid }
   ;;
@@ -83,10 +79,10 @@ module Context = struct
     { opam_file : OpamFile.OPAM.t
     ; name : Package_name.t
     ; version : OpamPackage.Version.t
-    ; depends : OpamTypes.filtered_formula
-    ; conflicts : OpamTypes.filtered_formula
+    ; depends : OpamFilter.filtered_formula
+    ; conflicts : OpamFilter.filtered_formula
     ; filtered_formulas_by_platform :
-        (Solver_env.Variables.t, OpamTypes.formula * OpamTypes.formula) Table.t
+        (Solver_env.Variables.t, OpamFormula.t * OpamFormula.t) Table.t
     }
 
   type t =
@@ -104,7 +100,7 @@ module Context = struct
     ; candidates_cache : (Package_name.t, candidates) Fiber.Cache.t
     ; platform_available_cache :
         (OpamPackage.t, (Solver_env.Variables.t, bool) Table.t) Table.t
-    ; constraints : OpamTypes.filtered_formula Package_name.Map.t
+    ; constraints : OpamFilter.filtered_formula Package_name.Map.t
     ; (* Number of versions of each package whose opam files were read from
          disk while solving. Used to report performance statistics. *)
       expanded_packages : (Package_name.t, int) Table.t
@@ -122,30 +118,19 @@ module Context = struct
     =
     let candidates_cache = Fiber.Cache.create (module Package_name) in
     let constraints =
-      List.map constraints ~f:(fun (constraint_ : Package_dependency.t) ->
-        constraint_.name, constraint_)
-      |> Package_name.Map.of_list_multi
-      |> Package_name.Map.map ~f:(fun formulae ->
-        List.map formulae ~f:Package_dependency.to_opam_filtered_formula
-        |> OpamFormula.ands)
+      Package_name.Map.of_list_multi_map
+        constraints
+        ~f:(fun (constraint_ : Package_dependency.t) ->
+          constraint_.name, Package_dependency.to_opam_filtered_formula constraint_)
+      |> Package_name.Map.map ~f:OpamFormula.ands
     in
-    let module Opam_package_key = struct
-      include OpamPackage
-
-      let to_dyn = Opam_dyn.package
-    end
-    in
-    let platform_available_cache = Table.create (module Opam_package_key) 1 in
+    let platform_available_cache = Table.create (module OpamPackage) 1 in
     let expanded_packages = Table.create (module Package_name) 1 in
     let local_constraints =
       lazy
         (let acc = Table.create (module Package_name) 20 in
-         let packages pkg (formula : OpamTypes.filtered_formula) =
-           OpamFormula.iter
-             (fun (name, _) ->
-                let name = Package_name.of_opam_package_name name in
-                Table.Multi.cons acc name pkg)
-             formula
+         let packages pkg (formula : OpamFilter.filtered_formula) =
+           OpamFormula.iter (fun (name, _) -> Table.Multi.cons acc name pkg) formula
          in
          Lazy.force local_packages
          |> Package_name.Map.iter ~f:(fun pkg ->
@@ -181,7 +166,7 @@ module Context = struct
         (Package_name.to_string pkg)
   ;;
 
-  let eval_to_bool (filter : OpamTypes.filter) =
+  let eval_to_bool (filter : OpamFilter.t) =
     try OpamFilter.eval_to_bool ~default:false (Fun.const None) filter with
     | Invalid_argument _ -> false
   ;;
@@ -218,18 +203,30 @@ module Context = struct
     }
   ;;
 
-  (* Filter deps for a specific platform *)
+  (* Filter a formula for a specific platform without injecting workspace
+     constraints (used for conflicts, where ANDing constraints would invert
+     them under [OpamFormula.neg]). *)
+  let filter_formula t ~platform package filtered_formula =
+    let package_is_local =
+      OpamPackage.name package |> Package_name.Map.mem (Lazy.force t.local_packages)
+    in
+    let solver_env = Solver_env.extend t.solver_env platform in
+    Solver_env.to_env solver_env ~local:package_is_local
+    |> Solver_stats.Updater.wrap_env t.stats_updater
+    |> Lock_pkg.add_self_to_filter_env package
+    |> Resolve_opam_formula.apply_filter ~formula:filtered_formula
+  ;;
+
+  (* Filter deps for a specific platform, injecting workspace constraints. *)
   let filter_deps t ~platform package filtered_formula =
     (* Add additional constraints to the formula. This works in two steps.
        First identify all the additional constraints applied to packages which
        appear in the current package's dependency formula. Then each additional
-       constnraint is and-ed with the current package's dependency formula. *)
+       constraint is and-ed with the current package's dependency formula. *)
     let filtered_formula =
       OpamFormula.fold_left
         (fun additional_formulae (pkg, _) ->
-           match
-             Package_name.of_opam_package_name pkg |> Package_name.Map.find t.constraints
-           with
+           match Package_name.Map.find t.constraints pkg with
            | None -> additional_formulae
            | Some additional -> additional :: additional_formulae)
         []
@@ -237,16 +234,7 @@ module Context = struct
       |> List.fold_left ~init:filtered_formula ~f:(fun additional acc ->
         OpamFormula.And (acc, additional))
     in
-    let package_is_local =
-      OpamPackage.name package
-      |> Package_name.of_opam_package_name
-      |> Package_name.Map.mem (Lazy.force t.local_packages)
-    in
-    let solver_env = Solver_env.extend t.solver_env platform in
-    Solver_env.to_env solver_env ~local:package_is_local
-    |> Solver_stats.Updater.wrap_env t.stats_updater
-    |> Lock_pkg.add_self_to_filter_env package
-    |> Resolve_opam_formula.apply_filter ~formula:filtered_formula
+    filter_formula t ~platform package filtered_formula
   ;;
 
   let filtered_local_formulas t ~platform local_package =
@@ -260,17 +248,14 @@ module Context = struct
             local_package.version
         in
         ( filter_deps t ~platform package local_package.depends
-        , filter_deps t ~platform package local_package.conflicts ))
+        , filter_formula t ~platform package local_package.conflicts ))
   ;;
 
   exception Found of Package_name.t
 
   let try_refute t ~platform package =
     let version = OpamPackage.version package in
-    match
-      let name = Package_name.of_opam_package_name (OpamPackage.name package) in
-      Table.find (Lazy.force t.local_constraints) name
-    with
+    match Table.find (Lazy.force t.local_constraints) (OpamPackage.name package) with
     | None -> None
     | Some local_packages ->
       (try
@@ -280,7 +265,7 @@ module Context = struct
              match
                depends
                |> OpamFormula.partial_eval (fun (name', f) ->
-                 if OpamPackage.Name.equal name' (OpamPackage.name package)
+                 if Package_name.equal name' (OpamPackage.name package)
                  then
                    if OpamFormula.check_version_formula f version then `True else `False
                  else `Formula (Atom (name', f)))
@@ -290,7 +275,7 @@ module Context = struct
                (match
                   conflicts
                   |> OpamFormula.partial_eval (fun (name', f) ->
-                    if OpamPackage.Name.equal name' (OpamPackage.name package)
+                    if Package_name.equal name' (OpamPackage.name package)
                     then
                       if OpamFormula.check_version_formula f version
                       then `True
@@ -313,10 +298,9 @@ module Context = struct
   ;;
 
   let pre_rejections t ~platform name =
-    let package_name = Package_name.of_opam_package_name name in
     if
-      Package_name.Map.mem (Lazy.force t.local_packages) package_name
-      || Package_name.Map.mem t.pinned_packages package_name
+      Package_name.Map.mem (Lazy.force t.local_packages) name
+      || Package_name.Map.mem t.pinned_packages name
     then []
     else
       Opam_repo.all_packages_versions_map t.repos name
@@ -347,15 +331,12 @@ module Context = struct
   let repo_candidate t name =
     let versions =
       Opam_repo.all_packages_versions_map t.repos name
-      |> OpamPackage.Version.Map.filter (fun version _ ->
+      |> OpamPackage.Version.Map.filteri ~f:(fun version _ ->
         let package = OpamPackage.create name version in
         not (refuted_on_all_platforms t package))
     in
     let+ resolved = Opam_repo.load_all_versions_by_keys versions in
-    Table.add_exn
-      t.expanded_packages
-      (Package_name.of_opam_package_name name)
-      (OpamPackage.Version.Map.cardinal resolved);
+    Table.add_exn t.expanded_packages name (OpamPackage.Version.Map.cardinal resolved);
     let unfiltered =
       OpamPackage.Version.Map.values resolved
       |> List.map ~f:(fun resolved_package ->
@@ -371,28 +352,26 @@ module Context = struct
      Used for multi-platform solving where availability is checked per-platform. *)
   let candidates_unfiltered t name =
     let* () = Fiber.return () in
-    let key = Package_name.of_opam_package_name name in
-    match Package_name.Map.find (Lazy.force t.local_packages) key with
+    match Package_name.Map.find (Lazy.force t.local_packages) name with
     | Some local_package ->
       let priority = Priority.allowed local_package.version in
       Fiber.return [ { priority; opam = local_package.opam_file; origin = Local } ]
     | None ->
       let+ res =
-        Fiber.Cache.find_or_add t.candidates_cache key ~f:(fun () ->
-          match Package_name.Map.find t.pinned_packages key with
+        Fiber.Cache.find_or_add t.candidates_cache name ~f:(fun () ->
+          match Package_name.Map.find t.pinned_packages name with
           | Some resolved_package -> Fiber.return (pinned_candidate resolved_package)
           | None -> repo_candidate t name)
       in
       res.unfiltered
   ;;
 
-  let user_restrictions : t -> OpamPackage.Name.t -> OpamFormula.version_constraint option
-    =
+  let user_restrictions : t -> Package_name.t -> OpamFormula.version_constraint option =
     fun t pkg ->
     (* This isn't really needed because we already pin dune, but it seems to
        help the error messages *)
-    if Package_name.equal Dune_dep.name (Package_name.of_opam_package_name pkg)
-    then Some (`Eq, t.dune_version)
+    if Package_name.equal Dune_dep.name pkg
+    then Some (Dune_lang.Relop.Eq, t.dune_version)
     else None
   ;;
 
@@ -411,15 +390,15 @@ module Solver = struct
   (* Filter a list, keeping the first occurrence of each [Some name] key.
      Items whose [key] is [None] are kept unconditionally. *)
   let filter_dedup_by_name ~key items =
-    let seen = ref OpamPackage.Name.Set.empty in
+    let seen = ref Package_name.Set.empty in
     List.filter items ~f:(fun item ->
       match key item with
       | None -> true
       | Some name ->
-        if OpamPackage.Name.Set.mem name !seen
+        if Package_name.Set.mem !seen name
         then false
         else (
-          seen := OpamPackage.Name.Set.add name !seen;
+          seen := Package_name.Set.add !seen name;
           true))
   ;;
 
@@ -447,14 +426,8 @@ module Solver = struct
         }
 
       let string_of_version_formula =
-        let string_of_op =
-          let pos =
-            { OpamParserTypes.FullPos.filename = ""; start = 0, 0; stop = 0, 0 }
-          in
-          fun pelem -> OpamPrinter.FullPos.relop { pelem; pos }
-        in
         OpamFormula.string_of_formula (fun (rel, v) ->
-          Printf.sprintf "%s %s" (string_of_op rel) (OpamPackage.Version.to_string v))
+          Printf.sprintf "%s %s" (OpamPrinter.relop rel) (OpamPackage.Version.to_string v))
       ;;
 
       let to_string = function
@@ -495,12 +468,12 @@ module Solver = struct
     end
 
     type role =
-      | Real of OpamPackage.Name.t * Solver_env.Variables.t
+      | Real of Package_name.t * Solver_env.Variables.t
       | Virtual of Virtual_id.t * impl list
 
     and real_impl =
       { pkg : OpamPackage.t
-      ; conflict_class : OpamPackage.Name.t list
+      ; conflict_class : Package_name.t list
       ; requires : dependency list Lazy.t
       ; avoid : bool
       }
@@ -544,7 +517,7 @@ module Solver = struct
     and pp_role = function
       | Real (name, _platform) ->
         (* Don't show platform in user-facing output for now *)
-        Pp.text (OpamPackage.Name.to_string name)
+        Pp.text (Package_name.to_string name)
       | Virtual (_, impls) -> Pp.concat_map ~sep:(Pp.char '|') impls ~f:pp_impl
     ;;
 
@@ -557,7 +530,7 @@ module Solver = struct
         let compare a b =
           match a, b with
           | Real (a_name, a_platform), Real (b_name, b_platform) ->
-            (match Ordering.of_int (OpamPackage.Name.compare a_name b_name) with
+            (match Package_name.compare a_name b_name with
              | Eq -> Solver_env.Variables.compare a_platform b_platform
              | x -> x)
           | Virtual (a, _), Virtual (b, _) -> Virtual_id.compare a b
@@ -576,7 +549,7 @@ module Solver = struct
         | Real (name, platform) ->
           let hash = Hash.create () in
           let hash = Hash.feed hash 0 in
-          let hash = Hash.feed hash (OpamPackage.Name.to_string name |> String.hash) in
+          let hash = Hash.feed hash (Package_name.hash name) in
           Hash.feed hash (Solver_env.Variables.hash platform) |> Hash.hash
         | Virtual (id, _) ->
           let hash = Hash.create () in
@@ -640,7 +613,7 @@ module Solver = struct
           ~f:(fun env (name, value) ->
             Solver_env.Variables.set env name (Variable_value.string value))
       in
-      let name = OpamPackage.Name.of_string "foo" in
+      let name = Package_name.of_string "foo" in
       let real_a = Real (name, platform bindings) in
       let real_b = Real (name, platform (List.rev bindings)) in
       let virtual_id = Virtual_id.gen () in
@@ -741,7 +714,7 @@ module Solver = struct
 
     (* Turn an opam dependency formula into a 0install list of dependencies. *)
     let list_deps ~importance ~rank ~platform deps =
-      let rec aux (formula : _ OpamTypes.generic_formula) =
+      let rec aux (formula : _ OpamFormula.formula) =
         match formula with
         | Empty -> []
         | Atom (name, restrictions) ->
@@ -778,13 +751,15 @@ module Solver = struct
             let requires =
               lazy
                 (let rank = Rank.assign () in
-                 let make_deps importance xform deps =
-                   Context.filter_deps context ~platform pkg deps
+                 let make_deps filter importance xform deps =
+                   filter context ~platform pkg deps
                    |> xform
                    |> list_deps ~importance ~rank ~platform
                  in
-                 (OpamFile.OPAM.depends opam |> make_deps Ensure ensure)
-                 @ (OpamFile.OPAM.conflicts opam |> make_deps Prevent prevent))
+                 (OpamFile.OPAM.depends opam
+                  |> make_deps Context.filter_deps Ensure ensure)
+                 @ (OpamFile.OPAM.conflicts opam
+                    |> make_deps Context.filter_formula Prevent prevent))
             in
             let conflict_class = OpamFile.OPAM.conflict_class opam in
             Some (RealImpl { pkg; avoid; requires; conflict_class }))
@@ -944,19 +919,16 @@ module Solver = struct
          on multiple platforms, but within each platform, at most one package
          with the conflict class can be selected. *)
       module Key = struct
-        type t = OpamPackage.Name.t * Solver_env.Variables.t
+        type t = Package_name.t * Solver_env.Variables.t
 
         let compare (name1, plat1) (name2, plat2) =
-          match Ordering.of_int (OpamPackage.Name.compare name1 name2) with
+          match Package_name.compare name1 name2 with
           | Eq -> Solver_env.Variables.compare plat1 plat2
           | x -> x
         ;;
 
         let to_dyn (name, plat) =
-          Dyn.Tuple
-            [ Dyn.string (OpamPackage.Name.to_string name)
-            ; Solver_env.Variables.to_dyn plat
-            ]
+          Dyn.Tuple [ Package_name.to_dyn name; Solver_env.Variables.to_dyn plat ]
         ;;
       end
 
@@ -1008,15 +980,15 @@ module Solver = struct
 
       let somewhere_var t package =
         let name = OpamPackage.name package in
-        match OpamPackage.Map.find_opt package t.somewhere_vars with
+        match OpamPackage.Map.find t.somewhere_vars package with
         | Some v -> v
         | None ->
           (* The user data attached to this SAT variable is opaque to the SAT
              engine — we use Dummy since the variable doesn't represent a real
              package selection. *)
           let v = Sat.add_variable t.sat Input.Dummy in
-          t.somewhere_vars <- OpamPackage.Map.add package v t.somewhere_vars;
-          Groups.add t.per_name (Package_name.of_opam_package_name name) v;
+          t.somewhere_vars <- OpamPackage.Map.set t.somewhere_vars package v;
+          Groups.add t.per_name name v;
           v
       ;;
 
@@ -1080,7 +1052,7 @@ module Solver = struct
               in
               (match version_selection with
                | Some (key, selection_var) when Input.Impl.avoid impl ->
-                 avoids := OpamPackage.Map.add key selection_var !avoids
+                 avoids := OpamPackage.Map.set !avoids key selection_var
                | Some _ | None -> ());
               match expand_deps with
               | `No_expand -> Fiber.return ()
@@ -1156,7 +1128,7 @@ module Solver = struct
       in
       let (_ : bool) = Conflict_classes.seal conflict_classes sat in
       let (_ : bool) = Cross_platform_version.seal cross_platform_versions in
-      (match max_avoids, OpamPackage.Map.bindings !avoids |> List.map ~f:snd with
+      (match max_avoids, OpamPackage.Map.values !avoids with
        | None, _ | _, [] -> ()
        | Some max_avoids, avoids ->
          let _ : Sat.at_most_clause = Sat.at_most sat max_avoids avoids in
@@ -1264,10 +1236,10 @@ module Solver = struct
       | true ->
         (* Build the results object *)
         Some
-          (Table.to_list impl_clauses
-           |> List.filter_map ~f:(fun (key, v) ->
-             Candidates.selected v |> Option.map ~f:(fun v -> key, v))
-           |> Input.Role.Map.of_list_exn)
+          (Table.foldi impl_clauses ~init:Input.Role.Map.empty ~f:(fun key v acc ->
+             match Candidates.selected v with
+             | None -> acc
+             | Some v -> Input.Role.Map.add_exn acc key v))
     ;;
 
     let do_solve context ~closest_match root_req =
@@ -1344,7 +1316,7 @@ module Solver = struct
 
   module Diagnostics = struct
     let format_restrictions r =
-      String.concat ~sep:", " (List.map ~f:Input.Restriction.to_string r)
+      String.concat_map r ~sep:", " ~f:Input.Restriction.to_string
     ;;
 
     module Note = struct
@@ -1374,7 +1346,7 @@ module Solver = struct
         [ `Model_rejection of Context.rejection
         | `FailsRestriction of Input.Restriction.t
         | `DepFailsRestriction of Input.dependency * Input.Restriction.t
-        | `ClassConflict of Input.Role.t * OpamPackage.Name.t
+        | `ClassConflict of Input.Role.t * Package_name.t
         | `Cross_platform_version_conflict of Input.Role.t * Input.impl
         | `DiagnosticsFailure of User_message.Style.t Pp.t
         ]
@@ -1520,7 +1492,7 @@ module Solver = struct
              ++ Pp.textf " %s" (format_restrictions [ restriction ]))
         | `ClassConflict (other_role, cl) ->
           Pp.hovbox
-            (Pp.textf "In same conflict class (%s) as " (OpamPackage.Name.to_string cl)
+            (Pp.textf "In same conflict class (%s) as " (Package_name.to_string cl)
              ++ Input.Role.pp other_role)
         | `Cross_platform_version_conflict (other_role, other_impl) ->
           let platform =
@@ -1678,7 +1650,7 @@ module Solver = struct
        should not be considered in conflict with itself. *)
     let same_package_name (role1 : Input.Role.t) (role2 : Input.Role.t) =
       match role1, role2 with
-      | Real (name1, _), Real (name2, _) -> OpamPackage.Name.equal name1 name2
+      | Real (name1, _), Real (name2, _) -> Package_name.equal name1 name2
       | Virtual (id1, _), Virtual (id2, _) -> Input.Virtual_id.equal id1 id2
       | Real _, Virtual _ | Virtual _, Real _ -> false
     ;;
@@ -1689,7 +1661,7 @@ module Solver = struct
       let classes =
         Input.Role.Map.foldi
           report
-          ~init:OpamPackage.Name.Map.empty
+          ~init:Package_name.Map.empty
           ~f:(fun role component acc ->
             match Component.selected_impl component, Input.Role.platform role with
             | None, _ | _, None -> acc
@@ -1697,13 +1669,13 @@ module Solver = struct
               Input.Impl.conflict_class impl
               |> List.fold_left ~init:acc ~f:(fun acc conflict_class ->
                 let platforms =
-                  OpamPackage.Name.Map.find_opt conflict_class acc
+                  Package_name.Map.find acc conflict_class
                   |> Option.value ~default:Solver_env.Variables.Map.empty
                 in
-                OpamPackage.Name.Map.add
+                Package_name.Map.set
+                  acc
                   conflict_class
-                  (Solver_env.Variables.Map.set platforms platform role)
-                  acc))
+                  (Solver_env.Variables.Map.set platforms platform role)))
       in
       Input.Role.Map.iteri report ~f:(fun role component ->
         match Input.Role.platform role with
@@ -1712,7 +1684,7 @@ module Solver = struct
           Component.filter_impls component (fun impl ->
             Input.Impl.conflict_class impl
             |> List.find_map ~f:(fun conflict_class ->
-              OpamPackage.Name.Map.find_opt conflict_class classes
+              Package_name.Map.find classes conflict_class
               |> Option.bind ~f:(fun platforms ->
                 match Solver_env.Variables.Map.find platforms platform with
                 | Some other_role when not (same_package_name role other_role) ->
@@ -1726,14 +1698,12 @@ module Solver = struct
       let selected_by_package =
         Input.Role.Map.foldi
           report
-          ~init:OpamPackage.Name.Map.empty
+          ~init:Package_name.Map.empty
           ~f:(fun role component acc ->
             match role, Component.selected_impl component with
             | Input.Real (name, _), Some impl ->
-              let selected =
-                OpamPackage.Name.Map.find_opt name acc |> Option.value ~default:[]
-              in
-              OpamPackage.Name.Map.add name ((role, impl) :: selected) acc
+              let selected = Package_name.Map.find acc name |> Option.value ~default:[] in
+              Package_name.Map.set acc name ((role, impl) :: selected)
             | (Input.Real _ | Input.Virtual _), None | Input.Virtual _, Some _ -> acc)
       in
       Input.Role.Map.iteri report ~f:(fun role component ->
@@ -1741,8 +1711,7 @@ module Solver = struct
         | Input.Virtual _ -> ()
         | Input.Real (name, _) ->
           let selected =
-            OpamPackage.Name.Map.find_opt name selected_by_package
-            |> Option.value ~default:[]
+            Package_name.Map.find selected_by_package name |> Option.value ~default:[]
           in
           Component.filter_impls component (fun impl ->
             List.find_map selected ~f:(fun (other_role, other_impl) ->
@@ -1819,7 +1788,7 @@ module Solver = struct
   (* Deduplicate impls by package name, keeping one representative per package.
      For VirtualImpls, skip them if all their deps point to packages we've already seen. *)
   let deduplicate_impls_by_name impls =
-    let seen = ref OpamPackage.Name.Set.empty in
+    let seen = ref Package_name.Set.empty in
     List.filter impls ~f:(fun impl ->
       match impl with
       | Input.VirtualImpl (_, deps) ->
@@ -1828,7 +1797,7 @@ module Solver = struct
           List.exists deps ~f:(fun (d : Input.dependency) ->
             match d.drole with
             | Input.Virtual _ -> true
-            | Input.Real (name, _) -> not (OpamPackage.Name.Set.mem name !seen))
+            | Input.Real (name, _) -> not (Package_name.Set.mem !seen name))
         in
         if has_new_deps
         then (
@@ -1836,7 +1805,7 @@ module Solver = struct
           List.iter deps ~f:(fun (d : Input.dependency) ->
             match d.drole with
             | Input.Virtual _ -> ()
-            | Input.Real (name, _) -> seen := OpamPackage.Name.Set.add name !seen);
+            | Input.Real (name, _) -> seen := Package_name.Set.add !seen name);
           true)
         else false
       | _ ->
@@ -1844,10 +1813,10 @@ module Solver = struct
          | None -> true
          | Some pkg ->
            let name = OpamPackage.name pkg in
-           if OpamPackage.Name.Set.mem name !seen
+           if Package_name.Set.mem !seen name
            then false
            else (
-             seen := OpamPackage.Name.Set.add name !seen;
+             seen := Package_name.Set.add !seen name;
              true)))
   ;;
 
@@ -1864,10 +1833,10 @@ module Solver = struct
     in
     let good = deduplicate_impls_by_name good in
     let good_names =
-      List.fold_left good ~init:OpamPackage.Name.Set.empty ~f:(fun names impl ->
+      List.fold_left good ~init:Package_name.Set.empty ~f:(fun names impl ->
         match Input.Impl.version impl with
         | None -> names
-        | Some pkg -> OpamPackage.Name.Set.add (OpamPackage.name pkg) names)
+        | Some pkg -> Package_name.Set.add names (OpamPackage.name pkg))
     in
     let component_key component =
       Format.asprintf
@@ -1881,26 +1850,24 @@ module Solver = struct
     let bad_summaries =
       List.fold_left
         bad_with_keys
-        ~init:OpamPackage.Name.Map.empty
+        ~init:Package_name.Map.empty
         ~f:(fun summaries (component, key) ->
           match (component : Diagnostics.Component.t).role with
           | Input.Virtual _ -> summaries
           | Input.Real (name, _) ->
             let summary =
-              match OpamPackage.Name.Map.find_opt name summaries with
+              match Package_name.Map.find summaries name with
               | None -> 1, key, false
               | Some (count, first_key, varied) ->
                 count + 1, first_key, varied || not (String.equal first_key key)
             in
-            OpamPackage.Name.Map.add name summary summaries)
+            Package_name.Map.set summaries name summary)
     in
     let show_platform_for name =
-      let count, _, varied =
-        OpamPackage.Name.Map.find_opt name bad_summaries |> Option.value_exn
-      in
-      count < total_platforms || varied || OpamPackage.Name.Set.mem name good_names
+      let count, _, varied = Package_name.Map.find_exn bad_summaries name in
+      count < total_platforms || varied || Package_name.Set.mem good_names name
     in
-    let seen_names = ref OpamPackage.Name.Set.empty in
+    let seen_names = ref Package_name.Set.empty in
     let seen_virtual_keys = ref String.Set.empty in
     let bad =
       List.filter_map bad_with_keys ~f:(fun (component, key) ->
@@ -1914,10 +1881,10 @@ module Solver = struct
         | Input.Real (name, _) ->
           if show_platform_for name
           then Some component
-          else if OpamPackage.Name.Set.mem name !seen_names
+          else if Package_name.Set.mem !seen_names name
           then None
           else (
-            seen_names := OpamPackage.Name.Set.add name !seen_names;
+            seen_names := Package_name.Set.add !seen_names name;
             Some component))
     in
     let unknown = deduplicate_roles_by_name unknown in
@@ -1971,21 +1938,20 @@ module Solver = struct
     in
     Input.Role.Map.foldi
       sels
-      ~init:(OpamPackage.Name.Map.empty, packages_by_platform)
+      ~init:(Package_name.Map.empty, packages_by_platform)
       ~f:(fun role (sel : Solver.selection) (packages, packages_by_platform) ->
         match role with
         | Input.Virtual _ -> packages, packages_by_platform
-        | Input.Real (opam_name, platform) ->
+        | Input.Real (name, platform) ->
           (match Input.Impl.version sel.impl with
            | None -> packages, packages_by_platform
            | Some package ->
-             let name = Package_name.of_opam_package_name opam_name in
              let version =
                OpamPackage.version package |> Package_version.of_opam_package_version
              in
              let packages =
-               match OpamPackage.Name.Map.find_opt opam_name packages with
-               | None -> OpamPackage.Name.Map.add opam_name package packages
+               match Package_name.Map.find packages name with
+               | None -> Package_name.Map.set packages name package
                | Some existing ->
                  let existing_version =
                    OpamPackage.version existing |> Package_version.of_opam_package_version
@@ -2011,7 +1977,7 @@ module Solver = struct
                  platform
                  (Package_name.Map.set platform_packages name version) )))
     |> fun (packages, packages_by_platform) ->
-    OpamPackage.Name.Map.bindings packages |> List.map ~f:snd, packages_by_platform
+    Package_name.Map.values packages, packages_by_platform
   ;;
 end
 
@@ -2042,12 +2008,12 @@ let solve_package_list packages ~context =
     Error (`Solve_error diagnostics)
   | Error (`Exn exn) ->
     (match exn.exn with
-     | OpamPp.(Bad_format _ | Bad_format_list _ | Bad_version _) as bad_format ->
+     | OpamFile.Bad_format _ as bad_format ->
        (* CR-rgrinberg: needs to include locations *)
        Fiber.return
        @@ Error
             (`Manifest_error
-                (User_error.make [ Pp.text (OpamPp.string_of_bad_format bad_format) ]))
+                (User_error.make [ Pp.text (OpamFile.string_of_bad_format bad_format) ]))
      | User_error.E message -> Fiber.return @@ Error (`Manifest_error message)
      | _ ->
        Code_error.raise
@@ -2169,7 +2135,7 @@ let files resolved_packages =
     if List.is_empty entries
     then None
     else (
-      let package_name = OpamPackage.name package |> Package_name.of_opam_package_name in
+      let package_name = OpamPackage.name package in
       let package_version =
         OpamPackage.version package |> Package_version.of_opam_package_version
       in
@@ -2185,8 +2151,8 @@ let package_kind =
       that relying on the "compiler" flag to identify compiler packages
       will not work, as compiler options packages (such as
       ocaml-option-flambda) also have this flag. *)
-    let ocaml_core_compiler = OpamPackage.Name.of_string "ocaml-core-compiler" in
-    List.mem opam_package.conflict_class ocaml_core_compiler ~equal:OpamPackage.Name.equal
+    let ocaml_core_compiler = Package_name.of_string "ocaml-core-compiler" in
+    List.mem opam_package.conflict_class ocaml_core_compiler ~equal:Package_name.equal
   in
   fun package ->
     if opam_file_is_compiler (Resolved_package.opam_file package)
@@ -2226,10 +2192,10 @@ let resolve_url (file_url : OpamFile.URL.t) =
 let resolve_opam_packages opam_packages_to_lock candidates_cache =
   let resolve_package name version =
     let entry : Context.candidates = Table.find_exn candidates_cache name in
-    OpamPackage.Version.Map.find version entry.resolved
+    OpamPackage.Version.Map.find_exn entry.resolved version
   in
   Fiber.parallel_map opam_packages_to_lock ~f:(fun opam_package ->
-    let name = OpamPackage.name opam_package |> Package_name.of_opam_package_name in
+    let name = OpamPackage.name opam_package in
     let version = OpamPackage.version opam_package in
     let resolved_package = resolve_package name version in
     (* resolve URLs *)
@@ -2335,7 +2301,6 @@ let solve_lock_dir
            ~constraints
        in
        Package_name.Map.keys local_packages @ selected_depopts
-       |> List.map ~f:Package_name.to_opam_package_name
        |> solve_package_list ~context
        >>= (function
         | Error _ as e -> Fiber.return e
@@ -2357,13 +2322,13 @@ let solve_lock_dir
           let opam_packages_to_lock =
             let is_local_package = Package_name.Map.mem local_packages in
             List.filter solution ~f:(fun package ->
-              let name = OpamPackage.name package |> Package_name.of_opam_package_name in
+              let name = OpamPackage.name package in
               (not (is_local_package name)) && not (is_dune name))
           in
           let* candidates_cache = Fiber.Cache.to_table context.candidates_cache in
           let resolve_package name version =
-            (Table.find_exn candidates_cache name).resolved
-            |> OpamPackage.Version.Map.find version
+            let entry : Context.candidates = Table.find_exn candidates_cache name in
+            OpamPackage.Version.Map.find_exn entry.resolved version
           in
           let* pkgs_by_name =
             let+ package_branches =
@@ -2454,16 +2419,17 @@ let solve_lock_dir
             (* This doesn't allow the compiler to live in the source tree. Oh
          well, it's not possible now anyway. *)
             match
-              Package_name.Map.filter_map pkgs_by_name ~f:(fun (pkg : Lock_dir.Pkg.t) ->
-                match
-                  let version =
-                    Package_version.to_opam_package_version pkg.info.version
-                  in
-                  resolve_package pkg.info.name version |> package_kind
-                with
-                | `Compiler -> Some pkg.info.name
-                | `Non_compiler -> None)
-              |> Package_name.Map.values
+              Package_name.Map.to_list_filter_map
+                pkgs_by_name
+                ~f:(fun _ (pkg : Lock_dir.Pkg.t) ->
+                  match
+                    let version =
+                      Package_version.to_opam_package_version pkg.info.version
+                    in
+                    resolve_package pkg.info.name version |> package_kind
+                  with
+                  | `Compiler -> Some pkg.info.name
+                  | `Non_compiler -> None)
             with
             | [] -> Ok None
             | [ x ] -> Ok (Some (Loc.none, x))
@@ -2480,7 +2446,7 @@ let solve_lock_dir
             and* ocaml = ocaml in
             let+ () =
               Package_name.Map.values pkgs_by_name
-              |> Result.List.map
+              |> Result.List.iter
                    ~f:(fun { Lock_dir.Pkg.depends; info = { name; _ }; _ } ->
                      (* A repository package must not evade validation by
                         depending on a workspace package only on a
@@ -2488,7 +2454,7 @@ let solve_lock_dir
                         choices for every platform where the package is
                         selected. *)
                      let platform_envs = solver_envs_for_package name in
-                     Result.List.map platform_envs ~f:(fun (platform_env, _) ->
+                     Result.List.iter platform_envs ~f:(fun (platform_env, _) ->
                        match
                          Lock_dir.Conditional_choice.choose_for_platform
                            depends
@@ -2496,7 +2462,7 @@ let solve_lock_dir
                        with
                        | None -> Ok ()
                        | Some depends ->
-                         Result.List.map
+                         Result.List.iter
                            depends
                            ~f:(fun { Lock_dir.Dependency.name = dep_name; loc } ->
                              match
@@ -2516,10 +2482,7 @@ let solve_lock_dir
                                          which is in the workspace."
                                         (Package_name.to_string name)
                                         (Package_name.to_string dep_name)
-                                    ]))
-                         |> Result.map ~f:(fun (_ : unit list) -> ()))
-                     |> Result.map ~f:(fun (_ : unit list) -> ()))
-              |> Result.map ~f:(fun (_ : unit list) -> ())
+                                    ]))))
             in
             let expanded_solver_variable_bindings =
               let stats = Solver_stats.Updater.snapshot stats_updater in

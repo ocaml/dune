@@ -273,8 +273,7 @@ module Lock_dir = struct
                        (Package_variable_name.to_string variable)
                    ])));
       let unset_solver_vars =
-        Option.map unset_solver_vars ~f:(fun x ->
-          List.map x ~f:snd |> Package_variable_name.Set.of_list)
+        Option.map unset_solver_vars ~f:(Package_variable_name.Set.of_list_map ~f:snd)
       in
       { loc
       ; path
@@ -455,7 +454,7 @@ module Tool_group = struct
     >>= function
     | List _ ->
       enter
-        (let+ name = Dune_lang.Package_name.decode
+        (let+ name = Dune_lang.Package_name.decode_opam_compatible
          and+ constraints, executables =
            let+ items =
              repeat
@@ -921,11 +920,10 @@ module Context = struct
       and+ paths =
         let f l =
           match
-            Env.Map.of_list
-              (List.map ~f:(fun ((loc, s), _) -> Env.Var.of_string s, loc) l)
+            Env.Map.of_list_map l ~f:(fun ((loc, s), _) -> Env.Var.of_string s, loc)
           with
           | Ok _ -> List.map ~f:(fun ((_, s), x) -> s, x) l
-          | Error (var, _, loc) ->
+          | Error (var, _, ((loc, _), _)) ->
             User_error.raise
               ~loc
               [ Pp.textf

@@ -11,8 +11,11 @@ module Request : sig
 
   val loc : t -> Loc.t
   val dir : t -> Path.t
+  val project_root : t -> Path.t
   val arguments : t -> Sexp.Ast.t list
   val decode : 'a Sexp.Decoder.t -> t -> 'a
+  val error : t -> string -> _
+  val errorf : t -> ('a, unit, string, _) format4 -> 'a
 
   (** [query request q] evaluates [q] in Dune in the context of [request].
       Combined queries are batched into a single RPC request; pure queries
@@ -25,6 +28,7 @@ module Request : sig
 end
 
 val error : loc:Loc.t -> string -> _
+val errorf : loc:Loc.t -> ('a, unit, string, _) format4 -> 'a
 
 (** Connect to Dune's main RPC server using standard discovery and serve
     rule-generation requests until Dune disconnects. The caller drives the

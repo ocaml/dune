@@ -95,9 +95,7 @@ let process_raw_events t events =
               [ Pp.verbatimf
                   "Events for an unknown watch (%d) [%s]\n"
                   (Inotify.int_of_watch watch)
-                  (String.concat
-                     ~sep:", "
-                     (List.map ev_kinds ~f:Inotify.string_of_event_kind))
+                  (String.concat_map ev_kinds ~sep:", " ~f:Inotify.string_of_event_kind)
               ];
             []
           | Some path ->
@@ -140,6 +138,47 @@ let process_raw_events t events =
     (match pending_mv with
      | None -> actions
      | Some (_, fn) -> Moved (Away fn) :: actions)
+;;
+
+let%expect_test "inotify move cookies are local to one batch" =
+  (* Feed batches directly so the kernel cannot coalesce two reads. *)
+  let watch = Inotify.watch_of_int 1 in
+  let watch_table = Table.create (module Inotify_watch) 1 in
+  Table.set watch_table watch "";
+  let t =
+    { fd = Fd.unsafe_of_unix_file_descr Unix.stdin
+    ; mutex = Mutex.create ()
+    ; watch_table
+    ; emit_events = ignore
+    }
+  in
+  let process events =
+    process_raw_events t events
+    |> List.iter ~f:(fun event -> print_endline (Event.to_string event))
+  in
+  let from = watch, [ Inotify.Moved_from ], 1l, Some "a" in
+  let into cookie = watch, [ Inotify.Moved_to ], cookie, Some "b" in
+  process [ from; into 1l ];
+  [%expect {| moved a -> b |}];
+  process [ from; into 2l ];
+  [%expect
+    {|
+    moved Unknown -> b
+    moved a -> Unknown |}];
+  process [ from ];
+  process [ into 1l ];
+  [%expect
+    {|
+    moved a -> Unknown
+    moved Unknown -> b |}];
+  let overflow = Inotify.watch_of_int (-1), [ Inotify.Q_overflow ], 0l, None in
+  process [ from; overflow; into 1l; from; into 1l ];
+  [%expect
+    {|
+    moved a -> Unknown
+    queue overflow
+    moved Unknown -> b
+    moved a -> b |}]
 ;;
 
 let pump_events t =

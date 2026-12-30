@@ -216,7 +216,18 @@ type t =
   }
 
 let impl_config bin = run_capture_lines bin [ "c"; "--config" ]
-let config_memo = Memo.create "rocq-config" ~input:(module Path) impl_config
+
+let config_memo =
+  Memo.create
+    "rocq-config"
+    ~input:(module Path)
+    ~human_readable_description:(fun bin ->
+      Some
+        (Pp.textf
+           "running %s c --config"
+           (Path.drop_optional_build_context bin |> Path.to_string_maybe_quoted)))
+    impl_config
+;;
 
 let make ~(rocq : Action.Prog.t) =
   let open Memo.O in

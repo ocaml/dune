@@ -43,11 +43,12 @@ let all_direct_targets dir =
     | None -> Source_tree.root ()
     | Some dir -> Source_tree.nearest_dir dir
   and* contexts = Memo.Lazy.force (Build_config.get ()).contexts in
-  Context_name.Map.to_list contexts
-  |> List.filter_map ~f:(fun (name, (ctx_type : Build_config.Context_type.t)) ->
-    match ctx_type with
-    | Empty -> None
-    | With_sources _ -> Some name)
+  Context_name.Map.to_list_filter_map
+    contexts
+    ~f:(fun name (ctx_type : Build_config.Context_type.t) ->
+      match ctx_type with
+      | Empty -> None
+      | With_sources _ -> Some name)
   |> Memo.parallel_map ~f:(fun name ->
     let build_dir = Context_name.build_dir name in
     Source_tree_map_reduce.map_reduce
@@ -143,14 +144,13 @@ let resolve_path path ~(setup : Dune_rules.Main.build_system)
       ])
   in
   let matching_targets src =
-    Memo.parallel_map setup.contexts ~f:(fun ctx ->
+    Memo.List.filter_map setup.contexts ~f:(fun ctx ->
       let path = Path.Build.append_source (Context.build_dir ctx) src in
       Load_rules.is_target path
       >>| function
       | Yes _ | Under_directory_target_so_cannot_say ->
         Some (Request.File (Path.build path))
       | No -> None)
-    >>| List.filter_opt
   in
   let matching_target () =
     Load_rules.is_target (Path.as_in_build_dir_exn path)

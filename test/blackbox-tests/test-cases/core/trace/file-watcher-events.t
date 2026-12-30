@@ -15,7 +15,7 @@ File watcher events are traced in watch mode.
   >  (action (copy x y)))
   > EOF
 
-  $ start_dune @idle
+  $ start_dune
   $ build y
   Success
 

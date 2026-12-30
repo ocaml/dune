@@ -135,10 +135,10 @@ let man =
       {|$(b,dune help TOPIC) provides additional help on the given topic.
             The following topics are available:|}
   ; `Blocks
-      (List.concat_map commands ~f:(fun (s, what) ->
+      (List.filter_map commands ~f:(fun (s, what) ->
          match what with
-         | List_topics -> []
-         | Man ((title, _, _, _, _), _) -> [ `I (sprintf "$(b,%s)" s, title) ]))
+         | List_topics -> None
+         | Man ((title, _, _, _, _), _) -> Some (`I (sprintf "$(b,%s)" s, title))))
   ; Common.footer
   ]
 ;;

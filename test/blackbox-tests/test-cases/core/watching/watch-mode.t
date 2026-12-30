@@ -19,7 +19,7 @@ cached failure without rerunning the action.
   >  (action (run sh %{dep:fail.sh} $counter)))
   > EOF
 
-  $ start_dune @idle
+  $ start_dune
   $ build "(alias fail)" > first.out 2>&1
   [1]
   $ count_after_first_build=$(cat "$counter")

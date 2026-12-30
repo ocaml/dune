@@ -48,9 +48,9 @@ let force { local_bins; _ } =
 
 let local_binaries { local_bins; _ } =
   let+ local_bins = Memo.Lazy.force local_bins in
-  List.filter_map (Filename.Map.to_list local_bins) ~f:(function
-    | _, Resolved p -> Some p.binding
-    | _, Origin _origins -> None)
+  Filename.Map.to_list_filter_map local_bins ~f:(fun _ -> function
+    | Resolved p -> Some p.binding
+    | Origin _origins -> None)
 ;;
 
 let origin_is_visible t (origin : origin) =
@@ -96,13 +96,8 @@ let analyze_binary t ~dir name =
      | Some (Resolved p) -> Memo.return (`Resolved (Path.build p.path))
      | None -> which ()
      | Some (Origin origins) ->
-       List.filter origins ~f:(origin_is_visible t)
-       |> Memo.parallel_map ~f:(fun origin ->
-         origin.enabled_if
-         >>| function
-         | true -> Some origin
-         | false -> None)
-       >>| List.filter_opt
+       Memo.List.filter origins ~f:(fun origin ->
+         if origin_is_visible t origin then origin.enabled_if else Memo.return false)
        >>= (function
         | [] -> which ()
         | [ x ] -> Memo.return (`Origin x)

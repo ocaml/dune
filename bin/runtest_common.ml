@@ -83,7 +83,7 @@ let classify_ml_test ~sctx ~dir ~ml_file =
        else Error `Not_a_test
      | Some (Executables _ | Melange _) | None -> Error `Not_a_test
      | Some (Tests { exes; _ }) ->
-       let exe_names = Nonempty_list.to_list exes.names |> List.map ~f:snd in
+       let exe_names = Nonempty_list.to_list_map exes.names ~f:snd in
        if List.mem exe_names ml_file_no_ext ~equal:String.equal
        then Ok (`Test_executable ml_file_no_ext)
        else (

@@ -1,4 +1,6 @@
 open Import
+module OpamFile = Dune_pkg.OpamFile
+module OpamPackage = Dune_pkg.OpamPackage
 
 let get_default_lock_dir_path () = Dune_rules.Lock_dir.default_source_path |> Path.source
 
@@ -8,26 +10,29 @@ let packages_in_repo ~query repo =
     match query with
     | None -> package_names
     | Some re ->
-      List.filter package_names ~f:(fun name ->
-        Re.execp re (OpamPackage.Name.to_string name))
+      List.filter package_names ~f:(fun name -> Re.execp re (Package_name.to_string name))
   in
   filtered_packages
   |> Fiber.parallel_map ~f:(fun name ->
     let open Fiber.O in
-    let* versions = Opam_repo.load_all_versions [ repo ] name in
     let versions =
-      OpamPackage.Version.Map.filter
-        (fun _version resolved_pkg ->
-           let opam_file = Resolved_package.opam_file resolved_pkg in
-           let avoid =
-             List.exists opam_file.flags ~f:(function
-               | OpamTypes.Pkgflag_AvoidVersion -> true
-               | _ -> false)
-           in
-           not avoid)
-        versions
+      Opam_repo.all_packages_versions_map [ repo ] name
+      |> OpamPackage.Version.Map.to_list
+      |> List.rev
     in
-    Fiber.return (name, OpamPackage.Version.Map.max_binding_opt versions))
+    let rec find_newest = function
+      | [] -> Fiber.return None
+      | (version, key) :: rest ->
+        Opam_repo.load_version key
+        >>= (function
+         | None -> find_newest rest
+         | Some resolved_pkg ->
+           let opam_file = Resolved_package.opam_file resolved_pkg in
+           let avoid = OpamFile.OPAM.has_flag Pkgflag_AvoidVersion opam_file in
+           if avoid then find_newest rest else Fiber.return (Some (version, resolved_pkg)))
+    in
+    let+ newest = find_newest versions in
+    name, newest)
 ;;
 
 let search_packages ~query () =
@@ -55,19 +60,18 @@ let search_packages ~query () =
     |> List.filter_map ~f:(fun (name, version_pkg) ->
       Option.map ~f:(fun data -> name, data) version_pkg)
     |> List.fold_left
-         ~init:OpamPackage.Name.Map.empty
+         ~init:Package_name.Map.empty
          ~f:(fun acc (name, ((v2, _pkg) as data)) ->
-           if OpamPackage.Name.Map.mem name acc
-           then (
-             let v1, _ = OpamPackage.Name.Map.find name acc in
+           match Package_name.Map.find acc name with
+           | Some (v1, _) ->
              (* Replace with next repository's package only if it's a newer
              version, to respect the repository order. *)
              if OpamPackage.Version.compare v1 v2 < 0
-             then OpamPackage.Name.Map.add name data acc
-             else acc)
-           else OpamPackage.Name.Map.add name data acc)
+             then Package_name.Map.set acc name data
+             else acc
+           | None -> Package_name.Map.set acc name data)
   in
-  if OpamPackage.Name.Map.is_empty results
+  if Package_name.Map.is_empty results
   then (
     let msg =
       match query with
@@ -77,13 +81,22 @@ let search_packages ~query () =
     User_error.raise [ msg ])
   else (
     let results =
-      let bindings = OpamPackage.Name.Map.bindings results in
+      let compare_opam_order (a, _) (b, _) =
+        let a = Package_name.to_string a in
+        let b = Package_name.to_string b in
+        match String.compare (String.lowercase_ascii a) (String.lowercase_ascii b) with
+        | Eq -> String.compare a b
+        | c -> c
+      in
+      let bindings =
+        Package_name.Map.to_list results |> List.sort ~compare:compare_opam_order
+      in
       match query with
       | None -> bindings
       | Some query ->
         let exact, others =
           List.partition bindings ~f:(fun (name, _) ->
-            String.equal (OpamPackage.Name.to_string name) query)
+            String.equal (Package_name.to_string name) query)
         in
         exact @ others
     in
@@ -93,7 +106,7 @@ let search_packages ~query () =
         in
         Pp.concat
           ~sep:Pp.space
-          [ Pp.tag User_message.Style.Kwd (Pp.verbatim (OpamPackage.Name.to_string name))
+          [ Pp.tag User_message.Style.Kwd (Pp.verbatim (Package_name.to_string name))
           ; Pp.verbatim (OpamPackage.Version.to_string version)
             |> Pp.tag User_message.Style.Hint
           ; Option.value ~default:"(no synopsis)" synopsis

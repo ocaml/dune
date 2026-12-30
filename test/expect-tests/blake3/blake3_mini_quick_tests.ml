@@ -41,6 +41,11 @@ let%quick_test ("digest serialization round trip" [@config quick_test_config]) =
   assert (Blake3_mini.Digest.compare digest same_digest = 0);
   assert (Blake3_mini.Digest.hash digest = Blake3_mini.Digest.hash same_digest);
   assert (String.equal (Blake3_mini.Digest.to_binary digest) binary);
+  let buf = Bytes.make 20 '\xaa' in
+  Blake3_mini.Digest.blit_to_bytes digest ~dst:buf ~dst_pos:2;
+  assert (String.equal (Bytes.sub_string buf 0 2) "\xaa\xaa");
+  assert (String.equal (Bytes.sub_string buf 2 16) binary);
+  assert (String.equal (Bytes.sub_string buf 18 2) "\xaa\xaa");
   assert (String.equal (Blake3_mini.Digest.to_hex digest) (Stdlib.Digest.to_hex binary))
 ;;
 
@@ -63,4 +68,18 @@ let%quick_test ("digest operations with a common prefix" [@config quick_test_con
     Int.equal
       (Blake3_mini.Digest.hash (digest_of_binary left))
       (Blake3_mini.Digest.hash (digest_of_binary right)))
+;;
+
+let%quick_test ("digest_hex_with_bool matches string" [@config quick_test_config]) =
+  fun (first : int64) (second : int64) ->
+  let digest = digest_of_binary (binary first second) in
+  let hex = Blake3_mini.Digest.to_hex digest in
+  assert (
+    Blake3_mini.Digest.equal
+      (Blake3_mini.digest_hex_with_bool digest false)
+      (Blake3_mini.string (hex ^ "\000")));
+  assert (
+    Blake3_mini.Digest.equal
+      (Blake3_mini.digest_hex_with_bool digest true)
+      (Blake3_mini.string (hex ^ "\001")))
 ;;

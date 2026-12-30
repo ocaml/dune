@@ -53,24 +53,21 @@ the Dune codebase.
 dune build @check          # Quick build (recommended for development)
 dune runtest dir/           # Run tests in specific directory
 dune fmt                   # Auto-format code (always run before committing)
-dune promote               # Accept test output changes (ask user first)
+dune promote               # Accept test output changes
 make dev                   # Full build (bootstraps automatically if needed)
 ```
 
-**Special Operations (Ask User First):**
-```bash
-make bootstrap             # Rebuild entire toolchain from scratch
-```
-
-Note: `dune` refers to `./dune.exe` (the bootstrapped version).
+Note: `dune` refers to `./dune.exe`, which runs `_boot/dune.exe`. If that is
+missing, run `make dev` to create it; there is no need to ask. If it is too old
+to build the current sources, run `make bootstrap`. It is not rebuilt when
+sources change, so to try out your changes by hand, run `make dev` and use
+`_build/install/default/bin/dune`. Cram tests already use the built dune.
 
 ## Project Overview
 
 Dune is a self-hosting OCaml build system that uses itself to build itself.
 
 **Key Concepts:**
-- **Bootstrap**: Building dune from scratch using `make bootstrap` (ask user
-  first)
 - **Cram Tests**: `.t` files containing shell commands and expected outputs
 - **Test Promotion**: Accepting new test outputs when behavior changes
 - **Self-hosting**: Dune builds itself using a previously built version
@@ -107,47 +104,6 @@ dune build @install        # Full build
 dune fmt                   # Auto-format code (always run before committing)
 ```
 
-### Bootstrap Process
-
-**What it is:** Bootstrap solves Dune's circular dependency (Dune builds Dune)
-using `boot/bootstrap.ml` - a mini-build system that creates `_boot/dune.exe`
-without reading any dune files.
-
-**When needed:**
-- Fresh repository checkout (no `_boot/dune.exe` exists)
-- Changes to core build system dependencies in `boot/libs.ml`
-- After certain clean operations that remove `_boot/`
-
-**Why ask user first:** Bootstrap rebuilds the entire toolchain from scratch
-using a carefully orchestrated process. Most development uses the existing
-`_boot/dune.exe`.
-
-**When NOT to bootstrap:** For normal development work, use `dune build @check`
-or `make dev`. Bootstrap is only needed for the specific circumstances above.
-
-**Commands:**
-- `make bootstrap` - Full bootstrap rebuild (ask user first)
-- `make test-bootstrap` - Test bootstrap mechanism
-- `make dev` - Automatically bootstraps only if necessary
-
-**Bootstrap vs. built dune.** `_boot/dune.exe` (behind `./dune.exe`)
-is not refreshed when source files change. For experiments that
-exercise dune's rule generation or build-system behavior, use the
-fully-built dune at `_build/install/default/bin/dune` (run `make dev`
-first). Cram tests already use the built dune; manual reproductions
-driven by `./dune.exe` can diverge silently from the source being
-investigated.
-
-When a test result disagrees with a manual reproduction — or CI disagrees
-with local — verify both are the same binary built from the same source:
-
-- Which `dune` is on PATH or called explicitly?
-- Is its timestamp newer than the source files being analyzed?
-- Does its build context match the source tree being analyzed?
-
-The bootstrap-vs-built mix-up is the commonest trap; checking up front
-avoids hours of reasoning about non-existent bugs.
-
 ### Test Commands
 ```bash
 dune runtest dir/           # Run tests in specific directory
@@ -159,8 +115,10 @@ dune runtest                # Run all tests (567+ tests, very slow)
 errors. Avoid truncating output from `dune build` and `dune runtest`. If
 `dune runtest` gives too much output, run something of smaller scope instead.
 
-**Test Promotion:** When tests fail due to output changes, ask user before
-running `dune promote` to accept changes.
+**Test Promotion:** Update expected output with `dune promote <file>`, without
+asking, when your change is meant to cause the diff. If you cannot explain a
+diff by your change, do not promote it or edit the expected output to match,
+even to get a requested test passing: find the bug, or report the failure.
 
 **Experimentation:** Create cram tests (`.t` files) to experiment with how
 things work. Don't run commands manually - run them through `dune runtest` to
@@ -203,10 +161,8 @@ This output will appear in cram test diffs, making it easy to observe values.
 - NEVER proactively create documentation files (*.md) or README files
 - NEVER run `dune clean`
 - NEVER use the `--force` argument
-- NEVER try to build dune manually to run a test
 - NEVER run dune in parallel
 - NEVER delete the dune lock file
 
 **ALWAYS do these things:**
 - ALWAYS prefer editing existing files over creating new ones
-- ALWAYS ask user before running `dune promote` or `make bootstrap`

@@ -197,8 +197,8 @@ module Trace = struct
     match trace with
     | Unknown -> [ Frame.to_string Frame.Unknown ]
     | Trace slots ->
-      Array.to_list slots
-      |> List.map ~f:(fun slot -> Frame.of_slot frame_cache slot |> Frame.to_string)
+      Array.to_list_map slots ~f:(fun slot ->
+        Frame.of_slot frame_cache slot |> Frame.to_string)
   ;;
 
   let of_callstack callstack ~callstack_size =
@@ -218,9 +218,9 @@ module Trace = struct
     let rec loop i remaining acc =
       if i = length || remaining = 0
       then (
-        match List.rev acc with
+        match acc with
         | [] -> Unknown
-        | slots -> Trace (Array.of_list slots))
+        | slots -> Trace (Array.of_rev_list slots))
       else (
         let acc, remaining =
           add_inlined (Printexc.get_raw_backtrace_slot callstack i) remaining acc

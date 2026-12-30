@@ -227,9 +227,8 @@ module Pkg_info = struct
   let default_version = Package_version.dev
 
   let variables t =
-    let module Variable = OpamVariable in
     Package_variable_name.Map.of_list_exn
-      [ Package_variable_name.name, Variable.S (Package_name.to_string t.name)
+      [ Package_variable_name.name, OpamFilter.S (Package_name.to_string t.name)
       ; Package_variable_name.version, S (Package_version.to_string t.version)
       ; Package_variable_name.dev, B t.dev
       ]
@@ -736,10 +735,20 @@ module Pkg = struct
        and+ exported_env =
          field Fields.exported_env ~default:[] (repeat Action.Env_update.decode)
        and+ extra_sources =
+         let decode_extra_source_path ~loc s =
+           match Opam_file_parser.parse_local_path s with
+           | Ok p -> p
+           | Error `Absolute ->
+             User_error.raise ~loc [ Pp.textf "Path %S must be relative" s ]
+           | Error `Escapes ->
+             User_error.raise ~loc [ Pp.textf "Path %S escapes source directory" s ]
+           | Error `Root ->
+             User_error.raise ~loc [ Pp.textf "Path %S must not be empty or root" s ]
+         in
          field
            Fields.extra_sources
            ~default:[]
-           (repeat (pair (plain_string Path.Local.parse_string_exn) Source.decode))
+           (repeat (pair (plain_string decode_extra_source_path) Source.decode))
        and+ enabled_on_platforms =
          field
            Fields.enabled_on_platforms
@@ -998,12 +1007,12 @@ module Packages = struct
   let to_dyn = Package_name.Map.to_dyn (Package_version.Map.to_dyn Pkg.to_dyn)
 
   let to_pkg_list t =
-    Package_name.Map.values t |> List.concat_map ~f:Package_version.Map.values
+    Package_name.Map.to_list_concat_map t ~f:(fun _ v -> Package_version.Map.values v)
   ;;
 
   let of_pkg_list pkgs =
-    List.map pkgs ~f:(fun (pkg : Pkg.t) -> pkg.info.name, (pkg.info.version, pkg))
-    |> Package_name.Map.of_list_multi
+    Package_name.Map.of_list_multi_map pkgs ~f:(fun (pkg : Pkg.t) ->
+      pkg.info.name, (pkg.info.version, pkg))
     |> Package_name.Map.map ~f:Package_version.Map.of_list_exn
   ;;
 
@@ -1427,11 +1436,14 @@ module Write_disk = struct
     match check_existing_lock_dir src, check_existing_lock_dir dst with
     | Ok `Is_existing_lock_dir, Ok `Non_existant ->
       fun () ->
-        (match Unix.rename (Path.to_string src) (Path.to_string dst) with
-         | () -> ()
-         | exception Unix.Unix_error (Unix.EXDEV, _, _) ->
+        let src_s = Path.to_string src in
+        (match Fpath.rename ~src:src_s ~dst:(Path.to_string dst) with
+         | Ok () -> ()
+         | Error `Cross_device ->
            safely_copy_lock_dir_when_dst_non_existant ~dst src;
-           Path.rm_rf src)
+           Path.rm_rf src
+         | Error err ->
+           Fpath.rename_error_to_unix_error ~src:src_s err |> Unix_error.Detailed.raise)
     | Ok `Non_existant, Ok `Non_existant -> Fun.const ()
     | _, Ok `Is_existing_lock_dir ->
       let error_reason_pp =

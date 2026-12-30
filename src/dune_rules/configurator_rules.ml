@@ -24,8 +24,7 @@ let gen_rules (ctx : Build_context.t) (ocaml : Ocaml_toolchain.t Action_builder.
         [ field "ocamlc" string ocamlc
         ; field_l "ocaml_config_vars" (pair string string) ocaml_config_vars
         ])
-     |> List.map ~f:(fun x -> Dune_lang.to_string x ^ "\n")
-     |> String.concat ~sep:""
+     |> String.concat_map ~sep:"" ~f:(fun x -> Dune_lang.to_string x ^ "\n")
      |> Action.write_file fn
      |> Action.Full.make)
     |> Rule.make ~targets:(Targets.File.create fn)

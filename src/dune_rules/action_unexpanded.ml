@@ -489,14 +489,12 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
   in
   let expand_run_action ~force_host ~action_name args =
     let string_args =
-      List.filter_map args ~f:(function
-        | Slang.Literal sw -> Some sw
-        | _ -> None)
+      List.map args ~f:(function
+        | Slang.Literal sw -> sw
+        | _ ->
+          User_error.raise
+            [ Pp.textf "All arguments to \"%s\" action must be strings" action_name ])
     in
-    if List.length string_args < List.length args
-    then
-      User_error.raise
-        [ Pp.textf "All arguments to \"%s\" action must be strings" action_name ];
     match string_args with
     | prog :: args ->
       let+ prog, args = expand_run ~force_host prog args in

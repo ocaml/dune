@@ -37,6 +37,7 @@ module DB = struct
 
   let load_destinations () =
     match Persistent.load file with
+    | exception (Sys_error _ | Unix.Unix_error _) -> Path.Build.Map.empty
     | None -> Path.Build.Map.empty
     | Some table ->
       Path.Build.Table.foldi table ~init:Path.Build.Map.empty ~f:(fun dst src acc ->
@@ -112,9 +113,43 @@ module DB = struct
   ;;
 end
 
-let line_directive ~filename:fn ~line_number =
+let line_directive src =
+  let fn = Path.drop_optional_build_context_maybe_sandboxed src |> Path.to_string in
   let directive = if Foreign_language.has_foreign_extension ~fn then "line" else "" in
-  sprintf "#%s %d %S\n" directive line_number fn
+  sprintf "#%s 1 %S" directive fn
+;;
+
+let is_line_directive line =
+  let matches fmt = Result.is_ok (Scanf.sscanf line fmt Fun.id) in
+  matches "# 1 %S%!" || matches "#line 1 %S%!"
+;;
+
+(* Nested copies keep their directives at the start of the final file, even
+   when a temporary intermediate no longer exists. Ignore the rest of the file. *)
+let has_directive ~src ~dst =
+  let path = Path.build dst in
+  match Path.Untracked.stat path with
+  | Ok { st_kind = S_REG; _ } ->
+    let expected = line_directive (Path.build src) in
+    let read ic =
+      (* Bound the size of one directive, not the depth of the copy chain. *)
+      let buf = Buffer.create 128 in
+      let rec loop () =
+        match input_char ic with
+        | '\n' ->
+          let line = String.drop_suffix_if_exists (Buffer.contents buf) ~suffix:"\r" in
+          Buffer.clear buf;
+          String.equal line expected
+          || ((String.is_empty (String.trim line) || is_line_directive line) && loop ())
+        | c ->
+          Buffer.add_char buf c;
+          Buffer.length buf < 8192 && loop ()
+      in
+      try loop () with
+      | End_of_file | Sys_error _ | Unix.Unix_error _ -> false
+    in
+    Result.value (Io.with_file_in path ~f:read) ~default:false
+  | Ok _ | Error _ -> false
 ;;
 
 module Spec = struct
@@ -144,8 +179,8 @@ module Spec = struct
     Io.with_file_in_exn src ~f:(fun ic ->
       Path.build dst
       |> Io.with_file_out ~f:(fun oc ->
-        let fn = Path.drop_optional_build_context_maybe_sandboxed src in
-        output_string oc (line_directive ~filename:(Path.to_string fn) ~line_number:1);
+        output_string oc (line_directive src);
+        output_char oc '\n';
         Io.copy_channels ic oc));
     (match merlin, src with
      | Yes, In_build_dir src -> DB.record ectx ~src:(Some src) ~dst

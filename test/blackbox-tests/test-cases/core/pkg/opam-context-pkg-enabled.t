@@ -1,7 +1,6 @@
-Reproduce a pre-existing Code_error when (pkg enabled) is set in
-dune-workspace alongside an (opam ...) context: Lock_dir.lock_dir_active
-returns true unconditionally under (pkg enabled), and Lock_dir.get then
-fails because opam contexts have no lock directory path.
+Verify that (pkg enabled) in dune-workspace works alongside an (opam ...)
+context without crashing: opam contexts have no lock directory path, so
+Lock_dir.lock_dir_active must return false for them.
 
   $ mkdir mock-bin
   $ cat > mock-bin/opam <<'EOF'
@@ -26,21 +25,6 @@ fails because opam contexts have no lock directory path.
   $ cat > main.ml <<EOF
   > let () = print_endline "from opam-ctx"
   > EOF
-  $ PATH="$PWD/mock-bin:$PATH" dune build _build/opam-ctx/main.bc 2>&1 \
-  >   | sed '/^Raised at/,/^-> required by/{/^-> required by/!d;}'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("No lock dir path for context available", { context = "opam-ctx" })
-  -> required by ("lock-dir-get", ())
-  -> required by ("check-lock-dir", ())
-  -> required by ("gen-rules", In_build_dir "opam-ctx")
-  -> required by ("load-dir", In_build_dir "opam-ctx")
-  
-  I must not crash.  Uncertainty is the mind-killer. Exceptions are the
-  little-death that brings total obliteration.  I will fully express my cases. 
-  Execution will pass over me and through me.  And when it has gone past, I
-  will unwind the stack along its path.  Where the cases are handled there will
-  be nothing.  Only I will remain.
-  [1]
+  $ PATH="$PWD/mock-bin:$PATH" dune build _build/opam-ctx/main.bc
+  $ ./_build/opam-ctx/main.bc
+  from opam-ctx

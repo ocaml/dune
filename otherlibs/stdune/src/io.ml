@@ -120,7 +120,7 @@ let compare_channels =
 
 let copy_channels =
   let buf_len = 65536 in
-  let global_buf = Bytes.create buf_len in
+  let cached_buf = Atomic.make Bytes.empty in
   let rec loop buf ic oc =
     match input ic buf 0 buf_len with
     | 0 -> ()
@@ -128,17 +128,14 @@ let copy_channels =
       output oc buf 0 n;
       loop buf ic oc
   in
-  let busy = ref false in
   fun ic oc ->
-    if !busy
-    then loop (Bytes.create buf_len) ic oc
-    else (
-      busy := true;
-      match loop global_buf ic oc with
-      | () -> busy := false
-      | exception exn ->
-        busy := false;
-        Exn.reraise exn)
+    let buf =
+      let buf = Atomic.exchange cached_buf Bytes.empty in
+      if Bytes.length buf = 0 then Bytes.create buf_len else buf
+    in
+    Exn.protect
+      ~f:(fun () -> loop buf ic oc)
+      ~finally:(fun () -> Atomic.set cached_buf buf)
 ;;
 
 let setup_copy ~overwrite ?(chmod = Fun.id) ~src ~dst () =
@@ -212,12 +209,13 @@ module Copyfile = struct
                   Unix.openfile dst [ O_WRONLY; O_CREAT; creation; O_CLOEXEC ] dst_perm
                 with
                 | fd_dst -> Ok (Fd.unsafe_of_unix_file_descr fd_dst, src_stat.st_size)
+                | exception Unix.Unix_error (Unix.EISDIR, _, _) ->
+                  Fd.close fd_src;
+                  Error `Dst_is_a_dir
                 | exception exn ->
                   let bt = Exn_with_backtrace.capture exn in
                   Fd.close fd_src;
-                  (match exn with
-                   | Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Dst_is_a_dir
-                   | _ -> Error (`Other bt))
+                  Error (`Other bt)
               in
               fd_src, fd_dst, src_size, dst_perm))
     in
@@ -296,40 +294,55 @@ module Copyfile = struct
   ;;
 
   let copy_file_portable ~overwrite ?(chmod = Fun.id) ~src ~dst () =
-    match Stdlib.open_in_bin src with
+    match Unix.openfile src [ O_RDONLY; O_CLOEXEC ] 0 with
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
+    | exception Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Src_is_a_dir
     | exception exn ->
       let bt = Exn_with_backtrace.capture exn in
-      (match Unix.stat src with
-       | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
-       | { st_kind = S_DIR; _ } -> Error `Src_is_a_dir
-       | _ | (exception Unix.Unix_error _) -> Error (`Src_error bt))
-    | ic ->
-      (match Unix.fstat (Unix.descr_of_in_channel ic) with
+      if Stdlib.Sys.win32
+      then (
+        match Unix.stat src with
+        | { st_kind = S_DIR; _ } -> Error `Src_is_a_dir
+        | _ | (exception Unix.Unix_error _) -> Error (`Src_error bt))
+      else Error (`Src_error bt)
+    | fd_src ->
+      (match Unix.fstat fd_src with
        | exception exn ->
          let bt = Exn_with_backtrace.capture exn in
-         close_in_noerr ic;
+         (try Unix.close fd_src with
+          | Unix.Unix_error _ -> ());
          Error (`Src_error bt)
        | { st_kind = S_DIR; _ } ->
-         close_in_noerr ic;
+         (try Unix.close fd_src with
+          | Unix.Unix_error _ -> ());
          Error `Src_is_a_dir
        | src_stat ->
+         let ic = Unix.in_channel_of_descr fd_src in
+         Stdlib.set_binary_mode_in ic true;
          let perm =
            src_stat.st_perm |> Permissions.Mode.of_int |> chmod |> Permissions.Mode.to_int
          in
-         let creation = if overwrite then Open_trunc else Open_excl in
-         (match
-            Stdlib.open_out_gen
-              [ Open_wronly; Open_creat; creation; Open_binary ]
-              perm
-              dst
-          with
+         let creation = if overwrite then Unix.O_TRUNC else Unix.O_EXCL in
+         (match Unix.openfile dst [ O_WRONLY; O_CREAT; creation; O_CLOEXEC ] perm with
+          | exception Unix.Unix_error (Unix.EISDIR, _, _) ->
+            close_in_noerr ic;
+            Error `Dst_is_a_dir
+          | exception (Unix.Unix_error (Unix.EEXIST, _, _) as exn) ->
+            let bt = Exn_with_backtrace.capture exn in
+            close_in_noerr ic;
+            Error (`Other bt)
           | exception exn ->
             let bt = Exn_with_backtrace.capture exn in
             close_in_noerr ic;
-            (match Unix.stat dst with
-             | { st_kind = S_DIR; _ } -> Error `Dst_is_a_dir
-             | _ | (exception Unix.Unix_error _) -> Error (`Other bt))
-          | oc ->
+            if Stdlib.Sys.win32
+            then (
+              match Unix.stat dst with
+              | { st_kind = S_DIR; _ } -> Error `Dst_is_a_dir
+              | _ | (exception Unix.Unix_error _) -> Error (`Other bt))
+            else Error (`Other bt)
+          | fd ->
+            let oc = Unix.out_channel_of_descr fd in
+            Stdlib.set_binary_mode_out oc true;
             (try
                Exn.protectx (ic, oc) ~finally:close_both ~f:(fun (ic, oc) ->
                  copy_channels ic oc;
@@ -407,11 +420,11 @@ module Atomic_tmpfile = struct
           | () -> Ok path
           | exception Unix.Unix_error (EEXIST, _, _) -> Error `Retry)
       in
-      (match Fpath.rename_exn temp_path dst with
-       | () -> ()
-       | exception exn ->
+      (match Fpath.rename ~src:temp_path ~dst with
+       | Ok () -> ()
+       | Error err ->
          Fpath.unlink_no_err temp_path;
-         Exn.reraise exn)
+         Fpath.rename_error_to_unix_error ~src:temp_path err |> Unix_error.Detailed.raise)
   ;;
 end
 
@@ -866,22 +879,26 @@ let portable_hardlink ~overwrite ~src ~dst =
       user_error "Too many indirections; is this a cyclic symbolic link?"
     | Error (Unix_error error) -> user_error (Unix_error.Detailed.to_string_hum error)
   in
-  try Fpath.link (Path.to_string src) (Path.to_string dst) with
-  | Unix.Unix_error (Unix.EEXIST, _, _) when overwrite ->
-    (* CR-someday amokhov: Investigate why we need to occasionally clear the
-        destination (we also do this in the symlink case above). Perhaps, the
-        list of dependencies may have duplicates? If yes, it may be better to
-        filter out the duplicates first. *)
-    let src = Path.to_string src in
-    let dst = Path.to_string dst in
-    Fpath.unlink_exn dst;
-    Fpath.link src dst
-  | Unix.Unix_error (Unix.EINVAL, _, _)
-  (* If the file system do not support hard links. Should not really happen in
-      practice (NTFS and ReFS do support hard links on windows.) *)
-  | Unix.Unix_error (Unix.EMLINK, _, _) ->
-    (* If we can't make a new hard link because we reached the limit on the
-        number of hard links per file, we fall back to copying. We expect
-        that this happens very rarely (probably only for empty files). *)
-    copy_file_exn ~overwrite ~src ~dst ()
+  let src_s = Path.to_string src in
+  let dst_s = Path.to_string dst in
+  let rec try_link ~allow_overwrite =
+    match Fpath.link ~src:src_s ~dst:dst_s with
+    | Ok () -> ()
+    | Error `Already_exists when allow_overwrite ->
+      (* CR-someday amokhov: Investigate why we need to occasionally clear the
+          destination (we also do this in the symlink case above). Perhaps, the
+          list of dependencies may have duplicates? If yes, it may be better to
+          filter out the duplicates first. *)
+      Fpath.unlink_exn dst_s;
+      try_link ~allow_overwrite:false
+    | Error (`Unsupported | `Too_many_links) ->
+      (* If the file system does not support hard links (should not really
+         happen in practice on Windows NTFS/ReFS), or if we reached the limit
+         on the number of hard links per file (probably only for empty files),
+         fall back to copying. *)
+      copy_file_exn ~overwrite ~src ~dst ()
+    | Error err ->
+      Fpath.link_error_to_unix_error ~src:src_s err |> Unix_error.Detailed.raise
+  in
+  try_link ~allow_overwrite:overwrite
 ;;

@@ -9,3 +9,7 @@
   portable-lockdirs-mismatch-missing-host.t)
  (enabled_if
   (= %{os_type} Unix)))
+
+(cram
+ (applies_to portable-lockdirs-windows-platform.t)
+ (alias runtest-windows))

@@ -569,11 +569,18 @@ module Registry = struct
     else Ok path
   ;;
 
-  let eval_query ~dir ~context = function
-    | Protocol.Query.Directory -> Memo.return (Ok (Protocol.Query.Response.Directory dir))
-    | Profile ->
+  let eval_query ~context = function
+    | Protocol.Query.Profile ->
       let+ profile = Per_context.profile context in
       Ok (Protocol.Query.Response.Profile (Profile.to_string profile))
+    | Ocaml_config name ->
+      let* ctx = Context.DB.get context in
+      let+ ocaml = Context.ocaml ctx in
+      let value =
+        Ocaml_config.by_name ocaml.ocaml_config name
+        |> Option.map ~f:Ocaml_config.Value.to_string
+      in
+      Ok (Protocol.Query.Response.Ocaml_config value)
     | File_exists path ->
       (match check_source_path path with
        | Error _ as err -> Memo.return err
@@ -649,7 +656,12 @@ module Registry = struct
     let inv = Rpc_plugin.Invocation.create () in
     let response_ivar = Fiber.Ivar.create () in
     let request =
-      { Protocol.Request.id = Rpc_plugin.Invocation.id inv; dir; loc; arguments }
+      { Protocol.Request.id = Rpc_plugin.Invocation.id inv
+      ; dir
+      ; project_root = Dune_project.root project
+      ; loc
+      ; arguments
+      }
     in
     let* () =
       Fiber.Pool.task pool ~f:(fun () ->
@@ -670,7 +682,7 @@ module Registry = struct
            let* result = Fiber.Ivar.read response_ivar in
            Process.finish_load_rules process ~loc result)
       | Query { queries; reply } ->
-        let* results = Memo.parallel_map queries ~f:(eval_query ~dir ~context) in
+        let* results = Memo.parallel_map queries ~f:(eval_query ~context) in
         let response =
           match Result.List.all results with
           | Ok answers -> Ok answers

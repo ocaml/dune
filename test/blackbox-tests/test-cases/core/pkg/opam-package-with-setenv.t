@@ -135,3 +135,73 @@ Appended 2nd time without leading sep:Appended without leading sep
   Appended without leading sep:Appended 2nd time without leading sep
   :Appended with leading sep:Appended 2nd time with leading sep
 
+In opam, setenv updates are expanded after the package is installed (over
+st.installed), so self installed variables evaluate to "true", %{_:enable}%
+evaluates to "enable", and unqualified %{enable}% is undefined (expands to ""):
+
+  $ mkpkg with-setenv-vars <<'EOF'
+  > setenv: [
+  >   [SETENV_INSTALLED = "%{installed}%"]
+  >   [SETENV_SELF_INSTALLED = "%{_:installed}%"]
+  >   [SETENV_NAMED_INSTALLED = "%{with-setenv-vars:installed}%"]
+  >   [SETENV_SELF_ENABLE = "%{_:enable}%"]
+  >   [SETENV_UNQUAL_ENABLE = "%{enable}%"]
+  > ]
+  > EOF
+  $ mkpkg deps-on-with-setenv-vars <<'EOF'
+  > depends: [ "with-setenv-vars" ]
+  > build: [
+  >   [ "sh" "-c" "echo SETENV_INSTALLED=$SETENV_INSTALLED" ]
+  >   [ "sh" "-c" "echo SETENV_SELF_INSTALLED=$SETENV_SELF_INSTALLED" ]
+  >   [ "sh" "-c" "echo SETENV_NAMED_INSTALLED=$SETENV_NAMED_INSTALLED" ]
+  >   [ "sh" "-c" "echo SETENV_SELF_ENABLE=$SETENV_SELF_ENABLE" ]
+  >   [ "sh" "-c" "echo SETENV_UNQUAL_ENABLE=$SETENV_UNQUAL_ENABLE" ]
+  > ]
+  > EOF
+  $ solve deps-on-with-setenv-vars
+  Solution for dune.lock:
+  - deps-on-with-setenv-vars.0.0.1
+  - with-setenv-vars.0.0.1
+  $ cat ${default_lock_dir}/with-setenv-vars.0.0.1.pkg
+  (version 0.0.1)
+  
+  (exported_env
+   (= SETENV_INSTALLED "\%{installed}%")
+   (= SETENV_SELF_INSTALLED "\%{_:installed}%")
+   (= SETENV_NAMED_INSTALLED "\%{with-setenv-vars:installed}%")
+   (= SETENV_SELF_ENABLE "\%{_:enable}%")
+   (= SETENV_UNQUAL_ENABLE "\%{enable}%"))
+
+Dune currently leaves opam %{...}% interpolations unexpanded in setenv:
+
+  $ build_pkg deps-on-with-setenv-vars
+  SETENV_INSTALLED=%{installed}%
+  SETENV_SELF_INSTALLED=%{_:installed}%
+  SETENV_NAMED_INSTALLED=%{with-setenv-vars:installed}%
+  SETENV_SELF_ENABLE=%{_:enable}%
+  SETENV_UNQUAL_ENABLE=%{enable}%
+
+In lockfiles that use Dune pforms directly in exported_env, self installed
+variables should evaluate to "true" (matching opam's post-install setenv
+semantics):
+
+  $ rm -rf dune.lock
+  $ make_lockdir
+  $ make_lockpkg pkg-exported-installed <<'EOF'
+  > (version 0.0.1)
+  > (exported_env
+  >  (= EXPORTED_SELF_INSTALLED %{pkg-self:installed})
+  >  (= EXPORTED_NAMED_INSTALLED %{pkg:pkg-exported-installed:installed}))
+  > EOF
+  $ make_lockpkg use-exported-installed <<'EOF'
+  > (version 0.0.1)
+  > (depends pkg-exported-installed)
+  > (build
+  >  (system "\| echo EXPORTED_SELF_INSTALLED=$EXPORTED_SELF_INSTALLED
+  >          "\| echo EXPORTED_NAMED_INSTALLED=$EXPORTED_NAMED_INSTALLED
+  >  ))
+  > EOF
+  $ build_pkg use-exported-installed
+  EXPORTED_SELF_INSTALLED=true
+  EXPORTED_NAMED_INSTALLED=true
+

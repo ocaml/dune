@@ -1,46 +1,13 @@
-open Stdune
-open OpamParserTypes.FullPos
+open Import
+open OpamParserTypes
 
 type t = opamfile
 
-let loc_of_opam_pos
-      ({ filename; start = start_line, start_column; stop = stop_line, stop_column } :
-        OpamParserTypes.FullPos.pos)
-  =
-  let start =
-    { Lexing.pos_fname = filename
-    ; pos_lnum = start_line
-    ; pos_bol = 0
-    ; pos_cnum = start_column
-    }
-  in
-  let stop =
-    { Lexing.pos_fname = filename
-    ; pos_lnum = stop_line
-    ; pos_bol = 0
-    ; pos_cnum = stop_column
-    }
-  in
-  Loc.create ~start ~stop
-;;
-
 let opam_file_of_string_exn ~contents path =
-  let filename = Path.to_absolute_filename path |> OpamFilename.raw in
-  let pos = OpamTypesBase.pos_file filename in
-  try
-    let syntax = OpamFile.Syntax.of_string (OpamFile.make filename) contents in
-    OpamPp.parse OpamFile.OPAM.pp_raw_fields ~pos syntax.file_contents
-  with
-  | OpamPp.Bad_version (_, message) ->
-    User_error.raise
-      ~loc:(Loc.in_file path)
-      [ Pp.text "unexpected version"; Pp.text message ]
-  | OpamPp.Bad_format (pos, message) ->
-    let loc =
-      match pos with
-      | None -> Loc.in_file path
-      | Some pos -> loc_of_opam_pos pos
-    in
+  let filename = Path.to_string path in
+  try Opam_file_parser.parse_opam_file ~contents ~filename with
+  | OpamFile.Bad_format (loc, message) ->
+    let loc = Option.value loc ~default:(Loc.in_file path) in
     User_error.raise ~loc [ Pp.text "unable to parse opam file"; Pp.text message ]
 ;;
 
@@ -62,94 +29,33 @@ let opam_file_with ~package ~url opam_file =
   | Some url -> OpamFile.OPAM.with_url (OpamFile.URL.create url) opam_file
 ;;
 
-let parse_gen entry (lb : Lexing.lexbuf) =
-  try entry OpamLexer.token lb with
-  | OpamLexer.Error msg -> User_error.raise ~loc:(Loc.of_lexbuf lb) [ Pp.text msg ]
-  | Parsing.Parse_error ->
-    User_error.raise ~loc:(Loc.of_lexbuf lb) [ Pp.text "Parse error" ]
+let parse_gen entry ~filename contents =
+  try entry ~filename contents with
+  | Opam_file_parser.Parse_error (loc, msg) -> User_error.raise ~loc [ Pp.text msg ]
 ;;
 
-let parse =
-  parse_gen (fun lexer (lexbuf : Lexing.lexbuf) ->
-    OpamBaseParser.main lexer lexbuf lexbuf.lex_curr_p.pos_fname)
-;;
-
-let parse_value = parse_gen OpamBaseParser.value
+let parse = parse_gen Opam_file_parser.parse
+let parse_value = parse_gen Opam_file_parser.parse_value
 
 let get_field_with_pos t name =
-  List.find_map t.file_contents ~f:(fun value ->
-    match value.pelem with
-    | Variable (var, value) when var.pelem = name -> Some (value, var.pos)
+  List.find_map t.file_contents ~f:(fun item ->
+    match item.pelem with
+    | Variable (var, value) when String.equal var name -> Some (value, item.pos)
     | _ -> None)
 ;;
 
 let get_field t name = get_field_with_pos t name |> Option.map ~f:fst
 
-let absolutify_positions ~file_contents t =
-  let bols = ref [ 0 ] in
-  String.iteri file_contents ~f:(fun i ch -> if ch = '\n' then bols := (i + 1) :: !bols);
-  let bols = Array.of_list (List.rev !bols) in
-  let map_pos { filename; start = start_line, start_col; stop = stop_line, stop_col } =
-    let start = start_line, bols.(start_line - 1) + start_col in
-    let stop = stop_line, bols.(stop_line - 1) + stop_col in
-    { filename; start; stop }
-  in
-  let repos pelem pos = { pelem; pos = map_pos pos } in
-  let rec map_value = function
-    | { pelem = Bool x; pos } -> repos (Bool x) pos
-    | { pelem = Int x; pos } -> repos (Int x) pos
-    | { pelem = String x; pos } -> repos (String x) pos
-    | { pelem = Relop (x, y, z); pos } -> repos (Relop (x, map_value y, map_value z)) pos
-    | { pelem = Prefix_relop (x, y); pos } -> repos (Prefix_relop (x, map_value y)) pos
-    | { pelem = Logop (x, y, z); pos } -> repos (Logop (x, map_value y, map_value z)) pos
-    | { pelem = Pfxop (x, y); pos } -> repos (Pfxop (x, map_value y)) pos
-    | { pelem = Ident x; pos } -> repos (Ident x) pos
-    | { pelem = List xs; pos } ->
-      let pelem = List.map xs.pelem ~f:map_value in
-      let xs = { pelem; pos = map_pos xs.pos } in
-      repos (List xs) pos
-    | { pelem = Group xs; pos } ->
-      let pelem = List.map xs.pelem ~f:map_value in
-      let xs = { pelem; pos = map_pos xs.pos } in
-      repos (Group xs) pos
-    | { pelem = Option (x, ys); pos } ->
-      let pelem = List.map ys.pelem ~f:map_value in
-      let ys = { pelem; pos = map_pos ys.pos } in
-      repos (Option (map_value x, ys)) pos
-    | { pelem = Env_binding (x, y, z); pos } ->
-      repos (Env_binding (map_value x, y, map_value z)) pos
-  in
-  let rec map_section s =
-    let { pelem; pos } = s.section_items in
-    let pelem = List.map pelem ~f:map_item in
-    let pos = map_pos pos in
-    let section_items = { pelem; pos } in
-    { s with section_items }
-  and map_item = function
-    | { pelem = Section s; pos } -> repos (Section (map_section s)) pos
-    | { pelem = Variable (s, v); pos } -> repos (Variable (s, map_value v)) pos
-  in
-  { file_contents = List.map t.file_contents ~f:map_item; file_name = t.file_name }
-;;
-
-let nopos : pos = { filename = ""; start = 0, 0; stop = 0, 0 }
-(* Null position *)
-
 let existing_variables t =
   List.fold_left ~init:String.Set.empty t.file_contents ~f:(fun acc l ->
     match l.pelem with
     | Section _ -> acc
-    | Variable (var, _) -> String.Set.add acc var.pelem)
+    | Variable (var, _) -> String.Set.add acc var)
 ;;
 
 module Create = struct
-  let string s = { pelem = String s; pos = nopos }
-
-  let list f xs =
-    let elems = { pelem = List.map ~f xs; pos = nopos } in
-    { pelem = List elems; pos = nopos }
-  ;;
-
+  let string s = { pelem = String s; pos = Loc.none }
+  let list f xs = { pelem = List (List.map ~f xs); pos = Loc.none }
   let string_list xs = list string xs
 
   let normalise_field_order =
@@ -214,8 +120,7 @@ module Create = struct
   let of_bindings vars ~file =
     let file_contents =
       List.map vars ~f:(fun (var, value) ->
-        let var = { pelem = var; pos = nopos } in
-        { pelem = Variable (var, value); pos = nopos })
+        { pelem = Variable (var, value); pos = Loc.none })
     in
     let file_name = Path.to_string file in
     { file_contents; file_name }
@@ -226,10 +131,7 @@ let load_opam_file_with_contents ~contents:opam_file_string file name =
   let loc = Loc.in_file (Path.source file) in
   let opam =
     let opam =
-      let lexbuf =
-        Lexbuf.from_string opam_file_string ~fname:(Path.Source.to_string file)
-      in
-      try Ok (parse lexbuf) with
+      try Ok (parse ~filename:(Path.Source.to_string file) opam_file_string) with
       | User_error.E _ as exn -> Error exn
     in
     match opam with
@@ -252,7 +154,7 @@ let load_opam_file_with_contents ~contents:opam_file_string file name =
       get_field_with_pos opam name
     in
     match value.pelem with
-    | String s -> Some (loc_of_opam_pos pos, s)
+    | String s -> Some (pos, s)
     | _ -> None
   in
   let get_one name = get_one_with_loc name >>| snd in
@@ -264,14 +166,11 @@ let load_opam_file_with_contents ~contents:opam_file_string file name =
     match value.pelem with
     | String s -> Some [ s ]
     | List l ->
-      List.fold_left
-        l.pelem
-        ~init:(Some [])
-        ~f:(fun acc (v : OpamParserTypes.FullPos.value) ->
-          let* acc = acc in
-          match v.pelem with
-          | String s -> Some (s :: acc)
-          | _ -> None)
+      List.fold_left l ~init:(Some []) ~f:(fun acc (v : OpamParserTypes.value) ->
+        let* acc = acc in
+        match v.pelem with
+        | String s -> Some (s :: acc)
+        | _ -> None)
       >>| List.rev
     | _ -> None
   in

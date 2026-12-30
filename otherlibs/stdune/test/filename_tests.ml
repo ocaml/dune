@@ -46,8 +46,7 @@ let%expect_test "concat agrees with the standard library" =
 let extension s =
   let ext =
     Filename.of_string s
-    |> Option.map ~f:Filename.extension
-    |> Option.value ~default:(Path.extension (Path.of_string s))
+    |> Option.value_map ~default:(Path.extension (Path.of_string s)) ~f:Filename.extension
     |> Filename.Extension.Or_empty.to_string
   in
   print (Pp.text ext)

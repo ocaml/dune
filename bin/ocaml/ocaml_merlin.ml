@@ -106,28 +106,50 @@ end = struct
 
   let load_merlin_file file =
     let lookup = Merlin.Processed.file file in
-    (* We search for an appropriate merlin configuration in the current
-       directory and its parents *)
-    let rec find_closest path first_error = function
-      | [] ->
-        (match Path.Build.parent path with
-         | Some parent -> find_closest parent first_error (get_merlin_files_paths parent)
-         | None -> Error first_error)
-      | file_path :: files ->
-        (* FIXME we are racing against the build system writing these
-           files here *)
-        (match Merlin.Processed.load_file file_path with
-         | Error msg -> find_closest path (Option.first_some first_error (Some msg)) files
-         | Ok config ->
-           (match Merlin.Processed.get config ~file:lookup with
-            | Some config -> Ok config
-            | None -> find_closest path first_error files))
+    let first_error = ref None in
+    (* Another stanza may own the source even if its copy sorts first. *)
+    let copy = ref None in
+    let fallback = ref None in
+    let load ~prefer_source path =
+      match Merlin.Processed.load_file path with
+      | Ok config ->
+        (match Merlin.Processed.get config ~file:lookup with
+         | Some (Copy, config) when prefer_source ->
+           copy := Option.first_some !copy (Some config);
+           None
+         | Some (Without_extension, config) ->
+           fallback := Option.first_some !fallback (Some config);
+           None
+         | Some ((Source | Copy), config) -> Some config
+         | None -> None)
+      | Error msg ->
+        first_error := Option.first_some !first_error (Some msg);
+        None
     in
-    let path = Path.Build.parent_exn file in
-    match find_closest path None (get_merlin_files_paths path) with
-    | Ok config -> config
-    | Error (Some msg) -> Merlin_conf.make_error msg
-    | Error None ->
+    let seen = ref Path.Build.Set.empty in
+    let rec search ~prefer_source path =
+      match Path.Build.parent path with
+      | None -> !copy
+      | Some dir when Path.Build.Set.mem !seen dir -> !copy
+      | Some dir ->
+        seen := Path.Build.Set.add !seen dir;
+        (match List.find_map (get_merlin_files_paths dir) ~f:(load ~prefer_source) with
+         | Some _ as config -> config
+         | None -> search ~prefer_source dir)
+    in
+    (* After exhausting the source's ancestors, the first copy is definitive. *)
+    let result =
+      match search ~prefer_source:true file with
+      | Some _ as config -> config
+      | None ->
+        List.find_map
+          (Merlin.Processed.copy_destinations lookup)
+          ~f:(search ~prefer_source:false)
+    in
+    match Option.first_some result !fallback, !first_error with
+    | Some config, _ -> config
+    | None, Some msg -> Merlin_conf.make_error msg
+    | None, None ->
       Path.Build.drop_build_context_exn file
       |> Path.Source.to_string_maybe_quoted
       |> Printf.sprintf "No config found for file %s. Try calling 'dune build'."

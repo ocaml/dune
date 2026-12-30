@@ -320,9 +320,8 @@ let get_cookies ~loc ~expander ~lib_name ~compilation_mode ~dune_version libs =
             lib2
             val2
         ])
-  |> String.Map.to_list_map ~f:(fun name (value, _) ->
+  |> String.Map.to_list_concat_map ~f:(fun name (value, _) ->
     [ "--cookie"; sprintf "%s=%S" name value ])
-  |> List.concat
 ;;
 
 let ppx_driver_and_flags_internal

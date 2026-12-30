@@ -238,11 +238,7 @@ module L = struct
   ;;
 
   let c_include_paths ts lib_config =
-    let dirs =
-      List.fold_left ts ~init:Path.Set.empty ~f:(fun acc t ->
-        let src_dir = Lib_info.src_dir (Lib.info t) in
-        Path.Set.add acc src_dir)
-    in
+    let dirs = Path.Set.of_list_map ts ~f:(fun t -> Lib_info.src_dir (Lib.info t)) in
     (* I don't remember why this is being done anymore. Anyone else has a clue? *)
     remove_stdlib dirs lib_config
   ;;
@@ -314,9 +310,7 @@ module L = struct
     Path.Map.union
       ~f:(fun _ x y -> Some (combine_flags x y))
       (include_paths ts (Lib_mode.Ocaml Byte) lib_config)
-      (toplevel_ld_paths ts lib_config
-       |> Path.Set.to_list_map ~f:(fun p -> p, Include)
-       |> Path.Map.of_list_exn)
+      (Path.Set.to_map (toplevel_ld_paths ts lib_config) ~f:(fun _ -> Include))
   ;;
 end
 

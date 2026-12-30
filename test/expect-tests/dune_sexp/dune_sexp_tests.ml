@@ -293,3 +293,16 @@ let%expect_test "escaped - mixed content" =
     "%{x} is 100%" -> "\\%{x} is 100%"
     |}]
 ;;
+
+let%expect_test "failed quoted template parse does not leak lexer state" =
+  (try
+     ignore (Dune_sexp.Parser.parse_string ~fname:"bad" ~mode:Single {|"%{leaked}|})
+   with
+   | User_error.E _ -> ());
+  let clean =
+    Dune_sexp.Parser.parse_string ~fname:"clean" ~mode:Single {|"clean"|}
+    |> Dune_sexp.Ast.remove_locs
+  in
+  Dune_tests_common.print_dyn (Dune_sexp.to_dyn clean);
+  [%expect {| "clean" |}]
+;;

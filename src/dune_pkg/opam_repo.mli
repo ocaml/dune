@@ -48,11 +48,11 @@ module Key : sig
   type t
 end
 
-val packages_in_repo : t -> OpamPackage.Name.t list
+val packages_in_repo : t -> Package_name.t list
 
 val all_packages_versions_map
   :  t list
-  -> OpamPackage.Name.t
+  -> Package_name.t
   -> Key.t OpamPackage.Version.Map.t
 
 val load_all_versions_by_keys
@@ -62,7 +62,7 @@ val load_all_versions_by_keys
 (** Load package metadata for all versions of a package with a given name *)
 val load_all_versions
   :  t list
-  -> OpamPackage.Name.t
+  -> Package_name.t
   -> Resolved_package.t OpamPackage.Version.Map.t Fiber.t
 
 (** Load the metadata of a single version. *)

@@ -3,4 +3,4 @@
 
 (enabled_if
  (= %{profile} dev)
- (plugin.dune_rules check-sh source-locking-helpers.sh))
+ (plugin.dune_rules check-sh))

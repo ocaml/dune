@@ -52,13 +52,8 @@ module Ast = struct
     | Compare_versions (o, s1, s2) -> Compare_versions (o, f s1, f s2)
   ;;
 
-  let decode ~override_decode_bare_literal decode_string =
+  let decode_term decode_string =
     let open Decoder in
-    let decode_bare_literal =
-      match override_decode_bare_literal with
-      | None -> decode_string
-      | Some decode_bare_literal -> decode_bare_literal
-    in
     let ops =
       List.map Relop.map ~f:(fun (name, op) ->
         ( name
@@ -74,24 +69,42 @@ module Ast = struct
           and+ y = decode_string in
           Compare_versions (op, x, y) ))
     in
+    let ops = ops @ version_ops in
+    fun decode_blang ->
+      sum
+        ~force_parens:true
+        (("or", repeat decode_blang >>| fun x -> Or x)
+         :: ("and", repeat decode_blang >>| fun x -> And x)
+         :: ("not", Syntax.since Stanza.syntax (3, 2) >>> decode_blang >>| fun x -> Not x)
+         :: ops)
+  ;;
+
+  let decode ~override_decode_bare_literal decode_string =
+    let open Decoder in
+    let decode_bare_literal =
+      match override_decode_bare_literal with
+      | None -> decode_string
+      | Some decode_bare_literal -> decode_bare_literal
+    in
+    let decode_term = decode_term decode_string in
     let decode =
       fix (fun t ->
-        let decode_term =
-          sum
-            ~force_parens:true
-            ((("or", repeat t >>| fun x -> Or x)
-              :: ("and", repeat t >>| fun x -> And x)
-              :: ("not", Syntax.since Stanza.syntax (3, 2) >>> t >>| fun x -> Not x)
-              :: ops)
-             @ version_ops)
-        in
-        decode_term
+        decode_term t
         <|> let+ v = decode_bare_literal in
             Expr v)
     in
     let+ () = Syntax.since Stanza.syntax (1, 1)
     and+ decode = decode in
     decode
+  ;;
+
+  let decode_compound decode_string =
+    let open Decoder in
+    let decode_term = decode_term decode_string in
+    let decode_blang = decode ~override_decode_bare_literal:None decode_string in
+    let+ () = Syntax.since Stanza.syntax (1, 1)
+    and+ term = decode_term decode_blang in
+    term
   ;;
 
   let rec encode encode_string t =

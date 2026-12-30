@@ -14,7 +14,10 @@
  (enabled_if false))
 
 (cram
- (applies_to fsevents-flush.t)
+ (applies_to
+  fsevents-flush.t
+  fsevents-dir-symlink.t
+  fsevents-symlinked-external-dir.t)
  (enabled_if
   (= "macosx" %{ocaml-config:system})))
 
@@ -22,4 +25,9 @@
  ;; see https://github.com/ocaml/dune/pull/4728
  (enabled_if
   (<> "macosx" %{ocaml-config:system}))
- (applies_to * \ fsevents-flush.t))
+ (applies_to
+  *
+  \
+  fsevents-flush.t
+  fsevents-dir-symlink.t
+  fsevents-symlinked-external-dir.t))

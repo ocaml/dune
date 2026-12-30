@@ -67,6 +67,9 @@ end
 let uname ~path args = run_capture_line ~path ~prog:"uname" ~args
 let lsb_release ~path args = run_capture_line ~path ~prog:"lsb_release" ~args
 
+external get_windows_version : unit -> int * int * int * int = "OPAMW_GetWindowsVersion"
+external get_architecture : unit -> int = "OPAMW_GetArchitecture"
+
 let arch ~path =
   match Config_override_variables.arch () with
   | Some arch -> Fiber.return (Some arch)
@@ -76,13 +79,13 @@ let arch ~path =
      | "Win32" ->
        Fiber.return
        @@
-         (match OpamStubs.getArchitecture () with
-         | OpamStubs.AMD64 -> Some "x86_64"
-         | ARM -> Some "arm32"
-         | ARM64 -> Some "arm64"
-         | IA64 -> Some "ia64"
-         | Intel -> Some "x86_32"
-         | Unknown -> None)
+         (match get_architecture () with
+         | 0 -> Some "x86_64"
+         | 1 -> Some "arm32"
+         | 2 -> Some "arm64"
+         | 3 -> Some "ia64"
+         | 4 -> Some "x86_32"
+         | _ -> None)
      | _ -> Fiber.return None)
     >>| apply_or_skip_empty normalise_arch
 ;;
@@ -142,7 +145,7 @@ let os_version ~android_release ~os ~os_release_fields ~path =
        run_capture_line ~path ~prog:"sw_vers" ~args:[ "-productVersion" ]
        >>| Option.bind ~f:norm
      | Some "win32" ->
-       let major, minor, build, _ = OpamStubs.getWindowsVersion () in
+       let major, minor, build, _ = get_windows_version () in
        Some (Printf.sprintf "%d.%d.%d" major minor build) |> Fiber.return
      | Some "cygwin" ->
        run_capture_line ~path ~prog:"cmd" ~args:[ "/C"; "ver" ]

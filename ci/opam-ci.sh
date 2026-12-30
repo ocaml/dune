@@ -1,26 +1,30 @@
 #!/usr/bin/env bash
 # Usage: ci/opam-ci.sh prepare
 #        ci/opam-ci.sh cache-key COMPILER
-#        ci/opam-ci.sh setup VERSION
+#        ci/opam-ci.sh setup
 #        ci/opam-ci.sh deps
 #        ci/opam-ci.sh test
 #
 # The steps of the opam build job of .github/workflows/workflow.yml.in, in
-# the order the job runs them:
+# the order the job runs them, after prepare, which only the jobs of
+# .github/workflows/extra-ci.yml run. Its mingw job runs the same steps:
 #
 #   prepare  Before setup-ocaml: refresh the apt package listing if
-#            APT_UPDATE is true.
+#            APT_UPDATE is true, and select MSVC_CC as the C compiler of the
+#            MSVC port if it is set.
 #   cache-key  Name the cache of the dependencies at this commit.
 #   setup    After setup-ocaml: install the dependencies dune needs to build
-#            itself, pinning the repository at VERSION, and set up the macOS
-#            runner.
+#            itself, pinning the repository at the version that
+#            ci/dune-version.sh gives, and set up the macOS runner.
 #   deps     Install the test dependencies, if RUN_TESTS is true.
 #   test     Run the test suite, if RUN_TESTS is true.
 #
 # Run from the repository root.
 #
 # Environment: RUNNER_OS (Linux, macOS or Windows), APT_UPDATE and RUN_TESTS
-# (true or false), and RUNNER_TEMP, OPAMJOBS, and GITHUB_ENV on macOS.
+# (true or false), MSVC_CC (empty for cl, or clang-cl), RUNNER_TEMP,
+# OPAMJOBS, and GITHUB_ENV on macOS, and GITHUB_ENV and GITHUB_PATH with
+# MSVC_CC.
 
 set -euo pipefail
 
@@ -53,6 +57,24 @@ case ${1:-} in
         -o Dir::Etc::sourceparts=- \
         -o APT::Get::List-Cleanup=0
     fi
+    if [ "${MSVC_CC:-}" = clang-cl ]; then
+      # OCaml's configure takes the C compiler of the MSVC port from CC. Use
+      # the clang-cl of Visual Studio: the LLVM in the runner's PATH can be
+      # too old for the headers of Visual Studio.
+      installer="/c/Program Files (x86)/Microsoft Visual Studio/Installer"
+      vs=$("$installer/vswhere" -latest -property installationPath \
+        -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang |
+        tr -d '\r')
+      llvm="$vs\\VC\\Tools\\Llvm\\x64\\bin"
+      "$llvm\\clang-cl" --version
+      echo "$llvm" >> "$GITHUB_PATH"
+      echo "CC=clang-cl" >> "$GITHUB_ENV"
+      # CR-soon Alizter: OCaml 5.5.2 does not link its executable header
+      # without this flag (see ocaml/ocaml#15458). clang-cl reads CL; CC
+      # cannot hold the flag, as the build of flexdll does not quote it.
+      # Remove it once the job uses OCaml 5.5.3.
+      echo "CL=-fno-builtin-wcslen" >> "$GITHUB_ENV"
+    fi
     ;;
 
   cache-key)
@@ -67,9 +89,10 @@ case ${1:-} in
 
   setup)
     enable_dune_cache
-    version=${2:?Usage: ci/opam-ci.sh setup VERSION}
+    # The packages of the repository depend on the version of Dune in
+    # development, which opam must take the pin for.
+    opam pin -n . --with-version="$(bash ci/dune-version.sh)"
     # Install ocamlfind-secondary and ocaml-secondary-compiler, if needed
-    opam pin -n . --with-version="$version"
     opam install dune --deps-only
     if [ "$os" = macOS ]; then
       brew install coreutils pkg-config file
@@ -139,7 +162,7 @@ case ${1:-} in
     ;;
 
   *)
-    echo "Usage: ci/opam-ci.sh prepare|cache-key COMPILER|setup VERSION|deps|test" >&2
+    echo "Usage: ci/opam-ci.sh prepare|cache-key COMPILER|setup|deps|test" >&2
     exit 2
     ;;
 esac

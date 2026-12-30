@@ -214,57 +214,66 @@ module Source_file_copy = struct
     let src_path = Path.source src in
     let dst_path = Path.build dst in
     Rule_cache.remove_target dst;
-    Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
     (match remove_target_file dst with
      | Ok () -> ()
      | Error exn -> Exn.reraise exn);
-    (match
-       Io.copy_file
-         ~overwrite:false
-         ~chmod:(Permissions.remove Permissions.write)
-         ~src:src_path
-         ~dst:dst_path
-         ()
-     with
-     | Ok () -> ()
-     | Error `Src_missing -> raise_unavailable src No_such_file
-     | Error `Src_is_a_dir -> raise_unavailable src (Unexpected_kind S_DIR)
-     | Error (`Src_error exn) -> raise_unavailable src (Digest_result.Error.of_exn exn)
-     | Error `Dst_is_a_dir ->
-       User_error.raise
-         [ Pp.textf
-             "Failed to copy source file %s to %s: target is a directory"
-             (Path.Source.to_string_maybe_quoted src)
-             (Path.Build.to_string_maybe_quoted dst)
-         ]
-     | Error (`Other exn) -> raise exn);
-    let dst_stats =
-      match Stat.stat (Path.to_string dst_path) with
-      | stats -> stats
-      | exception Unix.Unix_error (e, _, _) ->
-        User_error.raise
-          [ Pp.textf
-              "Failed to copy source file %s to %s: %s"
-              (Path.Source.to_string_maybe_quoted src)
-              (Path.Build.to_string_maybe_quoted dst)
-              (Unix.error_message e)
-          ]
+    let run () =
+      Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
+      (match
+         Io.copy_file
+           ~overwrite:false
+           ~chmod:(Permissions.remove Permissions.write)
+           ~src:src_path
+           ~dst:dst_path
+           ()
+       with
+       | Ok () -> ()
+       | Error `Src_missing -> raise_unavailable src No_such_file
+       | Error `Src_is_a_dir -> raise_unavailable src (Unexpected_kind S_DIR)
+       | Error (`Src_error exn) -> raise_unavailable src (Digest_result.Error.of_exn exn)
+       | Error `Dst_is_a_dir ->
+         User_error.raise
+           [ Pp.textf
+               "Failed to copy source file %s to %s: target is a directory"
+               (Path.Source.to_string_maybe_quoted src)
+               (Path.Build.to_string_maybe_quoted dst)
+           ]
+       | Error (`Other exn) -> raise exn);
+      let dst_stats =
+        match Stat.stat (Path.to_string dst_path) with
+        | stats -> stats
+        | exception Unix.Unix_error (e, _, _) ->
+          User_error.raise
+            [ Pp.textf
+                "Failed to copy source file %s to %s: %s"
+                (Path.Source.to_string_maybe_quoted src)
+                (Path.Build.to_string_maybe_quoted dst)
+                (Unix.error_message e)
+            ]
+      in
+      let dst_digest =
+        match
+          Digest.Stats_for_digest.of_time_stat dst_stats
+          |> Digest.path_with_stats ~allow_dirs:false dst_path
+        with
+        | Ok digest -> digest
+        | Error (Unix_error error) -> Unix_error.Detailed.raise error
+        | Error Unexpected_kind ->
+          let { Stat.kind; _ } = dst_stats in
+          User_error.raise
+            [ Pp.textf
+                "Expected source copy target %s to be a file, but got %s"
+                (Path.to_string_maybe_quoted dst_path)
+                (File_kind.to_string_hum kind)
+            ]
+      in
+      dst_stats, dst_digest
     in
     let open Fiber.O in
-    let+ dst_digest =
-      Digest.Stats_for_digest.of_time_stat dst_stats
-      |> Digest.path_with_stats_async ~allow_dirs:false dst_path
-      >>| function
-      | Ok digest -> digest
-      | Error (Unix_error error) -> Unix_error.Detailed.raise error
-      | Error Unexpected_kind ->
-        let { Stat.kind; _ } = dst_stats in
-        User_error.raise
-          [ Pp.textf
-              "Expected source copy target %s to be a file, but got %s"
-              (Path.to_string_maybe_quoted dst_path)
-              (File_kind.to_string_hum kind)
-          ]
+    let+ dst_stats, dst_digest =
+      match Config.(get background_digests) with
+      | `Disabled -> Fiber.return (run ())
+      | `Enabled -> Scheduler.async_exn run
     in
     Fs_memo.Source_file_copy_cache.store ~src ~dst ~src_stats ~dst_stats ~dst_digest;
     dst_digest
@@ -275,21 +284,27 @@ module Source_file_copy = struct
     Memo.of_reproducible_fiber
     @@
     let src_stats = stat_source src in
-    let start = Time.now () in
-    let emit result =
-      let stop = Time.now () in
-      Dune_trace.emit Source_copy (fun () ->
-        Dune_trace.Event.source_copy ~src ~dst ~start ~stop ~result)
-    in
-    match Fs_memo.Source_file_copy_cache.find ~src ~dst ~src_stats with
-    | Some digest ->
-      emit `Cached;
-      Fiber.return digest
-    | None ->
-      let open Fiber.O in
-      let+ digest = copy_and_digest ~src ~dst ~src_stats in
-      emit `Copied;
-      digest
+    match Dune_trace.enabled Source_copy with
+    | false ->
+      (match Fs_memo.Source_file_copy_cache.find ~src ~dst ~src_stats with
+       | Some digest -> Fiber.return digest
+       | None -> copy_and_digest ~src ~dst ~src_stats)
+    | true ->
+      let start = Time.now () in
+      let emit result =
+        let stop = Time.now () in
+        Dune_trace.emit Source_copy (fun () ->
+          Dune_trace.Event.source_copy ~src ~dst ~start ~stop ~result)
+      in
+      (match Fs_memo.Source_file_copy_cache.find ~src ~dst ~src_stats with
+       | Some digest ->
+         emit `Cached;
+         Fiber.return digest
+       | None ->
+         let open Fiber.O in
+         let+ digest = copy_and_digest ~src ~dst ~src_stats in
+         emit `Copied;
+         digest)
   ;;
 end
 
@@ -637,7 +652,10 @@ and execute_action_for_rule
   in
   let cancellation = Option.map (Process.Build.get ()) ~f:Process.Build.cancellation in
   let execute_action sandbox =
-    let action_trace = Action_trace.create rule_digest in
+    let runs_process = Action.runs_process action in
+    let action_trace =
+      if runs_process then Some (Action_trace.create rule_digest) else None
+    in
     let sandbox_root = Sandbox.root sandbox in
     let is_sandboxed = Option.is_some sandbox_root in
     let process_sandbox =
@@ -646,7 +664,7 @@ and execute_action_for_rule
       | Some root ->
         if
           can_use_sandbox_policy
-          && Action.runs_process action
+          && runs_process
           && Execution_parameters.use_sandbox_policy execution_parameters
         then Some (Process.Sandbox.for_action (Lazy.force process_sandbox_base) ~root)
         else None
@@ -672,57 +690,63 @@ and execute_action_for_rule
     in
     let root = Path.build (Sandbox.map_path sandbox root) in
     let execute () =
-      with_locks ~cancellation locks ~f:(fun () ->
-        let dynamic_deps_stages = ref [] in
-        let* () =
-          let input =
-            let env = Action_trace.add_to_env action_trace env in
-            { Action_exec.root
-            ; env
-            ; targets
-            ; rule_loc = loc
-            ; execution_parameters
-            ; sandbox = process_sandbox
-            ; action
-            ; job_slots
-            }
+      let dynamic_deps_stages = ref [] in
+      let* () =
+        let input =
+          let env =
+            match action_trace with
+            | None -> env
+            | Some action_trace -> Action_trace.add_to_env action_trace env
           in
-          let build_deps deps =
-            let* facts = Memo.run (build_deps deps) in
-            let+ () =
-              Sandbox.add_deps
-                sandbox
-                facts
-                ~expand_aliases:
-                  (Execution_parameters.expand_aliases_in_sandbox execution_parameters)
-            in
-            let digest =
-              let d = Digest.Manual.create () in
-              Dep.Facts.digest facts d ~env;
-              Digest.Manual.get d
-            in
-            dynamic_deps_stages := (deps, digest) :: !dynamic_deps_stages
+          { Action_exec.root
+          ; env
+          ; targets
+          ; rule_loc = loc
+          ; execution_parameters
+          ; sandbox = process_sandbox
+          ; action
+          ; job_slots
+          }
+        in
+        let build_deps deps =
+          let* facts = Memo.run (build_deps deps) in
+          let+ () =
+            Sandbox.add_deps
+              sandbox
+              facts
+              ~expand_aliases:
+                (Execution_parameters.expand_aliases_in_sandbox execution_parameters)
           in
+          let digest =
+            let d = Digest.Manual.create () in
+            Dep.Facts.digest facts d ~env;
+            Digest.Manual.get d
+          in
+          dynamic_deps_stages := (deps, digest) :: !dynamic_deps_stages
+        in
+        match action_trace with
+        | None -> Action_exec.exec input ~build_deps
+        | Some action_trace ->
           Fiber.finalize
             (fun () -> Action_exec.exec input ~build_deps)
             ~finally:(fun () -> Action_trace.collect action_trace)
+      in
+      let+ () =
+        (* The stamp file for anonymous actions is always created outside
+           the sandbox, so we can't move it. *)
+        let skip_files =
+          match rule_kind with
+          | Normal_rule -> Path.Build.Set.empty
+          | Anonymous_action { stamp_file; _ } -> Path.Build.Set.singleton stamp_file
         in
-        let+ () =
-          (* The stamp file for anonymous actions is always created outside
-             the sandbox, so we can't move it. *)
-          let skip_files =
-            match rule_kind with
-            | Normal_rule -> Path.Build.Set.empty
-            | Anonymous_action { stamp_file; _ } -> Path.Build.Set.singleton stamp_file
-          in
-          Sandbox.move_targets_to_build_dir sandbox ~skip_files ~targets
-        in
-        match Targets.Produced.of_validated targets with
-        | Ok produced_targets ->
-          { Exec_result.produced_targets
-          ; dynamic_deps_stages = List.rev !dynamic_deps_stages
-          }
-        | Error error -> User_error.raise ~loc (Targets.Produced.Error.message error))
+        Sandbox.move_targets_to_build_dir sandbox ~skip_files ~targets
+      in
+      match Targets.Produced.of_validated targets with
+      | Ok produced_targets ->
+        { Exec_result.produced_targets
+        ; dynamic_deps_stages = List.rev !dynamic_deps_stages
+        }
+      | Error error -> User_error.raise ~loc (Targets.Produced.Error.message error)
     in
     match process_sandbox with
     | None -> execute ()
@@ -743,18 +767,18 @@ and execute_action_for_rule
       in
       Dep.Facts.for_sandboxing facts ~expand_aliases
   in
-  Sandbox.with_
-    ~mode:sandbox_mode
-    ~cancellation
-    (Option.value ~default:Ignore corrections)
-    ~rule_loc:loc
-    ~dirs:sandbox_dirs
-    ~deps
-    ~unstaged_deps
-    ~rule_dir:targets.root
-    ~rule_digest
-    ~targets
-    ~f:execute_action
+  with_locks ~cancellation locks ~f:(fun () ->
+    Sandbox.with_
+      ~mode:sandbox_mode
+      ~cancellation
+      (Option.value ~default:Ignore corrections)
+      ~rule_loc:loc
+      ~dirs:sandbox_dirs
+      ~deps
+      ~unstaged_deps
+      ~rule_dir:targets.root
+      ~rule_digest
+      ~f:execute_action)
 
 and execute_rule_impl rule =
   let { Rule.id = _; targets; mode; action; info = _ } = rule in
@@ -846,8 +870,7 @@ and execute_rule_action
   wrap_fiber (fun () ->
     let open Fiber.O in
     report_evaluated_rule_exn ();
-    let is_action_dynamic = Action.is_dynamic action_ast in
-    (* CR-someday amokhov: More [always_rerun] and [can_go_in_shared_cache]
+    (* CR-someday amokhov: Move [always_rerun] and [can_go_in_shared_cache]
        to [Rule_cache] too. *)
     let always_rerun =
       let is_test =
@@ -874,23 +897,23 @@ and execute_rule_action
     let rule_digest =
       compute_rule_digest ~targets ~facts ~action ~sandbox_mode ~execution_parameters
     in
-    let can_go_in_shared_cache =
-      props.can_go_in_shared_cache
-      && (not (always_rerun || is_action_dynamic))
-      && Action.is_useful_to_memoize action_ast
-      &&
-      match sandbox_mode with
-      | Some Patch_back_source_tree ->
-        (* Action in this mode cannot go in the shared cache *)
-        false
-      | _ -> true
-    in
     let* (produced_targets : Digest.t Targets.Produced.t) =
       (* Step I. Check if the workspace-local cache is up to date. *)
       Rule_cache.lookup ~always_rerun ~rule_digest ~targets ~env:props.env ~build_deps
       >>= function
       | Some produced_targets -> Fiber.return produced_targets
       | None ->
+        let can_go_in_shared_cache =
+          props.can_go_in_shared_cache
+          && (not always_rerun)
+          && (match sandbox_mode with
+              | Some Patch_back_source_tree ->
+                (* Action in this mode cannot go in the shared cache *)
+                false
+              | _ -> true)
+          && (not (Action.is_dynamic action_ast))
+          && Action.is_useful_to_memoize action_ast
+        in
         Path.mkdir_p (Path.build targets.root);
         (* Step II. Remove stale targets both from the digest table and from
            the build directory. *)
@@ -914,7 +937,7 @@ and execute_rule_action
           >>= function
           | Some produced_targets ->
             (* Rules with dynamic deps can't be stored to the shared cache
-               (see the [is_action_dynamic] check above), so we know this is
+               (see the [Action.is_dynamic] check above), so we know this is
                not a dynamic action, so returning an empty list is correct.
                The lack of information to fill in [dynamic_deps_stages] here
                is precisely the reason why we don't store dynamic actions in
@@ -928,28 +951,43 @@ and execute_rule_action
               | None -> Fiber.return 1
               | Some job_slots -> Memo.run job_slots
             in
-            let* exec_result =
-              execute_action_for_rule
-                ~rule_kind
-                ~rule_digest
-                ~action
-                ~facts
-                ~loc
-                ~execution_parameters
-                ~sandbox_mode
-                ~job_slots
-                ~targets
-            in
-            (* Step V. Examine produced targets and store them to the shared
-               cache if needed. *)
-            let* produced_targets =
-              Dune_cache.Shared.examine_targets_and_store
-                ~can_go_in_shared_cache
-                ~loc
-                ~rule_digest
-                ~produced_targets:exec_result.produced_targets
-            in
-            Fiber.return (produced_targets, exec_result.dynamic_deps_stages)
+            Fiber.collect_errors (fun () ->
+              let* exec_result =
+                execute_action_for_rule
+                  ~rule_kind
+                  ~rule_digest
+                  ~action
+                  ~facts
+                  ~loc
+                  ~execution_parameters
+                  ~sandbox_mode
+                  ~job_slots
+                  ~targets
+              in
+              (* Step V. Examine produced targets and store them to the shared
+                 cache if needed. *)
+              let* produced_targets =
+                Dune_cache.Shared.examine_targets_and_store
+                  ~can_go_in_shared_cache
+                  ~loc
+                  ~rule_digest
+                  ~produced_targets:exec_result.produced_targets
+              in
+              Fiber.return (produced_targets, exec_result.dynamic_deps_stages))
+            >>= (function
+             | Ok res -> Fiber.return res
+             | Error errors ->
+               let cleanup =
+                 Exn_with_backtrace.try_with (fun () ->
+                   Targets.Validated.iter
+                     targets
+                     ~file:(fun path -> Path.Build.to_string path |> Fpath.unlink_no_err)
+                     ~dir:(fun path -> Path.rm_rf ~chmod:true (Path.build path)))
+               in
+               Fiber.reraise_all
+                 (match cleanup with
+                  | Ok () -> errors
+                  | Error cleanup_error -> errors @ [ cleanup_error ]))
         in
         (* For file-only rules the target names are already in [rule_digest].
            Paths inside directory targets are only known after execution. *)
@@ -1543,8 +1581,8 @@ let run_build_requests ?restart_started_at ~build_started_at ~build (request : R
     | Error exns ->
       let errors =
         Memo.Exn_set.to_list exns
-        |> List.filter ~f:(fun exn -> not (caused_by_cancellation exn))
-        |> List.concat_map ~f:Error.of_exn
+        |> List.concat_map ~f:(fun exn ->
+          if caused_by_cancellation exn then [] else Error.of_exn exn)
       in
       let+ () = finish_request goal (Failure errors) in
       Error exns

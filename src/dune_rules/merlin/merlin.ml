@@ -298,6 +298,9 @@ module Processed = struct
        has been written by a version of Dune with a different persistent
        representation. *)
     match Persist.load f with
+    | exception (Sys_error _ | Unix.Unix_error _) ->
+      Error
+        (sprintf "Cannot read Merlin configuration %s" (Path.to_string_maybe_quoted f))
     | Some s -> Ok (Nonempty_list.map s ~f:index_configuration)
     | None ->
       Error
@@ -509,7 +512,8 @@ module Processed = struct
   ;;
 
   type match_kind =
-    | Exact_or_copy
+    | Source
+    | Copy
     | Without_extension
 
   type file_configuration =
@@ -551,17 +555,33 @@ module Processed = struct
   type file =
     { original : Path.Build.t
     ; copies : Path.Build.t list Lazy.t
+    ; directives : bool Path.Build.Table.t Lazy.t
     }
 
   let file original =
     { original
     ; copies = lazy (follow_copies (Copy_line_directive.DB.load_destinations ()) original)
+    ; directives = lazy (Path.Build.Table.create 4)
     }
+  ;;
+
+  let copy_destinations { original; copies; _ } =
+    let context, _ = Path.Build.extract_build_context_dir_exn original in
+    List.filter (Lazy.force copies) ~f:(Path.Build.is_descendant ~of_:context)
+  ;;
+
+  (* A destination without an extension may be a temporary intermediate.
+     Check the module source itself, once per path and request. *)
+  let valid_copy { original; directives; _ } { module_config = { sources; _ }; kind; _ } =
+    List.exists sources ~f:(fun { path; kind = source_kind; _ } ->
+      Option.forall kind ~f:(Ml_kind.equal source_kind)
+      && Path.Build.Table.find_or_add (Lazy.force directives) path ~f:(fun dst ->
+        Copy_line_directive.has_directive ~src:original ~dst))
   ;;
 
   let get_configuration
         { per_file_config; for_; _ }
-        ~file:{ original = file; copies }
+        ~file:({ original = file; copies; _ } as lookup)
         ~allow_ambiguous
     =
     let open Option.O in
@@ -571,21 +591,38 @@ module Processed = struct
         | Some { kind = None; _ } when not allow_ambiguous -> None
         | config -> config
       in
+      (* The index also contains paths without their extension. *)
+      let is_source path { module_config; _ } =
+        List.exists module_config.sources ~f:(fun source ->
+          Path.Build.equal source.path path)
+      in
       match find file with
-      | Some config -> Some (Exact_or_copy, config)
-      | None ->
-        (match Lazy.force copies |> List.filter_map ~f:find with
+      | Some config when is_source file config -> Some (Source, config)
+      | Some _ | None ->
+        let exact, aliases =
+          List.filter_partition_map (Lazy.force copies) ~f:(fun dst ->
+            match find dst with
+            | None -> Skip
+            | Some config -> if is_source dst config then Left config else Right config)
+        in
+        let verified matches =
+          let check = valid_copy lookup in
+          if allow_ambiguous
+          then Option.to_list (List.find matches ~f:check)
+          else List.filter matches ~f:check
+        in
+        let match_kind, matches =
+          match verified exact with
+          | [] -> Without_extension, verified aliases
+          | _ :: _ as matches -> Copy, matches
+        in
+        (match matches with
          | config :: rest ->
            let same_source { module_config; kind; _ } =
              String.equal config.module_config.unit_name module_config.unit_name
-             &&
-             match config.kind, kind with
-             | None, None | Some Impl, Some Impl | Some Intf, Some Intf -> true
-             | _ -> false
+             && Option.equal Ml_kind.equal config.kind kind
            in
-           if allow_ambiguous || List.for_all rest ~f:same_source
-           then Some (Exact_or_copy, config)
-           else None
+           if List.for_all rest ~f:same_source then Some (match_kind, config) else None
          | [] ->
            (* Fallback to handle preprocessed files (where the preprocessor has
               the file extensison changed).
@@ -650,44 +687,42 @@ module Processed = struct
     | true, _ | false, Some _ -> Some (match_kind, module_config)
   ;;
 
+  type selection =
+    | Single
+    | All
+
   let matching_configurations =
-    let rec loop configurations ~file ~allow_ambiguous ~exact ~without_extension =
-      match configurations with
-      | [] ->
-        (match exact with
-         | _ :: _ -> List.rev exact
-         | [] -> List.rev without_extension)
-      | (is_default, configuration) :: configurations ->
+    let rec loop ~file ~selection exact fallback = function
+      | [] -> List.rev (if List.is_empty exact then fallback else exact)
+      | (is_default, configuration) :: rest ->
+        let allow_ambiguous =
+          match selection with
+          | Single -> true
+          | All -> false
+        in
         (match get_configuration configuration ~file ~allow_ambiguous with
-         | None -> loop configurations ~file ~allow_ambiguous ~exact ~without_extension
-         | Some (Exact_or_copy, module_config) ->
-           let match_ = is_default, configuration, module_config in
-           loop
-             configurations
-             ~file
-             ~allow_ambiguous
-             ~exact:(match_ :: exact)
-             ~without_extension
-         | Some (Without_extension, module_config) ->
-           let match_ = is_default, configuration, module_config in
-           loop
-             configurations
-             ~file
-             ~allow_ambiguous
-             ~exact
-             ~without_extension:(match_ :: without_extension))
+         | None -> loop ~file ~selection exact fallback rest
+         | Some (kind, module_config) ->
+           let match_ = kind, is_default, configuration, module_config in
+           (match kind, selection with
+            | Source, Single -> [ match_ ]
+            | Source, All | Copy, _ ->
+              loop ~file ~selection (match_ :: exact) fallback rest
+            | Without_extension, _ ->
+              loop ~file ~selection exact (match_ :: fallback) rest))
     in
-    fun (default :: alternatives : t) ~file ~allow_ambiguous ->
+    fun (default :: alternatives : t) ~file ~selection ->
       let configurations =
         (true, default)
         :: List.map alternatives ~f:(fun configuration -> false, configuration)
       in
-      loop configurations ~file ~allow_ambiguous ~exact:[] ~without_extension:[]
+      loop ~file ~selection [] [] configurations
   ;;
 
   let configurations t ~file =
     let to_file_configuration
-          ( is_default
+          ( _
+          , is_default
           , ({ for_; _ } as configuration)
           , ({ kind; has_counterpart; module_config = { sources; _ }; _ } as module_config :
               file_config) )
@@ -711,15 +746,15 @@ module Processed = struct
       ; directives = directives configuration module_config
       }
     in
-    matching_configurations t ~file ~allow_ambiguous:false
+    matching_configurations t ~file ~selection:All
     |> List.filter_map ~f:to_file_configuration
     |> Nonempty_list.of_list
   ;;
 
   let get t ~file =
-    match matching_configurations t ~file ~allow_ambiguous:true with
-    | (_, configuration, module_config) :: _ ->
-      Some (directives configuration module_config)
+    match matching_configurations t ~file ~selection:Single with
+    | (kind, _, configuration, module_config) :: _ ->
+      Some (kind, directives configuration module_config)
     | [] -> None
   ;;
 
@@ -753,9 +788,8 @@ module Processed = struct
     match load_file path with
     | Error msg -> Printf.eprintf "%s\n" msg
     | Ok configurations ->
-      Nonempty_list.to_list_map configurations ~f:dump_entries
-      |> List.concat
-      |> List.iter ~f:print_entry
+      Nonempty_list.iter configurations ~f:(fun c ->
+        List.iter (dump_entries c) ~f:print_entry)
   ;;
 
   let print_files format paths =
@@ -763,7 +797,7 @@ module Processed = struct
     | `Text -> List.iter paths ~f:print_file
     | `Json ->
       (match
-         Result.List.map paths ~f:(fun path ->
+         Result.List.concat_map paths ~f:(fun path ->
            match load_file path with
            | Error msg -> Error msg
            | Ok configurations ->
@@ -771,7 +805,6 @@ module Processed = struct
        with
        | Error msg -> Printf.eprintf "%s\n" msg
        | Ok entries ->
-         let entries = List.concat entries in
          Json.list (List.map entries ~f:Dump_entry.to_json)
          |> Json.to_string
          |> print_endline)
@@ -928,9 +961,10 @@ module Unprocessed = struct
   let encode_command =
     let quote_if_needed s = if String.need_quoting s then Filename.quote s else s in
     fun ~bin ~args ->
-      Path.to_absolute_filename bin :: args
-      |> List.map ~f:quote_if_needed
-      |> String.concat ~sep:" "
+      String.concat_map
+        (Path.to_absolute_filename bin :: args)
+        ~sep:" "
+        ~f:quote_if_needed
   ;;
 
   let pp_flag_of_action ~expander ~loc ~action : Processed.pp_flag option Action_builder.t

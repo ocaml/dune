@@ -31,6 +31,5 @@ let () =
       ~pos:0
       ~len:(String.length data)
   in
-  let kinds = List.map events ~f:kind_tag |> String.Set.of_list |> String.Set.to_list in
-  List.iter kinds ~f:print_endline
+  String.Set.of_list_map events ~f:kind_tag |> String.Set.iter ~f:print_endline
 ;;

@@ -300,16 +300,16 @@ let directories_of_lib ~sctx lib =
 
 let setup_native_theory_includes ~sctx ~theories_deps ~theory_dirs =
   Resolve.Memo.bind theories_deps ~f:(fun theories_deps ->
-    let+ theory_dirs =
+    let+ extra_dirs =
       Memo.map_reduce
         theories_deps
-        ~empty:theory_dirs
+        ~empty:Path.Build.Set.empty
         ~combine:Path.Build.Set.union
         ~f:(fun lib ->
           let+ theory_dirs = directories_of_lib ~sctx lib in
           Path.Build.Set.of_list theory_dirs)
     in
-    Resolve.return theory_dirs)
+    Resolve.return (Path.Build.Set.union theory_dirs extra_dirs))
 ;;
 
 let rocqc_native_flags ~sctx ~dir ~theories_deps ~theory_dirs ~(mode : Rocq_mode.t) =
@@ -988,9 +988,8 @@ let setup_rocqdoc_rules ~sctx ~dir ~theories_deps (s : Rocq_stanza.Theory.t) roc
            ; Deps (List.map ~f:Rocq_module.source rocq_modules)
            ; Dyn globs
            ; Hidden_deps
-               (Dep.Set.of_files
-                @@ List.map ~f:Path.build
-                @@ List.map ~f:(Rocq_module.glob_file ~obj_dir:dir) rocq_modules)
+               (Dep.Set.of_list_map rocq_modules ~f:(fun m ->
+                  Rocq_module.glob_file ~obj_dir:dir m |> Path.build |> Dep.file))
            ]
          in
          Command.run

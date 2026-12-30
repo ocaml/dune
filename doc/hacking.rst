@@ -280,8 +280,8 @@ these tests, caches are populated and unused ones pruned (``ci/prune-caches.sh``
 Jobs:
 
 * ``nix-test``: the core tests on Linux.
-* ``build``: opam builds on Linux (``main`` only), macOS, Windows and 32-bit
-  Linux; the core tests on macOS, ``@runtest-windows`` on Windows
+* ``build``: opam builds on Linux (``main`` only), macOS and Windows; the
+  core tests on macOS, ``@runtest-windows`` on Windows
   (``ci/opam-ci.sh``). On pull requests, macOS and Windows reuse the Dune
   cache of their opam dependencies from ``main``. The macOS core tests also have
   their own Dune cache, like ``nix-test`` (``ci/core-cache.sh``).
@@ -297,8 +297,25 @@ Jobs:
 * ``nix-git-cache`` (``main`` only): the unpacked flake inputs, which the Nix
   jobs restore instead of fetching them from GitHub.
 
-The Cygwin bootstrap runs weekly on ``main`` (``cygwin.yml``). If it fails, it is
-retried the next day, and an issue is opened if it fails again.
+``extra-ci.yml`` holds the builds and tests that pull requests leave out:
+
+* ``cygwin`` bootstraps Dune on Cygwin.
+* ``linux-32bit`` builds Dune with a 32-bit OCaml 4.14 on Linux.
+* ``mingw`` runs ``@runtest-windows`` with a mingw-w64 OCaml.
+* ``msvc-clang-cl`` builds Dune with an MSVC OCaml that uses clang-cl.
+
+``weekly.yml`` runs all of them on ``main`` every Monday. On Tuesday, it runs
+the ones that failed again, and opens an issue for each one that fails again.
+
+To run them on a pull request, start the workflow by hand with the number of
+the pull request, and with the names of the jobs to run, separated by spaces,
+unless all of them should run::
+
+  $ gh workflow run extra-ci.yml -f pr=12345 -f jobs=cygwin
+
+The run belongs to ``main`` and does not appear in the checks of the pull
+request. If a job fails, the errors are posted as a comment on the pull
+request.
 
 ``binaries.yml`` builds the binaries with Nix daily and checks that they run on
 systems without Nix (``ci/check-binary.sh``). Each one that passes is uploaded

@@ -172,7 +172,7 @@ let rec simplify t =
 
 let rec complexify t =
   let rules =
-    List.concat_map (String.Map.values t.Simplified.vars) ~f:(fun rules ->
+    String.Map.to_list_concat_map t.Simplified.vars ~f:(fun _ rules ->
       let mk r = Rule r in
       List.map ~f:mk rules.set_rules @ List.map ~f:mk rules.add_rules)
   in
@@ -216,8 +216,7 @@ let archives ?(kind = [ Mode.Byte; Mode.Native ]) name =
 (* fake entry we use to pass down the list of toplevel modules for
    root_module *)
 let main_modules names =
-  List.map ~f:String.capitalize_ascii names
-  |> String.concat ~sep:" "
+  String.concat_map names ~sep:" " ~f:String.capitalize_ascii
   |> rule "main_modules" [] Set
 ;;
 
@@ -372,16 +371,31 @@ let pp_predicate p =
      | Neg p -> "-" ^ p)
 ;;
 
+let escape_value s =
+  if
+    not
+      (String.exists s ~f:(function
+         | '\\' | '"' -> true
+         | _ -> false))
+  then s
+  else (
+    let buf = Buffer.create (String.length s) in
+    String.iter s ~f:(function
+      | ('\\' | '"') as c ->
+        Buffer.add_char buf '\\';
+        Buffer.add_char buf c
+      | c -> Buffer.add_char buf c);
+    Buffer.contents buf)
+;;
+
 let pp_print_text s =
   let open Pp.O in
-  Pp.verbatim "\"" ++ Pp.hvbox (Pp.text (String.escape_only '"' s)) ++ Pp.verbatim "\""
+  Pp.verbatim "\"" ++ Pp.hvbox (Pp.text (escape_value s)) ++ Pp.verbatim "\""
 ;;
 
 let pp_print_string s =
   let open Pp.O in
-  Pp.verbatim "\""
-  ++ Pp.hvbox (Pp.verbatim (String.escape_only '"' s))
-  ++ Pp.verbatim "\""
+  Pp.verbatim "\"" ++ Pp.hvbox (Pp.verbatim (escape_value s)) ++ Pp.verbatim "\""
 ;;
 
 let pp_quoted_value var =

@@ -262,7 +262,7 @@ let cmj_includes =
     @@
     let open Resolve.O in
     let+ requires_link = requires_link in
-    let deps = List.map requires_link ~f:deps_of_lib |> Dep.Set.of_list in
+    let deps = Dep.Set.of_list_map requires_link ~f:deps_of_lib in
     Command.Args.S
       [ Lib_flags.L.melange_emission_include_flags ~project requires_link lib_config
       ; Hidden_deps deps
@@ -352,8 +352,8 @@ let make_external_lib_emission_deps =
   fun ~obj_dir ->
     let deps =
       Obj_dir.all_obj_dirs obj_dir ~mode:Melange
-      |> List.map ~f:(fun dir -> Dep.file_selector (File_selector.of_glob ~dir obj_glob))
-      |> Dep.Set.of_list
+      |> Dep.Set.of_list_map ~f:(fun dir ->
+        Dep.file_selector (File_selector.of_glob ~dir obj_glob))
     in
     fun _module_ -> Action_builder.return deps
 ;;
@@ -437,8 +437,8 @@ let compute_promote_in_source ~promote_in_source ~project ~dir ~mode ~output ~sr
            let into_dir =
              let into_dir =
                (* interpret `(into ...)` relative to the dune file, not the `target_dir` *)
-               Option.map p.into ~f:(fun into -> Path.relative dir into.dir)
-               |> Option.value ~default:dir
+               Option.value_map p.into ~default:dir ~f:(fun into ->
+                 Path.relative dir into.dir)
              in
              let segment =
                Path.descendant src_dir ~of_:dir
@@ -459,9 +459,7 @@ let compute_promote_in_source ~promote_in_source ~project ~dir ~mode ~output ~sr
            Path.reach ~from (Path.source into_dir)
        in
        let into =
-         let loc =
-           Option.map p.into ~f:(fun x -> x.loc) |> Option.value ~default:Loc.none
-         in
+         let loc = Option.value_map p.into ~default:Loc.none ~f:(fun x -> x.loc) in
          Some { Rule.Promote.Into.loc; dir = new_into_dir }
        in
        Promote { p with into })
@@ -1215,9 +1213,9 @@ let setup_emit_js_rules sctx ~dir =
      | Some dune_file ->
        let+ build_dir_only_sub_dirs =
          Dune_file.find_stanzas dune_file Melange_stanzas.Emit.key
-         >>| List.map ~f:(fun (mel : Melange_stanzas.Emit.t) ->
+         >>| Filename.Set.of_list_map ~f:(fun (mel : Melange_stanzas.Emit.t) ->
            Filename.of_string_exn mel.target)
-         >>| Subdir_set.of_list
+         >>| Subdir_set.of_set
          >>| Gen_rules.Build_only_sub_dirs.singleton ~dir
        in
        Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty))

@@ -172,8 +172,8 @@ let tool_group_binary sctx ~prog =
       [ Pp.textf
           "Program %S is provided by several tool groups: %s."
           prog
-          (List.map binaries ~f:(fun (name, _) -> Dune_pkg.Tool_name.to_string name)
-           |> String.concat ~sep:", ")
+          (String.concat_map binaries ~sep:", " ~f:(fun (name, _) ->
+             Dune_pkg.Tool_name.to_string name))
       ]
 ;;
 

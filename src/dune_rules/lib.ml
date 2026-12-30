@@ -1139,12 +1139,11 @@ module Resolved = struct
   let user_written resolved =
     let open Resolve.O in
     let+ resolved = resolved in
-    resolved
-    |> List.map ~f:(fun (loc, lib) -> lib, loc)
-    |> Map.of_list_multi
-    |> Map.to_list_map ~f:(fun lib locs ->
-      let loc = List.hd locs in
-      loc, lib)
+    List.fold_left resolved ~init:Map.empty ~f:(fun acc (loc, lib) ->
+      Map.update acc lib ~f:(function
+        | Some _ as old -> old
+        | None -> Some loc))
+    |> Map.to_list_map ~f:(fun lib loc -> loc, lib)
   ;;
 end
 
@@ -1193,12 +1192,10 @@ end = struct
     Memo.lazy_ ~name:"projects-by-package" (fun () ->
       let open Memo.O in
       Dune_load.projects ()
-      >>| List.concat_map ~f:(fun project ->
+      >>| List.fold_left ~init:Package.Name.Map.empty ~f:(fun acc project ->
         Dune_project.including_hidden_packages project
-        |> Package.Name.Map.to_list_map ~f:(fun _ (pkg : Package.t) ->
-          let name = Package.name pkg in
-          name, project))
-      >>| Package.Name.Map.of_list_exn)
+        |> Package.Name.Map.foldi ~init:acc ~f:(fun _ (pkg : Package.t) acc ->
+          Package.Name.Map.add_exn acc (Package.name pkg) project)))
   ;;
 
   module Resolved_builder : sig
@@ -1694,7 +1691,7 @@ end = struct
     | [ r ] -> handle_resolve_result ~super db r
     | candidates ->
       let open Memo.O in
-      Memo.parallel_map candidates ~f:(function
+      Memo.List.filter_map candidates ~f:(function
         | Found info ->
           Lib_info.enabled info
           >>= (function
@@ -1709,7 +1706,6 @@ end = struct
           | Invalid _
           | Not_found
           | Hidden _ ) as r -> handle_resolve_result ~super db r >>| Option.some)
-      >>| List.filter_opt
       >>| (function
        | [] -> Status.Not_found
        | [ status ] -> status

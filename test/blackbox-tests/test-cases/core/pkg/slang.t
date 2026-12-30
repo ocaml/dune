@@ -77,6 +77,15 @@ Tests for has_undefined_var:
   $ test_action '(run echo (if (has_undefined_var (when %{pkg-self:not_a_variable} foo)) foo bar))'
   foo
 
+Compound blangs (not, and, or) containing slang forms inside a slang context
+such as catch_undefined_var:
+  $ test_action '(run echo (catch_undefined_var (not (has_undefined_var %{pkg-self:name})) false))'
+  true
+  $ test_action '(run echo (catch_undefined_var (not (has_undefined_var %{pkg-self:not_a_variable})) false))'
+  false
+  $ test_action '(run echo (catch_undefined_var (and (has_undefined_var %{pkg-self:not_a_variable}) true) false))'
+  true
+
 Test conversion from blang to string:
   $ test_action '(run echo (and (= (concat foo bar) foobar)))'
   true

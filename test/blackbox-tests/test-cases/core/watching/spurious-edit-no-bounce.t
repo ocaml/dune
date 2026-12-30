@@ -67,7 +67,7 @@ Helper workspace setup:
   > )))
   > EOF
 
-  $ start_dune @idle
+  $ start_dune
 
 1. Adding an irrelevant file while a normal rule is running:
 

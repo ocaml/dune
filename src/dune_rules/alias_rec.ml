@@ -73,15 +73,13 @@ let dep_on_alias_rec name dir =
       | None -> Action_builder.return found_in_source
       | Some stanzas ->
         let+ in_melange_target_dirs =
-          let* melange_target_dirs =
+          let* melange_emits =
             Dune_file.find_stanzas stanzas Melange_stanzas.Emit.key
             |> Action_builder.of_memo
-            >>| List.map ~f:(fun mel ->
-              Melange_stanzas.Emit.target_dir ~dir:build_path mel)
           in
-          Action_builder.List.map
-            melange_target_dirs
-            ~f:(In_melange_target_dir.dep_on_alias_rec ~f:dep_on_alias)
+          Action_builder.List.map melange_emits ~f:(fun mel ->
+            Melange_stanzas.Emit.target_dir ~dir:build_path mel
+            |> In_melange_target_dir.dep_on_alias_rec ~f:dep_on_alias)
         in
         List.fold_left
           in_melange_target_dirs

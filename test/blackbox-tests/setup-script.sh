@@ -46,7 +46,16 @@ jq_dune() {
   jq "${args[@]}"
 }
 
-export XDG_CACHE_HOME="$PWD/.cache"
+# Keep the XDG cache outside the test workspace so file watchers in watch-mode
+# tests do not observe cache writes (such as the pkg git rev-store), while
+# staying inside the cram sandbox on the same filesystem so hardlink caching
+# works even when TMPDIR is on a separate mount (e.g. tmpfs).
+export XDG_CACHE_HOME="${PWD%/*}/.cache"
+_xdg_cache_encoded="${XDG_CACHE_HOME//%/%#}"
+_xdg_cache_encoded="${_xdg_cache_encoded//=/%+}"
+_xdg_cache_encoded="${_xdg_cache_encoded//:/%.}"
+export BUILD_PATH_PREFIX_MAP="${BUILD_PATH_PREFIX_MAP:+$BUILD_PATH_PREFIX_MAP:}\$XDG_CACHE_HOME=$_xdg_cache_encoded"
+unset _xdg_cache_encoded
 export XDG_CONFIG_HOME="$PWD/.config"
 export XDG_DATA_HOME="$PWD/.local/share"
 export XDG_STATE_HOME="$PWD/.local/state"

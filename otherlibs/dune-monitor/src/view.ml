@@ -367,10 +367,10 @@ module Diagnostics_view = struct
       let w = max 20 (w - 1) in
       let old_cache = !render_cache in
       let new_cache, rendered =
-        List.fold_left
+        List.fold_map
           filtered
-          ~init:(Diagnostic_id.Map.empty, [])
-          ~f:(fun (cache_acc, list_acc) (diag : Diagnostic.t) ->
+          ~init:Diagnostic_id.Map.empty
+          ~f:(fun cache_acc (diag : Diagnostic.t) ->
             let img =
               match Diagnostic_id.Map.find old_cache diag.id with
               | Some (cached_w, cached_diag, cached_img)
@@ -378,10 +378,10 @@ module Diagnostics_view = struct
               | _ -> Drawing.pp_to_image ~w (Drawing.diagnostic_pp diag)
             in
             let cache_acc = Diagnostic_id.Map.set cache_acc diag.id (w, diag, img) in
-            cache_acc, (diag, img) :: list_acc)
+            cache_acc, (diag, img))
       in
       render_cache := new_cache;
-      List.rev rendered, hidden_warnings, query
+      rendered, hidden_warnings, query
     in
     let image_and_offsets =
       let+ messages, hidden_warnings, query = message_images
@@ -1126,8 +1126,7 @@ module Trace_view = struct
       and+ { Drawing.Size.width = w; _ } = term_size in
       let pstate = effective_pause_state ~generation:summary.generation pstate in
       let path_str =
-        Option.map summary.trace_path ~f:Path.External.to_string
-        |> Option.value ~default:"<none>"
+        Option.value_map summary.trace_path ~default:"<none>" ~f:Path.External.to_string
         |> Drawing.sanitize_string
       in
       let cache_str =
@@ -1911,11 +1910,11 @@ module Modal = struct
                match contexts with
                | [] -> "none"
                | ctxs ->
-                 List.map
+                 String.concat_map
                    ctxs
+                   ~sep:", "
                    ~f:(fun { Dune_rpc.Private.Server_info.Context.name; profile } ->
                      Printf.sprintf "%s (%s)" name profile)
-                 |> String.concat ~sep:", "
              in
              let flags_str =
                Printf.sprintf

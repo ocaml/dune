@@ -67,12 +67,42 @@ let mkdir_p_strict ?perms t_s =
      | _ -> `Not_a_dir)
 ;;
 
-let link src dst =
+let link_exn ~src ~dst =
   match Unix.link src dst with
   | exception Unix.Unix_error (Unix.EUNKNOWNERR -1142, syscall, arg)
   (* Needed for OCaml < 5.1 on windows *) ->
     Exn.reraise (Unix.Unix_error (Unix.EMLINK, syscall, arg))
   | s -> s
+;;
+
+type link_error =
+  [ `Not_found
+  | `Already_exists
+  | `Too_many_links
+  | `Cross_device
+  | `Unsupported
+  | `Other of Unix_error.Detailed.t
+  ]
+
+let link_error_to_unix_error ~src = function
+  | `Not_found -> Unix.ENOENT, "link", src
+  | `Already_exists -> Unix.EEXIST, "link", src
+  | `Too_many_links -> Unix.EMLINK, "link", src
+  | `Cross_device -> Unix.EXDEV, "link", src
+  | `Unsupported -> Unix.EINVAL, "link", src
+  | `Other err -> err
+;;
+
+let link ~src ~dst : (unit, link_error) result =
+  match link_exn ~src ~dst with
+  | () -> Ok ()
+  | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
+  | exception Unix.Unix_error (Unix.EEXIST, _, _) -> Error `Already_exists
+  | exception Unix.Unix_error (Unix.EMLINK, _, _) -> Error `Too_many_links
+  | exception Unix.Unix_error (Unix.EXDEV, _, _) -> Error `Cross_device
+  | exception Unix.Unix_error (Unix.EINVAL, _, _) -> Error `Unsupported
+  | exception Unix.Unix_error (error, syscall, arg) ->
+    Error (`Other (error, syscall, arg))
 ;;
 
 let resolve_link path =
@@ -197,6 +227,30 @@ let win32_rename_exn src dst =
 
 let rename_exn =
   if Stdlib.Sys.win32 then fun x y -> win32_rename_exn x y else fun x y -> Unix.rename x y
+;;
+
+type rename_error =
+  [ `Not_found
+  | `Not_a_dir
+  | `Cross_device
+  | `Other of Unix_error.Detailed.t
+  ]
+
+let rename_error_to_unix_error ~src = function
+  | `Not_found -> Unix.ENOENT, "rename", src
+  | `Not_a_dir -> Unix.ENOTDIR, "rename", src
+  | `Cross_device -> Unix.EXDEV, "rename", src
+  | `Other err -> err
+;;
+
+let rename ~src ~dst : (unit, rename_error) result =
+  match rename_exn src dst with
+  | () -> Ok ()
+  | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
+  | exception Unix.Unix_error (Unix.ENOTDIR, _, _) -> Error `Not_a_dir
+  | exception Unix.Unix_error (Unix.EXDEV, _, _) -> Error `Cross_device
+  | exception Unix.Unix_error (error, syscall, arg) ->
+    Error (`Other (error, syscall, arg))
 ;;
 
 external rename_noreplace_raw : string -> string -> int = "stdune_rename_noreplace"

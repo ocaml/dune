@@ -847,22 +847,18 @@ end = struct
           in
           name, Dune_package.Entry.Library dune_lib)
       in
-      List.rev_append libraries deprecated
-      |> List.sort ~compare:(fun (x, _) (y, _) -> Lib_name.compare x y)
-      |> List.fold_left ~init:Lib_name.Map.empty ~f:(fun acc (name, x) ->
-        Lib_name.Map.add_exn acc name x)
+      List.rev_append libraries deprecated |> Lib_name.Map.of_list_exn
     in
     let+ files =
       let+ map = Stanzas_to_entries.stanzas_to_entries sctx in
       Package.Name.Map.Multi.find map pkg_name
-      |> List.map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
+      |> Section.Map.of_list_multi_map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
         let kind =
           match e.entry.kind with
           | File -> Install.Entry.Expanded.File
           | Directory | Source_tree -> Directory
         in
         e.entry.section, { Dune_package.kind; dst = e.entry.dst })
-      |> Section.Map.of_list_multi
       |> Section.Map.to_list
     in
     let sections = sections (Context.name ctx) files pkg in
@@ -1276,11 +1272,10 @@ let package_deps (pkg : Package.t) files =
         loop_files
           rules_seen
           (Dep.Facts.paths ~expand_aliases:true res.facts
-           |> Path.Set.to_list
            |>
            (* if this file isn't in the build dir, it doesn't belong to any
                  package and it doesn't have dependencies that do *)
-           List.filter_map ~f:Path.as_in_build_dir))
+           Path.Set.to_list_filter_map ~f:Path.as_in_build_dir))
   and loop_files rules_seen files =
     Memo.List.fold_left
       ~init:(Package.Id.Set.empty, rules_seen)
@@ -1334,14 +1329,12 @@ struct
     ;;
 
     let action (entries, dst) ~ectx:_ ~eenv:_ =
-      let open Fiber.O in
-      let* entries =
-        Fiber.parallel_map entries ~f:(fun (entry : _ Install.Entry.t) ->
+      let entries =
+        List.concat_map entries ~f:(fun (entry : _ Install.Entry.t) ->
           match entry.kind with
-          | Install.Entry.Expanded.File -> Fiber.return [ entry ]
-          | Directory -> Fiber.return (read_dir_recursively entry))
-        >>| List.concat
-        >>| Install.Entry.Expanded.gen_install_file
+          | Install.Entry.Expanded.File -> [ entry ]
+          | Directory -> read_dir_recursively entry)
+        |> Install.Entry.Expanded.gen_install_file
       in
       Async.async (fun () -> Io.write_file_exn (Path.build dst) entries)
     ;;

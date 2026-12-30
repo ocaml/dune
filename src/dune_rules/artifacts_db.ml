@@ -38,7 +38,7 @@ let get_installed_binaries ~(context : Context.t) stanzas =
       let* unexpanded_file_bindings =
         Install_entry.File.to_file_bindings_unexpanded files ~expand:expand_value ~dir
       in
-      Memo.List.map unexpanded_file_bindings ~f:(fun fb ->
+      Memo.List.filter_map unexpanded_file_bindings ~f:(fun fb ->
         let+ p =
           File_binding_expand.destination_relative_to_install_path
             fb
@@ -52,7 +52,6 @@ let get_installed_binaries ~(context : Context.t) stanzas =
           let origin = { Artifacts.binding = fb; dir; dst; enabled_if; package } in
           Some (Path.Local.basename dst, origin))
         else None)
-      >>| List.filter_opt
       >>| Filename.Map.of_list_reduce ~f:(fun _ y ->
         (* CR-someday rgrinberg: we shouldn't allow duplicate bindings, but where's the
            correct place for this validation? *)

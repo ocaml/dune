@@ -1,0 +1,73 @@
+name: Weekly
+
+# Runs the extra CI on main every Monday. On Tuesday, the jobs that failed run
+# again, and an issue is opened for each one that fails again.
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Every Monday at 6:00 UTC
+    - cron: '0 6 * * 2' # On Tuesday, retry if Monday's run failed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  first-failure:
+    name: Check Monday's run
+    if: github.event.schedule == '0 6 * * 2'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+      failed: ${{ steps.check.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ci
+      - id: check
+        run: ci/scheduled-failure.sh check weekly.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  extra-ci:
+    name: Extra CI
+    needs: first-failure
+    if: >-
+      ${{ !cancelled()
+      && (needs.first-failure.result == 'skipped'
+      || needs.first-failure.outputs.run != '') }}
+    # What the jobs of extra-ci.yml ask for; the one that needs to write only
+    # runs for a pull request.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    uses: ./.github/workflows/extra-ci.yml
+    with:
+      # All of them on Monday, the ones that failed on Tuesday.
+      jobs: ${{ needs.first-failure.outputs.failed }}
+
+  report:
+    name: Report the failure
+    needs: [first-failure, extra-ci]
+    if: ${{ failure() && needs.first-failure.outputs.run != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ci
+      # An issue for each job that failed again.
+      - run: >-
+          ci/scheduled-failure.sh report-each
+          "The extra CI is failing:" "$FIRST_RUN" "$GITHUB_RUN_ID"
+        env:
+          FIRST_RUN: ${{ needs.first-failure.outputs.run }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

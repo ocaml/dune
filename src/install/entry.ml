@@ -243,8 +243,7 @@ module Expanded = struct
   ;;
 
   let group entries =
-    List.map entries ~f:(fun (entry : _ t) -> entry.section, entry)
-    |> Section.Map.of_list_multi
+    Section.Map.of_list_multi_map entries ~f:(fun (entry : _ t) -> entry.section, entry)
   ;;
 
   let gen_install_file entries =
@@ -268,20 +267,15 @@ module Expanded = struct
   ;;
 
   let load_install_file path local =
-    let open OpamParserTypes.FullPos in
-    let file = Io.with_lexbuf_from_file_exn path ~f:Dune_pkg.Opam_file.parse in
-    let fail { filename = pos_fname; start; stop } msg =
-      let position_of_loc (pos_lnum, pos_cnum) =
-        { Lexing.pos_fname; pos_lnum; pos_bol = 0; pos_cnum }
-      in
-      let start = position_of_loc start in
-      let stop = position_of_loc stop in
-      let loc = Loc.create ~start ~stop in
-      User_error.raise ~loc [ Pp.text msg ]
+    let open Dune_pkg.OpamParserTypes in
+    let file =
+      Io.read_file_exn ~binary:true path
+      |> Dune_pkg.Opam_file.parse ~filename:(Path.to_string path)
     in
+    let fail loc msg = User_error.raise ~loc [ Pp.text msg ] in
     List.concat_map file.file_contents ~f:(function
       | { pelem = Variable (section, files); pos } ->
-        (match Section.of_string section.pelem with
+        (match Section.of_string section with
          | None -> fail pos "Unknown install section"
          | Some section ->
            (match files with
@@ -299,12 +293,10 @@ module Expanded = struct
                 in
                 of_install_file ~optional ~src ~dst ~section
               in
-              List.map l.pelem ~f:(function
+              List.map l ~f:(function
                 | { pelem = String src; _ } -> install_file src None
                 | { pelem =
-                      Option
-                        ( { pelem = String src; _ }
-                        , { pelem = [ { pelem = String dst; _ } ]; _ } )
+                      Option ({ pelem = String src; _ }, [ { pelem = String dst; _ } ])
                   ; _
                   } -> install_file src (Some dst)
                 | { pelem = _; pos } -> fail pos "Invalid value in .install file")

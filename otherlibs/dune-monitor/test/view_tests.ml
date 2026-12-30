@@ -680,7 +680,7 @@ let%expect_test "action keys enqueue RPC commands and shutdown requires confirma
            drain (n - 1) (a :: acc)
        in
        let+ actions = drain 6 [] in
-       printfn "actions: %s" (List.map actions ~f:show_action |> String.concat ~sep:", ")));
+       printfn "actions: %s" (String.concat_map actions ~sep:", " ~f:show_action)));
   [%expect
     {|
     shutdown prompt visible: true
@@ -1489,7 +1489,7 @@ let%expect_test "shutdown confirmation cancels on pane keys instead of staying a
     press_char renderer 'X';
     ignore (sample ());
     let pending =
-      try_next_action state |> Option.map ~f:show_action |> Option.value ~default:"none"
+      try_next_action state |> Option.value_map ~default:"none" ~f:show_action
     in
     printfn "action after second X: %s" pending);
   [%expect
@@ -1532,7 +1532,7 @@ let%expect_test
       ignore (sample ());
       press_char renderer 'p';
       let p_action =
-        try_next_action state |> Option.map ~f:show_action |> Option.value ~default:"none"
+        try_next_action state |> Option.value_map ~default:"none" ~f:show_action
       in
       printfn "action after p on Jobs tab: %s" p_action;
       (* Return to Diagnostics with d1 gone; stale Enter must not be handled *)
@@ -1853,7 +1853,7 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
 let%expect_test "live concurrency display and +/- keybindings" =
   with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
     let next_action_str () =
-      try_next_action state |> Option.map ~f:show_action |> Option.value ~default:"none"
+      try_next_action state |> Option.value_map ~default:"none" ~f:show_action
     in
     Monitor_state.set_connection state Connected;
     Monitor_state.set_progress state Success;
@@ -2461,7 +2461,7 @@ let%expect_test "promotions modal shows badge, diffs, actions, clamping, and clo
         !quit_called;
       let show_promo_action = function
         | Monitor_state.Action.Promote_files fs ->
-          "promote:" ^ (List.map fs ~f:Filename.basename |> String.concat ~sep:",")
+          "promote:" ^ String.concat_map fs ~sep:"," ~f:Filename.basename
         | other -> show_action other
       in
       let rec drain acc =
@@ -2470,9 +2470,7 @@ let%expect_test "promotions modal shows badge, diffs, actions, clamping, and clo
         | Some a -> drain (a :: acc)
       in
       let actions = drain [] in
-      printfn
-        "actions: %s"
-        (List.map actions ~f:show_promo_action |> String.concat ~sep:", ")));
+      printfn "actions: %s" (String.concat_map actions ~sep:", " ~f:show_promo_action)));
   [%expect
     {|
     badge hidden when empty: true

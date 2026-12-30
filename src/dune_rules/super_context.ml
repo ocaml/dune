@@ -370,12 +370,8 @@ let all =
       in
       create ~host ~context ~packages
     in
-    Lazy.force sctxs
-    |> Context_name.Map.to_list
-    |> Memo.parallel_map ~f:(fun (name, sctx) ->
-      let+ sctx = Memo.Lazy.force sctx in
-      name, sctx)
-    >>| Context_name.Map.of_list_exn)
+    let module Context_map = Memo.Map (Context_name.Map) in
+    Context_map.parallel_map (Lazy.force sctxs) ~f:(fun _ sctx -> Memo.Lazy.force sctx))
 ;;
 
 let find name =

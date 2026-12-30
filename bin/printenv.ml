@@ -104,8 +104,7 @@ let term =
              in
              [ dump sctx ~dir:(Path.as_in_build_dir_exn dir) ]
            | In_source_dir dir ->
-             Dune_engine.Context_name.Map.values setup.scontexts
-             |> List.map ~f:(fun sctx ->
+             Dune_engine.Context_name.Map.to_list_map setup.scontexts ~f:(fun _ sctx ->
                let dir =
                  Path.Build.append_source
                    (Context.build_dir (Super_context.context sctx))

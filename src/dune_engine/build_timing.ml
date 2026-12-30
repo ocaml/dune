@@ -14,19 +14,11 @@ let parallelism ~build_duration ~action_duration =
   | Some s -> sprintf "%.1fx" s
 ;;
 
-let format =
-  let section = function
-    | "" -> ""
-    | s -> "[" ^ s ^ "]"
-  in
-  fun ~build_duration ~action_duration ->
-    let parallelism = parallelism ~build_duration ~action_duration in
-    let duration = sprintf "%.1fs" (Time.Span.to_secs build_duration) in
-    [ section duration; section parallelism ]
-    |> List.filter ~f:(function
-      | "" -> false
-      | _ -> true)
-    |> String.concat ~sep:" "
+let format ~build_duration ~action_duration =
+  let duration = Time.Span.to_secs build_duration in
+  match parallelism ~build_duration ~action_duration with
+  | "" -> sprintf "[%.1fs]" duration
+  | parallelism -> sprintf "[%.1fs] [%s]" duration parallelism
 ;;
 
 let format_now started_at =

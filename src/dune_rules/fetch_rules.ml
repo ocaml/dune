@@ -171,12 +171,11 @@ let all_sources () =
         | true -> Lock_dir.of_tool name >>| add_sources acc)
   in
   Per_context.list ()
-  >>= Memo.parallel_map ~f:(fun ctx_name ->
+  >>= Memo.List.filter_map ~f:(fun ctx_name ->
     Lock_dir.lock_dir_active ctx_name
     >>= function
     | false -> Memo.return None
     | true -> Lock_dir.get ctx_name >>| Result.to_option)
-  >>| List.filter_opt
   >>| List.fold_left ~init ~f:add_sources
 ;;
 

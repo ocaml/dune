@@ -564,7 +564,7 @@ let decode ~lang_version ~dir ~package =
     field ~default:[] "files" (repeat (pair Section.decode (enter (repeat decode_path))))
   and+ entries = leftover_fields_as_sums (Entry.cstrs ~lang_version ~dir ~package) in
   let entries =
-    List.map entries ~f:(fun e ->
+    Lib_name.Map.of_list_map entries ~f:(fun e ->
       let e =
         match (e : Entry.t) with
         | Library lib ->
@@ -573,7 +573,6 @@ let decode ~lang_version ~dir ~package =
         | _ -> e
       in
       Entry.name e, e)
-    |> Lib_name.Map.of_list
     |> function
     | Ok x -> x
     | Error (name, _e1, e2) ->

@@ -5,7 +5,7 @@ module Paths = struct
   let packages = Path.Local.of_string "packages"
 
   let package_root package_name =
-    OpamPackage.Name.to_string package_name |> Path.Local.relative packages
+    Package_name.to_string package_name |> Path.Local.relative packages
   ;;
 
   let package_dir package =
@@ -206,13 +206,15 @@ let all_packages_in_dir_at_path ~dir ~path loc =
 let all_packages_versions_in_dir loc ~dir opam_package_name =
   let path = Paths.package_root opam_package_name in
   all_packages_in_dir_at_path ~dir ~path loc
-  |> List.map ~f:(fun name -> OpamPackage.of_string (Filename.to_string name))
+  |> List.filter_map ~f:(fun name ->
+    let pkg = OpamPackage.of_string (Filename.to_string name) in
+    let opam_file_path = Path.append_local dir (Paths.opam_file pkg) in
+    if Fpath.exists (Path.to_string opam_file_path) then Some pkg else None)
 ;;
 
 let all_packages_versions_at_rev_at_path ~path rev =
   Rev_store.At_rev.directory_entries rev ~recursive:true path
-  |> Rev_store.File.Set.to_list
-  |> List.filter_map ~f:(fun file ->
+  |> Rev_store.File.Set.to_list_filter_map ~f:(fun file ->
     let path = Rev_store.File.path file in
     let open Option.O in
     Path.Local.basename_opt path
@@ -245,24 +247,27 @@ module Key = struct
 end
 
 let all_package_versions t opam_package_name : Key.t list =
-  match t.source with
-  | Path dir ->
-    all_packages_versions_in_dir t.loc ~dir opam_package_name
-    |> List.map ~f:(fun pkg -> Key.Directory (dir, pkg))
-  | Git rev ->
-    all_packages_versions_at_rev rev opam_package_name
-    |> List.map ~f:(fun (file, pkg) ->
-      let files_dir = Paths.files_dir pkg in
-      Key.Git (file, pkg, rev, files_dir))
+  if not (Package_name.is_opam_compatible opam_package_name)
+  then []
+  else (
+    match t.source with
+    | Path dir ->
+      all_packages_versions_in_dir t.loc ~dir opam_package_name
+      |> List.map ~f:(fun pkg -> Key.Directory (dir, pkg))
+    | Git rev ->
+      all_packages_versions_at_rev rev opam_package_name
+      |> List.map ~f:(fun (file, pkg) ->
+        let files_dir = Paths.files_dir pkg in
+        Key.Git (file, pkg, rev, files_dir)))
 ;;
 
 let all_packages_versions_map ts opam_package_name =
   List.concat_map ts ~f:(fun t -> List.rev (all_package_versions t opam_package_name))
   |> List.fold_left ~init:OpamPackage.Version.Map.empty ~f:(fun acc key ->
     let version = OpamPackage.version (Key.opam_package key) in
-    if OpamPackage.Version.Map.mem version acc
+    if OpamPackage.Version.Map.mem acc version
     then acc
-    else OpamPackage.Version.Map.add version key acc)
+    else OpamPackage.Version.Map.set acc version key)
 ;;
 
 let load_keys keys =
@@ -292,7 +297,7 @@ let load_all_versions_by_keys ts =
   let+ resolved = OpamPackage.Version.Map.values ts |> load_keys in
   List.rev_map resolved ~f:(fun (opam_package, resolved_package) ->
     OpamPackage.version opam_package, resolved_package)
-  |> OpamPackage.Version.Map.of_list
+  |> OpamPackage.Version.Map.of_list_exn
 ;;
 
 let load_all_versions ts opam_package_name =
@@ -314,11 +319,11 @@ let packages_in_repo repo =
   | Git rev ->
     all_packages_versions_at_rev_at_path ~path rev
     |> List.map ~f:(fun (_opam_file, pkg) -> OpamPackage.name pkg)
-    |> OpamPackage.Name.Set.of_list
-    |> OpamPackage.Name.Set.elements
+    |> Package_name.Set.of_list
+    |> Package_name.Set.to_list
   | Path dir ->
     all_packages_in_dir_at_path ~path ~dir repo.loc
-    |> List.map ~f:(fun name -> OpamPackage.Name.of_string (Filename.to_string name))
+    |> List.map ~f:(fun name -> OpamPackage.name_of_opam_string (Filename.to_string name))
 ;;
 
 module Private = struct

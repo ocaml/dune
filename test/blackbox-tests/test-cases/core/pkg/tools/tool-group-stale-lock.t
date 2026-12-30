@@ -59,6 +59,12 @@ Running a tool of the group reports the lock dir as out of sync:
   8 |  (lock_dir (repositories mock)))
   Error: The lock dir is not in sync with the tool group "foo"
   Hint: run dune tools install foo
+  File "dune-workspace", lines 9-11, characters 0-101:
+   9 | (tool_group
+  10 |  (tools (ocaml-lsp-server (= 2) (executables ocamllsp)))
+  11 |  (lock_dir (repositories mock)))
+  Error: The lock dir is not in sync with the tool group "ocaml-lsp-server"
+  Hint: run dune tools install ocaml-lsp-server
   [1]
 
 Installing the group again relocks it, but any other out of sync group still

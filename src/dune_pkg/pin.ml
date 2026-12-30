@@ -341,7 +341,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
               (Package_name.to_string package.name)
           ; Pp.textf
               "it's already assigned to %s at:"
-              (OpamUrl.to_string (snd package.url))
+              (OpamUrl.to_string (snd assigned.url))
           ; Pp.verbatim (Loc.to_file_colon_line assigned.loc)
           ; Pp.text "prefix"
           ; Stack.pp prefix
@@ -355,7 +355,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
     Resolved_package.opam_file resolved_package
     |> OpamFile.OPAM.pin_depends
     |> List.filter_map ~f:(fun (pkg, url) ->
-      let name = Package_name.of_opam_package_name (OpamPackage.name pkg) in
+      let name = OpamPackage.name pkg in
       let package =
         let version =
           OpamPackage.version pkg |> Package_version.of_opam_package_version
@@ -394,7 +394,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
         in
         let opam_package =
           OpamPackage.create
-            (Package_name.to_opam_package_name package.name)
+            package.name
             (Package_version.to_opam_package_version package.version)
         in
         Resolved_package.local_package
@@ -409,8 +409,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
     Scan_project.eval_url state
   in
   let rec loop (stack : Stack.t) t =
-    Package_name.Map.values t.map
-    |> List.filter_map ~f:(fun (package, _) ->
+    Package_name.Map.to_list_filter_map t.map ~f:(fun _ (package, _) ->
       match assign stack package with
       | `Skip -> None
       | `Continue -> Some package)

@@ -166,11 +166,10 @@ let check_checksum checksum path =
   let checksum_error =
     match checksum with
     | None -> None
-    | Some expected ->
-      OpamHash.mismatch (Path.to_string path) (Checksum.to_opam_hash expected)
+    | Some expected -> Checksum.mismatch (Path.to_string path) expected
   in
   match checksum_error with
-  | Some c -> Error (Checksum_mismatch (Checksum.of_opam_hash c))
+  | Some c -> Error (Checksum_mismatch c)
   | None -> Ok ()
 ;;
 
@@ -201,7 +200,7 @@ let fetch_curl ~unpack:unpack_flag ~checksum ~target (url : OpamUrl.t) =
       Fiber.return @@ Ok ()
     | true ->
       let archive_driver =
-        Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url)
+        Archive_driver.choose_for_filename_default_to_tar (OpamUrl.base_url url)
       in
       let+ () =
         Archive_driver.extract
@@ -235,7 +234,7 @@ let fetch_local ~checksum ~target (url, url_loc) =
   | Error _ as e -> Fiber.return e
   | Ok () ->
     let archive_driver =
-      Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url)
+      Archive_driver.choose_for_filename_default_to_tar (OpamUrl.base_url url)
     in
     let+ () =
       Archive_driver.extract archive_driver ~archive:path ~target ~strip_top_level:true
@@ -378,6 +377,7 @@ let fetch ~unpack ~checksum ~target ~url:(url_loc, url) =
            let* rev_store = Rev_store.get in
            fetch_git rev_store ~target ~url:(url_loc, url)
          | `http -> fetch_curl ~unpack ~checksum ~target url
+         | `rsync when not (OpamUrl.is_local url) -> unsupported_backend url.transport
          | `rsync ->
            if not unpack
            then

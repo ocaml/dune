@@ -8,5 +8,5 @@ Name: need-mangling
 Description: An example library for testing dune ctypes
 Requires:
 Version: 1.00.00
-Libs: -L${prefix}/libneed-mangling -lneed-mangling
+Libs: -L${prefix}/libneed-mangling -Wl,-rpath,${prefix}/libneed-mangling -lneed-mangling
 Cflags: -I${prefix}/libneed-mangling

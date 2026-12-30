@@ -4,31 +4,36 @@ type quote =
   | Needs_quoting_with_length of int
   | No_quoting
 
+let no_quoting_chars =
+  Bytes.Ascii_set.of_predicate (function
+    | '\"' | '\\' -> false
+    | '!' .. '~' -> true
+    | _ -> false)
+;;
+
 let quote_length s =
-  let n = ref 0 in
   let len = String.length s in
-  let needs_quoting = ref false in
-  for i = 0 to len - 1 do
-    n
-    := !n
-       +
-       match String.unsafe_get s i with
-       | '\"' | '\\' | '\n' | '\t' | '\r' | '\b' ->
-         needs_quoting := true;
-         2
-       | ' ' ->
-         needs_quoting := true;
-         1
-       | '!' .. '~' -> 1
-       | _ ->
-         needs_quoting := true;
-         4
-  done;
-  if !needs_quoting
-  then Needs_quoting_with_length !n
+  let first =
+    Bytes.skip_while_ascii_set_unchecked
+      (Bytes.unsafe_of_string s)
+      ~pos:0
+      ~len
+      no_quoting_chars
+  in
+  if first = len
+  then No_quoting
   else (
-    assert (len = !n);
-    No_quoting)
+    let n = ref first in
+    for i = first to len - 1 do
+      n
+      := !n
+         +
+         match String.unsafe_get s i with
+         | '\"' | '\\' | '\n' | '\t' | '\r' | '\b' -> 2
+         | ' ' .. '~' -> 1
+         | _ -> 4
+    done;
+    Needs_quoting_with_length !n)
 ;;
 
 let escape_to s ~dst:s' ~ofs =

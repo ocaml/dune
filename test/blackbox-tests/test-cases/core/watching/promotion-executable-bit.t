@@ -12,7 +12,7 @@ the rule action.
   $ echo one > original
   $ echo one > promoted
   $ chmod 644 promoted
-  $ start_dune @idle
+  $ start_dune
   $ build result
   Success
   $ dune_cmd stat permissions promoted

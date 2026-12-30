@@ -43,37 +43,40 @@ let empty =
   }
 ;;
 
-let v_files (sd : Source_file_dir.t) =
-  Filename.Array.Set.filter sd.files ~f:(fun file ->
-    Filename.Extension.Or_empty.check (Filename.extension file) Filename.Extension.v)
+let is_v_file file =
+  Filename.Extension.Or_empty.check (Filename.extension file) Filename.Extension.v
 ;;
 
 let rocq_modules_of_files ~dirs =
   let build_mod_dir (sd : Source_file_dir.t) =
     let prefix = sd.path_to_root in
-    v_files sd
-    |> Filename.Array.Set.to_list_map ~f:(fun file ->
-      let name, _ = Filename.split_extension file in
-      let name = Rocq_module.Name.make (Filename.to_string name) in
-      Rocq_module.make
-        ~source:(Path.build @@ Path.Build.relative_fname sd.dir file)
-        ~prefix:(Filename.L.to_string prefix)
-        ~name)
+    Filename.Array.Set.to_list_filter_map sd.files ~f:(fun file ->
+      if is_v_file file
+      then (
+        let name, _ = Filename.split_extension file in
+        let name = Rocq_module.Name.make (Filename.to_string name) in
+        Some
+          (Rocq_module.make
+             ~source:(Path.build @@ Path.Build.relative_fname sd.dir file)
+             ~prefix:(Filename.L.to_string prefix)
+             ~name))
+      else None)
   in
   List.concat_map ~f:build_mod_dir (Nonempty_list.to_list dirs)
 ;;
 
 let expected_files_of_dirs ~dirs =
   let build_expected (sd : Source_file_dir.t) =
-    v_files sd
-    |> Filename.Array.Set.to_list_map ~f:(fun file ->
-      let name, _ = Filename.split_extension file in
-      let expected_name = Filename.add_extension name Filename.Extension.expected in
-      let source = Path.Build.relative_fname sd.dir file in
-      if Filename.Array.Set.mem sd.files expected_name
-      then Some (source, Path.Build.relative_fname sd.dir expected_name)
+    Filename.Array.Set.to_list_filter_map sd.files ~f:(fun file ->
+      if is_v_file file
+      then (
+        let name, _ = Filename.split_extension file in
+        let expected_name = Filename.add_extension name Filename.Extension.expected in
+        let source = Path.Build.relative_fname sd.dir file in
+        if Filename.Array.Set.mem sd.files expected_name
+        then Some (source, Path.Build.relative_fname sd.dir expected_name)
+        else None)
       else None)
-    |> List.filter_opt
   in
   List.concat_map ~f:build_expected (Nonempty_list.to_list dirs)
   |> Path.Build.Map.of_list_exn
@@ -190,8 +193,7 @@ let mlg_files ~sctx ~dir ~modules =
       else None
     in
     Source_tree.files_of (Path.Build.drop_build_context_exn dir)
-    >>| Path.Source.Set.to_list
-    >>| List.filter_map ~f:filter_mlg
+    >>| Path.Source.Set.to_list_filter_map ~f:filter_mlg
   in
   let parse ~loc:_ file = Path.Build.relative dir (file ^ ".mlg") in
   Ordered_set_lang.eval modules ~standard ~parse ~eq:Path.Build.equal

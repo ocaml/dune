@@ -6,8 +6,9 @@ let legacy_cache_dir = Dune_util.cache_root_dir
 let temp_dir = lazy (Lazy.force build_cache_dir / "temp")
 
 let cache_path ~dir ~hex =
-  let two_first_chars = sprintf "%c%c" hex.[0] hex.[1] in
-  dir / two_first_chars / hex
+  let shard = String.sub hex ~pos:0 ~len:2 |> Filename.of_string_unchecked in
+  let hex = Filename.of_string_unchecked hex in
+  Path.relative_fname (Path.relative_fname dir shard) hex
 ;;
 
 let list_entries ~storage =

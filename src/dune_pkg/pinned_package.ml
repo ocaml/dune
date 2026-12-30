@@ -29,9 +29,10 @@ let merge_pins name (pin1 : Local_package.pin) (pin2 : Local_package.pin) =
 ;;
 
 let collect (local_packages : Local_package.t Package_name.Map.t) =
-  Package_name.Map.values local_packages
-  |> List.concat_map ~f:(fun (local_package : Local_package.t) ->
-    Package_name.Map.to_list_map local_package.pins ~f:(fun name pin -> name, pin))
+  Package_name.Map.to_list_concat_map
+    local_packages
+    ~f:(fun _ (local_package : Local_package.t) ->
+      Package_name.Map.to_list local_package.pins)
   |> List.sort ~compare:(fun (_, (pin1 : Local_package.pin)) (_, pin2) ->
     Loc.compare pin1.loc pin2.loc)
   |> Package_name.Map.of_list_reducei ~f:merge_pins
@@ -84,9 +85,7 @@ let discover_layout loc name mount =
 
 let resolve_package { Local_package.loc; url = loc_url, url; name; version; origin = _ } =
   let package =
-    OpamPackage.create
-      (Package_name.to_opam_package_name name)
-      (Package_version.to_opam_package_version version)
+    OpamPackage.create name (Package_version.to_opam_package_version version)
   in
   let* mount = Mount.of_opam_url loc_url url in
   let* opam_file_path, files_dir = discover_layout loc name mount in

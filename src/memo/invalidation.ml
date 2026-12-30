@@ -139,9 +139,7 @@ let to_list t = to_list_x_xs t [] []
 let details_hum ?(max_elements = 1) t =
   assert (max_elements > 0);
   let details =
-    List.filter_map ~f:Leaf.to_string_hum (to_list t)
-    |> String.Set.of_list
-    |> String.Set.to_list
+    String.Set.of_list_filter_map ~f:Leaf.to_string_hum (to_list t) |> String.Set.to_list
   in
   (* CR-someday amokhov: Right now we just take first [max_elements] elements
      from the sorted list, but we could prioritise some reasons over others,
@@ -166,11 +164,10 @@ let details_hum ?(max_elements = 1) t =
 ;;
 
 let changed_paths t =
-  List.filter_map (to_list t) ~f:(fun ({ Leaf.reason; _ } : Leaf.t) ->
+  Path.Set.of_list_filter_map (to_list t) ~f:(fun ({ Leaf.reason; _ } : Leaf.t) ->
     match reason with
     | Path_changed path -> Some path
     | Unknown | Event_queue_overflow | Test | Variable_changed _ -> None)
-  |> Path.Set.of_list
   |> Path.Set.to_list
 ;;
 

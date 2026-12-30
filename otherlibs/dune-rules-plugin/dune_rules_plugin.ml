@@ -6,8 +6,32 @@ module Path = Protocol.Path
 module Sexp = struct
   include Protocol.Sexp
 
+  module Decoder = struct
+    include Protocol.Sexp.Decoder
+
+    let command cases =
+      let* parser = enum cases in
+      parser
+    ;;
+
+    let repeat1_list p =
+      let+ first = p
+      and+ rest = repeat p in
+      first :: rest
+    ;;
+
+    let filename =
+      let+ loc, s = located string in
+      match Path.Filename.of_string s with
+      | Some fn -> fn
+      | None -> Protocol.user_error ~loc (Printf.sprintf "Invalid filename %S" s)
+    ;;
+  end
+
   let list xs = List xs
   let quoted s = Quoted_string s
+  let string = atom_or_quoted_string
+  let form name args = List (atom name :: args)
 
   let var name =
     if String.equal name "" then invalid_arg "Sexp.var: empty variable name";
@@ -65,20 +89,21 @@ module Query = struct
     let ( and+ ) = both
   end
 
-  let directory =
-    Leaf
-      ( Protocol.Query.Directory
-      , function
-        | Protocol.Query.Response.Directory dir -> dir
-        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for directory" )
-  ;;
-
   let profile =
     Leaf
       ( Protocol.Query.Profile
       , function
         | Protocol.Query.Response.Profile profile -> profile
         | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for profile" )
+  ;;
+
+  let ocaml_config name =
+    Leaf
+      ( Protocol.Query.Ocaml_config name
+      , function
+        | Protocol.Query.Response.Ocaml_config value -> value
+        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for ocaml_config"
+      )
   ;;
 
   module Dir_contents = Protocol.Query.Dir_contents
@@ -148,6 +173,8 @@ module Query = struct
 end
 
 let error = Protocol.user_error
+let errorf ~loc fmt = Printf.ksprintf (error ~loc) fmt
+let where_from_env = Protocol.where_from_env
 
 module Make
     (Fiber : Rpc.Fiber)
@@ -160,6 +187,7 @@ struct
     type t =
       { id : Protocol.Invocation_id.t
       ; dir : Path.t
+      ; project_root : Path.t
       ; loc : Loc.t
       ; arguments : Sexp.Ast.t list
       ; client : Client.t
@@ -172,11 +200,15 @@ struct
 
     let loc { loc; _ } = loc
     let dir { dir; _ } = dir
+    let project_root { project_root; _ } = project_root
     let arguments { arguments; _ } = arguments
 
     let decode decoder { loc; arguments; _ } =
       Protocol.Request.decode decoder ~loc arguments
     ;;
+
+    let error { loc; _ } msg = error ~loc msg
+    let errorf { loc; _ } fmt = errorf ~loc fmt
 
     let query { id; client; query_request; _ } q =
       match Query.collect q with
@@ -223,10 +255,12 @@ struct
     in
     let initialize = Rpc.Initialize.Request.create ~id in
     let ready = Fiber.Ivar.create () in
-    let handle_request { Protocol.Request.id; dir; loc; arguments } =
+    let handle_request { Protocol.Request.id; dir; project_root; loc; arguments } =
       let open Fiber.O in
       let* client, query_request = Fiber.Ivar.read ready in
-      let req = { Request.id; dir; loc; arguments; client; query_request } in
+      let req =
+        { Request.id; dir; project_root; loc; arguments; client; query_request }
+      in
       let+ result = Fiber.collect_errors (fun () -> f req) in
       match result with
       | Ok sexps -> Ok sexps

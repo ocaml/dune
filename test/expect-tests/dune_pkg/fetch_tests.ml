@@ -2,6 +2,7 @@ open Import
 module Checksum = Dune_pkg.Checksum
 module Rev_store = Dune_pkg.Rev_store
 module Fetch = Dune_pkg.Fetch
+module OpamUrl = Dune_pkg.OpamUrl
 
 let plaintext_md = "tar-inputs/plaintext.md"
 let () = Dune_tests_common.init ()
@@ -11,12 +12,8 @@ let url ~port ~filename =
   Format.sprintf "http://%s:%d/%s" localhost port filename |> OpamUrl.of_string
 ;;
 
-let calculate_checksum ~filename = OpamHash.compute filename |> Checksum.of_opam_hash
-
-let wrong_checksum =
-  OpamHash.compute_from_string "random content" |> Checksum.of_opam_hash
-;;
-
+let calculate_checksum ~filename = Checksum.compute filename
+let wrong_checksum = Checksum.compute_from_string "random content"
 let archive = "tarball.tar.gz"
 
 let subdir destination =

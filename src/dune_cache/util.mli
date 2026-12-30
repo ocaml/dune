@@ -18,9 +18,13 @@ end
     function returns [Ok] instead of [Already_present]. *)
 val write_atomically : mode:Mode.t -> content:string -> Path.t -> Write_result.t
 
-(** Atomically add an existing file [src] (typically a temporary file in
+(** Atomically create a hard link from [src] to [dst], creating [dst]'s parent
+    directory if needed. Returns [Already_present] if [dst] already exists. *)
+val link_atomically : src:Path.t -> dst:Path.t -> Write_result.t
+
+(** Atomically add an existing temporary file [src] (typically in
     [Layout.temp_dir]) to the cache at [dst], creating [dst]'s parent directory
-    if needed.
+    if needed. Always consumes or unlinks [src] before returning.
 
     Uses [Fpath.rename_noreplace] when supported; otherwise falls back to
     hardlinking in [Hardlink] mode or checking [Fpath.exists] before renaming in

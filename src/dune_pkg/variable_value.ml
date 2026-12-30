@@ -8,7 +8,7 @@ open Import
    type.
 
    We also don't yet support setting variables to lists of strings which would
-   be needed for full compatibility with the [OpamTypes.variable_contents]
+   be needed for full compatibility with the [OpamFilter.variable_contents]
    type.
 *)
 type t = string
@@ -24,8 +24,8 @@ let repr = Repr.view Repr.string ~to_:to_string
 let to_dyn = Repr.to_dyn repr
 let decode = Decoder.string
 let encode = Encoder.string
-let to_opam_filter t = OpamTypes.FString t
-let to_opam_variable_contents t = OpamTypes.S t
+let to_opam_filter t = OpamFilter.FString t
+let to_opam_variable_contents t = OpamFilter.S t
 
 let sentinel_value_of_variable_name variable_name =
   let uppercase_replacing_dash_with_underscore =

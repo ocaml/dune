@@ -163,8 +163,7 @@ let%expect_test "file_line and file_lines return structured errors" =
   let print_lines label = function
     | Ok lines ->
       let formatted =
-        List.map lines ~f:(fun (n, s) -> Printf.sprintf "%s:%s" n s)
-        |> String.concat ~sep:"; "
+        String.concat_map lines ~sep:"; " ~f:(fun (n, s) -> Printf.sprintf "%s:%s" n s)
       in
       Printf.printf "%s: Ok [%s]\n" label formatted
     | Error `Not_found -> Printf.printf "%s: Not_found\n" label
@@ -687,6 +686,32 @@ let%expect_test "copy_file structured errors" =
     src is dir: Src_is_a_dir
     dst is dir: Dst_is_a_dir
     cyclic src: Src_error
+    |}]
+;;
+
+let%expect_test "copy_file_exn ~overwrite:false raises EEXIST" =
+  let run impl_name impl =
+    Exn.protect
+      ~finally:(fun () -> Io.set_copy_impl `Best)
+      ~f:(fun () ->
+        Io.set_copy_impl impl;
+        let dir = temp_dir () in
+        let src = Path.relative dir "src" in
+        let dst = Path.relative dir "dst" in
+        Io.write_file_exn src "hello";
+        Io.write_file_exn dst "existing";
+        match Io.copy_file_exn ~overwrite:false ~src ~dst () with
+        | () -> Printf.printf "%s: unexpected ok\n" impl_name
+        | exception Unix.Unix_error (Unix.EEXIST, _, _) ->
+          Printf.printf "%s: EEXIST\n" impl_name
+        | exception exn -> Printf.printf "%s: %s\n" impl_name (Printexc.to_string exn))
+  in
+  run "best" `Best;
+  run "portable" `Portable;
+  [%expect
+    {|
+    best: EEXIST
+    portable: EEXIST
     |}]
 ;;
 

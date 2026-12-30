@@ -6,8 +6,8 @@
  (libraries
   stdune
   dune_rpc
-  opam_format
-  opam_core
+  re
+  unix
   ocaml
   ;; temporarily here
   dune_engine

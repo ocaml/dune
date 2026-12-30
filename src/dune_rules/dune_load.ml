@@ -10,9 +10,7 @@ module Dune_file_db = struct
   ;;
 
   let per_context dune_files =
-    Per_context.create_by_name ~name:"dune-file-db" (fun ctx ->
-      Memo.lazy_ ~name:"dune-file-db" (fun () -> dune_files ctx >>| make)
-      |> Memo.Lazy.force)
+    Per_context.create_by_name ~name:"dune-file-db" (fun ctx -> dune_files ctx >>| make)
   ;;
 end
 
@@ -155,8 +153,7 @@ let load () =
       Memo.lazy_ ~name:"dune-files-eval" (fun () ->
         let (_ : Package.Name.t Path.Source.Map.t) =
           match
-            Package.Name.Map.values all_packages
-            |> List.filter_map ~f:(fun (pkg, _) ->
+            Package.Name.Map.to_list_filter_map all_packages ~f:(fun _ (pkg, _) ->
               match Package.exclusive_dir pkg with
               | None -> None
               | Some d -> Some (d, pkg))
@@ -178,10 +175,8 @@ let load () =
         Dune_file.eval dune_files mask)
     in
     Per_context.create_by_name ~name:"dune-files" (fun ctx ->
-      Memo.Lazy.create ~name:"dune-files-for-context" (fun () ->
-        let* f = Memo.Lazy.force without_ctx in
-        f ctx)
-      |> Memo.Lazy.force)
+      let* f = Memo.Lazy.force without_ctx in
+      f ctx)
     |> Staged.unstage
   in
   let dune_file_by_dir = Dune_file_db.per_context dune_files |> Staged.unstage in

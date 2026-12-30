@@ -57,9 +57,9 @@ let fetch_and_hash_archive_cached (url_loc, url) =
     Some
       (match
          Result.try_with (fun () ->
-           OpamHash.compute ~kind:`SHA256 (Path.to_string target))
+           Checksum.compute ~kind:`SHA256 (Path.to_string target))
        with
-       | Ok checksum -> Checksum.of_opam_hash checksum
+       | Ok checksum -> checksum
        | Error exn ->
          User_error.raise
            ~loc:url_loc
@@ -95,9 +95,8 @@ let compute_missing_checksum
            ; Pp.text "Dune will compute its own checksum for this source archive."
            ]);
     fetch_and_hash_archive_cached (url_loc, url)
-    >>| Option.map ~f:(fun checksum ->
+    >>| Option.value_map ~default:fetch ~f:(fun checksum ->
       { fetch with checksum = Some (Loc.none, checksum) })
-    >>| Option.value ~default:fetch
 ;;
 
 module Fields = struct
@@ -182,7 +181,7 @@ let to_dyn = Repr.to_dyn repr
 
 let kind t =
   let _, url = t.url in
-  if OpamUrl0.is_local url && url.backend = `rsync && Option.is_none t.subpath
+  if OpamUrl.is_local url && url.backend = `rsync && Option.is_none t.subpath
   then `Directory_or_archive (Path.External.of_string url.path)
   else `Fetch
 ;;

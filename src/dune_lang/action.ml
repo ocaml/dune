@@ -77,7 +77,7 @@ end
 
 module Env_update = struct
   module Op = struct
-    type t = OpamParserTypes.env_update_op =
+    type t =
       | Eq
       | PlusEq
       | EqPlus

@@ -110,3 +110,40 @@ let%expect_test "rename_noreplace" =
     missing parent: ENOENT
     |}]
 ;;
+
+let%expect_test "rename" =
+  let dir = Temp.create Dir ~prefix:"fpath" ~suffix:"rename" in
+  let src = Path.relative dir "src" in
+  let dst = Path.relative dir "dst" in
+  let show_result = function
+    | Ok () -> "Ok"
+    | Error `Not_found -> "Error Not_found"
+    | Error `Not_a_dir -> "Error Not_a_dir"
+    | Error `Cross_device -> "Error Cross_device"
+    | Error (`Other err) ->
+      Printf.sprintf "Error %s" (Unix_error.Detailed.to_string_hum err)
+  in
+  Io.write_file_exn src "hello";
+  printfn
+    "move: %s"
+    (Fpath.rename ~src:(Path.to_string src) ~dst:(Path.to_string dst) |> show_result);
+  printfn "src exists: %b" (Fpath.exists (Path.to_string src));
+  printfn "dst content: %s" (Io.read_file_exn dst);
+  let missing = Path.relative dir "missing" in
+  printfn
+    "missing src: %s"
+    (Fpath.rename ~src:(Path.to_string missing) ~dst:(Path.to_string dst) |> show_result);
+  if not Sys.win32
+  then (
+    let under_file = Path.relative dst "child" in
+    match Fpath.rename ~src:(Path.to_string under_file) ~dst:(Path.to_string src) with
+    | Error `Not_a_dir -> ()
+    | res -> printfn "unexpected: %s" (show_result res));
+  [%expect
+    {|
+    move: Ok
+    src exists: false
+    dst content: hello
+    missing src: Error Not_found
+    |}]
+;;

@@ -1,7 +1,3 @@
 (enabled_if
  (= %{profile} dev)
- (plugin.dune_rules
-  cram-c-library
-  (name need-mangling)
-  (source example.c)
-  (header example.h)))
+ (plugin.dune_rules cram-c-library need-mangling))

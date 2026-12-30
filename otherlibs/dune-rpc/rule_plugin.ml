@@ -19,6 +19,7 @@ module Path = struct
     let compare a b = Ordering.to_int (Stdune.Filename.compare a b)
     let remove_extension = Stdune.Filename.remove_extension
     let check_suffix t suffix = Stdune.Filename.check_suffix (to_string t) suffix
+    let drop_suffix t ~suffix = String.drop_suffix (to_string t) ~suffix
 
     let sexp =
       Conv.iso_result
@@ -214,6 +215,7 @@ module Request = struct
   type t =
     { id : Invocation_id.t
     ; dir : Path.t
+    ; project_root : Path.t
     ; loc : Loc.t
     ; arguments : Sexp.Ast.t list
     }
@@ -228,9 +230,14 @@ module Request = struct
   let sexp =
     let open Conv in
     record
-      (Record.make (fun id dir loc arguments -> { id; dir; loc; arguments })
+      (Record.make (fun id dir project_root loc arguments ->
+         { id; dir; project_root; loc; arguments })
        |> Record.field "id" (required Invocation_id.sexp) ~get:(fun { id; _ } -> id)
        |> Record.field "dir" (required Path.sexp) ~get:(fun { dir; _ } -> dir)
+       |> Record.field
+            "project_root"
+            (required Path.sexp)
+            ~get:(fun { project_root; _ } -> project_root)
        |> Record.field "loc" (required loc) ~get:(fun { loc; _ } -> loc)
        |> Record.field
             "arguments"
@@ -264,8 +271,8 @@ module Query = struct
   end
 
   type t =
-    | Directory
     | Profile
+    | Ocaml_config of string
     | File_exists of Path.t
     | Dir_exists of Path.t
     | File_contents of Path.t
@@ -273,23 +280,23 @@ module Query = struct
 
   let sexp =
     let open Conv in
-    let directory = constr "directory" unit (fun () -> Directory) in
     let profile = constr "profile" unit (fun () -> Profile) in
+    let ocaml_config = constr "ocaml-config" string (fun k -> Ocaml_config k) in
     let file_exists = constr "file-exists" Path.sexp (fun p -> File_exists p) in
     let dir_exists = constr "dir-exists" Path.sexp (fun p -> Dir_exists p) in
     let file_contents = constr "file-contents" Path.sexp (fun p -> File_contents p) in
     let read_dir = constr "read-dir" Path.sexp (fun p -> Read_dir p) in
     sum
-      [ econstr directory
-      ; econstr profile
+      [ econstr profile
+      ; econstr ocaml_config
       ; econstr file_exists
       ; econstr dir_exists
       ; econstr file_contents
       ; econstr read_dir
       ]
       (function
-        | Directory -> case () directory
         | Profile -> case () profile
+        | Ocaml_config k -> case k ocaml_config
         | File_exists p -> case p file_exists
         | Dir_exists p -> case p dir_exists
         | File_contents p -> case p file_contents
@@ -298,8 +305,8 @@ module Query = struct
 
   module Response = struct
     type t =
-      | Directory of Path.t
       | Profile of string
+      | Ocaml_config of string option
       | File_exists of bool
       | Dir_exists of bool
       | File_contents of string option
@@ -307,8 +314,10 @@ module Query = struct
 
     let sexp =
       let open Conv in
-      let directory = constr "directory" Path.sexp (fun s -> Directory s) in
       let profile = constr "profile" string (fun s -> Profile s) in
+      let ocaml_config =
+        constr "ocaml-config" (option string) (fun s -> Ocaml_config s)
+      in
       let file_exists = constr "file-exists" bool (fun b -> File_exists b) in
       let dir_exists = constr "dir-exists" bool (fun b -> Dir_exists b) in
       let file_contents =
@@ -316,16 +325,16 @@ module Query = struct
       in
       let read_dir = constr "read-dir" (option Dir_contents.sexp) (fun d -> Read_dir d) in
       sum
-        [ econstr directory
-        ; econstr profile
+        [ econstr profile
+        ; econstr ocaml_config
         ; econstr file_exists
         ; econstr dir_exists
         ; econstr file_contents
         ; econstr read_dir
         ]
         (function
-          | Directory s -> case s directory
           | Profile s -> case s profile
+          | Ocaml_config s -> case s ocaml_config
           | File_exists b -> case b file_exists
           | Dir_exists b -> case b dir_exists
           | File_contents s -> case s file_contents
@@ -371,6 +380,18 @@ let response =
 ;;
 
 let instance_id_env_var = "DUNE_RULES_PLUGIN_ID"
+
+let where_from_env () =
+  match Where.of_env Env.initial with
+  | Ok where -> where
+  | Error `Missing ->
+    invalid_arg
+      (Printf.sprintf
+         "%s is not set; this program must be started by Dune"
+         (Env.Var.to_string Where.env_var))
+  | Error (`Exn exn) -> raise exn
+;;
+
 let user_error ~loc msg = Stdune.User_error.raise ~loc [ Stdune.Pp.text msg ]
 
 let user_error_of_exn = function
@@ -382,7 +403,7 @@ let user_message_to_string = Stdune.User_message.to_string
 
 let load_rules =
   let generation =
-    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:5
+    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:6
   in
   Types.Decl.Request.make
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/load-rules")
@@ -394,7 +415,7 @@ let query =
     Types.Decl.Request.make_current_gen
       ~req:Query.Request.sexp
       ~resp:(Conv.list Query.Response.sexp)
-      ~version:2
+      ~version:4
   in
   Types.Decl.Request.make
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/query")

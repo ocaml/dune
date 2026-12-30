@@ -1,0 +1,1554 @@
+open Stdune
+open OpamParserTypes
+module Lexer = Opam_file_lexer
+module OpamUrl = Dune_lang.Url
+module Kind = Lexer.Kind
+
+exception Parse_error of Loc.t * string
+exception Field_error of int * int * string
+
+let parse_error (t : Lexer.t) msg =
+  raise (Parse_error (Lexer.pos_of_offsets t t.start_pos t.stop_pos, msg))
+;;
+
+let[@inline] field_error (t : Lexer.t) msg =
+  raise (Field_error (t.start_pos, t.stop_pos, msg))
+;;
+
+let[@inline] span_pos (t : Lexer.t) (a : Loc.t) (b : Loc.t) : Loc.t =
+  if t.null_pos then Loc.none else Loc.span a b
+;;
+
+let[@inline] start_pos_of_curr (t : Lexer.t) =
+  if t.null_pos then Lexing.dummy_pos else Lexer.lexing_pos_of_offset t t.start_pos
+;;
+
+let[@inline] pos_to_curr (t : Lexer.t) start : Loc.t =
+  if t.null_pos
+  then Loc.none
+  else Loc.create ~start ~stop:(Lexer.lexing_pos_of_offset t t.stop_pos)
+;;
+
+let[@inline] is_ident (k : Kind.t) =
+  match k with
+  | Ident | Ident_scoped -> true
+  | _ -> false
+;;
+
+let[@inline] is_string (k : Kind.t) =
+  match k with
+  | String | String_triple | String_slow -> true
+  | _ -> false
+;;
+
+let[@inline] is_relop (k : Kind.t) =
+  match k with
+  | Relop_eq | Relop_neq | Relop_geq | Relop_gt | Relop_leq | Relop_lt -> true
+  | _ -> false
+;;
+
+let[@inline] is_envop (k : Kind.t) =
+  match k with
+  | Envop_pluseq | Envop_eqplus | Envop_eqpluseq | Envop_coloneq | Envop_eqcolon -> true
+  | _ -> false
+;;
+
+let[@inline] is_value_cont (k : Kind.t) =
+  match k with
+  | Lbrace | And | Or -> true
+  | _ -> false
+;;
+
+let[@inline] is_atom_value_cont (k : Kind.t) = is_value_cont k || is_relop k || is_envop k
+
+let[@inline] relop_of_kind (k : Kind.t) : relop =
+  match k with
+  | Relop_eq -> Dune_lang.Relop.Eq
+  | Relop_neq -> Neq
+  | Relop_geq -> Gte
+  | Relop_gt -> Gt
+  | Relop_leq -> Lte
+  | Relop_lt -> Lt
+  | _ -> Code_error.raise "Opam_file_parser.relop_of_kind" []
+;;
+
+let[@inline] envop_of_kind (k : Kind.t) : env_update_op =
+  match k with
+  | Envop_pluseq -> PlusEq
+  | Envop_eqplus -> EqPlus
+  | Envop_eqpluseq -> EqPlusEq
+  | Envop_coloneq -> ColonEq
+  | Envop_eqcolon -> EqColon
+  | _ -> Code_error.raise "Opam_file_parser.envop_of_kind" []
+;;
+
+(* ========================================================================= *)
+(* Layer 1: Syntax AST parser (OpamParserTypes)                              *)
+(* ========================================================================= *)
+
+let[@inline] parse_atom_ast (t : Lexer.t) : value =
+  let pos = Lexer.current_pos t in
+  match t.kind with
+  | Ident | Ident_scoped ->
+    let s = Lexer.lexeme t in
+    Lexer.next t;
+    { pos; pelem = Ident s }
+  | String | String_triple | String_slow ->
+    let s = Lexer.str_val t in
+    Lexer.next t;
+    { pos; pelem = String s }
+  | Int ->
+    let n = t.int_val in
+    Lexer.next t;
+    { pos; pelem = Int n }
+  | Bool_true ->
+    Lexer.next t;
+    { pos; pelem = Bool true }
+  | Bool_false ->
+    Lexer.next t;
+    { pos; pelem = Bool false }
+  | _ -> parse_error t "Parse error"
+;;
+
+let rec parse_value_ast (t : Lexer.t) : value = parse_or_tail t (parse_and_ast t)
+and parse_and_ast (t : Lexer.t) : value = parse_and_tail t (parse_pfx_ast t)
+
+and parse_or_tail (t : Lexer.t) (left : value) : value =
+  let acc = ref left in
+  while t.kind == Or do
+    Lexer.next t;
+    let right = parse_and_ast t in
+    acc := { pos = span_pos t !acc.pos right.pos; pelem = Logop (`Or, !acc, right) }
+  done;
+  !acc
+
+and parse_and_tail (t : Lexer.t) (left : value) : value =
+  let acc = ref left in
+  while t.kind == And do
+    Lexer.next t;
+    let right = parse_pfx_ast t in
+    acc := { pos = span_pos t !acc.pos right.pos; pelem = Logop (`And, !acc, right) }
+  done;
+  !acc
+
+and parse_pfx_ast (t : Lexer.t) : value =
+  match t.kind with
+  | Ident
+  | Ident_scoped
+  | String
+  | String_triple
+  | String_slow
+  | Int
+  | Bool_true
+  | Bool_false -> parse_opt_tail t (parse_atom_rhs_ast t (parse_atom_ast t))
+  | Relop_eq | Relop_neq | Relop_geq | Relop_gt | Relop_leq | Relop_lt ->
+    let op_kind = relop_of_kind t.kind in
+    let op_pos = Lexer.current_pos t in
+    Lexer.next t;
+    let a = parse_atom_ast t in
+    parse_opt_tail t { pos = span_pos t op_pos a.pos; pelem = Prefix_relop (op_kind, a) }
+  | (Lpar | Lbracket) as k ->
+    let stop_kind : Kind.t = if k == Lpar then Rpar else Rbracket in
+    let start = start_pos_of_curr t in
+    Lexer.next t;
+    let vs = parse_values_ast t stop_kind in
+    let p = pos_to_curr t start in
+    Lexer.next t;
+    let pelem = if k == Lpar then Group vs else List vs in
+    parse_opt_tail t { pos = p; pelem }
+  | (Pfxop_not | Pfxop_defined) as k ->
+    let op = if k == Pfxop_not then `Not else `Defined in
+    let op_pos = Lexer.current_pos t in
+    Lexer.next t;
+    let v = parse_pfx_ast t in
+    { pos = span_pos t op_pos v.pos; pelem = Pfxop (op, v) }
+  | _ -> parse_error t "Parse error"
+
+and parse_opt_tail (t : Lexer.t) (v : value) : value =
+  let acc = ref v in
+  while t.kind == Lbrace do
+    let start = start_pos_of_curr t in
+    Lexer.next t;
+    let vs = parse_values_ast t Kind.Rbrace in
+    let opts_pos = pos_to_curr t start in
+    Lexer.next t;
+    acc := { pos = span_pos t !acc.pos opts_pos; pelem = Option (!acc, vs) }
+  done;
+  !acc
+
+and parse_atom_rhs_ast (t : Lexer.t) (a : value) : value =
+  match t.kind with
+  | Relop_eq | Relop_neq | Relop_geq | Relop_gt | Relop_leq | Relop_lt ->
+    let op_kind = relop_of_kind t.kind in
+    Lexer.next t;
+    let b = parse_atom_ast t in
+    { pos = span_pos t a.pos b.pos; pelem = Relop (op_kind, a, b) }
+  | Envop_pluseq | Envop_eqplus | Envop_eqpluseq | Envop_coloneq | Envop_eqcolon ->
+    let op_kind = envop_of_kind t.kind in
+    Lexer.next t;
+    let b = parse_atom_ast t in
+    { pos = span_pos t a.pos b.pos; pelem = Env_binding (a, op_kind, b) }
+  | _ -> a
+
+and[@tail_mod_cons] parse_values_ast (t : Lexer.t) (stop_kind : Kind.t) : value list =
+  if t.kind == stop_kind
+  then []
+  else (
+    let v = parse_value_ast t in
+    v :: parse_values_ast t stop_kind)
+;;
+
+let rec parse_section_after_kind (t : Lexer.t) k k_pos section_name : opamfile_item =
+  let start = start_pos_of_curr t in
+  Lexer.next t;
+  let items = parse_items_ast t Kind.Rbrace in
+  let items_pos = pos_to_curr t start in
+  Lexer.next t;
+  { pos = span_pos t k_pos items_pos
+  ; pelem = Section { section_kind = k; section_name; section_items = items }
+  }
+
+and parse_item_after_ident (t : Lexer.t) k k_pos : opamfile_item =
+  match t.kind with
+  | Colon ->
+    Lexer.next t;
+    let v = parse_value_ast t in
+    { pos = span_pos t k_pos v.pos; pelem = Variable (k, v) }
+  | Lbrace -> parse_section_after_kind t k k_pos None
+  | String | String_triple | String_slow ->
+    let name = Lexer.str_val t in
+    Lexer.next t;
+    if t.kind <> Lbrace then parse_error t "Parse error";
+    parse_section_after_kind t k k_pos (Some name)
+  | _ -> parse_error t "Parse error"
+
+and parse_item_ast (t : Lexer.t) : opamfile_item =
+  if not (is_ident t.kind) then parse_error t "Parse error";
+  let k_pos = Lexer.current_pos t in
+  let k = Lexer.lexeme t in
+  Lexer.next t;
+  parse_item_after_ident t k k_pos
+
+and[@tail_mod_cons] parse_items_ast (t : Lexer.t) (stop_kind : Kind.t)
+  : opamfile_item list
+  =
+  if t.kind == stop_kind
+  then []
+  else (
+    let item = parse_item_ast t in
+    item :: parse_items_ast t stop_kind)
+;;
+
+let parse_ast_from_lexer (t : Lexer.t) : opamfile =
+  Lexer.next t;
+  { file_contents = parse_items_ast t Eof; file_name = t.filename }
+;;
+
+let parse ~filename contents : opamfile =
+  let t = Lexer.create ~filename contents in
+  try parse_ast_from_lexer t with
+  | Lexer.Error msg -> parse_error t msg
+;;
+
+let parse_value ~filename contents : value =
+  let t = Lexer.create ~filename contents in
+  try
+    Lexer.next t;
+    let v = parse_value_ast t in
+    if t.kind <> Eof then parse_error t "Parse error";
+    v
+  with
+  | Lexer.Error msg -> parse_error t msg
+;;
+
+(* ========================================================================= *)
+(* Layer 2: Direct OpamFile.OPAM.t stream parser                             *)
+(* ========================================================================= *)
+
+let parse_value_null_pos (t : Lexer.t) =
+  t.null_pos <- true;
+  match parse_value_ast t with
+  | v ->
+    t.null_pos <- false;
+    v
+  | exception e ->
+    t.null_pos <- false;
+    raise e
+;;
+
+let skip_value (t : Lexer.t) = ignore (parse_value_null_pos t)
+
+let skip_items (t : Lexer.t) (stop_kind : Kind.t) =
+  t.null_pos <- true;
+  match parse_items_ast t stop_kind with
+  | _ -> t.null_pos <- false
+  | exception e ->
+    t.null_pos <- false;
+    raise e
+;;
+
+let lower_hex_set =
+  Bytes.Ascii_set.of_predicate (function
+    | '0' .. '9' | 'a' .. 'f' -> true
+    | _ -> false)
+;;
+
+let pkg_name_set =
+  Bytes.Ascii_set.of_predicate (function
+    | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '-' | '+' -> true
+    | _ -> false)
+;;
+
+let ver_char_set =
+  Bytes.Ascii_set.of_predicate (function
+    | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '-' | '_' | '+' | '.' | '~' -> true
+    | _ -> false)
+;;
+
+let[@inline] filter_of_ident_slice (t : Lexer.t) : OpamFilter.t =
+  let s = Lexer.lexeme t in
+  if t.kind == Ident
+  then OpamFilter.FIdent ([], Dune_lang.Package_variable_name.of_string s, None)
+  else (
+    try OpamFilter.FIdent (OpamFilter.filter_ident_of_string s) with
+    | Failure msg -> field_error t msg)
+;;
+
+(* Fast URL parser avoiding Re regexes and intermediate string allocation *)
+let[@inline] bytes_starts_with (buf : bytes) off len (prefix : string) =
+  let plen = String.length prefix in
+  len >= plen && Bytes.equal_string_unchecked buf ~pos:off ~len:plen prefix
+;;
+
+let[@inline] mk_url_slice ~transport ~backend (buf : bytes) off len prefix_len : OpamUrl.t
+  =
+  let p_off = off + prefix_len in
+  let p_len = len - prefix_len in
+  let hi = Bytes.index_in_range_unchecked buf ~pos:p_off ~len:p_len '#' in
+  let path =
+    Bytes.sub_string_unchecked buf ~pos:p_off ~len:(if hi < 0 then p_len else hi - p_off)
+  in
+  let hash =
+    if hi < 0 || hi + 1 >= off + len
+    then None
+    else Some (Bytes.sub_string_unchecked buf ~pos:(hi + 1) ~len:(off + len - hi - 1))
+  in
+  { OpamUrl.transport; path; hash; backend }
+;;
+
+let[@inline never] parse_url_slow (t : Lexer.t) (buf : bytes) off len : OpamUrl.t =
+  let s = Bytes.sub_string_unchecked buf ~pos:off ~len in
+  try OpamUrl.parse ~handle_suffix:false s with
+  | Failure msg | Invalid_argument msg | OpamUrl.Parse_error msg -> field_error t msg
+;;
+
+let parse_url_slice (t : Lexer.t) (buf : bytes) off len : OpamUrl.t =
+  let c0 = if len >= 7 then Bytes.unsafe_get buf off else '\000' in
+  if c0 = 'h'
+  then
+    if bytes_starts_with buf off len "https://"
+    then mk_url_slice ~transport:"https" ~backend:`http buf off len 8
+    else if bytes_starts_with buf off len "http://"
+    then mk_url_slice ~transport:"http" ~backend:`http buf off len 7
+    else parse_url_slow t buf off len
+  else if c0 = 'g' && len >= 10
+  then
+    if bytes_starts_with buf off len "git+https://"
+    then mk_url_slice ~transport:"https" ~backend:`git buf off len 12
+    else if bytes_starts_with buf off len "git+http://"
+    then mk_url_slice ~transport:"http" ~backend:`git buf off len 11
+    else if bytes_starts_with buf off len "git+ssh://"
+    then mk_url_slice ~transport:"ssh" ~backend:`git buf off len 10
+    else if bytes_starts_with buf off len "git+file://"
+    then mk_url_slice ~transport:"file" ~backend:`git buf off len 11
+    else parse_url_slow t buf off len
+  else parse_url_slow t buf off len
+;;
+
+let parse_url_tok (t : Lexer.t) : OpamUrl.t =
+  let u =
+    match t.kind with
+    | String ->
+      parse_url_slice t t.raw_buf (t.start_pos + 1) (t.stop_pos - t.start_pos - 2)
+    | String_triple | String_slow ->
+      let s = Lexer.str_val t in
+      parse_url_slice t (Bytes.unsafe_of_string s) 0 (String.length s)
+    | _ -> field_error t "expected string"
+  in
+  Lexer.next t;
+  if is_atom_value_cont t.kind then field_error t "expected string";
+  u
+;;
+
+let[@inline never] parse_hash_fallback (t : Lexer.t) (buf : bytes) off len =
+  match Checksum.of_string_opt (Bytes.sub_string_unchecked buf ~pos:off ~len) with
+  | Some h -> h
+  | None -> field_error t "invalid checksum"
+;;
+
+let parse_hash_slice (t : Lexer.t) (buf : bytes) off len =
+  match
+    if len = 71 && bytes_starts_with buf off 71 "sha256="
+    then Some (`SHA256, 7)
+    else if len = 135 && bytes_starts_with buf off 135 "sha512="
+    then Some (`SHA512, 7)
+    else if len = 36 && bytes_starts_with buf off 36 "md5="
+    then Some (`MD5, 4)
+    else if len = 32
+    then Some (`MD5, 0)
+    else None
+  with
+  | None -> parse_hash_fallback t buf off len
+  | Some (kind, plen) ->
+    let s =
+      Bytes.sub_string_if_ascii_set_unchecked
+        buf
+        ~pos:(off + plen)
+        ~len:(len - plen)
+        lower_hex_set
+    in
+    if String.length s <> 0
+    then Checksum.unsafe_of_lowercase_hex kind s
+    else parse_hash_fallback t buf off len
+;;
+
+let parse_hash_tok (t : Lexer.t) =
+  let h =
+    match t.kind with
+    | String ->
+      parse_hash_slice t t.raw_buf (t.start_pos + 1) (t.stop_pos - t.start_pos - 2)
+    | String_triple | String_slow ->
+      let s = Lexer.str_val t in
+      parse_hash_slice t (Bytes.unsafe_of_string s) 0 (String.length s)
+    | _ -> field_error t "expected string"
+  in
+  Lexer.next t;
+  if is_atom_value_cont t.kind then field_error t "expected string";
+  h
+;;
+
+let[@inline never] validate_ext_version_slow (t : Lexer.t) s =
+  if String.is_empty s then field_error t "Package version can't be empty";
+  (try
+     let expanded =
+       if String.contains s '%'
+       then OpamFilter.expand_string (fun _ -> Some (OpamFilter.S "-")) s
+       else s
+     in
+     ignore (OpamPackage.Version.of_string expanded)
+   with
+   | Failure msg -> field_error t (Printf.sprintf "Invalid version string %S: %s" s msg));
+  OpamFilter.FString s
+;;
+
+let[@inline] expect_string (t : Lexer.t) =
+  if not (is_string t.kind) then field_error t "expected string";
+  let s = Lexer.str_val t in
+  Lexer.next t;
+  if is_atom_value_cont t.kind then field_error t "expected string";
+  s
+;;
+
+let[@inline] expect_stripped_string (t : Lexer.t) =
+  let s =
+    match t.kind with
+    | String ->
+      Bytes.trim_sub_string_unchecked
+        t.raw_buf
+        ~pos:(t.start_pos + 1)
+        ~len:(t.stop_pos - t.start_pos - 2)
+    | String_triple ->
+      Bytes.trim_sub_string_unchecked
+        t.raw_buf
+        ~pos:(t.start_pos + 3)
+        ~len:(t.stop_pos - t.start_pos - 6)
+    | String_slow ->
+      let s = t.str in
+      let len = String.length s in
+      if len = 0 || (s.[0] > ' ' && s.[len - 1] > ' ')
+      then s
+      else Bytes.trim_sub_string_unchecked (Bytes.unsafe_of_string s) ~pos:0 ~len
+    | _ -> field_error t "expected string"
+  in
+  Lexer.next t;
+  if is_atom_value_cont t.kind then field_error t "expected string";
+  s
+;;
+
+let[@inline never] parse_pkg_name_slow (t : Lexer.t) s =
+  try OpamPackage.name_of_opam_string s with
+  | Failure msg -> field_error t msg
+;;
+
+let[@inline] parse_pkg_name_current (t : Lexer.t) =
+  match t.kind with
+  | String ->
+    let buf = t.raw_buf in
+    let off = t.start_pos + 1 in
+    let len = t.stop_pos - t.start_pos - 2 in
+    if
+      len > 0
+      &&
+      let c0 = Bytes.unsafe_get buf off in
+      (c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z')
+    then (
+      let s = Bytes.sub_string_if_ascii_set_unchecked buf ~pos:off ~len pkg_name_set in
+      if String.length s <> 0
+      then Dune_lang.Package_name.of_string s
+      else parse_pkg_name_slow t (Bytes.sub_string_unchecked buf ~pos:off ~len))
+    else
+      parse_pkg_name_slow
+        t
+        (if len = 0 then "" else Bytes.sub_string_unchecked buf ~pos:off ~len)
+  | String_triple | String_slow -> parse_pkg_name_slow t (Lexer.str_val t)
+  | _ -> field_error t "expected string"
+;;
+
+(* Filter parsing directly from token stream *)
+let filter_of_atom (t : Lexer.t) : OpamFilter.t =
+  match t.kind with
+  | Bool_true ->
+    Lexer.next t;
+    FBool true
+  | Bool_false ->
+    Lexer.next t;
+    FBool false
+  | String | String_triple | String_slow ->
+    let f = OpamFilter.FString (Lexer.str_val t) in
+    Lexer.next t;
+    f
+  | Int ->
+    let n = t.int_val in
+    Lexer.next t;
+    FString (Int.to_string n)
+  | Ident | Ident_scoped ->
+    let f = filter_of_ident_slice t in
+    Lexer.next t;
+    f
+  | _ -> field_error t "expected filter-expression"
+;;
+
+let[@inline] parse_filter_atom_or_relop (t : Lexer.t) msg : OpamFilter.t =
+  let a = filter_of_atom t in
+  if is_relop t.kind
+  then (
+    let op = relop_of_kind t.kind in
+    Lexer.next t;
+    FOp (a, op, filter_of_atom t))
+  else if is_envop t.kind
+  then field_error t msg
+  else a
+;;
+
+let rec parse_filter_expr (t : Lexer.t) : OpamFilter.t =
+  let acc = ref (parse_filter_and t) in
+  while t.kind == Or do
+    Lexer.next t;
+    acc := OpamFilter.FOr (!acc, parse_filter_and t)
+  done;
+  !acc
+
+and parse_filter_and (t : Lexer.t) : OpamFilter.t =
+  let acc = ref (parse_filter_pfx t) in
+  while t.kind == And do
+    Lexer.next t;
+    acc := OpamFilter.FAnd (!acc, parse_filter_pfx t)
+  done;
+  !acc
+
+and parse_filter_pfx (t : Lexer.t) : OpamFilter.t =
+  match t.kind with
+  | Pfxop_not ->
+    Lexer.next t;
+    FNot (parse_filter_pfx t)
+  | Pfxop_defined ->
+    Lexer.next t;
+    FDefined (parse_filter_pfx t)
+  | _ ->
+    let f =
+      match t.kind with
+      | Ident
+      | Ident_scoped
+      | String
+      | String_triple
+      | String_slow
+      | Int
+      | Bool_true
+      | Bool_false -> parse_filter_atom_or_relop t "expected filter-expression"
+      | Lpar ->
+        Lexer.next t;
+        let f = parse_single_filter t Kind.Rpar in
+        Lexer.next t;
+        f
+      | _ -> field_error t "expected filter-expression"
+    in
+    if t.kind == Lbrace then field_error t "expected filter-expression";
+    f
+
+and parse_single_filter (t : Lexer.t) (stop_kind : Kind.t) : OpamFilter.t =
+  let f = parse_filter_expr t in
+  if t.kind <> stop_kind then field_error t "expected a single filter expression";
+  f
+;;
+
+let parse_opt_filter_brace (t : Lexer.t) : OpamFilter.t option =
+  let res =
+    if t.kind == Lbrace
+    then (
+      Lexer.next t;
+      let f = if t.kind == Rbrace then None else Some (parse_single_filter t Rbrace) in
+      Lexer.next t;
+      f)
+    else None
+  in
+  if is_value_cont t.kind then field_error t "unexpected continuation";
+  res
+;;
+
+(* Filtered constraints for depends/depopts/conflicts *)
+let negate_filtered_constraint = function
+  | OpamFilter.Constraint (op, v) -> OpamFilter.Constraint (Dune_lang.Relop.neg op, v)
+  | Filter f -> Filter (FNot f)
+;;
+
+let[@inline] parse_version_expr_current (t : Lexer.t) : OpamFilter.t =
+  match t.kind with
+  | String ->
+    let off = t.start_pos + 1 in
+    let len = t.stop_pos - t.start_pos - 2 in
+    let s =
+      Bytes.sub_string_if_ascii_set_unchecked t.raw_buf ~pos:off ~len ver_char_set
+    in
+    if String.length s <> 0
+    then OpamFilter.FString s
+    else
+      validate_ext_version_slow
+        t
+        (if len = 0 then "" else Bytes.sub_string_unchecked t.raw_buf ~pos:off ~len)
+  | String_triple | String_slow -> validate_ext_version_slow t (Lexer.str_val t)
+  | Ident | Ident_scoped -> filter_of_ident_slice t
+  | _ -> field_error t "expected version-expr"
+;;
+
+let rec parse_filtered_constraints (t : Lexer.t) (stop_kind : Kind.t) =
+  if t.kind == stop_kind
+  then OpamFormula.Empty
+  else (
+    let acc = ref (parse_fc_or t) in
+    while t.kind != stop_kind do
+      acc := OpamFormula.And (!acc, parse_fc_or t)
+    done;
+    !acc)
+
+and parse_fc_or (t : Lexer.t) =
+  let acc = ref (parse_fc_and t) in
+  while t.kind == Or do
+    Lexer.next t;
+    acc := OpamFormula.Or (!acc, parse_fc_and t)
+  done;
+  !acc
+
+and parse_fc_and (t : Lexer.t) =
+  let acc = ref (parse_fc_pfx t) in
+  while t.kind == And do
+    Lexer.next t;
+    acc := OpamFormula.And (!acc, parse_fc_pfx t)
+  done;
+  !acc
+
+and parse_fc_pfx (t : Lexer.t) : OpamFilter.condition =
+  match t.kind with
+  | Pfxop_not ->
+    Lexer.next t;
+    OpamFormula.neg negate_filtered_constraint (parse_fc_pfx t)
+  | Pfxop_defined ->
+    Lexer.next t;
+    Atom (Filter (FDefined (parse_filter_pfx t)))
+  | _ ->
+    let c : OpamFilter.condition =
+      match t.kind with
+      | Relop_eq | Relop_neq | Relop_geq | Relop_gt | Relop_leq | Relop_lt ->
+        let op = relop_of_kind t.kind in
+        Lexer.next t;
+        let v = parse_version_expr_current t in
+        Lexer.next t;
+        Atom (Constraint (op, v))
+      | Lpar ->
+        Lexer.next t;
+        let inner = parse_filtered_constraints t Rpar in
+        Lexer.next t;
+        Block inner
+      | Ident
+      | Ident_scoped
+      | String
+      | String_triple
+      | String_slow
+      | Int
+      | Bool_true
+      | Bool_false ->
+        Atom (Filter (parse_filter_atom_or_relop t "expected filtered-constraint"))
+      | _ -> field_error t "expected filtered-constraint"
+    in
+    if t.kind == Lbrace then field_error t "unexpected option in constraint";
+    c
+;;
+
+(* Package formula parsing directly into OpamFilter.filtered_formula *)
+let rec parse_pkg_formula_items ~conj (t : Lexer.t) (stop_kind : Kind.t) =
+  if t.kind == stop_kind
+  then OpamFormula.Empty
+  else (
+    let acc = ref (parse_pkg_or ~conj t) in
+    while t.kind != stop_kind do
+      let item = parse_pkg_or ~conj t in
+      acc := if conj then OpamFormula.And (!acc, item) else OpamFormula.Or (!acc, item)
+    done;
+    !acc)
+
+and parse_pkg_or ~conj (t : Lexer.t) =
+  let acc = ref (parse_pkg_and ~conj t) in
+  while t.kind == Or do
+    Lexer.next t;
+    acc := OpamFormula.Or (!acc, parse_pkg_and ~conj t)
+  done;
+  !acc
+
+and parse_pkg_and ~conj (t : Lexer.t) =
+  let acc = ref (parse_pkg_primary ~conj t) in
+  while t.kind == And do
+    Lexer.next t;
+    acc := OpamFormula.And (!acc, parse_pkg_primary ~conj t)
+  done;
+  !acc
+
+and parse_pkg_primary ~conj (t : Lexer.t) : OpamFilter.filtered_formula =
+  match t.kind with
+  | String | String_triple | String_slow ->
+    let name = parse_pkg_name_current t in
+    Lexer.next t;
+    let cond =
+      if t.kind == Lbrace
+      then (
+        Lexer.next t;
+        let c = parse_filtered_constraints t Rbrace in
+        Lexer.next t;
+        if t.kind == Lbrace then field_error t "unexpected option in pkg-formula";
+        c)
+      else if is_relop t.kind || is_envop t.kind
+      then field_error t "expected pkg-name"
+      else OpamFormula.Empty
+    in
+    OpamFormula.Atom (name, cond)
+  | Lpar ->
+    Lexer.next t;
+    let inner = parse_pkg_formula_items ~conj t Rpar in
+    Lexer.next t;
+    if t.kind == Lbrace then field_error t "unexpected option on group in pkg-formula";
+    OpamFormula.Block inner
+  | _ -> field_error t "expected pkg-formula"
+;;
+
+let parse_pkg_formula ~conj (t : Lexer.t) =
+  let f =
+    if t.kind == Lbracket
+    then (
+      Lexer.next t;
+      let f = parse_pkg_formula_items ~conj t Rbracket in
+      Lexer.next t;
+      f)
+    else parse_pkg_or ~conj t
+  in
+  if is_value_cont t.kind then field_error t "unexpected continuation";
+  f
+;;
+
+(* Depth-1 list helper *)
+let[@tail_mod_cons] rec parse_list_loop (t : Lexer.t) parse_elem =
+  if t.kind == Rbracket
+  then []
+  else (
+    let x = parse_elem t in
+    x :: parse_list_loop t parse_elem)
+;;
+
+let[@inline] parse_list_depth1 (t : Lexer.t) parse_elem =
+  if t.kind == Lbracket
+  then (
+    Lexer.next t;
+    let res = parse_list_loop t parse_elem in
+    Lexer.next t;
+    if is_value_cont t.kind then field_error t "unexpected continuation";
+    res)
+  else [ parse_elem t ]
+;;
+
+(* Command parsing *)
+let parse_arg (t : Lexer.t) : OpamFile.arg =
+  let simple : OpamFile.simple_arg =
+    match t.kind with
+    | String | String_triple | String_slow -> OpamFile.CString (Lexer.str_val t)
+    | Ident | Ident_scoped -> OpamFile.CIdent (Lexer.lexeme t)
+    | _ -> field_error t "expected ident-or-string"
+  in
+  Lexer.next t;
+  if is_relop t.kind || is_envop t.kind then field_error t "expected ident-or-string";
+  simple, parse_opt_filter_brace t
+;;
+
+let parse_command_list_inner (t : Lexer.t) : OpamFile.command =
+  let args = parse_list_loop t parse_arg in
+  Lexer.next t;
+  args, parse_opt_filter_brace t
+;;
+
+let parse_command_elem (t : Lexer.t) =
+  if t.kind <> Lbracket then field_error t "expected command";
+  Lexer.next t;
+  parse_command_list_inner t
+;;
+
+let parse_commands (t : Lexer.t) : OpamFile.command list =
+  if t.kind == Lbracket
+  then (
+    Lexer.next t;
+    if t.kind == Lbracket
+    then (
+      let res = parse_list_loop t parse_command_elem in
+      Lexer.next t;
+      if is_value_cont t.kind then field_error t "unexpected continuation";
+      res)
+    else if t.kind == Rbracket
+    then (
+      Lexer.next t;
+      let res =
+        match parse_opt_filter_brace t with
+        | Some _ as f -> [ [], f ]
+        | None -> []
+      in
+      if is_value_cont t.kind then field_error t "unexpected continuation";
+      res)
+    else [ parse_command_list_inner t ])
+  else [ [ parse_arg t ], None ]
+;;
+
+(* Shared helpers for URL sections and top-level OPAM sections/fields *)
+let[@inline] mk_err (t : Lexer.t) field spos epos msg =
+  field, (Some (Lexer.pos_of_offsets t spos epos), msg)
+;;
+
+let parse_section_header (t : Lexer.t) =
+  let name =
+    if is_string t.kind
+    then (
+      let s = Lexer.str_val t in
+      Lexer.next t;
+      if t.kind <> Lbrace then parse_error t "Parse error";
+      Some s)
+    else None
+  in
+  Lexer.next t;
+  name
+;;
+
+let skip_bad_field (t : Lexer.t) ~is_unknown ~k ~item_start =
+  let v = parse_value_ast t in
+  let prefix = if is_unknown then "Invalid field " else "Duplicate field " in
+  mk_err t k item_start (Loc.stop v.pos).pos_cnum (prefix ^ k)
+;;
+
+let skip_section_err (t : Lexer.t) name item_start msg =
+  skip_items t Rbrace;
+  let stop = t.stop_pos in
+  Lexer.next t;
+  mk_err t name item_start stop msg
+;;
+
+(* URL section parser *)
+module Url_key = struct
+  type t =
+    | Src
+    | Checksum
+    | Mirrors
+    | Subpath
+
+  let all = [| "src", Src; "checksum", Checksum; "mirrors", Mirrors; "subpath", Subpath |]
+  let names = Array.map all ~f:fst
+  let kinds = Array.map all ~f:snd
+  let table = Bytes.Keyword_table.create names
+end
+
+let parse_url_section (t : Lexer.t) =
+  let seen = ref 0 in
+  let chosen_url = ref None in
+  let checksum = ref [] in
+  let mirrors = ref [] in
+  let subpath = ref None in
+  let url_errors = ref [] in
+  let cur_key_id = ref 0 in
+  let cur_val_start = ref 0 in
+  let buf = t.raw_buf in
+  while t.kind != Rbrace do
+    try
+      while t.kind != Rbrace do
+        if not (is_ident t.kind) then parse_error t "Parse error";
+        let item_start = t.start_pos in
+        let item_len = t.stop_pos - item_start in
+        let key_id =
+          Bytes.Keyword_table.find_unchecked
+            Url_key.table
+            buf
+            ~pos:item_start
+            ~len:item_len
+        in
+        Lexer.next t;
+        if t.kind == Colon
+        then (
+          let val_start = t.stop_pos in
+          Lexer.next t;
+          if key_id < 0 || !seen land (1 lsl key_id) <> 0
+          then (
+            let k =
+              if key_id < 0
+              then Bytes.sub_string_unchecked buf ~pos:item_start ~len:item_len
+              else Array.unsafe_get Url_key.names key_id
+            in
+            url_errors
+            := skip_bad_field t ~is_unknown:(key_id < 0) ~k ~item_start :: !url_errors)
+          else (
+            seen := !seen lor (1 lsl key_id);
+            cur_key_id := key_id;
+            cur_val_start := val_start;
+            match Array.unsafe_get Url_key.kinds key_id with
+            | Src -> chosen_url := Some (parse_url_tok t)
+            | Checksum -> checksum := parse_list_depth1 t parse_hash_tok
+            | Mirrors -> mirrors := parse_list_depth1 t parse_url_tok
+            | Subpath -> subpath := Some (expect_string t)))
+        else (
+          match t.kind with
+          | Lbrace | String | String_triple | String_slow ->
+            let k = Bytes.sub_string_unchecked buf ~pos:item_start ~len:item_len in
+            ignore (parse_section_header t);
+            url_errors
+            := skip_section_err t k item_start ("Invalid section " ^ k) :: !url_errors
+          | _ -> parse_error t "Parse error")
+      done
+    with
+    | Field_error (spos, epos, msg) ->
+      Lexer.rewind t !cur_val_start;
+      skip_value t;
+      url_errors
+      := mk_err t (Array.unsafe_get Url_key.names !cur_key_id) spos epos msg
+         :: !url_errors
+  done;
+  let sec_stop = t.stop_pos in
+  Lexer.next t;
+  match !chosen_url with
+  | None -> Error sec_stop
+  | Some u ->
+    Ok
+      ( OpamFile.URL.make ~mirrors:!mirrors ~checksum:!checksum ~subpath:!subpath u
+      , !url_errors )
+;;
+
+module Top_key = struct
+  type rare =
+    | Name
+    | Version
+    | Conflict_class
+    | Flags
+    | Setenv
+    | Substs
+    | Patches
+    | Build_env
+    | Depexts
+    | Pin_depends
+
+  type field =
+    | Skip
+    | Opam_version
+    | Synopsis
+    | Depends
+    | Depopts
+    | Conflicts
+    | Available
+    | Build
+    | Install
+    | Rare of rare
+
+  type t =
+    | Field of field
+    | Url
+    | Extra_source
+
+  let all =
+    [| "name", Field (Rare Name)
+     ; "version", Field (Rare Version)
+     ; "synopsis", Field Synopsis
+     ; "description", Field Skip
+     ; "maintainer", Field Skip
+     ; "authors", Field Skip
+     ; "author", Field Skip
+     ; "license", Field Skip
+     ; "tags", Field Skip
+     ; "homepage", Field Skip
+     ; "doc", Field Skip
+     ; "bug-reports", Field Skip
+     ; "depends", Field Depends
+     ; "depopts", Field Depopts
+     ; "conflicts", Field Conflicts
+     ; "conflict-class", Field (Rare Conflict_class)
+     ; "available", Field Available
+     ; "flags", Field (Rare Flags)
+     ; "setenv", Field (Rare Setenv)
+     ; "build", Field Build
+     ; "run-test", Field Skip
+     ; "install", Field Install
+     ; "remove", Field Skip
+     ; "substs", Field (Rare Substs)
+     ; "patches", Field (Rare Patches)
+     ; "build-env", Field (Rare Build_env)
+     ; "features", Field Skip
+     ; "messages", Field Skip
+     ; "post-messages", Field Skip
+     ; "depexts", Field (Rare Depexts)
+     ; "libraries", Field Skip
+     ; "syntax", Field Skip
+     ; "dev-repo", Field Skip
+     ; "pin-depends", Field (Rare Pin_depends)
+     ; "extra-files", Field Skip
+     ; "configure-style", Field Skip
+     ; "build-test", Field Skip
+     ; "build-doc", Field Skip
+     ; "opam-version", Field Opam_version
+     ; "url", Url
+     ; "extra-source", Extra_source
+    |]
+  ;;
+
+  let names = Array.map all ~f:fst
+  let kinds = Array.map all ~f:snd
+  let table = Bytes.Keyword_table.create names
+end
+
+let[@inline] is_x_ext (buf : bytes) off len =
+  len >= 2 && Bytes.unsafe_get buf off = 'x' && Bytes.unsafe_get buf (off + 1) = '-'
+;;
+
+(* AST helpers for rare/deprecated OPAM fields *)
+let ast_unwrap_list_depth expected_depth (v : value) =
+  match v.pelem with
+  | List [] -> v
+  | _ ->
+    let rec depth (v : value) =
+      match v.pelem with
+      | List [] -> 1
+      | List (x :: _) -> 1 + depth x
+      | Option (x, _) -> depth x
+      | _ -> 0
+    in
+    let rec wrap n (v : value) : value =
+      if n <= 0 then v else wrap (n - 1) { pos = Loc.none; pelem = List [ v ] }
+    in
+    wrap (expected_depth - depth v) v
+;;
+
+let ast_list_items (v : value) =
+  match v.pelem with
+  | List l -> l
+  | _ -> [ v ]
+;;
+
+let ast_map_list ?(depth = 0) (t : Lexer.t) f (v : value) =
+  match (ast_unwrap_list_depth depth v).pelem with
+  | List l -> List.map l ~f
+  | _ -> field_error t "expected list"
+;;
+
+let ast_string (t : Lexer.t) (v : value) =
+  match v.pelem with
+  | String s -> s
+  | _ -> field_error t "expected string"
+;;
+
+let ast_string_tr t v = String.trim (ast_string t v)
+
+let ast_ident (t : Lexer.t) (v : value) =
+  match v.pelem with
+  | Ident s -> s
+  | _ -> field_error t "expected ident"
+;;
+
+let ast_option_pair (v : value) =
+  match v.pelem with
+  | Option (a, l) -> a, l
+  | _ -> v, []
+;;
+
+let ast_pair (t : Lexer.t) fa fb (v : value) =
+  match v.pelem with
+  | List [ a; b ] -> fa a, fb b
+  | _ -> field_error t "expected pair"
+;;
+
+let ast_try (t : Lexer.t) f x =
+  try f x with
+  | Failure msg | Invalid_argument msg | OpamUrl.Parse_error msg -> field_error t msg
+;;
+
+let ast_pkgname t v = ast_try t OpamPackage.name_of_opam_string (ast_string t v)
+
+let parse_local_path s =
+  let s =
+    String.map s ~f:(function
+      | '\\' -> '/'
+      | c -> c)
+  in
+  let is_abs =
+    (String.length s > 0 && s.[0] = '/')
+    || (String.length s >= 2 && s.[1] = ':')
+    || not (Filename.is_relative s)
+  in
+  if is_abs
+  then Error `Absolute
+  else (
+    match Path.Local.parse_string_result s with
+    | Error `Outside_the_workspace -> Error `Escapes
+    | Ok p when Path.Local.is_root p -> Error `Root
+    | Ok p -> Ok p)
+;;
+
+let local_path_error_msg = function
+  | `Absolute -> "path must be relative"
+  | `Escapes -> "path escapes source directory"
+  | `Root -> "path must not be empty or root"
+;;
+
+let parse_local_path_field (t : Lexer.t) s =
+  match parse_local_path s with
+  | Ok p -> p
+  | Error err -> field_error t (local_path_error_msg err)
+;;
+
+let ast_local_path t v = parse_local_path_field t (ast_string t v)
+let ast_url t v = ast_try t OpamUrl.of_string (ast_string t v)
+
+let ast_filter (t : Lexer.t) (l : value list) : OpamFilter.t =
+  let rec aux (v : value) : OpamFilter.t =
+    match v.pelem with
+    | Bool b -> FBool b
+    | String s -> FString s
+    | Int i -> FString (Int.to_string i)
+    | Ident s -> FIdent (ast_try t OpamFilter.filter_ident_of_string s)
+    | Group g -> parse_list g
+    | Relop (op, a, b) -> FOp (aux a, op, aux b)
+    | Pfxop (`Not, e) -> FNot (aux e)
+    | Pfxop (`Defined, e) -> FDefined (aux e)
+    | Logop (`And, a, b) -> FAnd (aux a, aux b)
+    | Logop (`Or, a, b) -> FOr (aux a, aux b)
+    | _ -> field_error t "expected filter-expression"
+  and parse_list = function
+    | [] -> FBool true
+    | [ { pelem = Group [ f ]; _ } ] | [ f ] -> aux f
+    | _ -> field_error t "expected a single filter expression"
+  in
+  parse_list l
+;;
+
+let ast_opt_filter t = function
+  | [] -> None
+  | l -> Some (ast_filter t l)
+;;
+
+let ast_env_binding (t : Lexer.t) (v : value) : OpamFile.env_update =
+  match ast_list_items v with
+  | [ { pelem = Relop (Dune_lang.Relop.Eq, { pelem = Ident i; _ }, { pelem = String s; _ })
+      ; _
+      }
+    ] -> i, OpamParserTypes.Eq, s
+  | [ { pelem = Env_binding ({ pelem = Ident i; _ }, op, { pelem = String s; _ }); _ } ]
+    -> i, op, s
+  | _ -> field_error t "expected env-binding"
+;;
+
+let ast_depexts (t : Lexer.t) (v : value) =
+  let ast_syspkgs v =
+    ast_map_list t (fun x -> ast_try t OpamFile.Sys_pkg.of_string (ast_string t x)) v
+    |> OpamFile.Sys_pkg.Set.of_list
+  in
+  ast_map_list
+    ~depth:2
+    t
+    (fun item ->
+       let a, b = ast_option_pair item in
+       ast_syspkgs a, ast_filter t b)
+    v
+;;
+
+type opam_state =
+  { mutable rare_opam : OpamFile.OPAM.t
+  ; mutable seen_lo : int
+  ; mutable seen_hi : int
+  ; mutable opam_version : string
+  ; mutable synopsis : string option
+  ; mutable depends : OpamFilter.filtered_formula
+  ; mutable depopts : OpamFilter.filtered_formula
+  ; mutable conflicts : OpamFilter.filtered_formula
+  ; mutable available : OpamFilter.t
+  ; mutable build : OpamFile.command list
+  ; mutable install : OpamFile.command list
+  ; mutable url : OpamFile.URL.t option
+  ; mutable x_subpath : value option
+  ; mutable extra_sources : (Path.Local.t * OpamFile.URL.t) list
+  ; mutable format_errors : (string * OpamFile.bad_format) list
+  ; mutable cur_key_id : int
+  ; mutable cur_val_start : int
+  }
+
+let parse_rare_field (t : Lexer.t) (st : opam_state) (key : Top_key.rare) : unit =
+  let opam = st.rare_opam in
+  let v = parse_value_null_pos t in
+  try
+    match key with
+    | Name -> st.rare_opam <- { opam with name = Some (ast_pkgname t v) }
+    | Version ->
+      st.rare_opam
+      <- { opam with
+           version = Some (ast_try t OpamPackage.Version.of_string (ast_string_tr t v))
+         }
+    | Conflict_class ->
+      st.rare_opam
+      <- { opam with conflict_class = ast_map_list ~depth:1 t (ast_pkgname t) v }
+    | Flags ->
+      let flags =
+        ast_map_list ~depth:1 t (fun x -> OpamFile.pkg_flag_of_string (ast_ident t x)) v
+        |> List.filter ~f:(function
+          | OpamFile.Pkgflag_Unknown _ -> false
+          | _ -> true)
+      in
+      st.rare_opam
+      <- { opam with flags = Stdlib.List.sort_uniq Stdlib.compare (flags @ opam.flags) }
+    | Setenv ->
+      st.rare_opam <- { opam with env = ast_map_list ~depth:2 t (ast_env_binding t) v }
+    | Substs ->
+      st.rare_opam <- { opam with substs = ast_map_list ~depth:1 t (ast_local_path t) v }
+    | Patches ->
+      st.rare_opam
+      <- { opam with
+           patches =
+             ast_map_list
+               ~depth:1
+               t
+               (fun x ->
+                  let a, b = ast_option_pair x in
+                  ast_local_path t a, ast_opt_filter t b)
+               v
+         }
+    | Build_env ->
+      st.rare_opam
+      <- { opam with build_env = ast_map_list ~depth:2 t (ast_env_binding t) v }
+    | Depexts -> st.rare_opam <- { opam with depexts = ast_depexts t v }
+    | Pin_depends ->
+      st.rare_opam
+      <- { opam with
+           pin_depends =
+             ast_map_list
+               ~depth:2
+               t
+               (ast_pair
+                  t
+                  (fun a -> ast_try t OpamPackage.of_string (ast_string t a))
+                  (ast_url t))
+               v
+         }
+  with
+  | Field_error (_, _, msg) ->
+    Lexer.rewind t st.cur_val_start;
+    let v = parse_value_ast t in
+    raise (Field_error ((Loc.start v.pos).pos_cnum, (Loc.stop v.pos).pos_cnum, msg))
+;;
+
+let[@inline] is_seen (st : opam_state) key_id =
+  if key_id < 30
+  then st.seen_lo land (1 lsl key_id) <> 0
+  else st.seen_hi land (1 lsl (key_id - 30)) <> 0
+;;
+
+let[@inline] mark_seen (st : opam_state) key_id =
+  if key_id < 30
+  then st.seen_lo <- st.seen_lo lor (1 lsl key_id)
+  else st.seen_hi <- st.seen_hi lor (1 lsl (key_id - 30))
+;;
+
+let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_len =
+  let sec_name = parse_section_header t in
+  if key_id < 0
+  then (
+    let k = Bytes.sub_string_unchecked t.raw_buf ~pos:item_start ~len:item_len in
+    st.format_errors
+    <- skip_section_err t k item_start ("Invalid section " ^ k) :: st.format_errors)
+  else (
+    match Array.unsafe_get Top_key.kinds key_id with
+    | Url ->
+      if Option.is_some sec_name
+      then
+        st.format_errors
+        <- skip_section_err t "url" item_start "Unexpected section title"
+           :: st.format_errors
+      else if Option.is_some st.url
+      then
+        st.format_errors
+        <- skip_section_err t "url" item_start "Duplicate section url" :: st.format_errors
+      else (
+        match parse_url_section t with
+        | Error sec_stop ->
+          st.format_errors
+          <- mk_err t "url" item_start sec_stop "missing URL" :: st.format_errors
+        | Ok (url, errs) ->
+          if not (List.is_empty errs)
+          then
+            List.iter errs ~f:(fun (name, bf) ->
+              st.format_errors <- ("url." ^ name, bf) :: st.format_errors);
+          st.url <- Some url)
+    | Extra_source ->
+      (match sec_name with
+       | None ->
+         st.format_errors
+         <- skip_section_err t "extra-source" item_start "missing extra-source name"
+            :: st.format_errors
+       | Some sname ->
+         (match parse_local_path sname with
+          | Error err ->
+            st.format_errors
+            <- skip_section_err t "extra-source" item_start (local_path_error_msg err)
+               :: st.format_errors
+          | Ok path ->
+            if List.exists st.extra_sources ~f:(fun (b, _) -> Path.Local.equal b path)
+            then
+              st.format_errors
+              <- skip_section_err
+                   t
+                   "extra-source"
+                   item_start
+                   "Duplicate section extra-source"
+                 :: st.format_errors
+            else (
+              match parse_url_section t with
+              | Error sec_stop ->
+                st.format_errors
+                <- mk_err t "extra-source" item_start sec_stop "missing URL"
+                   :: st.format_errors
+              | Ok (url, _) -> st.extra_sources <- (path, url) :: st.extra_sources)))
+    | Field _ ->
+      let k = Array.unsafe_get Top_key.names key_id in
+      st.format_errors
+      <- skip_section_err t k item_start ("Invalid section " ^ k) :: st.format_errors)
+;;
+
+let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
+  let t = Lexer.create ~filename contents in
+  let buf = t.raw_buf in
+  let st =
+    { rare_opam = OpamFile.OPAM.empty
+    ; seen_lo = 0
+    ; seen_hi = 0
+    ; opam_version = OpamFile.OPAM.format_version
+    ; synopsis = None
+    ; depends = OpamFormula.Empty
+    ; depopts = OpamFormula.Empty
+    ; conflicts = OpamFormula.Empty
+    ; available = OpamFilter.FBool true
+    ; build = []
+    ; install = []
+    ; url = None
+    ; x_subpath = None
+    ; extra_sources = []
+    ; format_errors = []
+    ; cur_key_id = -1
+    ; cur_val_start = 0
+    }
+  in
+  (try
+     Lexer.next t;
+     while t.kind != Eof do
+       try
+         while t.kind != Eof do
+           if not (is_ident t.kind) then parse_error t "Parse error";
+           let item_start = t.start_pos in
+           let item_len = t.stop_pos - item_start in
+           Lexer.next t;
+           if t.kind == Colon
+           then (
+             let val_start = t.stop_pos in
+             Lexer.next t;
+             if is_x_ext buf item_start item_len
+             then
+               if
+                 item_len = 9
+                 && Bytes.equal_string_unchecked buf ~pos:item_start ~len:9 "x-subpath"
+               then
+                 if Option.is_some st.x_subpath
+                 then
+                   st.format_errors
+                   <- skip_bad_field t ~is_unknown:false ~k:"x-subpath" ~item_start
+                      :: st.format_errors
+                 else st.x_subpath <- Some (parse_value_ast t)
+               else skip_value t
+             else (
+               let key_id =
+                 Bytes.Keyword_table.find_unchecked
+                   Top_key.table
+                   buf
+                   ~pos:item_start
+                   ~len:item_len
+               in
+               if key_id < 0
+               then (
+                 let k = Bytes.sub_string_unchecked buf ~pos:item_start ~len:item_len in
+                 st.format_errors
+                 <- skip_bad_field t ~is_unknown:true ~k ~item_start :: st.format_errors)
+               else (
+                 match Array.unsafe_get Top_key.kinds key_id with
+                 | Url | Extra_source ->
+                   let k = Array.unsafe_get Top_key.names key_id in
+                   st.format_errors
+                   <- skip_bad_field t ~is_unknown:true ~k ~item_start :: st.format_errors
+                 | Field field ->
+                   if is_seen st key_id
+                   then (
+                     let k = Array.unsafe_get Top_key.names key_id in
+                     st.format_errors
+                     <- skip_bad_field t ~is_unknown:false ~k ~item_start
+                        :: st.format_errors)
+                   else (
+                     mark_seen st key_id;
+                     st.cur_key_id <- key_id;
+                     st.cur_val_start <- val_start;
+                     match field with
+                     | Skip -> skip_value t
+                     | Opam_version -> st.opam_version <- expect_string t
+                     | Synopsis -> st.synopsis <- Some (expect_stripped_string t)
+                     | Depends -> st.depends <- parse_pkg_formula ~conj:true t
+                     | Depopts -> st.depopts <- parse_pkg_formula ~conj:false t
+                     | Conflicts -> st.conflicts <- parse_pkg_formula ~conj:false t
+                     | Available ->
+                       let f =
+                         if t.kind == Lbracket
+                         then (
+                           Lexer.next t;
+                           let f =
+                             if t.kind == Rbracket
+                             then OpamFilter.FBool true
+                             else parse_single_filter t Rbracket
+                           in
+                           Lexer.next t;
+                           f)
+                         else parse_filter_expr t
+                       in
+                       if is_value_cont t.kind
+                       then field_error t "unexpected continuation";
+                       st.available <- f
+                     | Build -> st.build <- parse_commands t
+                     | Install -> st.install <- parse_commands t
+                     | Rare rare -> parse_rare_field t st rare))))
+           else (
+             match t.kind with
+             | Lbrace | String | String_triple | String_slow ->
+               let key_id =
+                 Bytes.Keyword_table.find_unchecked
+                   Top_key.table
+                   buf
+                   ~pos:item_start
+                   ~len:item_len
+               in
+               parse_top_section t st ~key_id ~item_start ~item_len
+             | _ -> parse_error t "Parse error")
+         done
+       with
+       | Field_error (spos, epos, msg) ->
+         Lexer.rewind t st.cur_val_start;
+         skip_value t;
+         st.format_errors
+         <- mk_err t (Array.unsafe_get Top_key.names st.cur_key_id) spos epos msg
+            :: st.format_errors
+     done
+   with
+   | OpamFile.Bad_format _ as e -> raise e
+   | Parse_error (pos, msg) -> raise (OpamFile.Bad_format (Some pos, msg))
+   | Lexer.Error msg ->
+     raise
+       (OpamFile.Bad_format (Some (Lexer.pos_of_offsets t t.start_pos t.stop_pos), msg)));
+  let opam_version = st.opam_version in
+  let base = st.rare_opam in
+  let depopts =
+    match st.depopts with
+    | OpamFormula.Empty -> OpamFormula.Empty
+    | depopts -> OpamFile.OPAM.cleanup_depopts depopts
+  in
+  let conflicts =
+    match st.conflicts with
+    | OpamFormula.Empty -> OpamFormula.Empty
+    | conflicts -> OpamFile.OPAM.cleanup_conflicts conflicts
+  in
+  let extra_sources =
+    match st.extra_sources with
+    | [] -> []
+    | [ _ ] as l -> l
+    | entries -> List.sort entries ~compare:(fun (x, _) (y, _) -> Path.Local.compare x y)
+  in
+  let url =
+    match st.x_subpath with
+    | Some { pelem = String subpath; _ } ->
+      Option.map st.url ~f:(OpamFile.URL.with_subpath subpath)
+    | Some { pos; _ } ->
+      raise (OpamFile.Bad_format (Some pos, "Field x-subpath must be a string"))
+    | None -> st.url
+  in
+  { base with
+    opam_version
+  ; depends = st.depends
+  ; depopts
+  ; conflicts
+  ; available = st.available
+  ; build = st.build
+  ; install = st.install
+  ; extra_sources
+  ; url
+  ; synopsis = st.synopsis
+  ; format_errors = st.format_errors
+  }
+;;
+
+let parse_dot_config ~contents ~filename
+  : (Dune_lang.Package_variable_name.t * OpamFilter.variable_contents) list
+  =
+  let file =
+    try parse ~filename contents with
+    | Parse_error (pos, msg) -> raise (OpamFile.Bad_format (Some pos, msg))
+  in
+  let parse_var_contents (v : value) : OpamFilter.variable_contents =
+    match v.pelem with
+    | Bool b -> B b
+    | String s -> S s
+    | List items ->
+      L
+        (List.map items ~f:(function
+           | { pelem = String s; _ } -> s
+           | { pos; _ } -> raise (OpamFile.Bad_format (Some pos, "expected string"))))
+    | _ ->
+      raise (OpamFile.Bad_format (Some v.pos, "expected bool, string or string list"))
+  in
+  let parse_vars items =
+    List.map items ~f:(function
+      | { pelem = Variable (k, v); _ } ->
+        Dune_lang.Package_variable_name.of_string k, parse_var_contents v
+      | { pos; _ } -> raise (OpamFile.Bad_format (Some pos, "expected variable binding")))
+  in
+  List.find_map file.file_contents ~f:(function
+    | { pelem =
+          Section
+            { section_kind = "variables"; section_name = None; section_items = items }
+      ; _
+      } -> Some (parse_vars items)
+    | _ -> None)
+  |> Option.value ~default:[]
+;;

@@ -19,15 +19,9 @@ Visual Studio.
   >   (run sh -c "echo \"exported: $EXPORTED_X\"")))
   > EOF
 
-CR: The .config file isn't read, so the variable is reported as undefined. Both
-lines should print "from config".
-
   $ build_pkg useexports
-  File "dune.lock/exports.pkg", line 5, characters 28-41:
-  5 | (exported_env (= EXPORTED_X %{pkg-self:x}))
-                                  ^^^^^^^^^^^^^
-  Error: Undefined package variable: x
-  [1]
+  variable: from config
+  exported: from config
 
 The environment of the project uses the variable too.
 
@@ -35,11 +29,18 @@ The environment of the project uses the variable too.
   $ cat > dune <<'EOF'
   > (rule
   >  (alias foo)
+  >  (deps (env_var EXPORTED_X))
   >  (action (run sh -c "echo \"project: $EXPORTED_X\"")))
   > EOF
   $ dune build @foo
-  File "dune.lock/exports.pkg", line 5, characters 28-41:
-  5 | (exported_env (= EXPORTED_X %{pkg-self:x}))
-                                  ^^^^^^^^^^^^^
-  Error: Undefined package variable: x
-  [1]
+  project: from config
+
+When the package writes another value, everything that uses it is rebuilt.
+
+  $ dune_cmd subst 'from config' 'changed' < dune.lock/exports.pkg > exports.pkg
+  $ mv exports.pkg dune.lock/exports.pkg
+  $ build_pkg useexports
+  variable: changed
+  exported: changed
+  $ dune build @foo
+  project: changed

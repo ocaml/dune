@@ -46,5 +46,3 @@ val check_version_formula : version_formula -> OpamPackage.Version.t -> bool
 type t = (Dune_lang.Package_name.t * version_formula) formula
 
 val atoms : t -> atom list
-val to_cnf : t -> atom list list
-val to_dnf : t -> atom list list

@@ -176,8 +176,7 @@ let rec eval_formula env = function
 ;;
 
 let%quick_test
-    ("OpamFormula neg, partial_eval, to_cnf, to_dnf, and check_version_formula preserve \
-      semantics"
+    ("OpamFormula neg, partial_eval, and check_version_formula preserve semantics"
      [@config quick_test_config])
   =
   fun ({ formula; valuation } : Formula_case.t) ->
@@ -211,25 +210,6 @@ let%quick_test
     | `Formula f' -> eval_formula env f'
   in
   assert (Bool.equal pe_val v);
-  (* to_cnf and to_dnf agree with eval on formulas without Empty *)
-  if not (has_empty f)
-  then (
-    let pkg_names = Array.of_list [ "p0"; "p1"; "p2"; "p3"; "p4" ] in
-    let pkg_of i = Dune_lang.Package_name.of_string pkg_names.(i) in
-    let eval_pkg (p, _) =
-      let s = Dune_lang.Package_name.to_string p in
-      let idx = Int.of_string (String.drop_prefix s 1) in
-      env idx
-    in
-    let pkg_f : OpamFormula.t =
-      OpamFormula.map (fun i -> OpamFormula.Atom (pkg_of i, OpamFormula.Empty)) f
-    in
-    let cnf = OpamFormula.to_cnf pkg_f in
-    let cnf_val = List.for_all cnf ~f:(List.exists ~f:eval_pkg) in
-    assert (Bool.equal cnf_val v);
-    let dnf = OpamFormula.to_dnf pkg_f in
-    let dnf_val = List.exists dnf ~f:(List.for_all ~f:eval_pkg) in
-    assert (Bool.equal dnf_val v));
   (* check_version_formula agrees with direct relop evaluation *)
   let relops = [| Dune_lang.Relop.Eq; Neq; Gte; Gt; Lte |] in
   let versions =

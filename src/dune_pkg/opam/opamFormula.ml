@@ -147,54 +147,6 @@ let eval_relop relop v1 v2 =
 
 let check_version_formula f v = eval (fun (relop, vref) -> eval_relop relop v vref) f
 
-let cnf_of_formula t =
-  let rec mk_left x y =
-    match y with
-    | Block y -> mk_left x y
-    | And (a, b) -> And (mk_left x a, mk_left x b)
-    | Empty -> x
-    | _ -> Or (x, y)
-  in
-  let rec mk_right x y =
-    match x with
-    | Block x -> mk_right x y
-    | And (a, b) -> And (mk_right a y, mk_right b y)
-    | Empty -> y
-    | _ -> mk_left x y
-  in
-  let rec mk = function
-    | Empty -> Empty
-    | Block x -> mk x
-    | Atom x -> Atom x
-    | And (x, y) -> And (mk x, mk y)
-    | Or (x, y) -> mk_right (mk x) (mk y)
-  in
-  mk t
-;;
-
-let dnf_of_formula t =
-  let rec mk_left x y =
-    match y with
-    | Block y -> mk_left x y
-    | Or (a, b) -> Or (mk_left x a, mk_left x b)
-    | _ -> And (x, y)
-  in
-  let rec mk_right x y =
-    match x with
-    | Block x -> mk_right x y
-    | Or (a, b) -> Or (mk_right a y, mk_right b y)
-    | _ -> mk_left x y
-  in
-  let rec mk = function
-    | Empty -> Empty
-    | Block x -> mk x
-    | Atom x -> Atom x
-    | Or (x, y) -> Or (mk x, mk y)
-    | And (x, y) -> mk_right (mk x) (mk y)
-  in
-  mk t
-;;
-
 let to_atom_formula (t : t) : atom formula =
   map
     (fun (x, c) ->
@@ -205,20 +157,6 @@ let to_atom_formula (t : t) : atom formula =
 ;;
 
 let ands l = List.fold_left make_and Empty l
-
-let rec ands_to_list = function
-  | Empty -> []
-  | And (e, f) -> List.rev_append (rev_ands_to_list e) (ands_to_list f)
-  | Block f -> ands_to_list f
-  | x -> [ x ]
-
-and rev_ands_to_list = function
-  | Empty -> []
-  | Block f -> rev_ands_to_list f
-  | And (e, f) -> List.rev_append (ands_to_list f) (rev_ands_to_list e)
-  | x -> [ x ]
-;;
-
 let ors l = List.fold_left make_or Empty l
 
 let rec ors_to_list = function
@@ -234,44 +172,4 @@ and rev_ors_to_list = function
   | x -> [ x ]
 ;;
 
-let is_conjunction t =
-  let rec aux = function
-    | Or _ -> false
-    | And (a, b) -> aux a && aux b
-    | Block a -> aux a
-    | _ -> true
-  in
-  aux t
-;;
-
-let is_disjunction t =
-  let rec aux = function
-    | And _ -> false
-    | Or (a, b) -> aux a && aux b
-    | Block a -> aux a
-    | _ -> true
-  in
-  aux t
-;;
-
 let atoms t = fold_right (fun accu x -> x :: accu) [] (to_atom_formula t)
-
-let formula_to_cnf t =
-  let atoms = fold_right (fun acc a -> a :: acc) [] in
-  let conj = rev_ands_to_list t in
-  if List.for_all is_disjunction conj
-  then List.rev_map atoms conj
-  else List.rev_map atoms @@ rev_ands_to_list @@ cnf_of_formula t
-;;
-
-let to_cnf t = formula_to_cnf @@ to_atom_formula t
-
-let formula_to_dnf t =
-  let disj = rev_ors_to_list t in
-  let atoms = fold_right (fun acc a -> a :: acc) [] in
-  if List.for_all is_conjunction disj
-  then List.rev_map atoms disj
-  else List.rev_map atoms @@ rev_ors_to_list @@ dnf_of_formula t
-;;
-
-let to_dnf t = formula_to_dnf @@ to_atom_formula t

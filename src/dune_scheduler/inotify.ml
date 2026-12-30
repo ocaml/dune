@@ -67,8 +67,10 @@ type t =
   ; emit_events : Event.t list -> unit
   }
 
+(* We only ever watch directories. We detect changes to files through the
+   [Close_write] event on their parent directory. *)
 let select_events : Inotify.selector list =
-  [ S_Create; S_Delete; S_Close_write; S_Move_self; S_Moved_from; S_Moved_to ]
+  [ S_Onlydir; S_Create; S_Delete; S_Close_write; S_Move_self; S_Moved_from; S_Moved_to ]
 ;;
 
 (** [watch_or_wait t path] watches [path] if it is an existing

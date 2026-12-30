@@ -31,6 +31,39 @@ The install cookies loaded in this build. Neither rule needs to load the cookie:
 
   $ loaded_cookies
 
+A locked package depending on data, and a rule using a file of data:
+
+  $ make_lockpkg data <<EOF
+  > (version 0.0.1)
+  > (install
+  >  (system "echo contents > %{pkg-self:share}/file.txt"))
+  > EOF
+
+  $ make_lockpkg dependent <<EOF
+  > (version 0.0.1)
+  > (depends data)
+  > (build
+  >  (run true))
+  > EOF
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (deps
+  >   (package dependent))
+  >  (action
+  >   (with-stdout-to out
+  >    (cat %{pkg:data:share:file.txt}))))
+  > EOF
+
+  $ DUNE_TRACE="persistent" dune build out
+
+The install cookies loaded in this build. The dependent and %{pkg:...} currently
+load the cookie of data separately:
+
+  $ loaded_cookies
+  _build/_private/default/.pkg/data/target/cookie
+  _build/_private/default/.pkg/data/target/cookie
+
 Two locked packages, both depending on package base:
 
   $ make_lockpkg a <<EOF

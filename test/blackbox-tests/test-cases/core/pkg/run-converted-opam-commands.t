@@ -28,6 +28,9 @@ Generate a mock opam repository
   >   ["echo" "conjunction with some undefined vars"] { ! (madeup & false & installed & madeup2) }
   >   ["echo" "check if variable 'madeup' is defined"] { ? madeup }
   >   ["echo" "check if variable 'installed' is defined"] { ? installed }
+  >   ["echo" "check if variable 'name' is defined"] { ? name }
+  >   ["echo" "check if variable 'absent:enable' is defined"] { ? absent:enable }
+  >   ["echo" "check if variable 'absent:version' is defined"] { ? absent:version }
   > ]
   > EOF
 

@@ -74,6 +74,9 @@ Package for exercising opam filters on commands:
   >   [ "echo" "m" ] { foo+bar+baz:installed }
   >   [ "echo" "n" ] { ? madeup }
   >   [ "echo" "o" ] { ? installed }
+  >   [ "echo" "p" ] { ? name }
+  >   [ "echo" "q" ] { ? absent:enable }
+  >   [ "echo" "r" ] { ? absent:version }
   > ]
   > EOF
 

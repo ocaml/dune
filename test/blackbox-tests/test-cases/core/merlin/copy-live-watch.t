@@ -31,9 +31,9 @@ source has no Merlin configuration until the Dune process exits.
   $ lookup second.txt
    (UNIT_NAME foo)
 
-A failed replacement leaves the old mapping visible. A subsequent
-successful write to the same target does not publish the failed copy
-until the server exits.
+A failed replacement invalidates the old mapping. After a subsequent
+successful write to the same target, the failed copy's mapping should
+not resolve, even after the server exits.
 
   $ touch failed.txt
   $ cat > dune <<EOF
@@ -45,7 +45,7 @@ until the server exits.
   Failure
   [1]
   $ lookup second.txt
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file second.txt. Try calling 'dune build'."))
   $ cat > dune <<EOF
   > (library (name foo))
   > (rule (action (write-file foo.ml "")))
@@ -57,7 +57,7 @@ until the server exits.
   ((ERROR "No config found for file failed.txt. Try calling 'dune build'."))
   $ stop_dune_quiet
   $ lookup failed.txt
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file failed.txt. Try calling 'dune build'."))
 
 Two concurrent requests share a copy. The second request unblocks the
 input while the first is still waiting for slow. Neither client can see

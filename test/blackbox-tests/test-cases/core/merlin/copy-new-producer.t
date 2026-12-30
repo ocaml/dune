@@ -14,7 +14,7 @@ action. Look up the old source after each change.
   $ lookup "$copy"
    (UNIT_NAME foo)
   $ lookup '(rule (action (write-file foo.ml "")))'
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
 
 Replacing the output after dropping the workspace cache, after removing a
 former sibling, or after deleting the file should also forget the old source.
@@ -28,26 +28,26 @@ former sibling, or after deleting the file should also forget the old source.
   $ query_ocaml_merlin_pp first.txt | grep -E 'UNIT_NAME|ERROR'
    (UNIT_NAME foo)
   $ lookup "$replacement"
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
   $ lookup '(rule (action (progn (write-file a "") (copy# first.txt foo.ml))))'
    (UNIT_NAME foo)
   $ lookup "$replacement"
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
   $ lookup "$copy"
    (UNIT_NAME foo)
   $ mv _build/default/foo.ml _old-output
   $ lookup "$replacement"
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
 
-An ocamllex rule replaces the intermediate copy. The old source still
-resolves to foo.ml through bar.ml, unlike in a fresh build.
+An ocamllex rule replaces the intermediate copy. The old source should
+no longer resolve through bar.ml, just as in a fresh build.
 
   $ chain='(rule (action (copy# bar.ml foo.ml)))'
   $ lookup "$chain (rule (action (copy# first.txt bar.ml)))"
    (UNIT_NAME foo__Bar)
   $ echo 'rule token = parse eof { () }' > bar.mll
   $ lookup "$chain (ocamllex bar)"
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
   $ mv _build _with_copies
   $ lookup "$chain (ocamllex bar)"
   ((ERROR "No config found for file first.txt. Try calling 'dune build'."))

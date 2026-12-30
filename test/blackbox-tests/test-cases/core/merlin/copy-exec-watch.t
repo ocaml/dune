@@ -18,7 +18,7 @@ publication of the copy# mappings used to build it.
   $ DUNE_PID=$!
   $ wait_for_line_with_timeout .#dune-output ready 500
   $ query_ocaml_merlin_pp input.txt | grep -E 'ERROR|UNIT_NAME'
-  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+   (UNIT_NAME dune__exe__Foo)
   $ touch _build/release
   $ stop_dune_quiet
   $ query_ocaml_merlin_pp input.txt | grep -E 'ERROR|UNIT_NAME'

@@ -349,7 +349,7 @@ let exec_building_directly ~common ~config ~context ~prog ~args ~no_rebuild =
       @@ fun () ->
       let open Memo.O in
       Console.maybe_clear_screen ~details_hum:[];
-      let* path, args, env = prepare () in
+      let* path, args, env = Dune_rules.Merlin.with_watch_build prepare in
       Memo.of_non_reproducible_fiber
       @@ Dune_engine.Process.run_inherit_std_in_out
            ~dir:(Path.of_string Fpath.initial_cwd)

@@ -22,7 +22,6 @@ let run_build_system ~action_runner ~request =
 
 let run_build_command_poll ~(common : Common.t) ~config ~sticky_goal : unit =
   let build_loop = Common.build_loop common in
-  let sticky_goal = Option.map sticky_goal ~f:Dune_rules.Merlin.watch_goal in
   Scheduler_setup.go_with_rpc_server_and_file_watcher ~common ~config (fun () ->
     Dune_engine.Build_loop.run build_loop (fun () ->
       Dune_engine.Build_loop.poll
@@ -42,7 +41,8 @@ let run_build_command ~(common : Common.t) ~config ~request =
   | Yes kind ->
     let sticky_goal =
       match kind with
-      | Eager -> Some (Common.action_builder_of_request request)
+      | Eager ->
+        Some (Common.action_builder_of_request request |> Dune_rules.Merlin.watch_goal)
       | Passive ->
         (* CR-someday aalekseyev: It would've been better to complain if
            [request] is non-empty, but we can't check that here because

@@ -182,7 +182,7 @@ let lock_dir_of_source p =
   Path.Build.append_local path_prefix local |> Path.build
 ;;
 
-let get_source_path_for_context ctx_name =
+let get_path ctx_name =
   let* workspace = Workspace.workspace () in
   match
     List.find_map workspace.contexts ~f:(fun ctx ->
@@ -197,15 +197,13 @@ let get_source_path_for_context ctx_name =
   | Some (Opam _) -> Memo.return None
 ;;
 
-let get_path ctx_name =
-  get_source_path_for_context ctx_name
-  >>= function
-  | None -> Memo.return None
-  | Some source_path ->
-    Fs_memo.dir_exists (Path.Outside_build_dir.In_source_dir source_path)
-    >>| (function
-     | true -> Some (Path.source source_path)
-     | false -> Some (lock_dir_of_source source_path))
+(* Where the lock directory [source_path] is: in the source tree, or else in the
+   build directory, where Dune generates it. *)
+let location source_path =
+  Fs_memo.dir_exists (Path.Outside_build_dir.In_source_dir source_path)
+  >>| function
+  | true -> Path.source source_path
+  | false -> lock_dir_of_source source_path
 ;;
 
 let get_workspace_lock_dir ctx =
@@ -216,34 +214,37 @@ let get_workspace_lock_dir ctx =
   Workspace.find_lock_dir workspace path
 ;;
 
-let get_with_path =
-  let read_lockdir =
-    Memo.exec
-      (Memo.create
-         ~human_readable_description:(fun p ->
-           Pp.textf "read lock directory %s" (Path.to_string_maybe_quoted p)
-           |> Option.some)
-         "read-lock-dir"
-         ~input:(module Path)
-         (fun path ->
-            let* () =
-              match path with
-              | In_build_dir _ -> Build_system.build_dir path
-              | In_source_tree _ | External _ -> Memo.return ()
-            in
-            Load.load path))
-  in
+let read_lockdir =
+  Memo.exec
+    (Memo.create
+       ~human_readable_description:(fun p ->
+         Pp.textf "read lock directory %s" (Path.to_string_maybe_quoted p) |> Option.some)
+       "read-lock-dir"
+       ~input:(module Path)
+       (fun path ->
+          let* () =
+            match path with
+            | In_build_dir _ -> Build_system.build_dir path
+            | In_source_tree _ | External _ -> Memo.return ()
+          in
+          Load.load path))
+;;
+
+let get_path_exn ctx =
+  get_path ctx
+  >>| function
+  | Some path -> path
+  | None ->
+    Code_error.raise
+      "No lock dir path for context available"
+      [ "context", Context_name.to_dyn ctx ]
+;;
+
+let get =
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
-    let* path =
-      get_path ctx
-      >>| function
-      | Some p -> p
-      | None ->
-        Code_error.raise
-          "No lock dir path for context available"
-          [ "context", Context_name.to_dyn ctx ]
-    in
-    read_lockdir path
+    get_path_exn ctx
+    >>= location
+    >>= read_lockdir
     >>= function
     | Error e -> Memo.return (Error e)
     | Ok lock_dir ->
@@ -255,11 +256,19 @@ let get_with_path =
            workspace_lock_dir
            ~dune_version
            ~current_system:None);
-      Ok (path, lock_dir))
+      Ok lock_dir)
   |> Staged.unstage
 ;;
 
-let get ctx = get_with_path ctx >>| Result.map ~f:snd
+let files_dir ctx name version =
+  let+ lock_dir = get_path_exn ctx >>= location in
+  Pkg.files_dir name version ~lock_dir
+;;
+
+let tool_files_dir tool name version =
+  Pkg.files_dir name version ~lock_dir:(Path.external_ (tool_external_lock_dir tool))
+;;
+
 let get_exn ctx = get ctx >>| User_error.ok_exn
 
 (* A tool group inheriting [context] is built with the exact compiler of
@@ -424,7 +433,9 @@ let builtin_tool_group (workspace : Workspace.t) dev_tool =
          Inherit { context = Loc.none, Context_name.default; shared_packages = None }
        | false ->
          Lock_dir
-           (tool_external_lock_dir name |> Path.external_ |> Workspace.lock_dir workspace))
+           (tool_external_lock_dir name
+            |> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir
+            |> Workspace.lock_dir workspace))
   }
 ;;
 
@@ -505,10 +516,10 @@ let lock_dir_active ctx =
     Workspace.workspace ()
   in
   match pkg_enabled with
-  | Set (_, `Enabled) -> get_source_path_for_context ctx >>| Option.is_some
+  | Set (_, `Enabled) -> get_path ctx >>| Option.is_some
   | Set (_, `Disabled) -> Memo.return false
   | Unset ->
-    get_source_path_for_context ctx
+    get_path ctx
     >>= (function
      | None -> Memo.return false
      | Some source -> Source_tree.find_dir source >>| Option.is_some)

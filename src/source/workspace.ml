@@ -1257,24 +1257,7 @@ let pkg_enabled { config; lock_dirs; _ } =
     || List.exists lock_dirs ~f:(fun (lock_dir : Lock_dir.t) -> exists lock_dir.path)
 ;;
 
-let source_path_of_lock_dir_path path =
-  match (path : Path.t) with
-  | In_source_tree s -> s
-  | In_build_dir b ->
-    (match Path.Build.explode b |> Filename.L.to_string with
-     | _ :: _ :: ".lock" :: (_ :: _ as lock_dir_segs) ->
-       Path.Source.L.relative Path.Source.root lock_dir_segs
-     | [ ".dev-tools.locks"; dev_tool ] ->
-       Path.Source.L.relative Path.Source.root [ "_build"; ".dev-tools.locks"; dev_tool ]
-     | components ->
-       Code_error.raise
-         "Unsupported build path"
-         [ "dir", Path.Build.to_dyn b; "components", Dyn.(list string) components ])
-  | External e -> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir e
-;;
-
 let find_lock_dir t path =
-  let path = source_path_of_lock_dir_path path in
   List.find t.lock_dirs ~f:(fun lock_dir -> Path.Source.equal lock_dir.path path)
 ;;
 
@@ -1283,7 +1266,7 @@ let lock_dir t path =
   | Some lock_dir -> lock_dir
   | None ->
     { Lock_dir.loc = Loc.none
-    ; path = source_path_of_lock_dir_path path
+    ; path
     ; version_preference = None
     ; solver_env = None
     ; qualifiers = Solver_env.Qualifiers.unset

@@ -197,7 +197,7 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
   let lock_dir_param = lock_dir in
   let rules =
     let+ workspace = Workspace.workspace () in
-    let lock_dir_path = Path.of_local lock_dir_param in
+    let lock_dir_path = Path.Source.of_local lock_dir_param in
     let lock_dir = Workspace.find_lock_dir workspace lock_dir_path in
     let constraints =
       match lock_dir with
@@ -293,7 +293,7 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
        in
        lock_action
          ~target
-         ~lock_dir:lock_dir_path
+         ~lock_dir:(Path.source lock_dir_path)
          ~packages
          ~repos
          ~solver_env

@@ -16,7 +16,7 @@ let print_solver_env_for_lock_dir
   Console.print
     [ Pp.textf
         "Solver environment for lock directory %s:"
-        (Path.to_string_maybe_quoted lock_dir_path)
+        (Path.Source.to_string_maybe_quoted lock_dir_path)
     ; Dune_pkg.Solver_env.pp solver_env
     ]
 ;;
@@ -38,7 +38,6 @@ let print_solver_env ~lock_dirs_arg =
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
   in
   List.iter lock_dirs ~f:(fun lock_dir ->
-    let lock_dir = Path.source lock_dir in
     print_solver_env_for_lock_dir
       workspace
       ~dune_version

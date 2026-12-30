@@ -60,7 +60,7 @@ let repositories_of_workspace (workspace : Workspace.t) =
 ;;
 
 let repositories_of_lock_dir workspace ~lock_dir_path =
-  (Workspace.lock_dir workspace lock_dir_path).repositories
+  Workspace.lock_dir workspace lock_dir_path |> Workspace.Lock_dir.repositories
 ;;
 
 let find_local_packages =

@@ -147,11 +147,68 @@
 
 (cram
  (applies_to
+  alias-pkg-install.t
   build-action-path.t
+  build-package-logs.t
+  build-progress.t
   build-with-executable-script.t
+  commit-hash-references.t
+  conflict-class.t
+  curl-not-installed.t
+  describe-pkg-lock-autolock.t
+  dev-tools-help-message.t
+  duplicate-lock-dirs.t
+  duplicate-packages.t
+  duplicate-repositories.t
+  exclusive-dir-ocaml-lockdir-validation.t
+  exclusively-extra-sources.t
   exported-env-config.t
+  file-depends.t
+  ignore-lock-package-build.t
+  ignored-dune-lock.t
+  install-cookie-load-dedup.t
+  install-crash-lock-context.t
+  install-file-escaping-destination.t
+  invalid-version.t
+  just-print-solver-env.t
+  legacy-lockdir-constructor-name-depends.t
+  lock-dir-subdirectory-path.t
+  lock-readonly-files.t
+  lockdir-load-dedup.t
+  lockdir-validation-boundary.t
+  lockdir-validation.t
+  lockfile-input-sharing.t
+  log-solution.t
   make-argument.t
-  toolchain-path.t)
+  multiple-package-conflicts-gh11265.t
+  non-existent-dep.t
+  non-local-package-depends-on-local-package-error.t
+  ocamldep-exported-env.t
+  only-packages-exclusive-dir.t
+  opam-file-errors.t
+  opam-package-with-files-install.t
+  opaque-compiler-libraries.t
+  outdated-should-fail-early.t
+  package-build-metadata.t
+  package-cycle.t
+  package-platform-order.t
+  package-platform-rebuild.t
+  pkg-action-when.t
+  pkg-enabled-cli.t
+  pkg-in-dune-project-error.t
+  project-version-dependence.t
+  relative-extra-sources.t
+  run-local.t
+  simple-lock.t
+  slang.t
+  solver-env-unset-conflict.t
+  substs-self-vars.t
+  toolchain-path.t
+  unknown-package.t
+  unknown-repository.t
+  unsatisfied-version-constraint-on-dune.t
+  unselected-lock-dir-overlay.t
+  unused-locked-packages.t)
  (alias runtest-windows))
 
 (enabled_if

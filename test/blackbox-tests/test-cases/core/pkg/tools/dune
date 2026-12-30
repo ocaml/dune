@@ -1,0 +1,7 @@
+(cram
+ (applies_to
+  tool-group-inherit.t
+  tool-group-invalid-name.t
+  tool-group-stanza-errors.t
+  tool-group-stanza.t)
+ (alias runtest-windows))

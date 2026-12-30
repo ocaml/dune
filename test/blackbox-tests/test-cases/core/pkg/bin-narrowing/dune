@@ -1,0 +1,3 @@
+(cram
+ (applies_to dune-file-plugin.t workspace-transitive-deps.t)
+ (alias runtest-windows))

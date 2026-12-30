@@ -528,21 +528,16 @@ let in_source_tree path =
      | "default" :: ".lock" :: components ->
        Path.Source.L.relative Path.Source.root components
      | source_components ->
-       (match Path.Build.explode b |> Filename.L.to_string with
-        | (".dev-tools.locks" as prefix) :: dev_tool :: components ->
-          let build_as_source =
-            Path.build_dir |> Path.to_string |> Path.Source.of_string
-          in
-          Path.Source.L.relative build_as_source (prefix :: dev_tool :: components)
-        | build_components ->
-          Code_error.raise
-            "Unexpected location of lock directory in build directory"
-            [ "path", Path.Build.to_dyn b
-            ; "in_source", Path.Source.to_dyn in_source
-            ; "source_components", Dyn.(list string) source_components
-            ; "build_components", Dyn.(list string) build_components
-            ]))
-  | External e -> Workspace.dev_tool_path_to_source_dir e
+       Code_error.raise
+         "Unexpected location of lock directory in build directory"
+         [ "path", Path.Build.to_dyn b
+         ; "in_source", Path.Source.to_dyn in_source
+         ; "source_components", Dyn.(list string) source_components
+         ])
+  | External e ->
+    Code_error.raise
+      "Unexpected external lock directory"
+      [ "path", Path.External.to_dyn e ]
 ;;
 
 let package_basename package_name maybe_package_version =
@@ -905,12 +900,6 @@ module Pkg = struct
        package version non-optional *)
     let basename = package_basename package_name maybe_package_version in
     Path.relative lock_dir (basename ^ ".files")
-  ;;
-
-  let source_files_dir package_name maybe_package_version ~lock_dir =
-    let source = in_source_tree lock_dir in
-    let basename = package_basename package_name maybe_package_version in
-    Path.Source.relative source (basename ^ ".files")
   ;;
 
   (* Combine the platform-specific parts of a pair of [t]s, raising a code
@@ -1409,16 +1398,7 @@ module Write_disk = struct
   let safely_remove_lock_dir_if_exists_thunk path =
     match check_existing_lock_dir path with
     | Ok `Non_existant -> Fun.const ()
-    | Ok `Is_existing_lock_dir ->
-      fun () ->
-        let path =
-          match path with
-          | In_source_tree _ | In_build_dir _ -> path
-          | External e ->
-            (* it might be a dev-tool path, try to convert *)
-            Workspace.dev_tool_path_to_source_dir e |> Path.source
-        in
-        Path.rm_rf path
+    | Ok `Is_existing_lock_dir -> fun () -> Path.rm_rf path
     | Error e -> raise_user_error_on_check_existance path e
   ;;
 

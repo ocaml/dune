@@ -33,10 +33,6 @@ module Lock_dir : sig
   (** The configuration of an empty "lock_dir" stanza. *)
   val default : loc:Loc.t -> dir:Path.Source.t -> t
 
-  (** The location of the lock directory on disk. Tool lock directories are
-      under the build directory, outside the source tree. *)
-  val path : t -> Path.t
-
   (** The repositories to solve from: the default ones if there is no
       "repositories" field. *)
   val repositories : t -> (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list

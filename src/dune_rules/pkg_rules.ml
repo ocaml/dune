@@ -1870,30 +1870,6 @@ let scan_contents root =
     ()
 ;;
 
-let rec scan_external dir =
-  Fs_memo.dir_contents (Path.Outside_build_dir.External dir)
-  >>= function
-  | Error (ENOENT, _, _) -> Memo.return Path.Set.empty
-  | Error e ->
-    Code_error.raise
-      "Failure to enumerate files"
-      [ "error", Unix_error.Detailed.to_dyn e ]
-  | Ok entries ->
-    Fs_memo.Dir_contents.to_list entries
-    |> Memo.map_reduce
-         ~empty:Path.Set.empty
-         ~combine:Path.Set.union
-         ~f:(fun (fn, (kind : File_kind.t)) ->
-           let p = Path.External.relative_fname dir fn in
-           match kind with
-           | S_REG -> Memo.return (Path.Set.singleton (Path.external_ p))
-           | S_DIR -> scan_external p
-           | otherwise ->
-             Code_error.raise
-               "Unsupported directory content"
-               [ "path", Path.External.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
-;;
-
 let files (path : Path.t) =
   match path with
   | In_source_tree src_dir ->
@@ -1902,9 +1878,8 @@ let files (path : Path.t) =
     in
     let+ _, files = Source_deps.files prefix in
     prefix, files
-  | External ext_dir ->
-    let+ files = scan_external ext_dir in
-    Path.external_ ext_dir, files
+  | External _ ->
+    Code_error.raise "lock directory outside the workspace" [ "path", Path.to_dyn path ]
   | In_build_dir build_dir -> Memo.return (Path.build build_dir, scan_contents build_dir)
 ;;
 

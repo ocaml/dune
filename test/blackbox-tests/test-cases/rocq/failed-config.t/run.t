@@ -102,10 +102,11 @@ Here we query the version of Coq. Due to the expansion of %{coq:_} macros we nee
   >   (echo %{rocq:version})))
   > EOF
 
-Succeeds after PR #10631
+Succeeds after PR #10631, with the version that rocq reports.
+  $ version="$(rocq --print-version | cut -d ' ' -f 1)"
   $ FAIL_CONFIG=1 \
-  > dune build @version
-  9.2
+  > dune build @version 2>&1 | sed "s/^$version$/ROCQ_VERSION/"
+  ROCQ_VERSION
 
 Should fail.
   $ FAIL_VERSION=1 \

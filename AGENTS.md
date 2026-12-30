@@ -29,6 +29,9 @@ with the Dune codebase.
   `jj` to create commits. Commits should come with a brief description of the
   change.
 
+- Start long commit messages with a short TL;DR, and use visual cues (tables,
+  lists, before/after comparisons) when appropriate to make them easy to scan.
+
 - Keep diffs readable: put pure code moves, reordering, or mechanical refactors
   in their own commits before introducing behavioral changes so that the actual
   change aligns cleanly in the diff.
@@ -41,6 +44,8 @@ with the Dune codebase.
 
 ### Submitting Pull Requests
 
+- Start long pull request descriptions with a short TL;DR, and use visual cues
+  (tables, lists, before/after comparisons) when appropriate.
 - When a changelog entry is needed, add a fragment by following
   `doc/changes/AGENTS.md`.
 - Before submitting, confirm that every applicable step in

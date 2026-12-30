@@ -1,104 +1,95 @@
 open Import
 module Pkg_dev_tool = Dune_rules.Pkg_dev_tool
 
-let dev_tool_bin_dirs =
-  List.map Pkg_dev_tool.all ~f:(fun tool ->
-    Path.Build.relative
-      (Pkg_dev_tool.package_target_dir
-         (Pkg_dev_tool.tool_name tool)
-         (Pkg_dev_tool.package_name tool))
-      "bin"
-    |> Path.build)
+(* The directories with the executables of the tool groups that are usable from
+   the default context. *)
+let tool_bin_dirs () =
+  let open Memo.O in
+  let+ groups = Dune_rules.Lock_dir.tool_groups () in
+  List.filter groups ~f:(fun group ->
+    Workspace.Tool_group.usable_from group Context_name.default)
+  |> List.concat_map ~f:(fun (group : Workspace.Tool_group.t) ->
+    let name = Workspace.Tool_group.name group in
+    List.map
+      group.tools
+      ~f:(fun (_, { Workspace.Tool_group.dependency = { name = package; _ }; _ }) ->
+        Path.Build.relative (Pkg_dev_tool.package_target_dir name package) "bin"
+        |> Path.build))
 ;;
 
-let add_dev_tools_to_path env =
-  List.fold_left dev_tool_bin_dirs ~init:env ~f:(fun acc dir -> Env_path.cons acc ~dir)
-;;
-
-(* Ensure all fs events are flushed so that the daemon sees any lockdir change,
-   then build [paths]. *)
-let build_files_after_locking ~config ~lock_held_by builder paths =
+(* Build the tool groups computed by [groups], through the build server if one is
+   running. *)
+let install ~common ~config builder groups =
   let open Fiber.O in
-  let* (_ : [ `Ok | `Not_in_watch_mode ]) =
-    Rpc.Rpc_common.fire_request
-      ~name:"flush_file_watcher"
-      ~wait:false
-      ~lock_held_by
-      Dune_rpc.Procedures.Public.flush_file_watcher
-      ()
+  let markers =
+    let open Memo.O in
+    groups
+    >>| List.map ~f:(fun group ->
+      Workspace.Tool_group.name group |> Pkg_dev_tool.installed_marker |> Path.build)
   in
-  Rpc.Rpc_common.build_files ~config ~lock_held_by builder paths
-;;
-
-(* Run [lock], which locks tools and returns the paths to build to install
-   them, then build these paths, through the build server if one is running.
-   Returns the built paths. *)
-let lock_and_build ~common ~config builder lock =
-  let open Fiber.O in
   match Global_lock.lock () with
   | Error lock_held_by ->
     Scheduler_setup.no_build_no_rpc ~config (fun () ->
-      let* paths = Memo.run lock in
-      let+ () = build_files_after_locking ~config ~lock_held_by builder paths in
-      paths)
+      let* markers = Memo.run markers in
+      Rpc.Rpc_common.build_files ~config ~lock_held_by builder markers)
   | Ok () ->
     Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
-      let built = ref [] in
-      let+ () =
-        Build.run_build_system ~action_runner:None ~request:(fun _build_system ->
-          let open Action_builder.O in
-          let* paths = Action_builder.of_memo lock in
-          built := paths;
-          Action_builder.paths paths)
-      in
-      !built)
+      Build.run_build_system ~action_runner:None ~request:(fun _build_system ->
+        let open Action_builder.O in
+        Action_builder.of_memo markers >>= Action_builder.paths))
 ;;
 
-(* The paths to build to install the tools of [group]. *)
-let tool_group_paths group =
+(* The tool group called [name], or else the one providing the executable
+   [name]. *)
+let tool_group_of_name name =
   let open Memo.O in
-  let name = Workspace.Tool_group.name group in
-  let+ packages = Dune_rules.Lock_dir.tool_group_tools group in
-  List.map packages ~f:(fun package ->
-    Path.build (Pkg_dev_tool.package_target_dir name package))
-;;
-
-(* Lock the tool [name], a tool group or an executable one provides, and return
-   the paths to build to install it. *)
-let lock_tool name =
-  let open Memo.O in
-  let* group =
-    let* groups = Dune_rules.Lock_dir.tool_groups () in
-    match
-      List.find groups ~f:(fun group ->
-        String.equal (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group)) name)
-    with
-    | Some group -> Memo.return (Some group)
-    | None -> Dune_rules.Lock_dir.tool_of_executable_opt name >>| Option.map ~f:fst
-  in
-  match group with
-  | Some group ->
-    let* () = Lock_dev_tool.lock_tool_group group in
-    tool_group_paths group
+  let+ groups = Dune_rules.Lock_dir.tool_groups () in
+  match
+    List.find groups ~f:(fun group ->
+      String.equal (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group)) name)
+  with
+  | Some group -> group
   | None ->
-    User_error.raise
-      [ Pp.textf "%S is neither a tool group nor a builtin tool." name ]
-      ~hints:[ Pp.text "Declare it with a (tool_group ...) stanza in dune-workspace." ]
+    (match Dune_rules.Lock_dir.find_executable groups name with
+     | Some (group, _) -> group
+     | None ->
+       User_error.raise
+         [ Pp.textf "%S is neither a tool group nor a builtin tool." name ]
+         ~hints:[ Pp.text "Declare it with a (tool_group ...) stanza in dune-workspace." ])
 ;;
 
-(* Lock the tools [names], or all the tool groups declared in the workspace when
-   [names] is empty, and return the build paths needed to install them. *)
-let lock_tools names =
+(* The tool groups [names], or all the ones declared in the workspace when
+   [names] is empty. *)
+let tool_groups_of_names names =
   let open Memo.O in
-  let* names =
-    match names with
-    | _ :: _ -> Memo.return names
-    | [] ->
-      let+ workspace = Workspace.workspace () in
-      List.map workspace.tool_groups ~f:(fun group ->
-        Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
+  match names with
+  | _ :: _ -> Memo.List.map names ~f:tool_group_of_name
+  | [] ->
+    let+ workspace = Workspace.workspace () in
+    workspace.tool_groups
+;;
+
+let exe_path group package exe =
+  Pkg_dev_tool.package_exe_path (Workspace.Tool_group.name group) package exe
+  |> Path.build
+;;
+
+let installed_exe_path group package exe =
+  let is_excluded =
+    match
+      Workspace.Tool_group.name group
+      |> Pkg_dev_tool.installed_marker
+      |> Path.build
+      |> Io.lines_of_file
+    with
+    | Ok packages ->
+      not (List.exists packages ~f:(String.equal (Package.Name.to_string package)))
+    | Error _ ->
+      (* Something only needed one package of the group. *)
+      false
   in
-  Memo.List.map names ~f:lock_tool >>| List.concat
+  let path = exe_path group package exe in
+  Option.some_if ((not is_excluded) && Fpath.exists (Path.to_string path)) path
 ;;
 
 let install_command =
@@ -117,8 +108,7 @@ let install_command =
                   groups declared in the workspace are installed."))
     in
     let common, config = Common.init builder in
-    let (_ : Path.t list) = lock_and_build ~common ~config builder (lock_tools names) in
-    ()
+    install ~common ~config builder (tool_groups_of_names names)
   in
   let info =
     let doc = "Install tool groups declared in the workspace, or builtin tools." in
@@ -148,23 +138,24 @@ let exec_command =
                   'dune tools exec ocamlformat -- --help'."))
     in
     let common, config = Common.init builder in
-    let dirs =
-      lock_and_build
-        ~common
-        ~config
-        builder
-        (let open Memo.O in
-         let* group, _ = Dune_rules.Lock_dir.tool_of_executable exe in
-         let* () = Lock_dev_tool.lock_tool_group_if_stale group in
-         tool_group_paths group)
-    in
-    let exe_path =
+    let tool = ref None in
+    install
+      ~common
+      ~config
+      builder
+      (let open Memo.O in
+       let+ group, package = Dune_rules.Lock_dir.tool_of_executable exe
+       and+ bin_dirs = tool_bin_dirs () in
+       tool := Some (group, package, bin_dirs);
+       [ group ]);
+    let exe_path, bin_dirs =
       match
-        List.find_map dirs ~f:(fun dir ->
-          let path = Path.L.relative dir [ "bin"; exe ] in
-          Option.some_if (Fpath.exists (Path.to_string path)) path)
+        let open Option.O in
+        let* group, package, bin_dirs = !tool in
+        let+ path = installed_exe_path group package exe in
+        path, bin_dirs
       with
-      | Some path -> path
+      | Some (path, bin_dirs) -> path, bin_dirs
       | None ->
         User_error.raise
           [ Pp.textf "The tool group providing %S did not install it." exe ]
@@ -178,7 +169,8 @@ let exec_command =
       (Common.root common)
       (Path.to_string exe_path)
       args
-      (add_dev_tools_to_path Env.initial)
+      (List.fold_left bin_dirs ~init:Env.initial ~f:(fun env dir ->
+         Env_path.cons env ~dir))
   in
   let info =
     let doc =
@@ -212,19 +204,15 @@ let which_command =
     let _common, config = Common.init builder in
     let path =
       Scheduler_setup.no_build_no_rpc ~config (fun () ->
-        Memo.run
-          (let open Memo.O in
-           let+ group, package = Dune_rules.Lock_dir.tool_of_executable exe in
-           Path.build
-             (Path.Build.L.relative
-                (Pkg_dev_tool.package_target_dir
-                   (Workspace.Tool_group.name group)
-                   package)
-                [ "bin"; exe ])))
+        let open Fiber.O in
+        let+ group, package = Memo.run (Dune_rules.Lock_dir.tool_of_executable exe) in
+        if allow_not_installed
+        then Some (exe_path group package exe)
+        else installed_exe_path group package exe)
     in
-    if allow_not_installed || Fpath.exists (Path.to_string path)
-    then print_endline (Path.to_absolute_filename path)
-    else User_error.raise [ Pp.textf "%s is not installed as a dev tool" exe ]
+    match path with
+    | Some path -> print_endline (Path.to_absolute_filename path)
+    | None -> User_error.raise [ Pp.textf "%s is not installed as a dev tool" exe ]
   in
   let info =
     let doc = "Print the path to an executable provided by a tool group." in
@@ -245,40 +233,20 @@ let env_command =
             ~doc:(Some "Print command for the fish shell rather than POSIX shells"))
     in
     let _common, config = Common.init builder in
-    let lock_dir_bin_dirs, tool_group_bin_dirs =
+    let lock_dir_bin_dirs, tool_bin_dirs =
       Scheduler_setup.no_build_no_rpc ~config (fun () ->
         Memo.run
-          (let open Memo.O in
-           let+ lock_dir_bin_dirs =
-             Dune_rules.Pkg_rules.bin_paths_for_packages
-               ~packages:Package.Name.Selection.All
-               Context_name.default
-           and+ workspace = Workspace.workspace () in
-           let tool_group_bin_dirs =
-             (* This environment is the default context's. *)
-             List.filter workspace.tool_groups ~f:(fun group ->
-               Workspace.Tool_group.usable_from group Context_name.default)
-             |> List.concat_map ~f:(fun group ->
-               let name = Workspace.Tool_group.name group in
-               List.map
-                 group.tools
-                 ~f:
-                   (fun
-                     (_, { Workspace.Tool_group.dependency = { name = package; _ }; _ })
-                   ->
-                   Path.build
-                     (Path.Build.relative
-                        (Pkg_dev_tool.package_target_dir name package)
-                        "bin")))
-           in
-           lock_dir_bin_dirs, tool_group_bin_dirs))
+          (Memo.both
+             (Dune_rules.Pkg_rules.bin_paths_for_packages
+                ~packages:Package.Name.Selection.All
+                Context_name.default)
+             (tool_bin_dirs ())))
     in
-    let dev_tool_bin_dirs = tool_group_bin_dirs @ dev_tool_bin_dirs in
     if fish
     then (
       let space_separated_paths =
         String.concat_map
-          (dev_tool_bin_dirs @ lock_dir_bin_dirs)
+          (tool_bin_dirs @ lock_dir_bin_dirs)
           ~sep:" "
           ~f:Path.to_string_maybe_quoted
       in
@@ -287,7 +255,7 @@ let env_command =
       let initial_path = Env.get Env.initial Env_path.var in
       let new_path =
         List.fold_left
-          (List.rev lock_dir_bin_dirs @ dev_tool_bin_dirs)
+          (List.rev lock_dir_bin_dirs @ tool_bin_dirs)
           ~init:initial_path
           ~f:(fun acc bin_dir -> Some (Bin.cons_path bin_dir ~_PATH:acc))
       in

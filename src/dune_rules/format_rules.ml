@@ -27,11 +27,11 @@ let formatter_diff_action =
 ;;
 
 module Ocamlformat = struct
-  let action_when_ocamlformat_is_locked ~input kind =
+  let dev_tool_action context ~input kind =
     let open Action_builder.O in
     let dir = Path.Build.parent_exn input in
     let action =
-      let* path = Action_builder.of_memo (Pkg_dev_tool.exe_path Ocamlformat) in
+      let* path = Action_builder.of_memo (Pkg_dev_tool.exe_path context Ocamlformat) in
       let path = Path.build path in
       (* This ensures that ocamlformat is installed as a dev tool before
          running it. *)
@@ -54,7 +54,7 @@ module Ocamlformat = struct
     >>| Action.Full.add_sandbox Sandbox_config.needs_sandboxing
   ;;
 
-  let action_when_ocamlformat_isn't_locked ~input kind =
+  let action ~input kind =
     let open Action_builder.O in
     let module S = String_with_vars in
     let+ () =
@@ -70,21 +70,20 @@ module Ocamlformat = struct
   ;;
 end
 
-let format_action format ~ocamlformat_is_locked ~input ~expander kind =
+let format_action format ~dev_tool_context ~input ~expander kind =
   let open Action_builder.O in
-  match (format : Dialect.Format.t) with
-  | Ocamlformat when ocamlformat_is_locked ->
-    let+ build = Ocamlformat.action_when_ocamlformat_is_locked ~input kind
-    and+ env = Action_builder.of_memo (Pkg_rules.dev_tool_env Ocamlformat) in
+  match (format : Dialect.Format.t), dev_tool_context with
+  | Ocamlformat, Some context ->
+    let+ build = Ocamlformat.dev_tool_action context ~input kind
+    and+ env = Action_builder.of_memo (Pkg_rules.dev_tool_env context Ocamlformat) in
     Action.Full.add_env env build
-  | _ ->
-    assert (not ocamlformat_is_locked);
+  | _, _ ->
     let* expander = Action_builder.of_memo expander
     and* loc, action =
       match format with
       | Action (loc, action) -> Action_builder.return (loc, action)
       | Ocamlformat ->
-        let+ action = Ocamlformat.action_when_ocamlformat_isn't_locked ~input kind in
+        let+ action = Ocamlformat.action ~input kind in
         Loc.none, action
     in
     Pp_spec_rules.action_for_pp
@@ -95,53 +94,11 @@ let format_action format ~ocamlformat_is_locked ~input ~expander kind =
       ~src:input
 ;;
 
-let uses_ocamlformat dir =
-  Source_tree.find_dir dir
-  >>= function
-  | None -> Memo.return false
-  | Some source_dir ->
-    let rec loop source_dir =
-      let path = Source_tree.Dir.path source_dir in
-      let* here =
-        let+ config =
-          Format_generated.format_config
-            ~dir:
-              (Path.Build.append_source
-                 (Context_name.build_dir Context_name.default)
-                 path)
-        in
-        if Format_config.is_empty config
-        then false
-        else (
-          let dialects = Dune_project.dialects (Source_tree.Dir.project source_dir) in
-          Source_tree.Dir.filenames source_dir
-          |> Filename.Array.Set.to_list
-          |> List.exists ~f:(fun file ->
-            match
-              Format_generated.dialect_formatter
-                config
-                ~dialects
-                (Path.source (Path.Source.relative_fname path file))
-            with
-            | Some (_, Ocamlformat) -> true
-            | Some (_, Action _) | None -> false))
-      in
-      if here
-      then Memo.return true
-      else
-        Source_tree.Dir.sub_dirs source_dir
-        |> Filename.Array.Map.to_list_map ~f:(fun _ sub_dir -> sub_dir)
-        |> Memo.List.exists ~f:(fun sub_dir ->
-          Source_tree.Dir.sub_dir_as_t sub_dir >>= loop)
-    in
-    loop source_dir
-;;
-
 let setup_source_file
       sctx
       (config : Format_config.t)
       ~dialects
-      ~ocamlformat_is_locked
+      ~dev_tool_context
       ~expander
       ~dir
       alias
@@ -152,7 +109,7 @@ let setup_source_file
   | Some (kind, format) ->
     let loc = Loc.in_file (Path.source file) in
     let input = Path.Build.relative_fname dir (Path.Source.basename file) in
-    format_action format ~ocamlformat_is_locked ~input ~expander kind
+    format_action format ~dev_tool_context ~input ~expander kind
     |> formatter_diff_action sctx ~loc alias ~input
 ;;
 
@@ -188,7 +145,7 @@ let setup_source_files
       sctx
       config
       ~dialects
-      ~ocamlformat_is_locked
+      ~dev_tool_context
       ~expander
       ~dir
       alias
@@ -197,7 +154,7 @@ let setup_source_files
   Source_tree.Dir.filenames source_dir
   |> Filename.Array.Set.to_list_map ~f:(fun file ->
     Path.Source.relative_fname (Source_tree.Dir.path source_dir) file
-    |> setup_source_file sctx config ~dialects ~ocamlformat_is_locked ~expander ~dir alias)
+    |> setup_source_file sctx config ~dialects ~dev_tool_context ~expander ~dir alias)
   |> Action_builder.all_unit
 ;;
 
@@ -207,8 +164,12 @@ let gen_format_alias sctx (config : Format_config.t) ~version ~dialects ~expande
   >>= function
   | None -> Action_builder.return ()
   | Some source_dir ->
-    let* ocamlformat_is_locked =
-      Action_builder.of_memo (Format_generated.ocamlformat_dev_tool_lock_dir_exists ())
+    let* dev_tool_context =
+      Action_builder.of_memo
+        (let open Memo.O in
+         let* context = Super_context.context sctx |> Context.dev_tool_context in
+         let+ use_dev_tool = Lock_dir.use_dev_tool context Ocamlformat in
+         Option.some_if use_dev_tool context)
     in
     let alias = Alias.make Alias0.fmt ~dir in
     let+ () =
@@ -216,7 +177,7 @@ let gen_format_alias sctx (config : Format_config.t) ~version ~dialects ~expande
         sctx
         config
         ~dialects
-        ~ocamlformat_is_locked
+        ~dev_tool_context
         ~expander
         ~dir
         alias

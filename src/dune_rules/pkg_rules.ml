@@ -91,11 +91,20 @@ module Package_universe = struct
       Context_name.default
   ;;
 
-  let lock_dir_with_path = function
-    | Dependencies ctx -> Lock_dir.get_with_path ctx >>| User_error.ok_exn
-    | Tool name ->
-      let+ lock_dir = Lock_dir.of_tool name in
-      Path.external_ (Lock_dir.tool_external_lock_dir name), lock_dir
+  let lock_dir = function
+    | Dependencies ctx -> Lock_dir.get_exn ctx
+    | Tool name -> Lock_dir.of_tool name
+  ;;
+
+  let files_dir t name version =
+    match t with
+    | Dependencies ctx -> Lock_dir.files_dir ctx name version
+    | Tool tool -> Memo.return (Lock_dir.tool_files_dir tool name version)
+  ;;
+
+  let sources_dir = function
+    | Dependencies _ -> Fetch_rules.context.build_dir
+    | Tool name -> Pkg_dev_tool.sources_dir name
   ;;
 end
 
@@ -1174,7 +1183,6 @@ module DB = struct
   type t =
     { id : Id.t
     ; pkg_table : Pkg_table.t
-    ; lock_dir_path : Path.t
     ; uses_versioned_paths : bool
     ; platform : Dune_pkg.Solver_env.Variables.t
     }
@@ -1199,7 +1207,7 @@ module DB = struct
                     "invalid context"
                     [ "context", Context_name.to_dyn ctx ])
            in
-           let+ lock_dir_path, lock_dir = Package_universe.lock_dir_with_path universe
+           let+ lock_dir = Package_universe.lock_dir universe
            and+ platform = Lock_dir.Sys_vars.solver_env in
            let pkg_table =
              Pkg_table.of_lock_dir
@@ -1208,7 +1216,7 @@ module DB = struct
                ~system_provided:default_system_provided
            in
            let uses_versioned_paths = Dune_pkg.Lock_dir.uses_versioned_paths lock_dir in
-           { id = Id.gen (); pkg_table; lock_dir_path; uses_versioned_paths; platform })
+           { id = Id.gen (); pkg_table; uses_versioned_paths; platform })
     in
     fun universe -> Memo.exec memo universe
   ;;
@@ -1255,7 +1263,7 @@ end = struct
   ;;
 
   let resolve_impl { Input.db; package; universe = package_universe } =
-    let { DB.pkg_table; lock_dir_path; uses_versioned_paths; platform; _ } = db in
+    let { DB.pkg_table; uses_versioned_paths; platform; _ } = db in
     match Package.Name.Map.find pkg_table package with
     | None -> Memo.return None
     | Some
@@ -1278,9 +1286,9 @@ end = struct
         Memo.parallel_map deps ~f:(fun { DB.Pkg_table.dep_pkg; dep_loc } ->
           resolve db dep_loc dep_pkg.info.name package_universe)
       in
-      let files_dir =
-        let version = Option.some_if uses_versioned_paths info.version in
-        Dune_pkg.Lock_dir.Pkg.files_dir info.name version ~lock_dir:lock_dir_path
+      let* files_dir =
+        Option.some_if uses_versioned_paths info.version
+        |> Package_universe.files_dir package_universe info.name
       in
       let id = Pkg.Id.gen () in
       let write_paths = Paths.make package_universe package in
@@ -1761,7 +1769,8 @@ let source_files root ~loc =
   loop Path.Local.root
 ;;
 
-let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
+let source_rules ~package_universe (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
+  let sources_dir = Package_universe.sources_dir package_universe in
   let+ source_deps, copy_rules =
     match info.source with
     | None -> Memo.return (Ok Dep.Set.empty, [])
@@ -1772,7 +1781,7 @@ let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
        | Error error -> Memo.return (Error error, [])
        | Ok (`Local (`File, _) | `Fetch) ->
          let fetch =
-           Fetch_rules.fetch ~target:paths.source_dir Dir source
+           Fetch_rules.fetch ~dir:sources_dir ~target:paths.source_dir Dir source
            |> With_targets.map
                 ~f:
                   (Action.Full.map ~f:(fun action ->
@@ -1825,7 +1834,7 @@ let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
         match Source.kind fetch with
         | `Directory_or_archive src ->
           Action_builder.copy ~src:(Path.external_ src) ~dst:extra_source
-        | `Fetch -> Fetch_rules.fetch ~target:extra_source File fetch
+        | `Fetch -> Fetch_rules.fetch ~dir:sources_dir ~target:extra_source File fetch
       in
       Path.build extra_source, (loc, rule))
     |> List.unzip
@@ -1869,30 +1878,6 @@ let scan_contents root =
     ()
 ;;
 
-let rec scan_external dir =
-  Fs_memo.dir_contents (Path.Outside_build_dir.External dir)
-  >>= function
-  | Error (ENOENT, _, _) -> Memo.return Path.Set.empty
-  | Error e ->
-    Code_error.raise
-      "Failure to enumerate files"
-      [ "error", Unix_error.Detailed.to_dyn e ]
-  | Ok entries ->
-    Fs_memo.Dir_contents.to_list entries
-    |> Memo.map_reduce
-         ~empty:Path.Set.empty
-         ~combine:Path.Set.union
-         ~f:(fun (fn, (kind : File_kind.t)) ->
-           let p = Path.External.relative_fname dir fn in
-           match kind with
-           | S_REG -> Memo.return (Path.Set.singleton (Path.external_ p))
-           | S_DIR -> scan_external p
-           | otherwise ->
-             Code_error.raise
-               "Unsupported directory content"
-               [ "path", Path.External.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
-;;
-
 let files (path : Path.t) =
   match path with
   | In_source_tree src_dir ->
@@ -1901,9 +1886,8 @@ let files (path : Path.t) =
     in
     let+ _, files = Source_deps.files prefix in
     prefix, files
-  | External ext_dir ->
-    let+ files = scan_external ext_dir in
-    Path.external_ ext_dir, files
+  | External _ ->
+    Code_error.raise "lock directory outside the workspace" [ "path", Path.to_dyn path ]
   | In_build_dir build_dir -> Memo.return (Path.build build_dir, scan_contents build_dir)
 ;;
 
@@ -2106,7 +2090,7 @@ let gen_rules ({ DB.pkg_table; _ } as db) ~package_universe package =
     Package.Name.Map.find_exn pkg_table package
   in
   let paths = Paths.make package_universe package in
-  let* source_deps, copy_rules = source_rules paths info in
+  let* source_deps, copy_rules = source_rules ~package_universe paths info in
   let build =
     let open Action_builder.O in
     let* { With_targets.build; targets = _ } =
@@ -2146,6 +2130,22 @@ let pkg_alias_disabled =
           in
           User_error.raise ~hints error)
     }
+;;
+
+let tool_installed_rule group =
+  let name = Workspace.Tool_group.name group in
+  let contents =
+    let open Action_builder.O in
+    let* packages = Action_builder.of_memo (Lock_dir.tool_group_tools group) in
+    let+ () =
+      List.map packages ~f:(fun package ->
+        Path.build (Pkg_dev_tool.package_target_dir name package))
+      |> Action_builder.paths
+    in
+    List.map packages ~f:(fun package -> Package.Name.to_string package ^ "\n")
+    |> String.concat ~sep:""
+  in
+  rule (Action_builder.write_file_dyn (Pkg_dev_tool.installed_marker name) contents)
 ;;
 
 let setup_pkg_install_alias =
@@ -2195,6 +2195,27 @@ let setup_package_rules db ~package_universe packages : Gen_rules.t Memo.t =
   Gen_rules.make ~directory_targets:(Rules.directory_targets rules) (Memo.return rules)
 ;;
 
+let setup_tool_rules group =
+  let name = Workspace.Tool_group.name group in
+  let package_universe = Package_universe.Tool name in
+  let* db = DB.get package_universe
+  and* lock_dir = Lock_dir.of_tool name in
+  let+ package_rules =
+    setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)
+  and+ other_rules =
+    Rules.collect_unit (fun () ->
+      let+ () =
+        Fetch_rules.tool_sources_rules ~dir:(Pkg_dev_tool.sources_dir name) lock_dir
+      and+ () = tool_installed_rule group in
+      ())
+  in
+  Gen_rules.combine
+    package_rules
+    (Gen_rules.make
+       ~directory_targets:(Rules.directory_targets other_rules)
+       (Memo.return other_rules))
+;;
+
 let setup_rules ~components ~dir ctx =
   (* Note that the path components in the following patterns must
      correspond to the paths returned by [Paths.make]. The string
@@ -2203,15 +2224,15 @@ let setup_rules ~components ~dir ctx =
   assert (String.equal Pkg_dev_tool.install_path_base_dir_name ".dev-tool");
   match Context_name.is_default ctx, components with
   | true, [ ".dev-tool"; name ] ->
-    let* names = Lock_dir.tool_names () in
-    let tool_name =
-      match Dune_pkg.Tool_name.of_string_opt name with
-      | Some tool_name when Dune_pkg.Tool_name.Set.mem names tool_name -> tool_name
-      | _ -> User_error.raise [ Pp.textf "No such dev tool: %s" name ]
-    in
-    let package_universe = Package_universe.Tool tool_name in
-    let* db = DB.get package_universe in
-    setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)
+    let* groups = Lock_dir.tool_groups () in
+    (match
+       List.find groups ~f:(fun group ->
+         String.equal
+           (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
+           name)
+     with
+     | Some group -> setup_tool_rules group
+     | None -> User_error.raise [ Pp.textf "No such dev tool: %s" name ])
   | true, [ ".dev-tool" ] -> Gen_rules.make_empty ~dir Subdir_set.all |> Memo.return
   | _, [ ".pkg" ] ->
     (* Only generate pkg rules if there is a lock dir for that context *)
@@ -2334,13 +2355,12 @@ let which ~packages context program =
   Filename.Map.find binaries program
 ;;
 
-let tool_binaries name ~packages =
+let tool_binaries name package =
   let universe = Package_universe.Tool name in
   let* db = DB.get universe in
+  let* pkg = Resolve.resolve db Loc.none package universe in
   let+ { binaries; dep_info = _ } =
-    Memo.parallel_map packages ~f:(fun package ->
-      Resolve.resolve db Loc.none package universe)
-    >>= Action_expander.Artifacts_and_deps.of_closure
+    Action_expander.Artifacts_and_deps.of_closure [ pkg ]
   in
   binaries
 ;;
@@ -2358,16 +2378,16 @@ let ocamlpath universe =
 
 let project_ocamlpath context = ocamlpath (Dependencies context)
 
-let dev_tool_ocamlpath dev_tool =
-  let* group, _ = Lock_dir.tool_of_executable (Pkg_dev_tool.exe_name dev_tool) in
+let dev_tool_ocamlpath context dev_tool =
+  let* group, _ = Lock_dir.tool_of_dev_tool context dev_tool in
   ocamlpath (Tool (Workspace.Tool_group.name group))
 ;;
 
 let lock_dir_active = Lock_dir.lock_dir_active
 let lock_dir_path = Lock_dir.get_path
 
-let dev_tool_env tool =
-  let* group, package_name = Lock_dir.tool_of_executable (Pkg_dev_tool.exe_name tool) in
+let dev_tool_env context tool =
+  let* group, package_name = Lock_dir.tool_of_dev_tool context tool in
   Memo.push_stack_frame ~human_readable_description:(fun () ->
     Pp.textf
       "lock directory environment for dev tools %S"

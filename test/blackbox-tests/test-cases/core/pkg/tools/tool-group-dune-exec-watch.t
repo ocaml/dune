@@ -22,11 +22,10 @@ Running a tool with `dune exec` while dune runs in watch mode.
   $ dune build
   Success
 
-BUG: the tool is not found:
+The tool is built by the running dune:
 
   $ dune exec foo 2>&1 | grep -v Warning
   executable "foo" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
-  Error: Program 'foo' not found!
-  [1]
+  executable's name within the tool groups and your PATH only.
+  hello from foo
   $ stop_dune > /dev/null

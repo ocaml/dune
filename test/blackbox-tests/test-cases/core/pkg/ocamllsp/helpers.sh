@@ -1,7 +1,4 @@
-export dev_tool_lock_dir="_build/.dev-tools.locks/ocaml-lsp-server"
-
-# Create a dune-workspace file with mock repos set up for the main
-# project and the ocamllsp lockdir.
+# Create a dune-workspace file with mock repos configured.
 setup_ocamllsp_workspace() {
   setup_dev_tool_workspace
 }

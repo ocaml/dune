@@ -1,7 +1,4 @@
-export dev_tool_lock_dir="_build/.dev-tools.locks/odoc"
-
-# Create a dune-workspace file with mock repos set up for the main
-# project and the odoc lockdir.
+# Create a dune-workspace file with mock repos configured.
 setup_odoc_workspace() {
   setup_dev_tool_workspace
 }

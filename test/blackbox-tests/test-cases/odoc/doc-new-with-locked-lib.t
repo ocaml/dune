@@ -28,9 +28,21 @@ the expected warnings come from odoc indexing the empty fake library.
 
   $ make_dune_project 3.26
 
+Package management is enabled, so dune locks odoc too. Provide the one in PATH
+as a package:
+
+  $ mkrepo
+  $ mkpkg odoc <<EOF
+  > install: [ "cp" "$(command -v odoc)" "%{bin}%/odoc" ]
+  > EOF
+
   $ cat > dune-workspace <<EOF
   > (lang dune 3.25)
   > (pkg enabled)
+  > (lock_dir (repositories mock))
+  > (repository
+  >  (name mock)
+  >  (url "file://$PWD/mock-opam-repository"))
   > EOF
 
   $ make_lockdir

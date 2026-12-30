@@ -20,12 +20,11 @@ We consider this version of OCamlFormat as the latest version:
 
 Make dune-project that uses the mocked dev-tool opam-reposiotry.
   $ make_project_with_dev_tool_lockdir
+  $ enable_pkg
 
 Without a ".ocamlformat" file, "dune fmt" takes the latest version of
 OCamlFormat.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.3
+  $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -39,15 +38,9 @@ Create .ocamlformat file
   > version = 0.26.2
   > EOF
 
-An important cleaning here, "dune fmt" will relock and build the new version(0.26.2) of OCamlFormat.
-  $ rm -r "${dev_tool_lock_dir}"
-  $ dune clean
-
 With a ".ocamlformat" file, "dune fmt" takes the version mentioned inside ".ocamlformat"
 file.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
+  $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -57,7 +50,7 @@ file.
   [1]
 
 Formating a second time would not trigger the lock/solve.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
+  $ DUNE_TRACE=+sat dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -66,16 +59,5 @@ Formating a second time would not trigger the lock/solve.
   +formatted with version 0.26.2
   [1]
 
-When the lock dir is removed, the solving/lock is renewed:
-
-  $ rm -r "${dev_tool_lock_dir}"
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
-  File "foo.ml", line 1, characters 0-0:
-  --- foo.ml
-  +++ foo.ml.corrected
-  @@ -1 +1 @@
-  -let () = print_endline "Hello, world"
-  +formatted with version 0.26.2
-  [1]
+  $ dune trace cat | jq -s '[ .[] | select(.name == "solve") ] | length'
+  0

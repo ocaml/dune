@@ -30,10 +30,9 @@ A patch whose context does not match the source:
   $ cp patch-for-ocamlformat.patch mock-opam-repository/packages/ocamlformat/ocamlformat.0.26.2/files/
 
   $ make_project_with_dev_tool_lockdir
+  $ enable_pkg
 
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
+  $ dune fmt
   Error: Patch could not be applied to "ocamlformat.ml": hunk does not match
   file contents
   -> required by

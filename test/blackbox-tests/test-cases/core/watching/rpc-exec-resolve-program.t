@@ -51,7 +51,7 @@ Running a public executable with --no-build before it is built:
   $ dune exec --no-build my_prog
   Warning: As this is not the main instance of Dune it is unable to locate the
   executable "my_prog" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
+  executable's name within the tool groups and your PATH only.
   Error: Program 'my_prog' not found!
   [1]
 
@@ -59,7 +59,7 @@ Running a public executable builds and executes it:
   $ dune exec my_prog hello world
   Warning: As this is not the main instance of Dune it is unable to locate the
   executable "my_prog" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
+  executable's name within the tool groups and your PATH only.
   Error: Program 'my_prog' not found!
   [1]
 
@@ -67,7 +67,7 @@ Running with --no-build after it has been built:
   $ dune exec --no-build my_prog cached
   Warning: As this is not the main instance of Dune it is unable to locate the
   executable "my_prog" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
+  executable's name within the tool groups and your PATH only.
   Error: Program 'my_prog' not found!
   [1]
 
@@ -75,7 +75,7 @@ Running a public executable defined in a subdirectory:
   $ dune exec sub_prog
   Warning: As this is not the main instance of Dune it is unable to locate the
   executable "sub_prog" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
+  executable's name within the tool groups and your PATH only.
   Error: Program 'sub_prog' not found!
   [1]
 
@@ -94,7 +94,7 @@ Running a public executable in a non-default context:
   $ dune exec --context alt my_prog in_alt
   Warning: As this is not the main instance of Dune it is unable to locate the
   executable "my_prog" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
+  executable's name within the tool groups and your PATH only.
   Error: Program 'my_prog' not found!
   [1]
 
@@ -102,7 +102,7 @@ Private executable without ./ suggests ./foo.exe:
   $ dune exec foo.exe
   Warning: As this is not the main instance of Dune it is unable to locate the
   executable "foo.exe" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
+  executable's name within the tool groups and your PATH only.
   Error: Program 'foo.exe' not found!
   [1]
 
@@ -110,14 +110,14 @@ Running a binary from PATH:
   $ dune exec echo "from system PATH"
   Warning: As this is not the main instance of Dune it is unable to locate the
   executable "echo" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
+  executable's name within the tool groups and your PATH only.
   from system PATH
 
 Running a binary only present in the client's PATH:
   $ PATH="$PWD/extra-bin:$PATH" dune exec client_only_tool
   Warning: As this is not the main instance of Dune it is unable to locate the
   executable "client_only_tool" within this project. Dune will attempt to
-  resolve the executable's name within your PATH only.
+  resolve the executable's name within the tool groups and your PATH only.
   from client PATH
 
 With a server, the same command currently runs the default executable
@@ -137,7 +137,7 @@ Adding a new public executable while the watch server is running:
   $ dune exec added_prog
   Warning: As this is not the main instance of Dune it is unable to locate the
   executable "added_prog" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
+  executable's name within the tool groups and your PATH only.
   Error: Program 'added_prog' not found!
   [1]
 

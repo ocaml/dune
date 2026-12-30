@@ -5,7 +5,7 @@ val poll_solver_env_from_current_system : unit -> Dune_pkg.Solver_env.Variables.
 (** The variables of the solver environment for [lock_dir_path] on the current
     system, used as the current platform. *)
 val solver_env_from_system_and_context
-  :  lock_dir_path:Path.t
+  :  lock_dir_path:Path.Source.t
   -> Dune_pkg.Solver_env.Variables.t Fiber.t
 
 module Version_preference : sig
@@ -21,7 +21,7 @@ val repositories_of_workspace
 
 val repositories_of_lock_dir
   :  Workspace.t
-  -> lock_dir_path:Path.t
+  -> lock_dir_path:Path.Source.t
   -> (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list
 
 val find_local_packages : Dune_pkg.Local_package.t Package_name.Map.t Memo.t

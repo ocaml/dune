@@ -10,7 +10,4 @@ open Import
     - or at runtime with the environment variable [DUNE_CONFIG__$NAME=enabled/disabled]
       where [$NAME] is the option's name in uppercase. *)
 
-(** Enable or disable using package management to install dev tools. *)
-val lock_dev_tools : Toggle.t Config.t
-
 val portable_lock_dir : Toggle.t Config.t

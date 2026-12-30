@@ -1142,11 +1142,6 @@ let invalidate_path_and_its_parent path =
      | Some path -> Watcher.invalidate path)
 ;;
 
-let invalidate_cache path =
-  let (_ : Memo.Invalidation.t) = invalidate_path_and_its_parent path in
-  ()
-;;
-
 (* CR-someday amokhov: The way we currently treat file system events is simple
    and robust but doesn't take advantage of all the information we receive. Here
    are some ideas for future optimisation:
@@ -1165,13 +1160,10 @@ let handle_fs_event ({ kind; path } : Dune_scheduler.Event.Fs_memo_event.t)
   : Memo.Invalidation.t
   =
   match Path.destruct_build_dir path with
-  | `Inside path ->
-    (* This can occur on MacOS, where fsevents reports absolute paths that we
-       localize. Some paths in the build directory are read as external inputs,
-       such as tool lock directories, so invalidate them as such. *)
+  | `Inside _ ->
+    (* This can occur on MacOS when [PATH=.:$PATH] for example *)
     Platform.assert_os Darwin;
-    invalidate_path_and_its_parent
-      (External (Path.External.of_string (Path.to_absolute_filename (Path.build path))))
+    Memo.Invalidation.empty
   | `Outside path ->
     (match kind with
      | File_changed -> Watcher.invalidate path

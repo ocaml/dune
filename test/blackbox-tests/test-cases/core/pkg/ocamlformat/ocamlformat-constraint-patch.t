@@ -1,4 +1,4 @@
-Constraining a builtin dev tool with a "lock_dir" stanza, when one of its
+Constraining a builtin dev tool with a "tool_group" stanza, when one of its
 dependencies has extra files. The project must still build after the tool is
 locked.
 
@@ -13,21 +13,22 @@ locked.
   $ make_dune_project 3.26
   $ cat > dune-workspace <<EOF
   > (lang dune 3.26)
+  > (using unreleased 0.1)
   > (pkg enabled)
   > (lock_dir (repositories mock))
-  > (lock_dir
-  >  (path "$dev_tool_lock_dir")
-  >  (constraints (patched (= 0.0.1)))
-  >  (repositories mock))
+  > (tool_group
+  >  (tools (ocamlformat (executables ocamlformat)))
+  >  (lock_dir
+  >   (constraints (patched (= 0.0.1)))
+  >   (repositories mock)))
   > (repository
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))
   > EOF
 
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.0.1
-  - patched.0.0.1
+  $ grep version $(tool_lock_dir ocamlformat)/patched.pkg
+  (version 0.0.1)
   $ dune build
   $ dune tools exec ocamlformat
        Running 'ocamlformat'

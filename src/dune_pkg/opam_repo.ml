@@ -118,6 +118,25 @@ let of_git_repo loc url =
   { source = Git at_rev; serializable; loc }
 ;;
 
+let at_locked_revision ~locked repo =
+  let _, url = Workspace.Repository.opam_url repo in
+  let revision url = Option.bind (OpamUrl.rev url) ~f:Rev_store.Object.of_sha1 in
+  match
+    List.filter_map locked ~f:(fun source ->
+      match OpamUrl.of_string source with
+      | exception Dune_lang.Url.Parse_error _ -> None
+      | source ->
+        if String.equal (OpamUrl.base_url source) (OpamUrl.base_url url)
+        then revision source
+        else None)
+    |> List.sort_uniq ~compare:(fun a b ->
+      String.compare (Rev_store.Object.to_hex a) (Rev_store.Object.to_hex b))
+  with
+  | [ locked ] when Option.is_none (revision url) ->
+    Workspace.Repository.set_opam_url repo (OpamUrl.set_rev url locked)
+  | _ -> repo
+;;
+
 let resolve_repositories ~available_repos ~repositories =
   repositories
   |> Fiber.parallel_map ~f:(fun (loc, name) ->

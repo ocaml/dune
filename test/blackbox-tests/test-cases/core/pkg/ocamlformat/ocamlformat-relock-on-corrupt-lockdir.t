@@ -1,5 +1,5 @@
-When installing a dev tool which already has a lockdir, detect the case where
-the tool's lockfile is absent from the lockdir and relock.
+The lockdir of a dev tool is a target: it is generated again when one of its
+files is missing.
 
   $ mkrepo
 
@@ -11,13 +11,10 @@ Make a fake ocamlformat package
 
 Install ocamlformat once to generate the lockdir.
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.0
 
 Delete ocamlformat's lockfile.
-  $ rm "${dev_tool_lock_dir}"/ocamlformat.pkg
+  $ rm "$(tool_lock_dir ocamlformat)"/ocamlformat.pkg
 
 Reinstall ocamlformat.
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.0
+  $ test -e "$(tool_lock_dir ocamlformat)"/ocamlformat.pkg

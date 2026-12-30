@@ -62,6 +62,7 @@ val desugar_fident : fident -> fident
 
 val expand_string
   :  ?partial:bool
+  -> ?escape_value:(string -> string)
   -> ?default:(string -> string)
   -> env
   -> string
@@ -89,11 +90,3 @@ val filter_deps
   -> OpamFormula.t
 
 val escape_value : string -> string
-
-val expand_string_aux
-  :  ?partial:bool
-  -> ?escape_value:(string -> string)
-  -> ?default:(string -> string)
-  -> env
-  -> string
-  -> string

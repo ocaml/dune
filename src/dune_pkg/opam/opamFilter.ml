@@ -278,7 +278,7 @@ let resolve_ident ?no_undef_expand env fident =
   | None -> FUndef (FIdent fident)
 ;;
 
-let expand_string_aux ?(partial = false) ?(escape_value = fun x -> x) ?default env text =
+let expand_string ?(partial = false) ?(escape_value = fun x -> x) ?default env text =
   let default fident =
     match default, partial with
     | None, false -> None
@@ -308,8 +308,6 @@ let expand_string_aux ?(partial = false) ?(escape_value = fun x -> x) ?default e
   in
   Re.replace string_interp_regex ~f text
 ;;
-
-let expand_string = expand_string_aux ?escape_value:None
 
 let logop1 cstr op = function
   | FUndef f -> FUndef (cstr f)

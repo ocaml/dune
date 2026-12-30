@@ -181,6 +181,8 @@ module Failure_mode = struct
 end
 
 module Io = struct
+  module Id = Stdune.Id.Make ()
+
   type input = Input
   type output = Output
 
@@ -190,7 +192,8 @@ module Io = struct
 
   type kind =
     | File of
-        { path : Path.t
+        { id : Id.t
+        ; path : Path.t
         ; perm : Permissions.Mode.t
         }
     | Null
@@ -290,7 +293,11 @@ module Io = struct
          |> Fd.unsafe_of_unix_file_descr)
     in
     let channel = lazy (channel_of_descr (Lazy.force fd) mode) in
-    { kind = File { path = fn; perm }; fd; channel; status = Close_after_exec }
+    { kind = File { id = Id.gen (); path = fn; perm }
+    ; fd
+    ; channel
+    ; status = Close_after_exec
+    }
   ;;
 
   let flush : type a. a t -> unit =
@@ -1350,7 +1357,7 @@ let runner_stdio (io : _ Io.t) : Process_runner.stdio option =
   match io.kind with
   | Null -> Some Null
   | Terminal _ -> Some Terminal
-  | File { path; perm } -> Some (File { path; perm })
+  | File { path; perm; id = _ } -> Some (File { path; perm })
   | External -> None
 ;;
 
@@ -1370,10 +1377,18 @@ let runner_request
   if not metadata.Process_metadata.can_run_in_action_runner
   then None
   else (
+    let same_file =
+      match stdout_to.kind, stderr_to.kind with
+      | File { id = id1; _ }, File { id = id2; _ } -> Io.Id.equal id1 id2
+      | _ -> false
+    in
     let stdout = runner_stdio stdout_to in
     let stderr =
-      if Stdlib.( == ) stdout_to stderr_to
-      then Some Process_runner.Stderr.Same_as_stdout
+      if same_file
+      then (
+        match stderr_to.status with
+        | Closed -> None
+        | Keep_open | Close_after_exec -> Some Process_runner.Stderr.Same_as_stdout)
       else
         Option.map (runner_stdio stderr_to) ~f:(fun stdio ->
           Process_runner.Stderr.Output stdio)

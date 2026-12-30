@@ -191,3 +191,35 @@ file. This loses earlier output and resets the input offset.
   >   actionRunnerTraceEvents("action-runner")
   >   | map(select(.cat == "process" and .name == "start")) | length'
   6
+
+Shared outputs created via `with-outputs-to` in `progn` and `pipe-stderr` under
+`with-stderr-to` should also run in the action runner and preserve all output.
+
+CR: Both cases reopen the target file and lose earlier output: `with-outputs-to`
+in `progn` loses the first command's output, and `pipe-stderr` under
+`with-stderr-to` breaks `Stdlib.( == )` via `Process.Io.multi_use` so the worker
+opens stdout and stderr separately.
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (with-outputs-to both.out
+  >   (progn
+  >    (bash "echo out1; echo err1 >&2")
+  >    (bash "echo out2; echo err2 >&2"))))
+  > (rule
+  >  (with-stderr-to pipe-err.out
+  >   (pipe-stderr
+  >    (bash "echo first >&2")
+  >    (bash "cat; echo second >&2"))))
+  > EOF
+  $ dune build -j 2 --action-runner both.out pipe-err.out
+  $ cat _build/default/both.out
+  out2
+  err2
+  $ cat _build/default/pipe-err.out
+  second
+  $ dune trace cat | jq -s '
+  >   include "dune";
+  >   actionRunnerTraceEvents("action-runner")
+  >   | map(select(.cat == "process" and .name == "start")) | length'
+  4

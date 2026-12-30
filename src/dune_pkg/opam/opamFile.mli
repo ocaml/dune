@@ -52,14 +52,14 @@ type command = arg list * OpamFilter.t option
 type env_update = string * OpamParserTypes.env_update_op * string
 
 module URL : sig
-  type t
+  type t =
+    { url : Dune_lang.Url.t
+    ; mirrors : Dune_lang.Url.t list
+    ; checksum : Checksum.t list
+    ; subpath : string option
+    }
 
-  val create
-    :  ?mirrors:Dune_lang.Url.t list
-    -> ?checksum:Checksum.t list
-    -> ?subpath:string
-    -> Dune_lang.Url.t
-    -> t
+  val of_url : Dune_lang.Url.t -> t
 
   val make
     :  mirrors:Dune_lang.Url.t list
@@ -68,11 +68,6 @@ module URL : sig
     -> Dune_lang.Url.t
     -> t
 
-  val url : t -> Dune_lang.Url.t
-  val mirrors : t -> Dune_lang.Url.t list
-  val checksum : t -> Checksum.t list
-  val subpath : t -> string option
-  val with_url : Dune_lang.Url.t -> t -> t
   val with_subpath : string -> t -> t
 end
 
@@ -108,35 +103,7 @@ module OPAM : sig
   val equal : t -> t -> bool
   val name : t -> Dune_lang.Package_name.t
   val package : t -> OpamPackage.t
-  val available : t -> OpamFilter.t
-  val substs : t -> Stdune.Path.Local.t list
-  val build_env : t -> env_update list
-  val build : t -> command list
-  val install : t -> command list
-  val depends : t -> OpamFilter.filtered_formula
-  val depopts : t -> OpamFilter.filtered_formula
-  val depexts : t -> (Sys_pkg.Set.t * OpamFilter.t) list
-  val extra_sources : t -> (Stdune.Path.Local.t * URL.t) list
-  val conflicts : t -> OpamFilter.filtered_formula
-  val conflict_class : t -> Dune_lang.Package_name.t list
-  val patches : t -> (Stdune.Path.Local.t * OpamFilter.t option) list
-  val flags : t -> package_flag list
   val has_flag : package_flag -> t -> bool
-  val env : t -> env_update list
-  val synopsis : t -> string option
-  val url : t -> URL.t option
-  val format_errors : t -> (string * bad_format) list
-  val pin_depends : t -> (OpamPackage.t * Dune_lang.Url.t) list
-  val with_name : Dune_lang.Package_name.t -> t -> t
-  val with_version : OpamPackage.Version.t -> t -> t
-  val with_depends : OpamFilter.filtered_formula -> t -> t
-  val with_depopts : OpamFilter.filtered_formula -> t -> t
-  val with_conflicts : OpamFilter.filtered_formula -> t -> t
-  val with_conflict_class : Dune_lang.Package_name.t list -> t -> t
-  val with_build : command list -> t -> t
-  val with_install : command list -> t -> t
-  val with_url : URL.t -> t -> t
-  val with_format_errors : (string * bad_format) list -> t -> t
   val cleanup_depopts : OpamFilter.filtered_formula -> OpamFilter.filtered_formula
   val cleanup_conflicts : OpamFilter.filtered_formula -> OpamFilter.filtered_formula
 end

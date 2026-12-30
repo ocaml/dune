@@ -238,15 +238,12 @@ let load_releases repo ~package_globs ~gaps =
         report_gap gaps name reason;
         None
       in
-      (match OpamFile.OPAM.url (Resolved_package.opam_file resolved) with
+      (match (Resolved_package.opam_file resolved).url with
        | None -> skip "no source URL"
-       | Some source ->
-         let url = OpamFile.URL.url source in
-         (match Checksum.sort (OpamFile.URL.checksum source) with
+       | Some { url; checksum; mirrors; subpath = _ } ->
+         (match Checksum.sort checksum with
           | [] -> skip "no source checksum"
-          | checksum :: _ as hashes ->
-            let mirrors = OpamFile.URL.mirrors source in
-            Some { pkg; name; url; mirrors; checksum; hashes })))
+          | checksum :: _ as hashes -> Some { pkg; name; url; mirrors; checksum; hashes })))
   >>| List.filter_opt
 ;;
 

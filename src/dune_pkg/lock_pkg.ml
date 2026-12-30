@@ -461,31 +461,29 @@ let opam_package_to_lock_file_pkg_single
   let opam_file = Resolved_package.opam_file resolved_package in
   let loc = Resolved_package.loc resolved_package in
   let extra_sources =
-    OpamFile.OPAM.extra_sources opam_file
-    |> List.map ~f:(fun (opam_basename, opam_url) ->
+    opam_file.extra_sources
+    |> List.map ~f:(fun (opam_basename, (opam_url : OpamFile.URL.t)) ->
       ( opam_basename
-      , let url = Loc.none, OpamFile.URL.url opam_url in
+      , let url = Loc.none, opam_url.url in
         let checksum =
-          match Checksum.sort (OpamFile.URL.checksum opam_url) with
+          match Checksum.sort opam_url.checksum with
           | [] -> None
           | checksum :: _ -> Some (Loc.none, checksum)
         in
         { Source.url; checksum; subpath = None } ))
   in
   let info =
-    let url = OpamFile.OPAM.url opam_file in
+    let url = opam_file.url in
     let source =
       Option.map url ~f:(fun (url : OpamFile.URL.t) ->
         let checksum =
-          OpamFile.URL.checksum url
+          url.checksum
           |> Checksum.sort
           |> List.hd_opt
           |> Option.map ~f:(fun hash -> Loc.none, hash)
         in
-        let subpath =
-          OpamFile.URL.subpath url |> Option.bind ~f:(Source.subpath_of_string ~loc)
-        in
-        let url = Loc.none, OpamFile.URL.url url in
+        let subpath = url.subpath |> Option.bind ~f:(Source.subpath_of_string ~loc) in
+        let url = Loc.none, url.url in
         { Source.url; checksum; subpath })
     in
     let dev =
@@ -493,7 +491,7 @@ let opam_package_to_lock_file_pkg_single
       ||
       match url with
       | None -> false
-      | Some url -> List.is_empty (OpamFile.URL.checksum url)
+      | Some url -> List.is_empty url.checksum
     in
     let avoid = OpamFile.OPAM.has_flag Pkgflag_AvoidVersion opam_file in
     { Lock_dir.Pkg_info.name; version; dev; avoid; source; extra_sources }
@@ -528,9 +526,7 @@ let opam_package_to_lock_file_pkg_single
     |> List.map ~f:(fun name -> { Lock_dir.Dependency.loc = Loc.none; name })
   in
   let build_env action =
-    let env_update =
-      OpamFile.OPAM.build_env opam_file |> List.map ~f:opam_env_update_to_env_update
-    in
+    let env_update = List.map opam_file.build_env ~f:opam_env_update_to_env_update in
     match env_update with
     | [] -> action
     | env_update -> Action.Withenv (env_update, action)
@@ -545,7 +541,7 @@ let opam_package_to_lock_file_pkg_single
     then Some Lock_dir.Build_command.Dune
     else (
       let subst_step =
-        OpamFile.OPAM.substs opam_file
+        opam_file.substs
         |> List.map ~f:(fun x ->
           let x = Path.Local.to_string x in
           let input = String_with_vars.make_text Loc.none (x ^ ".in") in
@@ -553,7 +549,7 @@ let opam_package_to_lock_file_pkg_single
           Action.Substitute (input, output))
       in
       let patch_step =
-        OpamFile.OPAM.patches opam_file
+        opam_file.patches
         |> List.filter_map ~f:(fun (basename, filter) ->
           let filter = Option.map filter ~f:(OpamFilter.partial_eval filter_env) in
           match partial_eval_filter filter with
@@ -584,7 +580,7 @@ let opam_package_to_lock_file_pkg_single
           filter_env
           loc
           opam_package
-          (OpamFile.OPAM.build opam_file)
+          opam_file.build
       in
       List.concat [ subst_step; patch_step; build_step ]
       |> make_action
@@ -610,11 +606,11 @@ let opam_package_to_lock_file_pkg_single
       depexts_to_conditional_external_dependencies
         ~packages_in_solution
         opam_package
-        (OpamFile.OPAM.depexts opam_file)
+        opam_file.depexts
     else (
       (* In the non-portable case, only include depexts for the current platform. *)
       let external_package_names =
-        OpamFile.OPAM.depexts opam_file
+        opam_file.depexts
         |> List.concat_map ~f:(fun (sys_pkgs, filter) ->
           let env = Solver_env.to_env solver_env ~local:false in
           if OpamFilter.eval_to_bool ~default:false env filter
@@ -626,15 +622,13 @@ let opam_package_to_lock_file_pkg_single
       else [ { Lock_dir.Depexts.external_package_names; enabled_if = `Always } ])
   in
   let install_command =
-    OpamFile.OPAM.install opam_file
+    opam_file.install
     |> opam_commands_to_actions ~packages_in_solution filter_env loc opam_package
     |> make_action
     |> Option.value_map ~default:Lock_dir.Conditional_choice.empty ~f:(fun action ->
       lockfile_field_choice (build_env action))
   in
-  let exported_env =
-    OpamFile.OPAM.env opam_file |> List.map ~f:opam_env_update_to_env_update
-  in
+  let exported_env = List.map opam_file.env ~f:opam_env_update_to_env_update in
   let depends = lockfile_field_choice depends in
   let enabled_on_platforms =
     if portable_lock_dir

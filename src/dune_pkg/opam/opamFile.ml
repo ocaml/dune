@@ -152,19 +152,12 @@ module URL = struct
     ; subpath : string option
     }
 
-  let create ?(mirrors = []) ?(checksum = []) ?subpath url =
-    { url; mirrors; checksum; subpath = Option.map normalise_subpath subpath }
-  ;;
+  let of_url url = { url; mirrors = []; checksum = []; subpath = None }
 
   let make ~mirrors ~checksum ~subpath url =
     { url; mirrors; checksum; subpath = Option.map normalise_subpath subpath }
   ;;
 
-  let url t = t.url
-  let mirrors t = t.mirrors
-  let checksum t = t.checksum
-  let subpath t = t.subpath
-  let with_url url t = { t with url }
   let with_subpath subpath t = { t with subpath = Some (normalise_subpath subpath) }
 end
 
@@ -232,43 +225,10 @@ module OPAM = struct
     | Some n -> n
   ;;
 
-  (* Getters *)
-
   let name (t : t) = check "name" t.name
   let version (t : t) = check "version" t.version
   let package t = OpamPackage.create (name t) (version t)
-  let depends t = t.depends
-  let depopts t = t.depopts
-  let conflicts t = t.conflicts
-  let conflict_class t = t.conflict_class
-  let available t = t.available
-  let flags t = t.flags
   let has_flag f t = List.mem f t.flags
-  let env (t : t) = t.env
-  let build t = t.build
-  let install t = t.install
-  let substs t = t.substs
-  let patches t = t.patches
-  let build_env t = t.build_env
-  let extra_sources t = t.extra_sources
-  let depexts t = t.depexts
-  let pin_depends t = t.pin_depends
-  let url t = t.url
-  let synopsis t = t.synopsis
-  let format_errors t = t.format_errors
-
-  (* Setters *)
-
-  let with_name name (t : t) = { t with name = Some name }
-  let with_version version (t : t) = { t with version = Some version }
-  let with_depends depends t = { t with depends }
-  let with_depopts depopts t = { t with depopts }
-  let with_conflicts conflicts t = { t with conflicts }
-  let with_conflict_class conflict_class t = { t with conflict_class }
-  let with_build build t = { t with build }
-  let with_install install t = { t with install }
-  let with_url url t = { t with url = Some url }
-  let with_format_errors format_errors t = { t with format_errors }
 
   let rec is_flat_disj = function
     | OpamFormula.Empty | OpamFormula.Atom _ -> true

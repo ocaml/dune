@@ -92,6 +92,7 @@ let better_candidate
       local_package.dependencies
       |> Dependency_formula.to_filtered_formula
       |> OpamFilter.filter_deps
+           ~env:(Fun.const None)
            ~build:true
            ~post:false
            ~test:false

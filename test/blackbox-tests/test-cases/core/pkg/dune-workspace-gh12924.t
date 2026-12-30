@@ -55,24 +55,24 @@ Package built via (run dune build -p foo):
 A relative DUNE_WORKSPACE leaks into the sandbox where the file does not exist:
 
   $ DUNE_WORKSPACE=dune-workspace.custom build_pkg foo 2>&1 | censor
-  Error: Dependency cycle between:
-     _build/default/.dune/configurator
-  -> loading the OCaml compiler for context "default"
-  -> _build/default/.dune/configurator
+  File "dune.lock/foo.pkg", line 3, characters 12-16:
+  3 | (build (run dune build -p foo))
+                  ^^^^
+  Error: Logs for package foo
+  Error: Workspace file
+  $PWD/_build/.sandbox/$DIGEST/default/.pkg/foo/dune-workspace.custom
+  does not exist
+  
   [1]
 
 An absolute DUNE_WORKSPACE leaks the outer workspace configuration into the
 nested dune build:
 
   $ DUNE_WORKSPACE="$PWD/dune-workspace.custom" build_pkg foo
-  Error: Dependency cycle between:
-     _build/default/.dune/configurator
-  -> loading the OCaml compiler for context "default"
-  -> _build/default/.dune/configurator
-  [1]
   $ cat "$pkg_root/foo/_install/share/foo/info"
-  cat: _build/default/.pkg/foo/_install/share/foo/info: No such file or directory
-  [1]
+  DUNE_WORKSPACE=$TESTCASE_ROOT/dune-workspace.custom
+  FROM_OUTER_WORKSPACE=yes
+  FROM_PKG_WORKSPACE=unset
 
 Same with (dune) build command:
 
@@ -83,21 +83,17 @@ Same with (dune) build command:
   > EOF
 
   $ DUNE_WORKSPACE=dune-workspace.custom build_pkg foo 2>&1 | censor
-  Error: Dependency cycle between:
-     _build/default/.dune/configurator
-  -> loading the OCaml compiler for context "default"
-  -> _build/default/.dune/configurator
+  Error: Workspace file
+  $PWD/_build/.sandbox/$DIGEST/default/.pkg/foo/dune-workspace.custom
+  does not exist
+  -> required by _build/default/.pkg/foo/_install
   [1]
 
   $ DUNE_WORKSPACE="$PWD/dune-workspace.custom" build_pkg foo
-  Error: Dependency cycle between:
-     _build/default/.dune/configurator
-  -> loading the OCaml compiler for context "default"
-  -> _build/default/.dune/configurator
-  [1]
   $ cat "$pkg_root/foo/_install/share/foo/info"
-  cat: _build/default/.pkg/foo/_install/share/foo/info: No such file or directory
-  [1]
+  DUNE_WORKSPACE=$TESTCASE_ROOT/dune-workspace.custom
+  FROM_OUTER_WORKSPACE=yes
+  FROM_PKG_WORKSPACE=unset
 
 A dune-workspace file inside the package's own source tree is also loaded by
 nested dune builds:
@@ -117,14 +113,10 @@ nested dune builds:
   > EOF
 
   $ build_pkg foo
-  Error: Dependency cycle between:
-     _build/default/.dune/configurator
-  -> loading the OCaml compiler for context "default"
-  -> _build/default/.dune/configurator
-  [1]
   $ cat "$pkg_root/foo/_install/share/foo/info"
-  cat: _build/default/.pkg/foo/_install/share/foo/info: No such file or directory
-  [1]
+  DUNE_WORKSPACE=unset
+  FROM_OUTER_WORKSPACE=unset
+  FROM_PKG_WORKSPACE=yes
 
   $ make_lockpkg foo <<EOF
   > (version 0.0.4)
@@ -133,11 +125,7 @@ nested dune builds:
   > EOF
 
   $ build_pkg foo
-  Error: Dependency cycle between:
-     _build/default/.dune/configurator
-  -> loading the OCaml compiler for context "default"
-  -> _build/default/.dune/configurator
-  [1]
   $ cat "$pkg_root/foo/_install/share/foo/info"
-  cat: _build/default/.pkg/foo/_install/share/foo/info: No such file or directory
-  [1]
+  DUNE_WORKSPACE=unset
+  FROM_OUTER_WORKSPACE=unset
+  FROM_PKG_WORKSPACE=yes

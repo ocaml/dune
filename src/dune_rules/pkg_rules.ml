@@ -1674,12 +1674,19 @@ let load_mounted candidate ~backing_root ~data_only =
     ~package:(info.name, info.version)
 ;;
 
-(* Native iff the root project declares it. *)
+(* Native iff the root project declares it, unless it is the lock's compiler. *)
 let prepare context candidate =
   let name = Candidate.name candidate in
   let* preparation = preparation context name in
+  let* { Dune_pkg.Lock_dir.ocaml; _ } = Lock_dir.get context in
+  let compiler =
+    match ocaml with
+    | Some (_, ocaml) -> Package.Name.equal ocaml name
+    | None -> false
+  in
   match preparation with
   | None | Some { native = false; _ } -> Memo.return (Opaque candidate)
+  | Some _ when compiler -> Memo.return (Opaque candidate)
   | Some { backing = backing_root; _ } ->
     let* tree = load_mounted candidate ~backing_root ~data_only:false in
     let+ mask = Dune_load.stanza_mask (Source_tree.Dir.project tree) in

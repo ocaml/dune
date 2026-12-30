@@ -3122,6 +3122,19 @@ let native_program_bin_dirs program =
        [ Path.build bin_dir ])
 ;;
 
+let reaches_workspace context name ~owner =
+  let* candidates = candidates context in
+  match Package.Name.Map.mem candidates name with
+  | false -> Memo.return false
+  | true ->
+    let+ closure = package_closure context name
+    and+ workspace = Dune_load.packages () in
+    List.exists closure ~f:(fun dep ->
+      match owner with
+      | Some owner -> Package.Name.equal dep owner
+      | None -> Package.Name.Map.mem workspace dep)
+;;
+
 let gen_mounted_rule context candidate =
   let name = Candidate.name candidate in
   let { Candidate.lock_pkg = { info; _ }

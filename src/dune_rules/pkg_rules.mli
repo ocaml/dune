@@ -51,6 +51,17 @@ val package_dependencies : Context_name.t -> Package.Name.t -> Package.Name.t li
     and [:with-test] dependencies. Raises on a cycle. *)
 val package_closure : Context_name.t -> Package.Name.t -> Package.Name.t list Memo.t
 
+(** Whether a package is locked and its closure contains [owner], the
+    requester's package, or any workspace package when [owner] is [None].
+    Can raise the package universe's "dependencies of local package ...
+    could not be satisfied" error, and errors for dependencies that are not
+    enabled on the platform or are excluded by [--only-packages]. *)
+val reaches_workspace
+  :  Context_name.t
+  -> Package.Name.t
+  -> owner:Package.Name.t option
+  -> bool Memo.t
+
 (** How a package is built: by dune from the dune files of its mounted source,
     by its recipe, or not locked at all. *)
 type locked =

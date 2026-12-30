@@ -818,8 +818,14 @@ let visible_packages t =
     match Dune_load.owning_package t.project ~dir with
     | None -> Memo.return Package.Name.Selection.All
     | Some name ->
-      let+ dependencies = Pkg_rules.package_dependencies context name in
-      Package.Name.Selection.Only (Package.Name.Set.of_list (name :: dependencies)))
+      let* dependencies = Pkg_rules.package_dependencies context name in
+      (* A locked package that needs this package cannot be built while
+         generating this package's rules. *)
+      let+ visible =
+        Memo.List.filter dependencies ~f:(fun dep ->
+          Pkg_rules.reaches_workspace context dep ~owner:(Some name) >>| not)
+      in
+      Package.Name.Selection.Only (Package.Name.Set.of_list (name :: visible)))
 ;;
 
 let expand_pform_macro t ~source (macro_invocation : Pform.Macro_invocation.t) : value =

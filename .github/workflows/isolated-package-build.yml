@@ -28,6 +28,9 @@ env:
   GIT_CONFIG_KEY_1: maintenance.autoDetach
   GIT_CONFIG_VALUE_1: "false"
 
+permissions:
+  contents: read
+
 jobs:
   packaging-check:
     name: packaging-check (${{ matrix.ocaml-compiler }})

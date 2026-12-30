@@ -225,12 +225,31 @@ module Install_cookie = struct
   let dump path (t : t) =
     Persistent.dump path { t with files = Section.Map.to_list t.files }
   ;;
+end
 
-  let read (paths : Path.t Paths.t) =
-    let open Action_builder.O in
+module Installed = struct
+  type t =
+    { files : Path.t list Section.Map.t
+    ; binaries : Path.t Filename.Map.t
+    ; variables : OpamFilter.variable_contents Package_variable_name.Map.t
+    }
+
+  let load paths info =
     let path = Paths.install_cookie paths in
-    let+ () = path |> Dep.file |> Action_builder.dep in
-    load_exn path
+    let+ () = Build_system.build_file path in
+    let { Install_cookie.Gen.files; variables } = Install_cookie.load_exn path in
+    let binaries =
+      Section.Map.Multi.find files Bin
+      |> List.fold_left ~init:Filename.Map.empty ~f:(fun acc bin ->
+        let name = Path.basename bin |> Filename.to_string |> Bin.strip_exe in
+        Filename.Map.set acc (Filename.of_string_exn name) bin)
+    in
+    let variables =
+      Package_variable_name.Map.superpose
+        (Package_variable_name.Map.of_list_reduce variables ~f:(fun first _ -> first))
+        (Pkg_info.variables info)
+    in
+    { files; binaries; variables }
   ;;
 end
 
@@ -361,7 +380,10 @@ module Pkg = struct
     ; write_paths : Path.Build.t Paths.t
     ; files_dir : Path.t
     ; exported_env : string Env_update.t list
+    ; installed : Installed.t Memo.Lazy.t
     }
+
+  let installed t = Memo.Lazy.force t.installed
 
   module Top_closure = Top_closure.Make (Id.Set) (Monad.Id)
 
@@ -996,35 +1018,19 @@ module Action_expander = struct
     let empty = { binaries = Filename.Map.empty; dep_info = Package.Name.Map.empty }
 
     let of_closure closure =
-      Memo.parallel_map closure ~f:(fun (pkg : Pkg.t) ->
-        let cookie = Install_cookie.read pkg.paths in
-        Action_builder.evaluate_and_collect_facts cookie
-        |> Memo.map ~f:(fun ((cookie : Install_cookie.t), _) -> pkg, cookie))
-      |> Memo.map ~f:(fun (cookies : (Pkg.t * Install_cookie.t) list) ->
-        List.fold_left
-          cookies
-          ~init:empty
-          ~f:(fun { binaries; dep_info } ((pkg : Pkg.t), (cookie : Install_cookie.t)) ->
-            let binaries =
-              Section.Map.Multi.find cookie.files Bin
-              |> List.fold_left ~init:binaries ~f:(fun acc bin ->
-                Filename.Map.set
-                  acc
-                  (Filename.of_string_exn
-                     (Bin.strip_exe (Path.basename bin |> Filename.to_string)))
-                  bin)
-            in
-            let dep_info =
-              let variables =
-                Package_variable_name.Map.superpose
-                  (Package_variable_name.Map.of_list_reduce
-                     cookie.variables
-                     ~f:(fun first _ -> first))
-                  (Pkg_info.variables pkg.info)
-              in
-              Package.Name.Map.add_exn dep_info pkg.info.name (variables, pkg.paths)
-            in
-            { binaries; dep_info }))
+      let+ packages =
+        Memo.parallel_map closure ~f:(fun (pkg : Pkg.t) ->
+          let+ installed = Pkg.installed pkg in
+          pkg, installed)
+      in
+      List.fold_left
+        packages
+        ~init:empty
+        ~f:(fun { binaries; dep_info } ({ Pkg.info; paths; _ }, installed) ->
+          let { Installed.binaries = bins; variables; _ } = installed in
+          let binaries = Filename.Map.superpose bins binaries in
+          let dep_info = Package.Name.Map.add_exn dep_info info.name (variables, paths) in
+          { binaries; dep_info })
     ;;
   end
 
@@ -1295,6 +1301,8 @@ end = struct
         ; info
         ; files_dir
         ; exported_env = []
+        ; installed =
+            Memo.lazy_ ~name:"pkg-installed" (fun () -> Installed.load paths info)
         }
       in
       let+ exported_env =
@@ -2255,9 +2263,9 @@ let ocaml_toolchain context =
           ~init:(Global.rule_env (), Path.Set.empty)
           ~f:(fun (env, binaries) pkg ->
             let env = Env.extend_env env (Pkg.exported_env pkg) in
-            let+ cookie = Install_cookie.read pkg.paths in
+            let+ { Installed.files; _ } = Action_builder.of_memo (Pkg.installed pkg) in
             let binaries =
-              Section.Map.find cookie.files Bin
+              Section.Map.find files Bin
               |> Option.value ~default:[]
               |> Path.Set.of_list
               |> Path.Set.union binaries
@@ -2449,10 +2457,10 @@ let package_prefixes ctx =
 
 let resolve_installed_file ~loc ~context_name ~pkg_name ~section ~file =
   let open Action_builder.O in
-  let* { paths; _ } =
+  let* ({ paths; _ } as pkg) =
     Action_builder.of_memo (resolve_pkg_dep context_name (loc, pkg_name))
   in
-  let* { files; _ } = Install_cookie.read paths in
+  let* { Installed.files; _ } = Action_builder.of_memo (Pkg.installed pkg) in
   let section_dir =
     let install_paths = Lazy.force paths.install_paths in
     Install.Paths.get install_paths section

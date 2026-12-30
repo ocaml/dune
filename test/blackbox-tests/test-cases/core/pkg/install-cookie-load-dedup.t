@@ -57,11 +57,10 @@ A locked package depending on data, and a rule using a file of data:
 
   $ DUNE_TRACE="persistent" dune build out
 
-The install cookies loaded in this build. The dependent and %{pkg:...} currently
-load the cookie of data separately:
+The install cookies loaded in this build. The cookie of data is loaded once and
+shared by the dependent and %{pkg:...}:
 
   $ loaded_cookies
-  _build/_private/default/.pkg/data/target/cookie
   _build/_private/default/.pkg/data/target/cookie
 
 Two locked packages, both depending on package base:
@@ -91,9 +90,8 @@ Two locked packages, both depending on package base:
 
   $ DUNE_TRACE="persistent" dune build out
 
-The install cookies loaded in this build. Each of a and b currently loads the
-cookie of base separately:
+The install cookies loaded in this build. The cookie of base is loaded once and
+shared by a and b:
 
   $ loaded_cookies
-  _build/_private/default/.pkg/base/target/cookie
   _build/_private/default/.pkg/base/target/cookie

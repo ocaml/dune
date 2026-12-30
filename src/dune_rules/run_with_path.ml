@@ -231,7 +231,9 @@ module Spec = struct
         Array.Immutable.to_list_map args ~f:(fun arg ->
           Array.Immutable.to_list_map arg ~f:(function
             | String s -> s
-            | Path p -> Path.to_absolute_filename p
+            | Path p ->
+              (* Like in opam. For example, xcopy needs this. *)
+              Path.to_absolute_filename p |> Path.with_native_separators
             | Jobs jobs -> Int.to_string jobs)
           |> String.concat ~sep:"")
       in

@@ -453,6 +453,10 @@ let of_string_allow_outside_workspace s =
 
 let to_absolute_filename t = Outside_build_dir.to_absolute_filename (local_or_external t)
 
+let with_native_separators path =
+  if Sys.win32 then String.replace_char path ~from:'/' ~to_:'\\' else path
+;;
+
 let external_of_local x ~root =
   External.to_string (External.relative root (Local.to_string x))
 ;;

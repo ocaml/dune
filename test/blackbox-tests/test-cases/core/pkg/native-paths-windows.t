@@ -19,8 +19,5 @@ opam-repository, ocaml-env-msvc64 runs xcopy like this.
   >   (run cat copied.txt)))
   > EOF
 
-CR: Dune only uses backslashes for the start of the path, so xcopy fails.
-
   $ build_pkg copy 2>&1 | grep -E 'Invalid|contents'
-  Invalid number of parameters
-  [1]
+  contents

@@ -34,6 +34,19 @@ source and make the failing rule depend on the successful one.
   $ query_ocaml_merlin_pp other.txt | grep -E 'ERROR|UNIT_NAME'
    (UNIT_NAME foo)
 
+In watch mode the successful copy is not visible until the server exits.
+
+  $ mv _build _before_watch
+  $ start_dune
+  $ build .merlin-conf/lib-foo broken
+  Failure
+  [1]
+  $ query_ocaml_merlin_pp other.txt | grep -E 'ERROR|UNIT_NAME'
+  ((ERROR "No config found for file other.txt. Try calling 'dune build'."))
+  $ stop_dune_quiet
+  $ query_ocaml_merlin_pp other.txt | grep -E 'ERROR|UNIT_NAME'
+   (UNIT_NAME foo)
+
 A rule rejected before cache lookup leaves the previous mapping intact.
 The optional diff consumes a source file, which is rejected only for
 unsandboxed rules. User rules require sandboxing from Dune language 3.23.

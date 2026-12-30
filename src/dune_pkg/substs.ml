@@ -63,5 +63,6 @@ let subst env ~src ~dst =
     OpamFilter.Full_variable.Map.of_list_exn expanded
   in
   let env var = OpamFilter.Full_variable.Map.find_exn expansions var in
-  Io.with_file_out (Path.build dst) ~f:(fun oc -> expand env (output_string oc))
+  Io.with_file_out (Path.build dst) ~f:(fun oc ->
+    expand env (fun s -> output_string oc s))
 ;;

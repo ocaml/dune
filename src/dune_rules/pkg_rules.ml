@@ -795,7 +795,7 @@ module Action_expander = struct
       let action { expander; depends = _; artifacts = _; src; dst } ~ectx:_ ~eenv:_ =
         let open Fiber.O in
         let* () = Fiber.return () in
-        let env (var : Substs.Variable.t) =
+        let env ({ scope; variable = name } : Dune_pkg.OpamFilter.Full_variable.t) =
           let open Memo.O in
           ((* TODO loc *)
            let loc = Loc.none in
@@ -805,16 +805,20 @@ module Action_expander = struct
              { Dune_sexp.Template.Pform.loc; name = ""; payload = None }
            in
            let pform =
-             match var with
-             | Package var -> Package_variable.to_pform var
-             | Global n ->
+             match scope with
+             | Self ->
+               Package_variable.to_pform
+                 { Package_variable.scope = Package expander.paths.name; name }
+             | Package p ->
+               Package_variable.to_pform { Package_variable.scope = Package p; name }
+             | Global ->
                (match
-                  Package_variable_name.to_string n
+                  Package_variable_name.to_string name
                   |> Pform.Var.of_opam_global_variable_name
                 with
                 | Some v -> Pform.Var v
                 | None ->
-                  Package_variable.to_pform { Package_variable.name = n; scope = Self })
+                  Package_variable.to_pform { Package_variable.name; scope = Self })
            in
            Expander.expand_pform expander ~source pform
            >>| function
@@ -830,7 +834,7 @@ module Action_expander = struct
               | xs -> Variable.L xs))
           >>| Option.some
         in
-        Substs.subst env expander.paths.name ~src ~dst |> Memo.run
+        Substs.subst env ~src ~dst |> Memo.run
       ;;
     end
 

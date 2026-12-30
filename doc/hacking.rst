@@ -297,11 +297,15 @@ Jobs:
 * ``nix-git-cache`` (``main`` only): the unpacked flake inputs, which the Nix
   jobs restore instead of fetching them from GitHub.
 
-``weekly.yml`` builds Dune weekly on ``main`` on the platforms that pull
-requests leave out: it bootstraps on Cygwin, and builds with an MSVC OCaml that
-uses clang-cl and with a 32-bit OCaml 4.14 on Linux, and runs
-``@runtest-windows`` with a mingw-w64 OCaml. If one of them fails, it is
-retried the next day, and an issue is opened if it fails again.
+``extra-ci.yml`` holds the builds and tests that pull requests leave out:
+
+* ``cygwin`` bootstraps Dune on Cygwin.
+* ``linux-32bit`` builds Dune with a 32-bit OCaml 4.14 on Linux.
+* ``mingw`` runs ``@runtest-windows`` with a mingw-w64 OCaml.
+* ``msvc-clang-cl`` builds Dune with an MSVC OCaml that uses clang-cl.
+
+``weekly.yml`` runs all of them on ``main`` every Monday. On Tuesday, it runs
+the ones that failed again, and opens an issue for each one that fails again.
 
 ``binaries.yml`` builds the binaries with Nix daily and checks that they run on
 systems without Nix (``ci/check-binary.sh``). Each one that passes is uploaded

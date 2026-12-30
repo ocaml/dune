@@ -4,12 +4,13 @@
 #        ci/scheduled-failure.sh report-each PREFIX RUN...
 #
 # check: if the previous scheduled run of WORKFLOW failed, write run=ID and
-# failed=NAMES to GITHUB_OUTPUT, where NAMES is the JSON list of the names of
-# its failed jobs.
+# failed=NAMES to GITHUB_OUTPUT, where NAMES are the names of the jobs that
+# failed in the workflows that it called, separated by spaces.
 # report: open an issue called TITLE with the errors of the given runs, or
 # comment on the one that is already open.
 # report-each: the same for each job that failed in this run, in an issue of
-# its own called "PREFIX NAME", with the errors of that job only.
+# its own called "PREFIX NAME", with the errors of that job only. NAME leaves
+# out the job that called its workflow.
 #
 # Environment: GH_TOKEN, GH_REPO, GITHUB_RUN_ID, GITHUB_OUTPUT.
 
@@ -60,7 +61,8 @@ case "${1:-}" in
         | .databaseId')
     if [ -n "$run" ]; then
       failed=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" |
-        jq -c '[.jobs[] | select(.conclusion == "failure") | .name]')
+        jq -r '[.jobs[] | select(.conclusion == "failure") | .name
+          | select(contains(" / ")) | sub("^.* / "; "")] | join(" ")')
       {
         echo "run=$run"
         echo "failed=$failed"
@@ -79,7 +81,7 @@ case "${1:-}" in
       gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs" |
         jq -r '.jobs[] | select(.conclusion == "failure") | .name')
     for name in "${names[@]}"; do
-      report "$prefix $name" "$name" "$@"
+      report "$prefix ${name##* / }" "$name" "$@"
     done
     ;;
   *)

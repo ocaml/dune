@@ -675,25 +675,36 @@ module Processed = struct
     | true, _ | false, Some _ -> Some (match_kind, module_config)
   ;;
 
+  type selection =
+    | Single
+    | All
+
   let matching_configurations =
-    let rec loop ~file ~allow_ambiguous exact fallback = function
+    let rec loop ~file ~selection exact fallback = function
       | [] -> List.rev (if List.is_empty exact then fallback else exact)
       | (is_default, configuration) :: rest ->
+        let allow_ambiguous =
+          match selection with
+          | Single -> true
+          | All -> false
+        in
         (match get_configuration configuration ~file ~allow_ambiguous with
-         | None -> loop ~file ~allow_ambiguous exact fallback rest
+         | None -> loop ~file ~selection exact fallback rest
          | Some (kind, module_config) ->
            let match_ = kind, is_default, configuration, module_config in
-           (match kind with
-            | Source | Copy -> loop ~file ~allow_ambiguous (match_ :: exact) fallback rest
-            | Without_extension ->
-              loop ~file ~allow_ambiguous exact (match_ :: fallback) rest))
+           (match kind, selection with
+            | Source, Single -> [ match_ ]
+            | Source, All | Copy, _ ->
+              loop ~file ~selection (match_ :: exact) fallback rest
+            | Without_extension, _ ->
+              loop ~file ~selection exact (match_ :: fallback) rest))
     in
-    fun (default :: alternatives : t) ~file ~allow_ambiguous ->
+    fun (default :: alternatives : t) ~file ~selection ->
       let configurations =
         (true, default)
         :: List.map alternatives ~f:(fun configuration -> false, configuration)
       in
-      loop ~file ~allow_ambiguous [] [] configurations
+      loop ~file ~selection [] [] configurations
   ;;
 
   let configurations t ~file =
@@ -723,13 +734,13 @@ module Processed = struct
       ; directives = directives configuration module_config
       }
     in
-    matching_configurations t ~file ~allow_ambiguous:false
+    matching_configurations t ~file ~selection:All
     |> List.filter_map ~f:to_file_configuration
     |> Nonempty_list.of_list
   ;;
 
   let get t ~file =
-    match matching_configurations t ~file ~allow_ambiguous:true with
+    match matching_configurations t ~file ~selection:Single with
     | (kind, _, configuration, module_config) :: _ ->
       Some (kind, directives configuration module_config)
     | [] -> None

@@ -95,7 +95,7 @@ let format_action format ~ocamlformat_is_locked ~input ~expander kind =
       ~src:input
 ;;
 
-let uses_ocamlformat dir =
+let uses_ocamlformat_in ~context dir =
   Source_tree.find_dir dir
   >>= function
   | None -> Memo.return false
@@ -105,10 +105,7 @@ let uses_ocamlformat dir =
       let* here =
         let+ config =
           Format_generated.format_config
-            ~dir:
-              (Path.Build.append_source
-                 (Context_name.build_dir Context_name.default)
-                 path)
+            ~dir:(Path.Build.append_source (Context_name.build_dir context) path)
         in
         if Format_config.is_empty config
         then false
@@ -135,6 +132,13 @@ let uses_ocamlformat dir =
           Source_tree.Dir.sub_dir_as_t sub_dir >>= loop)
     in
     loop source_dir
+;;
+
+let uses_ocamlformat dir =
+  Per_context.list ()
+  >>= Memo.List.exists ~f:(fun context ->
+    let* enabled = Lock_dir.dev_tools_enabled context in
+    if enabled then uses_ocamlformat_in ~context dir else Memo.return false)
 ;;
 
 let setup_source_file

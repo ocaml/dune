@@ -27,6 +27,7 @@ module Event = struct
     | Unlinked of string
     | Modified of string
     | Moved of move
+    | Dir_moved of move
     | Queue_overflow
 
   let move_to_string m =
@@ -40,7 +41,8 @@ module Event = struct
     match t with
     | Created s -> sprintf "created %s" s
     | Unlinked s -> sprintf "unlinked %s" s
-    | Moved mv -> sprintf "moved %s" (move_to_string mv)
+    | Moved move -> sprintf "moved %s" (move_to_string move)
+    | Dir_moved move -> sprintf "moved directory %s" (move_to_string move)
     | Modified s -> sprintf "modified %s" s
     | Queue_overflow -> "queue overflow"
   ;;
@@ -154,7 +156,7 @@ let process_raw_events t events =
         then
           List.filter_map ev_kinds ~f:(fun ev ->
             match ev with
-            | Inotify.Q_overflow -> Some (ev, trans_id, "<overflow>")
+            | Inotify.Q_overflow -> Some (ev, trans_id, "<overflow>", false)
             | _ -> None)
         else (
           match Table.find t.watch_table watch with
@@ -172,36 +174,46 @@ let process_raw_events t events =
               | None -> path
               | Some fn -> Filename.concat path fn
             in
+            (* [Move_self] concerns the watched path, which is a directory. *)
+            let is_dir =
+              List.exists ev_kinds ~f:(function
+                | Inotify.Isdir | Move_self -> true
+                | _ -> false)
+            in
             List.concat_map ev_kinds ~f:(fun (ev : Inotify.event_kind) ->
               let created =
                 match ev with
                 | Create | Moved_to ->
                   directory_created t ~parent:path fn
-                  |> List.map ~f:(fun path -> Inotify.Create, trans_id, path)
+                  |> List.map ~f:(fun path -> Inotify.Create, trans_id, path, false)
                 | _ -> []
               in
-              (ev, trans_id, fn) :: created))))
+              (ev, trans_id, fn, is_dir) :: created))))
   in
   let pending_mv, actions =
     List.fold_left
       ev_kinds
       ~init:(None, [])
-      ~f:(fun (pending_mv, actions) ((kind : Inotify.event_kind), trans_id, fn) ->
+      ~f:(fun (pending_mv, actions) ((kind : Inotify.event_kind), trans_id, fn, is_dir) ->
+        let moved ~is_dir move = if is_dir then Dir_moved move else Moved move in
         let add_pending lst =
           match pending_mv with
           | None -> lst
-          | Some (_, fn) -> Moved (Away fn) :: lst
+          | Some (_, fn, is_dir) -> moved ~is_dir (Away fn) :: lst
         in
         match kind with
-        | Moved_from -> Some (trans_id, fn), add_pending actions
+        | Moved_from -> Some (trans_id, fn, is_dir), add_pending actions
         | Moved_to ->
           (match pending_mv with
-           | None -> None, Moved (Into fn) :: actions
-           | Some (m_trans_id, m_fn) ->
+           | None -> None, moved ~is_dir (Into fn) :: actions
+           | Some (m_trans_id, m_fn, m_is_dir) ->
              if m_trans_id = trans_id
-             then None, Moved (Move { src = m_fn; dst = fn }) :: actions
-             else None, Moved (Away m_fn) :: Moved (Into fn) :: actions)
-        | Move_self -> Some (trans_id, fn), add_pending actions
+             then None, moved ~is_dir (Move { src = m_fn; dst = fn }) :: actions
+             else
+               ( None
+               , moved ~is_dir:m_is_dir (Away m_fn) :: moved ~is_dir (Into fn) :: actions
+               ))
+        | Move_self -> Some (trans_id, fn, is_dir), add_pending actions
         | Create -> None, Created fn :: add_pending actions
         | Delete -> None, Unlinked fn :: add_pending actions
         | Modify | Close_write -> None, Modified fn :: add_pending actions
@@ -213,7 +225,8 @@ let process_raw_events t events =
   List.rev
     (match pending_mv with
      | None -> actions
-     | Some (_, fn) -> Moved (Away fn) :: actions)
+     | Some (_, fn, is_dir) ->
+       (if is_dir then Dir_moved (Away fn) else Moved (Away fn)) :: actions)
 ;;
 
 let%expect_test "inotify move cookies are local to one batch" =

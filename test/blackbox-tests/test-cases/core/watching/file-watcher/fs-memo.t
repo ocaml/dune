@@ -202,6 +202,8 @@ because we watch each of them both directly and via their parents.
   {"cache_type":"dir_contents","path":"dir","result":"unchanged"}
   {"cache_type":"dir_contents","path":"dir/subdir","result":"changed"}
   {"cache_type":"dir_contents","path":"dir/subdir","result":"unchanged"}
+  {"cache_type":"dir_contents","path":"dir/subdir/file-4","result":"skipped"}
+  {"cache_type":"dir_contents","path":"dir/subdir/file-4","result":"skipped"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
   {"cache_type":"dir_contents","path":"subdir","result":"skipped"}
   {"cache_type":"file_digest","path":".","result":"skipped"}
@@ -209,6 +211,8 @@ because we watch each of them both directly and via their parents.
   {"cache_type":"file_digest","path":"dir","result":"skipped"}
   {"cache_type":"file_digest","path":"dir/subdir","result":"skipped"}
   {"cache_type":"file_digest","path":"dir/subdir","result":"skipped"}
+  {"cache_type":"file_digest","path":"dir/subdir/file-4","result":"skipped"}
+  {"cache_type":"file_digest","path":"dir/subdir/file-4","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"file_digest","path":"subdir","result":"skipped"}
   {"cache_type":"path_stat","path":".","result":"unchanged"}
@@ -216,6 +220,8 @@ because we watch each of them both directly and via their parents.
   {"cache_type":"path_stat","path":"dir","result":"unchanged"}
   {"cache_type":"path_stat","path":"dir/subdir","result":"changed"}
   {"cache_type":"path_stat","path":"dir/subdir","result":"unchanged"}
+  {"cache_type":"path_stat","path":"dir/subdir/file-4","result":"skipped"}
+  {"cache_type":"path_stat","path":"dir/subdir/file-4","result":"skipped"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
   {"cache_type":"path_stat","path":"subdir","result":"skipped"}
 

@@ -25,12 +25,9 @@ Replace the directory by moving another one in its place:
   $ echo swapped > $ext/a.new/x
   $ mv $ext/a $ext/a.old
   $ mv $ext/a.new $ext/a
-
-BUG: dune still uses what it knew about the contents of the old directory:
-
   $ build y
   Success
   $ cat _build/default/y
-  original
+  swapped
 
   $ stop_dune_quiet

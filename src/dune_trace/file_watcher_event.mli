@@ -5,6 +5,7 @@ type kind =
   | Deleted
   | File_changed
   | Unknown
+  | Subtree_changed
 
 type sync =
   { id : int

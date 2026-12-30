@@ -26,17 +26,18 @@ let remove_dot_slash s = String.drop_prefix s ~prefix:"./" |> Option.value ~defa
 
 (* Events generated from watching directory "." are prefixed with ".". Remove
    the prefix as it's not super interesting. *)
+let remove_dot_slash_from_move : Inotify.Event.move -> Inotify.Event.move = function
+  | Away s -> Away (remove_dot_slash s)
+  | Into s -> Into (remove_dot_slash s)
+  | Move { src; dst } -> Move { src = remove_dot_slash src; dst = remove_dot_slash dst }
+;;
+
 let remove_dot_slash_from_event : Inotify.Event.t -> Inotify.Event.t = function
   | Created s -> Created (remove_dot_slash s)
   | Unlinked s -> Unlinked (remove_dot_slash s)
   | Modified s -> Modified (remove_dot_slash s)
-  | Moved x ->
-    Moved
-      (match x with
-       | Away s -> Away (remove_dot_slash s)
-       | Into s -> Into (remove_dot_slash s)
-       | Move { src; dst } ->
-         Move { src = remove_dot_slash src; dst = remove_dot_slash dst })
+  | Moved move -> Moved (remove_dot_slash_from_move move)
+  | Dir_moved move -> Dir_moved (remove_dot_slash_from_move move)
   | Queue_overflow -> Queue_overflow
 ;;
 

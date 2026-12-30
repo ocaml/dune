@@ -594,6 +594,13 @@ let process_inotify_event (event : Inotify.Event.t) should_exclude : backend_eve
      | Move { src; dst } ->
        create_event_unless_excluded ~kind:Deleted ~path:src
        @ create_event_unless_excluded ~kind:Created ~path:dst)
+  | Dir_moved move ->
+    (* inotify does not report the descendants of a moved directory. *)
+    (match move with
+     | Away path | Into path -> create_event_unless_excluded ~kind:Subtree_changed ~path
+     | Move { src; dst } ->
+       create_event_unless_excluded ~kind:Subtree_changed ~path:src
+       @ create_event_unless_excluded ~kind:Subtree_changed ~path:dst)
 ;;
 
 let event_to_trace_event = function
@@ -891,7 +898,7 @@ let create_inotifylib_watcher ~sync_table ~event_channel should_exclude =
             Option.some_if
               (Sync.is_special_file ~path_as_reported_by_file_watcher:path)
               path
-          | Moved _ | Queue_overflow -> None
+          | Moved _ | Dir_moved _ | Queue_overflow -> None
         in
         match is_fs_sync_event_generated_by_dune with
         | None -> process_inotify_event event should_exclude

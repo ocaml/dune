@@ -143,38 +143,29 @@ let build_prog ~no_rebuild ~prog p =
     p
 ;;
 
-let tool_group_binary sctx ~prog =
+(* Look up the group from the executables it declares, so that only the group
+   providing [prog] is locked. *)
+let tool_group_binary sctx ~no_rebuild ~prog =
   let open Memo.O in
   let context = Super_context.context sctx |> Context.name in
   let* workspace = Workspace.workspace () in
-  let* binaries =
+  let groups =
     List.filter workspace.tool_groups ~f:(fun group ->
       Workspace.Tool_group.usable_from group context)
-    |> Memo.List.filter_map ~f:(fun (group : Workspace.Tool_group.t) ->
-      let name = Workspace.Tool_group.name group in
-      Dune_engine.Fs_memo.dir_exists
-        (Path.Outside_build_dir.External (Dune_rules.Lock_dir.tool_external_lock_dir name))
-      >>= function
-      | false -> Memo.return None
-      | true ->
-        let+ binaries =
-          Dune_rules.Lock_dir.tool_group_tools group
-          >>= fun packages -> Dune_rules.Pkg_rules.tool_binaries name ~packages
-        in
-        Filename.Map.find binaries (Filename.of_string_exn prog)
-        |> Option.map ~f:(fun path -> name, path))
   in
-  match binaries with
-  | [] -> Memo.return None
-  | [ (_, path) ] -> Memo.return (Some path)
-  | _ :: _ :: _ ->
-    User_error.raise
-      [ Pp.textf
-          "Program %S is provided by several tool groups: %s."
-          prog
-          (String.concat_map binaries ~sep:", " ~f:(fun (name, _) ->
-             Dune_pkg.Tool_name.to_string name))
-      ]
+  match Dune_rules.Lock_dir.find_executable groups prog with
+  | None -> Memo.return None
+  | Some (group, package) when no_rebuild ->
+    Memo.return (Tools.Tools_common.installed_exe_path group package prog)
+  | Some (group, package) ->
+    let* packages = Dune_rules.Lock_dir.tool_group_tools group in
+    if List.mem packages package ~equal:Package.Name.equal
+    then
+      let+ binaries =
+        Dune_rules.Pkg_rules.tool_binaries (Workspace.Tool_group.name group) package
+      in
+      Filename.Map.find binaries (Filename.of_string_exn prog)
+    else Memo.return None
 ;;
 
 let dir_of_context (root : Workspace_root.t) sctx =
@@ -182,7 +173,19 @@ let dir_of_context (root : Workspace_root.t) sctx =
   Path.Build.relative (Context.build_dir context) root.reach_from_root_prefix
 ;;
 
-let get_path root sctx ~prog =
+(* [Build_system.file_exists] builds the directory target of an installed tool,
+   and locks the tool first. *)
+let program_exists ~no_rebuild path =
+  if
+    no_rebuild
+    && Path.is_descendant
+         path
+         ~of_:(Path.build (Dune_rules.Pkg_dev_tool.install_path_base ()))
+  then Memo.return (Fpath.exists (Path.to_string path))
+  else Build_system.file_exists path
+;;
+
+let get_path root sctx ~no_rebuild ~prog =
   if
     String.equal (Filename.basename prog) Filename.current_dir_name
     || String.equal (Filename.basename prog) Filename.parent_dir_name
@@ -195,7 +198,7 @@ let get_path root sctx ~prog =
     >>= (function
      | Ok p when Path.is_in_build_dir p -> Memo.return p
      | resolved ->
-       tool_group_binary sctx ~prog
+       tool_group_binary sctx ~no_rebuild ~prog
        >>= (function
         | Some p -> Memo.return p
         | None ->
@@ -204,7 +207,7 @@ let get_path root sctx ~prog =
            | Error (_ : Action.Prog.Not_found.t) -> not_found_with_suggestions ~dir ~prog)))
   | Relative_to_current_dir ->
     let path = Path.relative_to_source_in_build_or_external ~dir prog in
-    Build_system.file_exists path
+    program_exists ~no_rebuild path
     >>= (function
      | true -> Memo.return path
      | false -> not_found_with_suggestions ~dir ~prog)
@@ -218,7 +221,7 @@ let get_path root sctx ~prog =
     if Path.equal (Path.external_ Path.External.root) path
     then not_found ~hints:[] ~prog
     else
-      Build_system.file_exists path
+      program_exists ~no_rebuild path
       >>= (function
        | true -> Memo.return path
        | false -> not_found_with_suggestions ~dir ~prog)
@@ -226,7 +229,7 @@ let get_path root sctx ~prog =
 
 let get_path_and_build_if_necessary root sctx ~no_rebuild ~prog =
   let open Memo.O in
-  let* path = get_path root sctx ~prog in
+  let* path = get_path root sctx ~no_rebuild ~prog in
   match Filename.analyze_program_name prog with
   | In_path | Relative_to_current_dir -> build_prog ~no_rebuild ~prog path
   | Absolute -> Memo.return path

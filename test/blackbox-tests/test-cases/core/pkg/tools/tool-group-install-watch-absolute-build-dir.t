@@ -20,9 +20,8 @@ directory.
   $ dune build
   Success
 
-BUG: installing the tool fails.
-
   $ dune tools install foo > /dev/null 2>&1
-  [1]
+  $ dune tools exec foo 2> /dev/null
+  hello from foo
 
   $ stop_dune > /dev/null

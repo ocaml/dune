@@ -1,4 +1,4 @@
-# How to Customize Lock Directories of Developer Tools
+# How to Customize Developer Tools
 
 The package management support in Dune has a feature for installing developer
 tools. These tools are useful for working on the code of the project but not
@@ -8,15 +8,15 @@ server](https://github.com/ocaml/ocaml-lsp) or
 [ocamlformat](https://github.com/ocaml-ppx/ocamlformat).
 
 In general these tools do not require any specific configuration: Dune will
-create a lock dir implicitly and install a compatible version of the tool
-depending on its availability in
+lock and install a compatible version of the tool depending on its availability
+in the repositories of the project, by default
 [opam-repository](https://github.com/ocaml/opam-repository).
 
 :::{note}
-The configuration of lock directories of developer tools is in an
+The configuration of developer tools is in an
 *experimental* state. It is possible that before stabilizing the configuration
 format might be changed. This document solely documents the current state of
-the lock configuration with no guarantees about future compatibility.
+the configuration with no guarantees about future compatibility.
 
 In case you encounter issues please [open an
 issue](https://github.com/ocaml/dune/issues) in the Dune issue tracker.
@@ -27,15 +27,10 @@ the developer tool. This might for example be if a special fork of the
 tool is to be used, if a specific version should be picked or if additional
 constraints are required.
 
-Configuring the lock directory for a developer tool works in the same way as
-configuring any other lock directory, via the {doc}`lock_dir stanza
-</reference/dune-workspace/lock_dir>`. The difference however is, that the lock
-dir path for a lock dir cannot be chosen freely and must match the internal path
-that Dune will pick for the lock directory of said developer tool.
-
-The format of the lock dir path is
-`<build-dir>/.dev-tools.locks/<name-of-opam-package>`. By default the
-`<build-dir>` will be `_build`, unless it is configured otherwise.
+Developer tools are configured with the {doc}`tool_group stanza
+</reference/dune-workspace/tool_group>`. A group named after the package of a
+developer tool replaces the default configuration of that tool. A group with a
+single tool is named after its package unless it has a `name` field.
 
 ## A trivial example
 
@@ -43,29 +38,27 @@ Thus the potentially simplest configuration for a customized config for
 ocamlformat is this definition in `dune-workspace`:
 
 ```{code-block} dune
-(lang dune 3.21)
+(lang dune 3.26)
+(using unreleased 0.1)
 (pkg enabled)
 
-(lock_dir
- (path "_build/.dev-tools.locks/ocamlformat"))
+(tool_group
+ (tools (ocamlformat (executables ocamlformat))))
 ```
 
-The `lock_dir` stanza defines that the configuration to be set is
-`_build/.dev-tools.locks/ocamlformat`, thus the lock directory location that
-Dune will pick when attempting to create a lock directory and run the solver
-for ocamlformat.
-
-However, given the lock dir does not contain any additional definitions this
-does not customize anything.
+The `executables` field lists the programs that the package provides. Dune needs
+it to find `ocamlformat` when formatting.
 
 ## Adding more customization
 
-Thus a more complete example which exercises a lot of useful options to
-configure a custom ocamlformat can look like this `dune-workspace`
-configuration:
+The `lock_dir` field of the group accepts the fields of the {doc}`lock_dir
+stanza </reference/dune-workspace/lock_dir>`. Thus a more complete example which
+exercises a lot of useful options to configure a custom ocamlformat can look
+like this `dune-workspace` configuration:
 
 ```{code-block} dune
-(lang dune 3.21)
+(lang dune 3.26)
+(using unreleased 0.1)
 (pkg enabled)
 
 (repository
@@ -79,13 +72,14 @@ configuration:
   (name ocamlbuild)
   (version 0.15.0+ox)))
 
-(lock_dir
- (path "_build/.dev-tools.locks/ocamlformat")
- (pins ocamlbuild)
- (constraints
-  (ocaml-lsp-server (= 1.19.0+ox))
-  (ocaml-variants (= 5.2.0+ox)))
- (repositories overlay oxcaml upstream))
+(tool_group
+ (tools (ocamlformat (executables ocamlformat)))
+ (lock_dir
+  (pins ocamlbuild)
+  (constraints
+   (ocaml-lsp-server (= 1.19.0+ox))
+   (ocaml-variants (= 5.2.0+ox)))
+  (repositories overlay oxcaml upstream)))
 ```
 
 It specifies that the lock tool should use a pinned version of `ocamlbuild` as
@@ -95,6 +89,9 @@ added on the versions of other packages to be selected for building
 ocamlformat.
 
 :::{seealso}
+{doc}`/reference/dune-workspace/tool_group`.
+  Reference for the `tool_group` stanza.
+
 {doc}`/reference/dune-workspace/lock_dir`.
   Reference for the `lock_dir` stanza, documenting all possible customization
   options.

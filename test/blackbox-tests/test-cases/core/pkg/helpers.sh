@@ -391,7 +391,7 @@ mk_ocaml() {
 set_pkg_to () {
   local value="${1}"
   if grep "(pkg .*)" dune-workspace > /dev/null; then
-    dune_cmd substitute "(pkg .*)" "(pkg ${value})" dune-workspace
+    dune_cmd subst "\(pkg .*\)" "(pkg ${value})" dune-workspace
   else
     echo "(pkg ${value})" >> dune-workspace
   fi
@@ -504,12 +504,8 @@ create_mock_repo_with_doc_workspace() {
 }
 
 setup_dev_tool_workspace() {
-  : "${dev_tool_lock_dir:?}"
   cat > dune-workspace <<- EOF
 	(lang dune 3.26)
-	(lock_dir
-	 (path "${dev_tool_lock_dir}")
-	 (repositories mock))
 	(lock_dir
 	 (repositories mock))
 	(repository
@@ -517,6 +513,11 @@ setup_dev_tool_workspace() {
 	 (url "file://$(pwd)/mock-opam-repository"))
 	(pkg enabled)
 	EOF
+}
+
+# The lock directory that dune generates for a tool.
+tool_lock_dir() {
+  echo "${2:-_build}/_private/default/.dev-tool-locks/$1"
 }
 
 make_mock_dev_tool_package() {

@@ -17,7 +17,7 @@ let read_contents =
     Dune_engine.Fs_memo.file_contents
 ;;
 
-let%expect_test "handle_fs_event on a path inside _build" =
+let%expect_test "handle_fs_event ignores paths inside _build" =
   Path.mkdir_p (Path.build Path.Build.root);
   let build_path name = Path.Build.relative Path.Build.root name in
   let as_external path =
@@ -57,7 +57,7 @@ let%expect_test "handle_fs_event on a path inside _build" =
     contents_after;
   [%expect
     {|
-    created: before=false invalidation_empty=false after=true
-    modified: before=before invalidation_empty=false after=after-change
+    created: before=false invalidation_empty=true after=false
+    modified: before=before invalidation_empty=true after=before
     |}]
 ;;

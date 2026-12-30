@@ -31,7 +31,7 @@ let term : unit Term.t =
   Build.describe builder ~context_name:context (fun root sctx ->
     let open Memo.O in
     let* prog = Exec.Cmd_arg.expand ~root ~sctx prog in
-    let+ path = Exec.get_path root sctx ~prog >>| Path.to_string in
+    let+ path = Exec.get_path root sctx ~no_rebuild:true ~prog >>| Path.to_string in
     Console.printf "%s" path)
 ;;
 

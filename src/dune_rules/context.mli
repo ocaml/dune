@@ -128,6 +128,10 @@ val roots : t -> Path.t option Install.Roots.t Memo.t
 
 val host : t -> t Memo.t
 
+(** The context whose tools are used when building in the given one. A context
+    that cross-compiles uses the tools of its host. *)
+val dev_tool_context : t -> Context_name.t Memo.t
+
 module DB : sig
   val get : Context_name.t -> t Memo.t
   val all : unit -> t list Memo.t

@@ -76,14 +76,6 @@ module Pkg : sig
   val to_dyn : t -> Dyn.t
   val files_dir : Package_name.t -> Package_version.t option -> lock_dir:Path.t -> Path.t
 
-  (** [source_files_dir p v l] returns the path of expected files dir. Might return
-      a path that does not exist. *)
-  val source_files_dir
-    :  Package_name.t
-    -> Package_version.t option
-    -> lock_dir:Path.t
-    -> Path.Source.t
-
   (** Merge platform-specific fields from two packages. Raises a code error if
       the packages differ in non-platform-specific fields. *)
   val merge_conditionals : t -> t -> t
@@ -91,6 +83,9 @@ end
 
 module Repositories : sig
   type t
+
+  (** The repositories with a known revision that the solver used. *)
+  val used : t -> Opam_repo.Serializable.t list
 end
 
 module Packages : sig
@@ -172,6 +167,9 @@ module Make_load (Io : sig
   end) : sig
   val load : Path.t -> (t, User_message.t) result Io.t
   val load_exn : Path.t -> t Io.t
+
+  (** The repositories of the lock directory, without loading its packages. *)
+  val load_repositories : Path.t -> Repositories.t Io.t
 end
 
 (** [transitive_dependency_closure t ~platform names] returns the set of package names
@@ -197,10 +195,6 @@ val packages_on_platform
   :  t
   -> platform:Solver_env.Variables.t
   -> Pkg.t Package_name.Map.t
-
-(** Returns the path that the lock dir would be in the source. Might return
-    paths that don't exist, if the lock dir wasn't copied from there. *)
-val in_source_tree : Path.t -> Path.Source.t
 
 (** Returns a [Loc.t] which refers to the source tree lock dir path instead of
     the build dir lock dir path. *)

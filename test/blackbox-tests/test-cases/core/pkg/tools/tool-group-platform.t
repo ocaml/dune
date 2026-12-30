@@ -15,13 +15,11 @@ A tool that is not needed on the current platform is not built.
   >  (url "file://$(pwd)/mock-opam-repository"))
   > (tool_group
   >  (name tools)
-  >  (tools foo (bar (= :os not-this-os)))
+  >  (tools (foo (executables foo)) (bar (= :os not-this-os)))
   >  (lock_dir (repositories mock)))
   > EOF
 
   $ dune tools install tools
-  Solution for _build/.dev-tools.locks/tools:
-  - foo.0.0.1
   $ (eval $(dune tools env) && foo)
   hello from foo
   $ dune exec foo
@@ -36,4 +34,13 @@ It is not run either when another tool depends on it:
   [1]
   $ dune exec bar
   Error: Program 'bar' not found!
+  [1]
+  $ dune exec --no-build bar
+  Error: Program 'bar' not found!
+  [1]
+  $ dune describe location bar 2>&1 | grep Error
+  Error: Program 'bar' not found!
+  [1]
+  $ dune tools which bar
+  Error: bar is not installed as a dev tool
   [1]

@@ -56,11 +56,10 @@ Make the ocamlformat opam package which uses a patch:
 
 Make a project that uses the fake ocamlformat:
   $ make_project_with_dev_tool_lockdir
+  $ enable_pkg
 
 First run of 'dune fmt' is supposed to format the fail.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -83,7 +82,7 @@ in its sandbox:
 Rebuilding the dev tool after deleting its install leaves its source as it
 was; the patch is not applied a second time:
   $ rm -rf $source/target
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune fmt
   $ test -d $source/target && echo rebuilt
   rebuilt
   $ grep "let version" $source/source/ocamlformat.ml

@@ -1,21 +1,23 @@
-When tools are locked: `dune tools exec` locks a tool that is not locked yet, but
-not again when one of its inputs changes.
+Tools are locked automatically, and again when one of their inputs changes.
 
   $ mkrepo
-
-Each installation of foo leaves a different timestamp in its executable:
 
   $ mkfoo() {
   > mkpkg foo $1 <<EOF
   > install: [
   >   [ "sh" "-c" "echo '#!/bin/sh' > %{bin}%/foo" ]
   >   [ "sh" "-c" "echo 'echo foo $1' >> %{bin}%/foo" ]
-  >   [ "sh" "-c" "date '+# %s%N' >> %{bin}%/foo" ]
   >   [ "sh" "-c" "chmod a+x %{bin}%/foo" ]
   > ]
   > EOF
   > }
   $ mkfoo 1
+
+  $ foo_installed() {
+  >   dune trace cat | jq -s 'any(.[];
+  >     .cat == "process" and .name == "start"
+  >     and any(.args.process_args[]?; tostring | contains("/bin/foo")))'
+  > }
 
 The other group cannot be solved:
 
@@ -34,39 +36,41 @@ The other group cannot be solved:
   >  (lock_dir (repositories mock)))
   > EOF
 
-`dune exec` does not lock a tool, and `dune tools exec` does so without solving
-other groups:
+A tool runs without having been installed, and without solving other groups:
 
   $ dune exec foo
-  Error: Program 'foo' not found!
-  [1]
+  foo 1
+  $ foo_installed
+  true
   $ dune tools exec foo
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.1
        Running 'foo'
   foo 1
 
-An unrelated change to the repository does not install foo again:
+Solving again after an unrelated change to the repository finds the same
+solution, so foo is not installed again:
 
-  $ cp $(dune tools which foo) before
   $ mkpkg unrelated </dev/null
   $ dune tools exec foo
        Running 'foo'
   foo 1
-  $ cmp before $(dune tools which foo)
+  $ foo_installed
+  false
 
-A new version of foo is not picked up:
+A new version of foo is picked up:
 
   $ mkfoo 2
   $ dune tools exec foo
        Running 'foo'
-  foo 1
+  foo 2
 
 Installing the other group reports why it cannot be solved:
 
   $ dune tools install missing
-  Error: Unable to solve dependencies for the following lock directories:
-  Lock directory _build/.dev-tools.locks/missing:
+  File "dune-workspace", lines 9-11, characters 0-61:
+   9 | (tool_group
+  10 |  (tools missing)
+  11 |  (lock_dir (repositories mock)))
+  Error: Unable to lock the tool "missing":
   Couldn't solve the package dependency formula.
   The following packages couldn't be found: missing
   [1]

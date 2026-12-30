@@ -92,12 +92,11 @@ A forwarded build resolves its target from the client's directory.
   $ find _build/default -name rpc-build-target -type f -print
   _build/default/sub/rpc-build-target
 
-An absolute target inside the workspace is treated as an external path instead
-of a build target.
+An absolute target inside the workspace is a build target too.
 
   $ (cd sub && unset INSIDE_DUNE; dune build "$PWD/rpc-absolute-build-target") 2>/dev/null
-  [1]
   $ find _build/default -name rpc-absolute-build-target -type f -print
+  _build/default/sub/rpc-absolute-build-target
 
 Exec also builds relative programs from the client's directory.
 

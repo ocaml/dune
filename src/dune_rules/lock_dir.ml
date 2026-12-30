@@ -157,24 +157,15 @@ let path_prefix =
 
 let default_source_path = Path.Source.(relative root default_dir)
 
-let tool_external_lock_dirs_root () =
-  let external_root =
-    Path.Build.root |> Path.build |> Path.to_absolute_filename |> Path.External.of_string
-  in
-  Path.External.relative external_root ".dev-tools.locks"
+let tool_lock_dirs_root =
+  let ctx_name = Context_name.default |> Context_name.to_string in
+  Path.Build.L.relative
+    Private_context.t.build_dir
+    [ ctx_name; Filename.to_string Filename.dev_tool_locks_dir_basename ]
 ;;
 
-let tool_external_lock_dir name =
-  Path.External.relative
-    (tool_external_lock_dirs_root ())
-    (Dune_pkg.Tool_name.to_string name)
-;;
-
-let tool_names () =
-  let+ workspace = Workspace.workspace () in
-  List.map Dev_tool.all ~f:Dev_tool.tool_name
-  @ List.map workspace.tool_groups ~f:Workspace.Tool_group.name
-  |> Dune_pkg.Tool_name.Set.of_list
+let tool_lock_dir name =
+  Path.Build.relative tool_lock_dirs_root (Dune_pkg.Tool_name.to_string name)
 ;;
 
 let lock_dir_of_source p =
@@ -182,7 +173,7 @@ let lock_dir_of_source p =
   Path.Build.append_local path_prefix local |> Path.build
 ;;
 
-let get_source_path_for_context ctx_name =
+let get_path ctx_name =
   let* workspace = Workspace.workspace () in
   match
     List.find_map workspace.contexts ~f:(fun ctx ->
@@ -197,15 +188,13 @@ let get_source_path_for_context ctx_name =
   | Some (Opam _) -> Memo.return None
 ;;
 
-let get_path ctx_name =
-  get_source_path_for_context ctx_name
-  >>= function
-  | None -> Memo.return None
-  | Some source_path ->
-    Fs_memo.dir_exists (Path.Outside_build_dir.In_source_dir source_path)
-    >>| (function
-     | true -> Some (Path.source source_path)
-     | false -> Some (lock_dir_of_source source_path))
+(* Where the lock directory [source_path] is: in the source tree, or else in the
+   build directory, where Dune generates it. *)
+let location source_path =
+  Fs_memo.dir_exists (Path.Outside_build_dir.In_source_dir source_path)
+  >>| function
+  | true -> Path.source source_path
+  | false -> lock_dir_of_source source_path
 ;;
 
 let get_workspace_lock_dir ctx =
@@ -216,34 +205,37 @@ let get_workspace_lock_dir ctx =
   Workspace.find_lock_dir workspace path
 ;;
 
-let get_with_path =
-  let read_lockdir =
-    Memo.exec
-      (Memo.create
-         ~human_readable_description:(fun p ->
-           Pp.textf "read lock directory %s" (Path.to_string_maybe_quoted p)
-           |> Option.some)
-         "read-lock-dir"
-         ~input:(module Path)
-         (fun path ->
-            let* () =
-              match path with
-              | In_build_dir _ -> Build_system.build_dir path
-              | In_source_tree _ | External _ -> Memo.return ()
-            in
-            Load.load path))
-  in
+let read_lockdir =
+  Memo.exec
+    (Memo.create
+       ~human_readable_description:(fun p ->
+         Pp.textf "read lock directory %s" (Path.to_string_maybe_quoted p) |> Option.some)
+       "read-lock-dir"
+       ~input:(module Path)
+       (fun path ->
+          let* () =
+            match path with
+            | In_build_dir _ -> Build_system.build_dir path
+            | In_source_tree _ | External _ -> Memo.return ()
+          in
+          Load.load path))
+;;
+
+let get_path_exn ctx =
+  get_path ctx
+  >>| function
+  | Some path -> path
+  | None ->
+    Code_error.raise
+      "No lock dir path for context available"
+      [ "context", Context_name.to_dyn ctx ]
+;;
+
+let get =
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
-    let* path =
-      get_path ctx
-      >>| function
-      | Some p -> p
-      | None ->
-        Code_error.raise
-          "No lock dir path for context available"
-          [ "context", Context_name.to_dyn ctx ]
-    in
-    read_lockdir path
+    get_path_exn ctx
+    >>= location
+    >>= read_lockdir
     >>= function
     | Error e -> Memo.return (Error e)
     | Ok lock_dir ->
@@ -255,11 +247,31 @@ let get_with_path =
            workspace_lock_dir
            ~dune_version
            ~current_system:None);
-      Ok (path, lock_dir))
+      Ok lock_dir)
   |> Staged.unstage
 ;;
 
-let get ctx = get_with_path ctx >>| Result.map ~f:snd
+let files_dir ctx name version =
+  let+ lock_dir = get_path_exn ctx >>= location in
+  Pkg.files_dir name version ~lock_dir
+;;
+
+let tool_files_dir tool name version =
+  Pkg.files_dir name version ~lock_dir:(Path.build (tool_lock_dir tool))
+;;
+
+let locked_repositories ctx =
+  get_path ctx
+  >>= function
+  | None -> Memo.return []
+  | Some path ->
+    Fs_memo.dir_exists (Path.Outside_build_dir.In_source_dir path)
+    >>= (function
+     | false -> Memo.return []
+     | true ->
+       Load.load_repositories (Path.source path) >>| Dune_pkg.Lock_dir.Repositories.used)
+;;
+
 let get_exn ctx = get ctx >>| User_error.ok_exn
 
 (* A tool group inheriting [context] is built with the exact compiler of
@@ -323,36 +335,7 @@ let tool_group_package (group : Workspace.Tool_group.t) =
   }
 ;;
 
-let tool_group_up_to_date group (lock_dir : t) =
-  let+ package = tool_group_package group in
-  match
-    Package_universe.up_to_date
-      (Package_name.Map.singleton package.name package)
-      ~dependency_hash:(Option.map ~f:snd lock_dir.dependency_hash)
-  with
-  | `Valid -> true
-  | `Invalid -> false
-;;
-
-let of_tool name =
-  let* lock_dir = Load.load_exn (tool_external_lock_dir name |> Path.external_)
-  and* workspace = Workspace.workspace () in
-  match
-    List.find workspace.tool_groups ~f:(fun group ->
-      Tool_name.equal (Workspace.Tool_group.name group) name)
-  with
-  | None -> Memo.return lock_dir
-  | Some group ->
-    tool_group_up_to_date group lock_dir
-    >>| (function
-     | true -> lock_dir
-     | false ->
-       let name = Tool_name.to_string name in
-       User_error.raise
-         ~loc:group.loc
-         ~hints:[ Pp.textf "run dune tools install %s" name ]
-         [ Pp.textf "The lock dir is not in sync with the tool group %S" name ])
-;;
+let of_tool name = read_lockdir (Path.build (tool_lock_dir name)) >>| User_error.ok_exn
 
 let tool_group_tools (group : Workspace.Tool_group.t) =
   let+ lock_dir = of_tool (Workspace.Tool_group.name group)
@@ -397,16 +380,24 @@ let relaxed_version_constraint version =
     ]
 ;;
 
+let ocamlformat_version () =
+  let config =
+    Path.Outside_build_dir.In_source_dir (Path.Source.of_string ".ocamlformat")
+  in
+  Fs_memo.file_exists config
+  >>= function
+  | false -> Memo.return None
+  | true -> Fs_memo.file_contents config >>| Ocamlformat.version_of_config
+;;
+
 (* The tool group of a builtin dev tool, when the workspace does not declare
    one with the same name. Dev tools that must be built with the project's
-   compiler inherit the default context. *)
-let builtin_tool_group (workspace : Workspace.t) dev_tool =
+   compiler inherit the default context. The others are solved on their own. *)
+let builtin_tool_group ~ocamlformat_version dev_tool =
   let name = Dev_tool.tool_name dev_tool in
   let constraint_ =
     match (dev_tool : Dev_tool.t) with
-    | Ocamlformat ->
-      Ocamlformat.version_of_current_project's_ocamlformat_config ()
-      |> Option.map ~f:relaxed_version_constraint
+    | Ocamlformat -> Option.map ocamlformat_version ~f:relaxed_version_constraint
     | _ -> None
   in
   { Workspace.Tool_group.loc = Loc.none
@@ -423,8 +414,7 @@ let builtin_tool_group (workspace : Workspace.t) dev_tool =
        | true ->
          Inherit { context = Loc.none, Context_name.default; shared_packages = None }
        | false ->
-         Lock_dir
-           (tool_external_lock_dir name |> Path.external_ |> Workspace.lock_dir workspace))
+         Lock_dir (Workspace.Lock_dir.default ~loc:Loc.none ~dir:Path.Source.root))
   }
 ;;
 
@@ -437,8 +427,9 @@ let tool_group_package_of_executable (group : Workspace.Tool_group.t) exe =
 ;;
 
 let tool_groups () =
-  let+ workspace = Workspace.workspace () in
-  let builtins = List.map Dev_tool.all ~f:(builtin_tool_group workspace) in
+  let+ workspace = Workspace.workspace ()
+  and+ ocamlformat_version = ocamlformat_version () in
+  let builtins = List.map Dev_tool.all ~f:(builtin_tool_group ~ocamlformat_version) in
   workspace.tool_groups
   @ List.filter builtins ~f:(fun builtin ->
     not
@@ -448,8 +439,7 @@ let tool_groups () =
            (Workspace.Tool_group.name group))))
 ;;
 
-let tool_of_executable_opt exe =
-  let+ groups = tool_groups () in
+let find_executable groups exe =
   match
     List.filter_map groups ~f:(fun group ->
       Option.map (tool_group_package_of_executable group exe) ~f:(fun package ->
@@ -468,16 +458,24 @@ let tool_of_executable_opt exe =
       ]
 ;;
 
-let tool_of_executable exe =
-  tool_of_executable_opt exe
-  >>| function
+let find_executable_exn groups exe =
+  match find_executable groups exe with
   | Some tool -> tool
   | None -> User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
 ;;
 
-let dev_tool_external_lock_dir dev_tool =
-  tool_of_executable (Dev_tool.exe_name dev_tool)
-  >>| fun (group, _) -> tool_external_lock_dir (Workspace.Tool_group.name group)
+let tool_of_executable exe =
+  let+ groups = tool_groups () in
+  find_executable_exn groups exe
+;;
+
+let usable_tool_groups groups context =
+  List.filter groups ~f:(fun group -> Workspace.Tool_group.usable_from group context)
+;;
+
+let tool_of_dev_tool context dev_tool =
+  let+ groups = tool_groups () in
+  find_executable_exn (usable_tool_groups groups context) (Dev_tool.exe_name dev_tool)
 ;;
 
 let lock_dirs_of_workspace (workspace : Workspace.t) =
@@ -505,19 +503,27 @@ let lock_dir_active ctx =
     Workspace.workspace ()
   in
   match pkg_enabled with
-  | Set (_, `Enabled) -> get_source_path_for_context ctx >>| Option.is_some
+  | Set (_, `Enabled) -> get_path ctx >>| Option.is_some
   | Set (_, `Disabled) -> Memo.return false
   | Unset ->
-    get_source_path_for_context ctx
+    get_path ctx
     >>= (function
      | None -> Memo.return false
      | Some source -> Source_tree.find_dir source >>| Option.is_some)
 ;;
 
-let dev_tools_enabled ctx =
-  match Config.get Compile_time.lock_dev_tools with
-  | `Enabled -> Memo.return true
-  | `Disabled -> lock_dir_active ctx
+let use_dev_tool context dev_tool =
+  let* workspace = Workspace.workspace ()
+  and* groups = tool_groups () in
+  let is_provided_by groups =
+    find_executable (usable_tool_groups groups context) (Dev_tool.exe_name dev_tool)
+    |> Option.is_some
+  in
+  if is_provided_by workspace.tool_groups
+  then Memo.return true
+  else if is_provided_by groups
+  then lock_dir_active context
+  else Memo.return false
 ;;
 
 let source_kind (source : Dune_pkg.Source.t) =

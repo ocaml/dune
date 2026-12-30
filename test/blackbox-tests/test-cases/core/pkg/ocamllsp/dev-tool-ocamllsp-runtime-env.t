@@ -28,11 +28,6 @@ and CAML_LD_LIBRARY_PATH when run:
 
 Run the dev tool once and keep what it prints:
   $ dune tools exec ocamllsp > output
-  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
-  - envdep.0.0.1
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
-  - ocaml-lsp-server.0.0.1
        Running 'ocamllsp'
 
 Known issue: the dev tool is run without the environment of its dependencies.

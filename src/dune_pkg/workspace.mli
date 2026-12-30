@@ -4,6 +4,7 @@ module Repository : sig
   type t
 
   val opam_url : t -> Loc.t * OpamUrl.t
+  val set_opam_url : t -> OpamUrl.t -> t
   val hash : t -> int
   val to_dyn : t -> Dyn.t
   val equal : t -> t -> bool
@@ -25,5 +26,3 @@ module Repository : sig
 
   val name : t -> Name.t
 end
-
-val dev_tool_path_to_source_dir : Path.External.t -> Path.Source.t

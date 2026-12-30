@@ -4,6 +4,7 @@ Generated diff corrections use the locked OCamlFormat dev tool.
   $ make_fake_ocamlformat "0.26.2"
   $ make_ocamlformat_opam_pkg "0.26.2"
   $ make_project_with_dev_tool_lockdir
+  $ enable_pkg
   $ dune_cmd subst '3.13' '3.26' dune-project
   $ echo '(format_generated_corrections true)' >> dune-project
   $ cat >> dune <<'EOF'
@@ -17,8 +18,6 @@ Generated diff corrections use the locked OCamlFormat dev tool.
   > EOF
 
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
 
   $ dune build @generate --auto-promote
   File "foo.ml", line 1, characters 0-0:

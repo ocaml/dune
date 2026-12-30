@@ -1,6 +1,11 @@
 Exercise the behaviour of "dune tools exec ocamllsp" when the lockdir
 doesn't contain a lockfile for the "ocaml" package.
 
+  $ mkrepo
+  $ make_mock_ocamllsp_package
+  $ mk_ocaml 5.2.0
+  $ setup_ocamllsp_workspace
+
   $ cat > dune-project <<EOF
   > (lang dune 3.16)
   > 
@@ -9,10 +14,12 @@ doesn't contain a lockfile for the "ocaml" package.
   >  (allow_empty))
   > EOF
 
-  $ make_lockdir
+  $ dune pkg lock
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  (none)
 
   $ dune tools exec ocamllsp
-  Error: No compiler declared in the lockfile
-  Hint: Add a dependency on a compiler to one of the packages in dune-project
-  and then run 'dune build'
-  [1]
+       Running 'ocamllsp'
+  hello from fake ocamllsp

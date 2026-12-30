@@ -23,7 +23,7 @@ module Lock_dir = struct
     ; solver_env : Solver_env.Variables.t option
     ; qualifiers : bool option Solver_env.Qualifiers.t
     ; unset_solver_vars : Package_variable_name.Set.t option
-    ; repositories : (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list
+    ; repositories : (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list option
     ; constraints : Dune_lang.Package_dependency.t list
     ; pins : (Loc.t * string) list
     ; depopts : (Loc.t * Package.Name.t) list
@@ -51,8 +51,9 @@ module Lock_dir = struct
           ~get:(fun t -> t.unset_solver_vars)
       ; Repr.field
           "repositories"
-          (Repr.list (Repr.abstract Dune_pkg.Pkg_workspace.Repository.Name.to_dyn))
-          ~get:(fun t -> List.map t.repositories ~f:snd)
+          (Repr.option
+             (Repr.list (Repr.abstract Dune_pkg.Pkg_workspace.Repository.Name.to_dyn)))
+          ~get:(fun t -> Option.map t.repositories ~f:(List.map ~f:snd))
       ; Repr.field
           "constraints"
           (Repr.list (Repr.abstract Dune_lang.Package_dependency.to_dyn))
@@ -96,8 +97,8 @@ module Lock_dir = struct
           (fun s ->
              List.hash Package_variable_name.hash (Package_variable_name.Set.to_list s))
           unset_solver_vars
-      ; List.hash
-          (Tuple.T2.hash Loc.hash Dune_pkg.Pkg_workspace.Repository.Name.hash)
+      ; Option.hash
+          (List.hash (Tuple.T2.hash Loc.hash Dune_pkg.Pkg_workspace.Repository.Name.hash))
           repositories
       ; List.hash Dune_lang.Package_dependency.hash constraints
       ; List.hash (Tuple.T2.hash Loc.hash String.hash) pins
@@ -130,8 +131,9 @@ module Lock_dir = struct
     && Option.equal Solver_env.Variables.equal solver_env t.solver_env
     && Solver_env.Qualifiers.equal (Option.equal Bool.equal) qualifiers t.qualifiers
     && Option.equal Package_variable_name.Set.equal unset_solver_vars t.unset_solver_vars
-    && List.equal
-         (Tuple.T2.equal Loc.equal Dune_pkg.Pkg_workspace.Repository.Name.equal)
+    && Option.equal
+         (List.equal
+            (Tuple.T2.equal Loc.equal Dune_pkg.Pkg_workspace.Repository.Name.equal))
          repositories
          t.repositories
     && List.equal Dune_lang.Package_dependency.equal constraints t.constraints
@@ -151,30 +153,12 @@ module Lock_dir = struct
     ; qualifiers = Solver_env.Qualifiers.unset
     ; unset_solver_vars = None
     ; version_preference = None
-    ; repositories = List.map default_repositories ~f:(fun d -> loc, Repository.name d)
+    ; repositories = None
     ; constraints = []
     ; pins = []
     ; depopts = []
     ; solve_for_platforms = None
     }
-  ;;
-
-  let path { path; _ } =
-    let build_dir = Path.to_string Path.build_dir in
-    match
-      if Filename.is_relative build_dir
-      then Path.Source.descendant path ~of_:(Path.Source.of_string build_dir)
-      else None
-    with
-    | Some local ->
-      (match Path.Source.explode local |> Filename.L.to_string with
-       | ".dev-tools.locks" :: _ ->
-         Path.External.relative
-           (Path.to_absolute_filename Path.build_dir |> Path.External.of_string)
-           (Path.Source.to_string local)
-         |> Path.external_
-       | _ -> Path.source path)
-    | None -> Path.source path
   ;;
 
   let decode ~dir =
@@ -201,7 +185,7 @@ module Lock_dir = struct
         field_o "unset_solver_vars" (repeat (located Package_variable_name.decode))
       and+ version_preference =
         field_o "version_preference" Dune_pkg.Version_preference.decode
-      and+ repositories = Dune_lang.Ordered_set_lang.field "repositories"
+      and+ repositories = field_o "repositories" Dune_lang.Ordered_set_lang.decode
       and+ constraints =
         field ~default:[] "constraints" (repeat Dune_lang.Package_dependency.decode)
       and+ depopts = field ~default:[] "depopts" (repeat (located Package.Name.decode))
@@ -280,7 +264,7 @@ module Lock_dir = struct
       ; qualifiers
       ; unset_solver_vars
       ; version_preference
-      ; repositories = repositories_of_ordered_set repositories
+      ; repositories = Option.map repositories ~f:repositories_of_ordered_set
       ; constraints
       ; pins
       ; depopts
@@ -288,6 +272,12 @@ module Lock_dir = struct
       }
     in
     fields decode
+  ;;
+
+  let repositories { repositories; _ } =
+    match repositories with
+    | Some repositories -> repositories
+    | None -> List.map default_repositories ~f:(fun d -> Loc.none, Repository.name d)
   ;;
 
   let combined_solver_env t ~dune_version ~current_system =
@@ -1257,43 +1247,29 @@ let pkg_enabled { config; lock_dirs; _ } =
     || List.exists lock_dirs ~f:(fun (lock_dir : Lock_dir.t) -> exists lock_dir.path)
 ;;
 
-let source_path_of_lock_dir_path path =
-  match (path : Path.t) with
-  | In_source_tree s -> s
-  | In_build_dir b ->
-    (match Path.Build.explode b |> Filename.L.to_string with
-     | _ :: _ :: ".lock" :: (_ :: _ as lock_dir_segs) ->
-       Path.Source.L.relative Path.Source.root lock_dir_segs
-     | [ ".dev-tools.locks"; dev_tool ] ->
-       Path.Source.L.relative Path.Source.root [ "_build"; ".dev-tools.locks"; dev_tool ]
-     | components ->
-       Code_error.raise
-         "Unsupported build path"
-         [ "dir", Path.Build.to_dyn b; "components", Dyn.(list string) components ])
-  | External e -> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir e
+let find_lock_dir t path =
+  List.find t.lock_dirs ~f:(fun lock_dir -> Path.Source.equal lock_dir.path path)
 ;;
 
-let find_lock_dir t path =
-  let path = source_path_of_lock_dir_path path in
-  List.find t.lock_dirs ~f:(fun lock_dir -> Path.Source.equal lock_dir.path path)
+let default_lock_dir t path =
+  { Lock_dir.loc = Loc.none
+  ; path
+  ; version_preference = None
+  ; solver_env = None
+  ; qualifiers = Solver_env.Qualifiers.unset
+  ; unset_solver_vars = None
+  ; repositories = Some (List.map t.repos ~f:(fun repo -> Loc.none, Repository.name repo))
+  ; constraints = []
+  ; pins = []
+  ; depopts = []
+  ; solve_for_platforms = None
+  }
 ;;
 
 let lock_dir t path =
   match find_lock_dir t path with
   | Some lock_dir -> lock_dir
-  | None ->
-    { Lock_dir.loc = Loc.none
-    ; path = source_path_of_lock_dir_path path
-    ; version_preference = None
-    ; solver_env = None
-    ; qualifiers = Solver_env.Qualifiers.unset
-    ; unset_solver_vars = None
-    ; repositories = List.map t.repos ~f:(fun repo -> Loc.none, Repository.name repo)
-    ; constraints = []
-    ; pins = []
-    ; depopts = []
-    ; solve_for_platforms = None
-    }
+  | None -> default_lock_dir t path
 ;;
 
 module Clflags = struct
@@ -1450,6 +1426,17 @@ let check_no_default_repo_redefinition user_defined_repos =
             "Repository %S is a default repository and cannot be redefined."
             (Repository.Name.to_string name)
         ]))
+;;
+
+let check_no_dev_tool_lock_dirs lock_dirs =
+  List.iter lock_dirs ~f:(fun { Lock_dir.path; loc; _ } ->
+    match Path.Source.explode path |> Filename.L.to_string |> List.rev with
+    | _ :: ".dev-tools.locks" :: _ ->
+      User_error.raise
+        ~loc
+        [ Pp.text "The lock directories of developer tools cannot be configured." ]
+        ~hints:[ Pp.text "Declare the tool with a (tool_group ...) stanza instead." ]
+    | _ -> ())
 ;;
 
 let check_lock_dirs_no_dupes lock_dirs =
@@ -1686,6 +1673,7 @@ let step1 ~lang_version clflags =
            then Some Context_name.default
            else None
        in
+       check_no_dev_tool_lock_dirs lock_dirs;
        check_lock_dirs_no_dupes lock_dirs;
        check_no_duplicate_tool_group_names tool_groups;
        check_no_duplicate_tools tool_groups;

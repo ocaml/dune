@@ -22,7 +22,7 @@ Set PATH in a directory whose parent adds a program with the `binaries` field.
   >  (action (system prog)))
   > EOF
 
-BUG: the program of the parent comes before those in the PATH of the child:
+The PATH of the child replaces the one of the parent, including its binaries:
 
   $ dune build @child/prog
-  parent
+  alt

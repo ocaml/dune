@@ -25,7 +25,7 @@ val external_env : t -> Env.t Memo.t
 val base_env : t -> Env.t Memo.t
 
 (** Directories holding the binaries bound by [(env (binaries ...))], most
-    specific first. *)
+    specific first. A directory that sets [PATH] does not inherit them. *)
 val local_bin_dirs : t -> Path.t list Memo.t
 
 (** [base_env] with the binaries of the visible lock directory packages added

@@ -577,7 +577,9 @@ and parse_filter_pfx (t : Lexer.t) : OpamFilter.t =
       | Bool_false -> parse_filter_atom_or_relop t "expected filter-expression"
       | Lpar ->
         Lexer.next t;
-        let f = parse_single_filter t Kind.Rpar in
+        let f : OpamFilter.t =
+          if t.kind == Rpar then FBool true else parse_single_filter t Kind.Rpar
+        in
         Lexer.next t;
         f
       | _ -> field_error t "expected filter-expression"
@@ -585,8 +587,24 @@ and parse_filter_pfx (t : Lexer.t) : OpamFilter.t =
     if t.kind == Lbrace then field_error t "expected filter-expression";
     f
 
+(* An empty group is only valid as an operand: [!()] but not [()]. *)
+and parse_whole_filter (t : Lexer.t) : OpamFilter.t =
+  let starts_with_empty_group =
+    t.kind == Lpar
+    &&
+    let start = t.start_pos in
+    Lexer.next t;
+    let empty = t.kind == Rpar in
+    Lexer.rewind t start;
+    empty
+  in
+  match parse_filter_expr t with
+  | FBool true when starts_with_empty_group ->
+    field_error t "expected a single filter expression"
+  | f -> f
+
 and parse_single_filter (t : Lexer.t) (stop_kind : Kind.t) : OpamFilter.t =
-  let f = parse_filter_expr t in
+  let f = parse_whole_filter t in
   if t.kind <> stop_kind then field_error t "expected a single filter expression";
   f
 ;;
@@ -1442,7 +1460,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                            in
                            Lexer.next t;
                            f)
-                         else parse_filter_expr t
+                         else parse_whole_filter t
                        in
                        if is_value_cont t.kind
                        then field_error t "unexpected continuation";

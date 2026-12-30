@@ -7,7 +7,7 @@ Lock packages with an empty group in a filter. It is true, so `!()` is false.
   > EOF
   $ add_mock_repo_if_needed
 
-BUG: all the build commands are missing, not only the second one:
+Only the second build command is dropped:
 
   $ mkpkg foo 1 <<EOF
   > build: [
@@ -22,11 +22,15 @@ BUG: all the build commands are missing, not only the second one:
   - foo.1
   $ cat dune.lock/foo.1.pkg
   (version 1)
+  
+  (build
+   (all_platforms ((action (run echo first)))))
 
-BUG: a package that is never available can be locked:
+A package that is never available cannot be locked:
 
   $ mkpkg foo 1 <<EOF
   > available: [!()]
   > EOF
   $ dune pkg lock 2>&1 | head -1
-  Solution for dune.lock
+  Error:
+  [1]

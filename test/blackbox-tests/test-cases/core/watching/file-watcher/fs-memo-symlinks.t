@@ -75,14 +75,23 @@ and re-execute the rule.
   ------------------------------------------
   result = '35' -> '35' -> '357'
   ------------------------------------------
+  {"cache_type":"dir_contents","path":"another-dir","result":"changed"}
+  {"cache_type":"dir_contents","path":"another-dir/file-7","result":"skipped"}
+  {"cache_type":"dir_contents","path":"another-dir/file-7","result":"skipped"}
   {"cache_type":"dir_contents","path":"dir","result":"changed"}
   {"cache_type":"dir_contents","path":"dir/file-7","result":"skipped"}
   {"cache_type":"dir_contents","path":"dir/file-7","result":"skipped"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
+  {"cache_type":"file_digest","path":"another-dir","result":"skipped"}
+  {"cache_type":"file_digest","path":"another-dir/file-7","result":"skipped"}
+  {"cache_type":"file_digest","path":"another-dir/file-7","result":"skipped"}
   {"cache_type":"file_digest","path":"dir","result":"skipped"}
   {"cache_type":"file_digest","path":"dir/file-7","result":"skipped"}
   {"cache_type":"file_digest","path":"dir/file-7","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
+  {"cache_type":"path_stat","path":"another-dir","result":"unchanged"}
+  {"cache_type":"path_stat","path":"another-dir/file-7","result":"skipped"}
+  {"cache_type":"path_stat","path":"another-dir/file-7","result":"skipped"}
   {"cache_type":"path_stat","path":"dir","result":"unchanged"}
   {"cache_type":"path_stat","path":"dir/file-7","result":"skipped"}
   {"cache_type":"path_stat","path":"dir/file-7","result":"skipped"}

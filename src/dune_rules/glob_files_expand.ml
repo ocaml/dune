@@ -2,23 +2,20 @@ open Import
 open Memo.O
 
 let source_dirs ~dir ~prefix =
-  let rec loop dir prefix =
-    let* children =
-      Source_tree.find_dir (Path.Build.drop_build_context_exn dir)
-      >>| function
-      | None -> []
-      | Some dir ->
-        Source_tree.Dir.sub_dirs dir
-        |> Filename.Array.Map.keys
-        |> Filename.Array.Set.to_list
-    in
+  let rec loop dir source_dir prefix =
     let+ rest =
-      Memo.List.concat_map children ~f:(fun child ->
-        loop (Path.Build.relative_fname dir child) (Filename.append prefix child))
+      Source_tree.Dir.sub_dirs source_dir
+      |> Filename.Array.Map.to_list
+      |> Memo.List.concat_map ~f:(fun (name, sub_dir) ->
+        let* sub_dir = Source_tree.Dir.sub_dir_as_t sub_dir in
+        loop (Path.Build.relative_fname dir name) sub_dir (Filename.append prefix name))
     in
     (dir, prefix) :: rest
   in
-  loop dir prefix
+  Source_tree.find_dir (Path.Build.drop_build_context_exn dir)
+  >>= function
+  | None -> Memo.return [ dir, prefix ]
+  | Some source_dir -> loop dir source_dir prefix
 ;;
 
 let split_glob_string_into_parent_and_pattern glob_string =

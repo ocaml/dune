@@ -367,14 +367,8 @@ module File_restore = struct
        raise_notrace (E (Error (Failure "cache entry is a directory")))
      | Error `Dst_is_a_dir -> raise_notrace (E (Error (Failure "target is a directory")))
      | Error (`Src_error exn | `Other exn) -> raise_notrace (E (Error exn)));
-    (* Refresh [src]'s ctime via a no-op chmod so copy-mode trimming keeps
-       recently restored entries. *)
-    let src = Path.to_string src in
-    match Unix.stat src with
-    | exception Unix.Unix_error _ -> ()
-    | stats ->
-      (try Unix.chmod src stats.st_perm with
-       | Unix.Unix_error _ -> ())
+    try touch_ctime (Path.to_string src) with
+    | Unix.Unix_error _ -> ()
   ;;
 
   let create_all_or_none (mode : Mode.t) (artifacts : _ Targets.Produced.t) =

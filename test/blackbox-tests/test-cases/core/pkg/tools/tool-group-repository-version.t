@@ -30,6 +30,9 @@ first used, not from the one the lock directory of the project was solved from.
   >  (url "git+file://$PWD/mock-opam-repository"))
   > (lock_dir
   >  (repositories mock))
+  > (lock_dir
+  >  (path "_build/.dev-tools.locks/ocamlformat")
+  >  (repositories mock))
   > (tool_group
   >  (tools (foo (executables foo)))
   >  (lock_dir (repositories mock)))

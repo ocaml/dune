@@ -1,24 +1,36 @@
 open Import
 open Dune_rules
 
+module Target = struct
+  type t =
+    | File of Path.Build.t
+    | Alias of Alias_name.t
+end
+
 module Test_description = struct
   type t =
     { name : string
-    ; source_dir : string
-    ; package : string option
+    ; source_dir : Path.Source.t
+    ; package : Package.Name.t option
     ; enabled : bool
-    ; location : string
-    ; target : string
+    ; loc : Loc.t
+    ; target : Target.t
     }
 
-  let to_dyn { name; source_dir; package; enabled; location; target } =
+  let to_dyn { name; source_dir; package; enabled; loc; target } =
     let open Dyn in
+    let source_dir = Path.Source.to_string source_dir in
+    let target =
+      match target with
+      | Target.File path -> Path.Build.to_string path
+      | Alias alias -> "@" ^ source_dir ^ "/" ^ Alias_name.to_string alias
+    in
     record
       [ "name", string name
       ; "source_dir", string source_dir
-      ; "package", option string package
+      ; "package", option (fun p -> string (Package.Name.to_string p)) package
       ; "enabled", bool enabled
-      ; "location", string location
+      ; "location", string (Loc.to_file_colon_line loc)
       ; "target", string target
       ]
   ;;
@@ -27,19 +39,41 @@ end
 module Crawl = struct
   open Memo.O
 
+  module Cram_dir_tests = Monoid.Appendable_list (struct
+      type t = Source_tree.Dir.t * (Source.Cram_test.t, Cram_rules.error) result list
+    end)
+
+  module Cram_dir_tests_map_reduce =
+    Source_tree.Make_map_reduce_with_progress (Cram_dir_tests)
+
+  let collect_cram_tests () =
+    (* Directory cram tests are data-only; traversing them would report their
+       run.t files as nested file cram tests. *)
+    let traverse =
+      { Source_dir_status.Map.data_only = false; vendored = true; normal = true }
+    in
+    let+ dirs =
+      Cram_dir_tests_map_reduce.map_reduce
+        ~traverse
+        ~trace_event_name:"Describe cram tests"
+        ~f:(fun dir ->
+          let+ tests = Cram_rules.cram_tests dir in
+          if List.is_empty tests
+          then Appendable_list.empty
+          else Appendable_list.singleton (dir, tests))
+    in
+    Appendable_list.to_list_rev dirs
+  ;;
+
   let describe_stanza ~sctx ~dir ~source_dir stanza =
     let eval_enabled_if enabled_if =
       let* expander = Super_context.expander sctx ~dir in
       Expander.eval_blang expander enabled_if
     in
     let describe ~enabled ~package ~loc targets =
-      let package =
-        Option.map package ~f:(fun p ->
-          Dune_lang.Package.name p |> Dune_lang.Package_name.to_string)
-      in
-      let location = Loc.to_file_colon_line loc in
+      let package = Option.map package ~f:Dune_lang.Package.name in
       List.map targets ~f:(fun (name, target) ->
-        { Test_description.name; source_dir; package; enabled; location; target })
+        { Test_description.name; source_dir; package; enabled; loc; target })
     in
     match Stanza.repr stanza with
     | Tests.T (tests : Tests.t) ->
@@ -58,42 +92,67 @@ module Crawl = struct
       in
       let targets =
         List.map names ~f:(fun name ->
-          name, Path.Build.to_string (Path.Build.relative dir (name ^ ".exe")))
+          name, Target.File (Path.Build.relative dir (name ^ ".exe")))
       in
       describe ~enabled ~package:tests.package ~loc:tests.exes.buildable.loc targets
-    | Cram_stanza.T cram ->
-      let+ enabled = eval_enabled_if cram.enabled_if in
-      describe
-        ~enabled
-        ~package:cram.package
-        ~loc:cram.loc
-        [ "cram", "@" ^ source_dir ^ "/runtest" ]
     | Library.T lib ->
       (match Sub_system_name.Map.find lib.sub_systems Inline_tests_info.Tests.name with
        | Some (Dune_rules.Inline_tests_info.Tests.T inline_tests) ->
          let+ enabled = eval_enabled_if inline_tests.enabled_if in
          let name = Lib_name.Local.to_string (snd lib.name) in
+         let alias = Alias_name.of_string ("runtest-" ^ name) in
          describe
            ~enabled
            ~package:(Library.package lib)
            ~loc:lib.buildable.loc
-           [ name, "@" ^ source_dir ^ "/runtest-" ^ name ]
+           [ name, Target.Alias alias ]
        | _ -> Memo.return [])
     | _ -> Memo.return []
+  ;;
+
+  let describe_cram_dir (context : Context.t) (source_dir, tests)
+    : Test_description.t list Memo.t
+    =
+    let source_dir_path = Source_tree.Dir.path source_dir in
+    let dir = Path.Build.append_source (Context.build_dir context) source_dir_path in
+    let dune_version = Source_tree.Dir.project source_dir |> Dune_project.dune_version in
+    let+ descriptions = Cram_rules.describe_tests ~dir ~dune_version ~tests in
+    List.concat_map
+      descriptions
+      ~f:(fun { Cram_rules.Description.alias; packages; enabled; loc } ->
+        let packages =
+          match Package.Name.Set.to_list packages with
+          | [] -> [ None ]
+          | packages -> List.map packages ~f:Option.some
+        in
+        let name = Alias_name.to_string alias in
+        let target = Target.Alias alias in
+        List.map packages ~f:(fun package ->
+          { Test_description.name
+          ; source_dir = source_dir_path
+          ; package
+          ; enabled
+          ; loc
+          ; target
+          }))
   ;;
 
   (* Main entry: crawl and describe all test stanzas *)
   let tests sctx : Test_description.t list Memo.t =
     let context = Super_context.context sctx in
-    let* dune_files = Dune_load.dune_files (Context.name context) in
-    Memo.parallel_map dune_files ~f:(fun (dune_file : Dune_file.t) ->
-      let* stanzas = Dune_file.stanzas dune_file in
-      let source_dir = Dune_file.dir dune_file in
-      let dir = Path.Build.append_source (Context.build_dir context) source_dir in
-      let source_dir = Path.Source.to_string source_dir in
-      Memo.parallel_map stanzas ~f:(describe_stanza ~sctx ~dir ~source_dir)
-      >>| List.concat)
-    >>| List.concat
+    let* dune_files = Dune_load.dune_files (Context.name context)
+    and* cram_tests = collect_cram_tests () in
+    let+ stanza_descriptions =
+      Memo.parallel_map dune_files ~f:(fun (dune_file : Dune_file.t) ->
+        let* stanzas = Dune_file.stanzas dune_file in
+        let source_dir = Dune_file.dir dune_file in
+        let dir = Path.Build.append_source (Context.build_dir context) source_dir in
+        Memo.parallel_map stanzas ~f:(describe_stanza ~sctx ~dir ~source_dir)
+        >>| List.concat)
+    and+ cram_descriptions =
+      Memo.parallel_map cram_tests ~f:(describe_cram_dir context)
+    in
+    List.concat (stanza_descriptions @ cram_descriptions)
   ;;
 end
 

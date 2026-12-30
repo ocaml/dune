@@ -203,7 +203,7 @@ let expand_path_from_root (root : Workspace_root.t) sctx sv =
 
 let expand_path root sctx sv =
   let+ s = expand_path_from_root root sctx sv in
-  Path.relative Path.root s
+  Path.relative Path.root s |> Path.Expert.try_localize_external
 ;;
 
 let resolve_alias root ~recursive sv ~(setup : Dune_rules.Main.build_system) =

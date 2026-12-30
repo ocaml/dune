@@ -1283,7 +1283,6 @@ type opam_state =
   ; mutable install : OpamFile.command list
   ; mutable url : OpamFile.URL.t option
   ; mutable x_subpath : value option
-  ; mutable x_locked : value option
   ; mutable extra_sources : (Path.Local.t * OpamFile.URL.t) list
   ; mutable format_errors : (string * OpamFile.bad_format) list
   ; mutable trap_exceptions : bool
@@ -1527,7 +1526,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; install = []
     ; url = None
     ; x_subpath = None
-    ; x_locked = None
     ; extra_sources = []
     ; format_errors = []
     ; trap_exceptions = false
@@ -1563,16 +1561,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                    <- skip_bad_field t ~is_unknown:false ~k:"x-subpath" ~item_start
                       :: st.format_errors
                  else st.x_subpath <- Some (parse_value_ast t)
-               else if
-                 item_len = 8
-                 && Bytes.equal_string_unchecked buf ~pos:item_start ~len:8 "x-locked"
-               then
-                 if Option.is_some st.x_locked
-                 then
-                   st.format_errors
-                   <- skip_bad_field t ~is_unknown:false ~k:"x-locked" ~item_start
-                      :: st.format_errors
-                 else st.x_locked <- Some (parse_value_ast t)
                else skip_value t
              else (
                let key_id =
@@ -1689,22 +1677,27 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     | [ _ ] as l -> l
     | entries -> List.sort entries ~compare:(fun (x, _) (y, _) -> Path.Local.compare x y)
   in
-  OpamFile.OPAM.post_parse
-    ~x_subpath:st.x_subpath
-    ~x_locked:st.x_locked
-    { base with
-      opam_version
-    ; depends = st.depends
-    ; depopts
-    ; conflicts
-    ; available = st.available
-    ; build = st.build
-    ; install = st.install
-    ; extra_sources
-    ; url = st.url
-    ; synopsis = st.synopsis
-    ; format_errors = st.format_errors
-    }
+  let url =
+    match st.x_subpath with
+    | Some { pelem = String subpath; _ } ->
+      Option.map st.url ~f:(OpamFile.URL.with_subpath subpath)
+    | Some { pos; _ } ->
+      raise (OpamFile.Bad_format (Some pos, "Field x-subpath must be a string"))
+    | None -> st.url
+  in
+  { base with
+    opam_version
+  ; depends = st.depends
+  ; depopts
+  ; conflicts
+  ; available = st.available
+  ; build = st.build
+  ; install = st.install
+  ; extra_sources
+  ; url
+  ; synopsis = st.synopsis
+  ; format_errors = st.format_errors
+  }
 ;;
 
 let parse_dot_config ~contents ~filename

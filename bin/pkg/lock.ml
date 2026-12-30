@@ -46,7 +46,7 @@ module Progress_indicator = struct
         Pp.concat
           [ Pp.textf
               "Locking %s: "
-              (Path.to_string_maybe_quoted (Workspace.Lock_dir.path lock_dir))
+              (Path.to_string_maybe_quoted (Path.source lock_dir.path))
           ; Per_lockdir.State.pp state
           ]))
     |> Option.value ~default:Pp.nop
@@ -54,13 +54,6 @@ module Progress_indicator = struct
 
   let add_overlay (t : t) = Console.Status_line.add_overlay (Live (fun () -> pp t))
 end
-
-let user_lock_dir_path path =
-  match (path : Path.t) with
-  | In_source_tree _ -> path
-  | In_build_dir _ -> path
-  | External e -> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir e |> Path.source
-;;
 
 module Platforms_map = Map.Make (Solver_env.Variables.Set)
 
@@ -106,9 +99,7 @@ let summary_message
     in
     Pp.tag
       User_message.Style.Success
-      (Pp.textf
-         "Solution for %s"
-         (Path.to_string_maybe_quoted (user_lock_dir_path lock_dir_path)))
+      (Pp.textf "Solution for %s" (Path.to_string_maybe_quoted lock_dir_path))
     :: Pp.nop
     :: Pp.text "Dependencies common to all supported platforms:"
     :: common_packages
@@ -116,9 +107,7 @@ let summary_message
   else
     Pp.tag
       User_message.Style.Success
-      (Pp.textf
-         "Solution for %s:"
-         (Path.to_string_maybe_quoted (user_lock_dir_path lock_dir_path)))
+      (Pp.textf "Solution for %s:" (Path.to_string_maybe_quoted lock_dir_path))
     :: (match Lock_dir.Packages.to_pkg_list lock_dir.packages with
         | [] -> Pp.tag User_message.Style.Warning @@ Pp.text "(no dependencies to lock)"
         | packages -> Pkg_common.pp_packages packages)
@@ -155,7 +144,7 @@ let solve_lock_dir
       progress_state
   =
   let open Fiber.O in
-  let lock_dir_path = Workspace.Lock_dir.path lock_dir in
+  let lock_dir_path = Path.source lock_dir.path in
   let project_pins =
     let workspace =
       Pin.DB.Workspace.of_stanza workspace.pins
@@ -323,9 +312,7 @@ let solve
             ; Pp.vbox (pp_solve_error (error, platforms))
             ]
           else
-            [ Pp.textf
-                "Lock directory %s:"
-                (Path.to_string_maybe_quoted (user_lock_dir_path path))
+            [ Pp.textf "Lock directory %s:" (Path.to_string_maybe_quoted path)
             ; Pp.vbox error
             ])
     in

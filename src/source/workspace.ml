@@ -161,24 +161,6 @@ module Lock_dir = struct
     }
   ;;
 
-  let path { path; _ } =
-    let build_dir = Path.to_string Path.build_dir in
-    match
-      if Filename.is_relative build_dir
-      then Path.Source.descendant path ~of_:(Path.Source.of_string build_dir)
-      else None
-    with
-    | Some local ->
-      (match Path.Source.explode local |> Filename.L.to_string with
-       | ".dev-tools.locks" :: _ ->
-         Path.External.relative
-           (Path.to_absolute_filename Path.build_dir |> Path.External.of_string)
-           (Path.Source.to_string local)
-         |> Path.external_
-       | _ -> Path.source path)
-    | None -> Path.source path
-  ;;
-
   let decode ~dir =
     let repositories_of_ordered_set ordered_set =
       Dune_lang.Ordered_set_lang.eval

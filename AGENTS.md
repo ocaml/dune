@@ -12,19 +12,8 @@ with the Dune codebase.
   `$ ./dune.exe build @check @fmt` and skip tests. Changes to code, tests, or
   build configuration always require running tests.
 
-- Unless otherwise stated, prefer to create commits for every logical change
-  that you make. When in a `jj` repo, detected by the presence of `.jj/`, use
-  `jj` to create commits. Commits should come with a brief description of the
-  change.
-
 - In a `jj` repo, orient yourself using `$ jj show` and `$ jj log`. Are you
   working off the right commit? Is it correct to modify the current commit?
-
-- Before fixing a bug, demonstrate it first in a test in a separate commit
-  preceding the fix. Because Dune uses cram and expect tests, the reproduction
-  commit should record the current buggy behavior as the expected output so the
-  test suite still passes; the fix commit then updates the expected output to
-  the fixed behavior.
 
 - Before writing large changes, estimate the scope of the change, understand
   how it will interact with other features, and plan a testing strategy to
@@ -32,6 +21,23 @@ with the Dune codebase.
 
 - Push back against user requirements before working on large changes. Ask for
   clarifying questions.
+
+### Commit Hygiene
+
+- Unless otherwise stated, prefer to create commits for every logical change
+  that you make. When in a `jj` repo, detected by the presence of `.jj/`, use
+  `jj` to create commits. Commits should come with a brief description of the
+  change.
+
+- Keep diffs readable: put pure code moves, reordering, or mechanical refactors
+  in their own commits before introducing behavioral changes so that the actual
+  change aligns cleanly in the diff.
+
+- Before fixing a bug, demonstrate it first in a test in a separate commit
+  preceding the fix. Because Dune uses cram and expect tests, the reproduction
+  commit should record the current buggy behavior as the expected output so the
+  test suite still passes; the fix commit then updates the expected output to
+  the fixed behavior.
 
 ### Submitting Pull Requests
 

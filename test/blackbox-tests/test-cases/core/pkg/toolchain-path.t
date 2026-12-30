@@ -9,6 +9,22 @@ and linker of Visual Studio.
   $ mkdir toolchain
   $ printf '#!/bin/sh\n' > toolchain/assembler
   $ chmod +x toolchain/assembler
+
+A program that the compiler runs is also on the PATH of the system:
+
+  $ mkdir system
+  $ for dir in system toolchain; do
+  >   cat > preprocessor.ml <<EOF
+  > let () =
+  >   prerr_endline "preprocessor: $dir";
+  >   let source = open_in_bin Sys.argv.(1) in
+  >   print_string (really_input_string source (in_channel_length source))
+  > EOF
+  >   ocamlc -o $dir/preprocessor.exe preprocessor.ml
+  > done
+  $ rm preprocessor.*
+  $ export PATH="$PWD/system:$PATH"
+
   $ make_lockpkg toolchain <<EOF
   > (version 0.0.1)
   > (source (copy $(native_pwd)/toolchain))
@@ -47,12 +63,25 @@ and linker of Visual Studio.
   compiler: found internal
   compiler: include
 
-The programs that the dependency installs for itself should stay hidden from the
-project, but it should find the assembler.
-
-CR: It doesn't. It only gets the other exported variables.
+An ordinary rule should find neither the programs that the dependency exports for
+the compiler, nor those that it installs for itself:
 
   $ dune build @foo
   project: no assembler
   project: no internal
   project: include
+
+When Dune runs the compiler for the project, the compiler should find the
+programs of the toolchain first, as in its own build.
+
+CR: It finds those of the system.
+
+  $ mkdir lib
+  $ cat > lib/dune <<'EOF'
+  > (library
+  >  (name lib)
+  >  (flags (:standard -pp preprocessor.exe)))
+  > EOF
+  $ echo 'let x = 1' > lib/lib.ml
+  $ dune build ./lib/lib.cma
+  preprocessor: system

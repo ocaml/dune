@@ -34,7 +34,7 @@ source and make the failing rule depend on the successful one.
   $ query_ocaml_merlin_pp other.txt | grep -E 'ERROR|UNIT_NAME'
    (UNIT_NAME foo)
 
-In watch mode the successful copy is not visible until the server exits.
+In watch mode the successful copy is visible even when the request fails.
 
   $ mv _build _before_watch
   $ start_dune
@@ -42,7 +42,7 @@ In watch mode the successful copy is not visible until the server exits.
   Failure
   [1]
   $ query_ocaml_merlin_pp other.txt | grep -E 'ERROR|UNIT_NAME'
-  ((ERROR "No config found for file other.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ stop_dune_quiet
   $ query_ocaml_merlin_pp other.txt | grep -E 'ERROR|UNIT_NAME'
    (UNIT_NAME foo)

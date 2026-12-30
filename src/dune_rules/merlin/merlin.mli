@@ -7,6 +7,9 @@
 
 open Import
 
+(** Publish pending Merlin copy mappings when the last watch goal finishes. *)
+val watch_goal : unit Action_builder.t -> unit Action_builder.t
+
 (** Type of "unprocessed" merlin information *)
 type t
 

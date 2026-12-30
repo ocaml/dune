@@ -1,5 +1,5 @@
-The generated module is available during a watch build, but its original
-source has no Merlin configuration until the Dune process exits.
+The original source and the generated module both resolve as soon as the
+watch server answers the build request.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -18,7 +18,7 @@ source has no Merlin configuration until the Dune process exits.
   $ lookup foo.ml
    (UNIT_NAME foo)
   $ lookup first.txt
-  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ printf second.txt > origin
   $ with_timeout dune rpc flush-file-watcher --wait
   $ build foo.ml
@@ -26,7 +26,7 @@ source has no Merlin configuration until the Dune process exits.
   $ lookup first.txt
   ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
   $ lookup second.txt
-  ((ERROR "No config found for file second.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ stop_dune_quiet
   $ lookup second.txt
    (UNIT_NAME foo)
@@ -104,9 +104,9 @@ restarts the build and must not publish the unfinished copy.
   $ cat "$sync_dir/first"
   Success
   $ lookup pending.txt
-  ((ERROR "No config found for file pending.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo__Slow)
   $ lookup input.txt
-  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ stop_dune_quiet
   $ lookup pending.txt
    (UNIT_NAME foo__Slow)

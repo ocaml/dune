@@ -140,13 +140,9 @@ let%expect_test "watching a symlinked external directory" =
         ~fsevents_debounce:(Time.Span.of_secs 0.)
         ~watch_exclusions:[]
         (fun ~watcher ~flush ~drain_events ->
-           (match
-              Dune_scheduler.File_watcher.add_watch
-                watcher
-                (Path.external_ (Path.External.of_string link_dir))
-            with
-            | Ok () -> ()
-            | Error `Does_not_exist -> Code_error.raise "add_watch failed" []);
+           Dune_scheduler.File_watcher.add_watch
+             watcher
+             (Path.external_ (Path.External.of_string link_dir));
            let* () = flush () in
            let (_ : _) = drain_events () in
            let file_via_link = Filename.concat link_dir "tool" in

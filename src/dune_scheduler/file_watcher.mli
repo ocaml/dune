@@ -47,4 +47,9 @@ val flush_streams : t -> thread_pool:Thread_pool.t Lazy.t -> unit Fiber.t
 val child_pids : t -> Pid.t option
 
 val shutdown : t -> unit
-val add_watch : t -> Path.t -> (unit, [ `Does_not_exist ]) result
+
+(** [add_watch t dir] reports changes to [dir] and its direct children.
+
+    If [dir] is not a directory yet, changes are reported once it becomes
+    one. *)
+val add_watch : t -> Path.t -> unit

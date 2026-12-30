@@ -1369,11 +1369,11 @@ let add_watch t path =
   match t.kind with
   | Fsevents f ->
     (match path with
-     | Path.In_source_tree _ -> (* already watched by source watcher *) Ok ()
+     | Path.In_source_tree _ -> (* already watched by source watcher *) ()
      | In_build_dir _ -> Code_error.raise "attempted to watch a directory in build" []
      | External ext ->
        (match parent_directory ext with
-        | None -> Ok ()
+        | None -> ()
         | Some ext ->
           let watch =
             lazy
@@ -1385,29 +1385,24 @@ let add_watch t path =
                  f.on_event)
           in
           (match Watch_trie.add f.external_ ext watch with
-           | Watch_trie.Under_existing_node -> Ok ()
+           | Watch_trie.Under_existing_node -> ()
            | Inserted { new_t; removed } ->
              let watch = Lazy.force watch in
              Fsevents.start watch f.dispatch_queue;
              List.iter removed ~f:(fun (_, fs) -> Fsevents.stop fs);
-             f.external_ <- new_t;
-             Ok ())))
+             f.external_ <- new_t)))
   | Fswatch _ ->
     (* Here we assume that the path is already being watched because the coarse
        file watchers are expected to watch all the source files from the
        start *)
-    Ok ()
-  | Inotify inotify ->
-    (try Ok (Inotify.add inotify (Path.to_string path)) with
-     | Unix.Unix_error (ENOENT, _, _) -> Error `Does_not_exist)
+    ()
+  | Inotify inotify -> Inotify.add inotify (Path.to_string path)
   | Fswatch_win fswatch ->
     (match path with
      | In_build_dir _ -> Code_error.raise "attempted to watch a directory in build" []
-     | Path.In_source_tree _ -> Ok ()
+     | Path.In_source_tree _ -> ()
      | External ext ->
        (match parent_directory ext with
-        | None -> Ok ()
-        | Some ext ->
-          Fswatch_win.add fswatch.t (Path.External.to_string ext);
-          Ok ()))
+        | None -> ()
+        | Some ext -> Fswatch_win.add fswatch.t (Path.External.to_string ext)))
 ;;

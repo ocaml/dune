@@ -100,8 +100,9 @@ let better_candidate
            ~dev_setup:false
            ~dev:false
            ~default:false
-      |> OpamFormula.atoms
-      |> List.exists ~f:(fun (name', _) -> Package_name.equal pkg_name name'))
+      |> OpamFormula.fold_left
+           (fun found (name', _) -> found || Package_name.equal pkg_name name')
+           false)
   in
   let all_versions = Opam_repo.all_packages_versions_map repos pkg_name in
   match OpamPackage.Version.Map.max_binding all_versions with

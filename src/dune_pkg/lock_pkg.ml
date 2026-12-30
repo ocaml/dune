@@ -33,7 +33,9 @@ let local_package_dependencies local_package ~solver_env ~packages ~dune_version
 ;;
 
 let filtered_names env formula =
-  Resolve_opam_formula.apply_filter env ~formula |> OpamFormula.atoms |> List.map ~f:fst
+  Resolve_opam_formula.apply_filter env ~formula
+  |> OpamFormula.fold_left (fun acc (name, _) -> name :: acc) []
+  |> List.rev
 ;;
 
 let filtered_depopt_names env (local_package : Local_package.t) =

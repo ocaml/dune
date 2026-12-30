@@ -872,7 +872,7 @@ synopsis: "bar"|}
     |}]
 ;;
 
-let%expect_test "bug: OpamFormula.map_up_formula and to_atom_formula" =
+let%expect_test "bug: OpamFormula.map_up_formula" =
   let opam =
     Parser.parse_opam_file
       ~contents:
@@ -899,33 +899,10 @@ depends: [ ("local_a" | "local_b") "ext" ]|}
           x)
        (Atom "a"));
   Printf.printf "map_up_formula calls on Atom: %d\n" !calls;
-  let opam_undef =
-    Parser.parse_opam_file
-      ~contents:
-        {|opam-version: "2.0"
-depends: [ "foo" { >= undef1 & < undef2 } ]|}
-      ~filename:"/undef.opam"
-  in
-  let filtered =
-    OpamFilter.filter_deps
-      ~env:(Fun.const None)
-      ~build:true
-      ~post:false
-      ~dev:false
-      ~default:false
-      (OpamFile.OPAM.depends opam_undef)
-  in
-  let atom_names =
-    OpamFormula.atoms filtered
-    |> List.map ~f:(fun (n, _) -> Dune_lang.Package_name.to_string n)
-    |> String.concat ~sep:","
-  in
-  Printf.printf "undef-version-atoms: [%s]\n" atom_names;
   [%expect
     {|
     remove_packages: And [ Block Empty; Atom ("ext", Empty) ]
     map_up_formula calls on Atom: 2
-    undef-version-atoms: []
     |}]
 ;;
 

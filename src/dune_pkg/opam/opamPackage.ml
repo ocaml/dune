@@ -41,8 +41,8 @@ module Version = struct
 end
 
 let name_of_opam_string x =
-  match Package_name.Opam_compatible.of_string_opt x with
-  | Some name -> Package_name.Opam_compatible.to_package_name name
+  match Package_name.of_string_opt x with
+  | Some name -> name
   | None -> failwith (Printf.sprintf "Invalid package name %S" x)
 ;;
 

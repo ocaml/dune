@@ -7,7 +7,7 @@ type t =
 
 module Well_formed_name = struct
   module T = struct
-    include Package_name.Opam_compatible
+    include Package_name
 
     let module_ = "Package_dependency.Name"
     let description = "package dependency"
@@ -27,10 +27,7 @@ module Well_formed_name = struct
 
   module TT = Dune_util.Stringlike.Make (T)
 
-  let decode =
-    let open Decoder in
-    TT.decode >>| T.to_package_name
-  ;;
+  let decode = TT.decode
 end
 
 let encode { name; constraint_ } =

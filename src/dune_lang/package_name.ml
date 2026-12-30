@@ -53,38 +53,13 @@ include (
   end) :
     Dune_util.Stringlike with type t := t)
 
-module Opam_compatible = struct
-  let description_of_valid_string = description_of_valid_string
-
-  module T = struct
-    type t = string
-
-    let module_ = "Package.Name.Strict"
-    let description = "opam package name"
-    let to_string s = s
-    let description_of_valid_string = Some description_of_valid_string
-    let of_string_opt s = Option.some_if (is_valid_string s) s
-    let hint_valid = Some make_valid
-  end
-
-  include Dune_util.Stringlike.Make (T)
-
-  let make_valid = make_valid
-  let to_package_name s = s
-end
-
 let opam_ext = Filename.Extension.to_string Filename.Extension.opam
 
 let opam_fn (t : t) =
   Filename.add_extension (Filename.of_string_exn (to_string t)) Filename.Extension.opam
 ;;
 
-let is_opam_compatible s = Option.is_some (Opam_compatible.of_string_opt (to_string s))
 let file t ~dir = Path.Source.relative_fname dir (opam_fn t)
-
-let decode_opam_compatible =
-  Decoder.map ~f:Opam_compatible.to_package_name Opam_compatible.decode
-;;
 
 let of_opam_file_basename ~loc basename =
   match String.drop_suffix (Filename.to_string basename) ~suffix:opam_ext with

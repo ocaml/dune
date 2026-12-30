@@ -1,5 +1,5 @@
 The external command replaces the entire output of copy#, including its
-line directive. Merlin still associates input.txt with foo.ml.
+line directive. Merlin should no longer associate input.txt with foo.ml.
 
   $ make_dune_project 3.25
   $ echo 'let value = 1' > input.txt
@@ -16,11 +16,27 @@ line directive. Merlin still associates input.txt with foo.ml.
   $ cat _build/default/foo.ml
   let value = 2
   $ query_ocaml_merlin_pp input.txt | grep -E 'UNIT_NAME|ERROR'
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+
+Leading blank lines and CRLF preserve the directive. A directive inside
+a comment does not identify the source.
+
+  $ replace () {
+  >   printf '%b\n' "$1" 'let value = 1' > other.txt
+  >   dune build foo.ml &&
+  >   query_ocaml_merlin_pp input.txt | grep -E 'UNIT_NAME|ERROR'
+  > }
+  $ replace '\n# 1 "input.txt"'
    (UNIT_NAME foo)
+  $ replace '# 1 "input.txt"\r'
+   (UNIT_NAME foo)
+  $ replace '(*\n# 1 "input.txt"\n*)'
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
 
 Overwriting an intermediate after it was read must not change the origin
 of the file that consumed it.
 
+  $ echo 'let value = 2' > other.txt
   $ cat > dune <<EOF
   > (library (name foo))
   > (rule

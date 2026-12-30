@@ -555,22 +555,33 @@ module Processed = struct
   type file =
     { original : Path.Build.t
     ; copies : Path.Build.t list Lazy.t
+    ; directives : bool Path.Build.Table.t Lazy.t
     }
 
   let file original =
     { original
     ; copies = lazy (follow_copies (Copy_line_directive.DB.load_destinations ()) original)
+    ; directives = lazy (Path.Build.Table.create 4)
     }
   ;;
 
-  let copy_destinations { original; copies } =
+  let copy_destinations { original; copies; _ } =
     let context, _ = Path.Build.extract_build_context_dir_exn original in
     List.filter (Lazy.force copies) ~f:(Path.Build.is_descendant ~of_:context)
   ;;
 
+  (* A destination without an extension may be a temporary intermediate.
+     Check the module source itself, once per path and request. *)
+  let valid_copy { original; directives; _ } { module_config = { sources; _ }; kind; _ } =
+    List.exists sources ~f:(fun { path; kind = source_kind; _ } ->
+      Option.forall kind ~f:(Ml_kind.equal source_kind)
+      && Path.Build.Table.find_or_add (Lazy.force directives) path ~f:(fun dst ->
+        Copy_line_directive.has_directive ~src:original ~dst))
+  ;;
+
   let get_configuration
         { per_file_config; for_; _ }
-        ~file:{ original = file; copies }
+        ~file:({ original = file; copies; _ } as lookup)
         ~allow_ambiguous
     =
     let open Option.O in
@@ -594,23 +605,24 @@ module Processed = struct
             | None -> Skip
             | Some config -> if is_source dst config then Left config else Right config)
         in
+        let verified matches =
+          let check = valid_copy lookup in
+          if allow_ambiguous
+          then Option.to_list (List.find matches ~f:check)
+          else List.filter matches ~f:check
+        in
         let match_kind, matches =
-          match exact with
-          | [] -> Without_extension, aliases
-          | _ :: _ -> Copy, exact
+          match verified exact with
+          | [] -> Without_extension, verified aliases
+          | _ :: _ as matches -> Copy, matches
         in
         (match matches with
          | config :: rest ->
            let same_source { module_config; kind; _ } =
              String.equal config.module_config.unit_name module_config.unit_name
-             &&
-             match config.kind, kind with
-             | None, None | Some Impl, Some Impl | Some Intf, Some Intf -> true
-             | _ -> false
+             && Option.equal Ml_kind.equal config.kind kind
            in
-           if allow_ambiguous || List.for_all rest ~f:same_source
-           then Some (match_kind, config)
-           else None
+           if List.for_all rest ~f:same_source then Some (match_kind, config) else None
          | [] ->
            (* Fallback to handle preprocessed files (where the preprocessor has
               the file extensison changed).

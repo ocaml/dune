@@ -1,5 +1,5 @@
-Switching a copy# source from a local file to an external one leaves
-Merlin's mapping for the old source in place.
+Switching a copy# source from a local file to an external one invalidates
+the mapping for the old source.
 
   $ export DUNE_CACHE=disabled
   $ echo 'let value = 2' > outside.txt
@@ -22,7 +22,7 @@ Merlin's mapping for the old source in place.
   $ tail -1 _build/default/foo.ml
   let value = 2
   $ query_ocaml_merlin_pp original.txt | grep -E 'ERROR|UNIT_NAME'
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file original.txt. Try calling 'dune build'."))
 
 A clean build produces the same file without the stale mapping.
 

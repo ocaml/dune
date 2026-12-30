@@ -1,5 +1,5 @@
 The redirection overwrites the copy# to tmp before the second copy# reads
-it. Merlin still associates input.txt with foo.ml.
+it. The final file no longer refers to input.txt.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled DUNE_SANDBOX=copy
@@ -21,4 +21,4 @@ it. Merlin still associates input.txt with foo.ml.
   # 1 "tmp"
   let value = 2
   $ query_ocaml_merlin_pp input.txt | grep -E 'UNIT_NAME|ERROR'
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))

@@ -5,11 +5,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1796587625,
-        "narHash": "sha256-J9wwpGrE9ad6OHqN9M1xmQc1lbqWDET57te70a0wTKI=",
+        "lastModified": 1798582074,
+        "narHash": "sha256-lslh0ZR6gU1cBEZfwuZVQcF19Gdec1aKeUL0Y71mhIA=",
         "owner": "nix-ocaml",
         "repo": "nix-overlays",
-        "rev": "604403de5dc17b4d12237c2f9526e98de3d0c3f5",
+        "rev": "b5acf61c38a69cdd670127ff965ce6cd471f2944",
         "type": "github"
       },
       "original": {
@@ -20,17 +20,17 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1796468388,
-        "narHash": "sha256-7JYwgWnlSSUCSsu+1Cz4ZPLRRdv07V3B17D4R09TTC4=",
+        "lastModified": 1798556937,
+        "narHash": "sha256-+MtIdFOrkm0NkMte4320Wn+gmpuCHyvsm5HVfGaBh2M=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "3bd1b9a1e018169eabe8a0ebc3954679b3abe76a",
+        "rev": "c0eafb79b26b6750abc8e131123b2c407ecdcc4b",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "3bd1b9a1e018169eabe8a0ebc3954679b3abe76a",
+        "rev": "c0eafb79b26b6750abc8e131123b2c407ecdcc4b",
         "type": "github"
       }
     },

@@ -126,9 +126,9 @@ git fetch <url> <object-hash>
 ```
 
 When a new source is encountered, Dune uses `git ls-remote <url>` to discover
-available refs and their corresponding commit hashes. Both the ref mappings and
-object existence checks are cached in memory for the duration of the Dune
-process. When a specific revision is needed, Dune fetches just that object
+available refs and their corresponding commit hashes. The ref mappings are
+cached in memory for a single build, and object existence checks for the
+duration of the Dune process. When a specific revision is needed, Dune fetches just that object
 directly from the URL without creating a persistent remote configuration.
 
 This approach has several advantages:

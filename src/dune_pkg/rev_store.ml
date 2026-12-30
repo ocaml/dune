@@ -1149,7 +1149,7 @@ let remote =
       let command = [ "ls-remote"; url ] in
       let refs =
         Memo.lazy_ ~name:"rev-store-remote-refs" (fun () ->
-          Memo.of_reproducible_fiber
+          Memo.of_non_reproducible_fiber
           @@
           let+ hits =
             run_capture_lines t ~display:!Clflags.display command

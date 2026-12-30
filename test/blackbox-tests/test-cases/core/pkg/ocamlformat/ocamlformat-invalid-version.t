@@ -15,9 +15,7 @@ An empty version in .ocamlformat.
   > EOF
   $ echo "version =" > .ocamlformat
 
-BUG: Dune crashes, even when running another tool:
+Dune ignores it:
 
   $ dune tools exec foo 2>&1 | grep -E "Internal error|Invalid|hello"
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Invalid Package_version.t", { s = "" })
-  [1]
+  hello from foo

@@ -21,7 +21,23 @@ module Session : sig
   type t
 
   val close : t -> unit Fiber.t
+
+  (** A private Unix socket session with file descriptor passing enabled. *)
   val of_fd : Fd.t -> t
+
+  module Fds : sig
+    type t
+  end
+
+  (** Send descriptors before the request that references them on a session
+      created with [of_fd]. All descriptors must be open; the caller retains
+      ownership of its copies. Closes the session on write failure. *)
+  val send_fds : t -> Fd.t list -> (Fds.t, [ `Closed ]) result Fiber.t
+
+  (** Claim the received copies after reading the packet carrying [Fds.t]. Each
+      range may be claimed at most once and the caller must close the returned
+      descriptors; unclaimed descriptors are closed when the session closes. *)
+  val take_fds : t -> Fds.t -> (Fd.t array, [ `Closed ]) result
 
   (** [write t xs] writes the s-expressions [xs]. *)
   val write : t -> Sexp.t list -> (unit, [ `Closed ]) result Fiber.t

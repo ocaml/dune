@@ -81,6 +81,21 @@ let close_bound_socket (addr, fd) =
 module Session = struct
   module Id = Stdune.Id.Make ()
 
+  module Fds = struct
+    type t =
+      | Empty
+      | Range of
+          { first : int
+          ; count : int
+          }
+  end
+
+  type fd_passing =
+    { received : (int, Fd.t) Table.t
+    ; mutable next_received : int
+    ; mutable next_sent : int
+    }
+
   module State = struct
     type t =
       | Closed
@@ -93,6 +108,7 @@ module Session = struct
           ; write_closed : bool
           ; write_mutex : Fiber.Mutex.t
           ; read_mutex : Fiber.Mutex.t
+          ; fd_passing : fd_passing option
           }
   end
 
@@ -103,7 +119,7 @@ module Session = struct
     ; mutable state : State.t
     }
 
-  let create ~write_closed fd =
+  let create ~write_closed ~fd_passing fd =
     if Fd.is_closed fd
     then
       Code_error.raise
@@ -121,6 +137,7 @@ module Session = struct
         ; write_closed
         ; write_mutex = Fiber.Mutex.create ()
         ; read_mutex = Fiber.Mutex.create ()
+        ; fd_passing
         }
     in
     { id; state }
@@ -130,7 +147,10 @@ module Session = struct
     Socket.prepare_fd fd
     |> Result.map ~f:(fun (`Write_closed write_closed) ->
       Fd.set_close_on_exec fd;
-      create ~write_closed fd)
+      let fd_passing =
+        Some { received = Table.create (module Int) 16; next_received = 0; next_sent = 0 }
+      in
+      create ~write_closed ~fd_passing fd)
     |> Result.ok_exn
   ;;
 
@@ -145,9 +165,12 @@ module Session = struct
     match t.state with
     | Closed -> Fiber.return ()
     | Closing closed -> Fiber.Ivar.read closed
-    | Open { fd; _ } ->
+    | Open { fd; fd_passing; _ } ->
       let closed = Fiber.Ivar.create () in
       t.state <- Closing closed;
+      Option.iter fd_passing ~f:(fun { received; _ } ->
+        Table.iter received ~f:Fd.close;
+        Table.clear received);
       Fiber.finalize
         (fun () -> Async_io.close fd)
         ~finally:(fun () ->
@@ -155,6 +178,133 @@ module Session = struct
            | Closing _ -> t.state <- Closed
            | Open _ | Closed -> Code_error.raise "expected Closing session state" []);
           Fiber.Ivar.fill closed ())
+  ;;
+
+  external send_fds_syscall
+    :  Unix.file_descr
+    -> Unix.file_descr array
+    -> int
+    -> int
+    -> unit
+    = "dune_rpc_send_fds"
+
+  external recv_fds_syscall
+    :  Unix.file_descr
+    -> Bytes.t
+    -> int
+    -> int
+    -> int * Unix.file_descr list
+    = "dune_rpc_recv_fds"
+
+  let max_send_fds = 16
+
+  let rec record_received_fds passing = function
+    | [] -> ()
+    | fd :: rest ->
+      (match
+         Table.add_exn
+           passing.received
+           passing.next_received
+           (Fd.unsafe_of_unix_file_descr fd)
+       with
+       | () ->
+         passing.next_received <- passing.next_received + 1;
+         record_received_fds passing rest
+       | exception exn ->
+         let exn = Exn_with_backtrace.capture exn in
+         Exn.try_all (List.map (fd :: rest) ~f:(fun fd () -> Unix.close fd));
+         Exn_with_backtrace.reraise exn)
+  ;;
+
+  (* A NUL between packets carries SCM_RIGHTS. Both ends number the descriptors
+     in stream order; requests refer to those numbers so calls can overlap. *)
+  let send_fds t fds =
+    let* () = Fiber.return () in
+    match t.state with
+    | Closed | Closing _ -> Fiber.return (Error `Closed)
+    | Open { fd_passing = None; _ } ->
+      Code_error.raise "file descriptor passing not enabled" []
+    | Open { write_closed = true; write_mutex; _ } ->
+      Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
+        let+ () = close_fd t in
+        Error `Closed)
+    | Open { fd; fd_passing = Some passing; write_mutex; write_closed = false; _ } ->
+      (match fds with
+       | [] -> Fiber.return (Ok Fds.Empty)
+       | _ :: _ ->
+         let fds = Array.of_list fds in
+         let raw_fds = Array.map fds ~f:Fd.unsafe_to_unix_file_descr in
+         let total = Array.length fds in
+         let check_open pos len =
+           for i = pos to pos + len - 1 do
+             if Fd.is_closed fds.(i)
+             then
+               Code_error.raise
+                 "Csexp_rpc.Session.send_fds called on closed fd"
+                 [ "fd", Fd.to_dyn fds.(i) ]
+           done
+         in
+         check_open 0 total;
+         let close_and_return () =
+           let+ () = close_fd t in
+           Error `Closed
+         in
+         Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
+           let first = passing.next_sent in
+           let rec send pos =
+             if pos = total
+             then Fiber.return (Ok (Fds.Range { first; count = total }))
+             else (
+               match t.state with
+               | Closed | Closing _ -> Fiber.return (Error `Closed)
+               | Open { write_closed; _ } ->
+                 if write_closed
+                 then close_and_return ()
+                 else (
+                   let len = Int.min max_send_fds (total - pos) in
+                   match check_open pos len with
+                   | exception exn ->
+                     let exn = Exn_with_backtrace.capture exn in
+                     let* () = if pos > 0 then close_fd t else Fiber.return () in
+                     Exn_with_backtrace.reraise exn
+                   | () ->
+                     (match
+                        send_fds_syscall (Fd.unsafe_to_unix_file_descr fd) raw_fds pos len
+                      with
+                      | () ->
+                        passing.next_sent <- passing.next_sent + len;
+                        send (pos + len)
+                      | exception Unix.Unix_error (EINTR, _, _) -> send pos
+                      | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
+                        let task = Async_io.ready fd `Write in
+                        Async_io.Task.await task
+                        >>= (function
+                         | Ok () -> send pos
+                         | Error `Cancelled -> close_and_return ())
+                      | exception Unix.Unix_error ((EPIPE | ECONNRESET), _, _) ->
+                        close_and_return ()
+                      | exception exn ->
+                        Dune_trace.emit Rpc (fun () ->
+                          Dune_trace.Event.Rpc.dropped_write_client_disconnect exn);
+                        close_and_return ())))
+           in
+           send 0))
+  ;;
+
+  let take_fds t (fds : Fds.t) =
+    match t.state with
+    | Closed | Closing _ -> Error `Closed
+    | Open { fd_passing = None; _ } ->
+      Code_error.raise "file descriptor passing not enabled" []
+    | Open { fd_passing = Some { received; _ }; _ } ->
+      (match fds with
+       | Empty -> Ok [||]
+       | Range { first; count } ->
+         let fds = Array.init count ~f:(fun i -> Table.find_exn received (first + i)) in
+         for i = first to first + count - 1 do
+           Table.remove received i
+         done;
+         Ok fds)
   ;;
 
   module Stack = Csexp.Parser.Stack
@@ -188,7 +338,16 @@ module Session = struct
           let pos = Io_buffer.write_pos in_buf in
           let len = Io_buffer.max_write_len in_buf in
           match
-            Unix.read (Fd.unsafe_to_unix_file_descr fd) (Io_buffer.bytes in_buf) pos len
+            let fd = Fd.unsafe_to_unix_file_descr fd in
+            let bytes = Io_buffer.bytes in_buf in
+            match open_.fd_passing with
+            | None -> Unix.read fd bytes pos len
+            | Some passing ->
+              (* Keep recvmsg and the CLOEXEC fallback on the scheduler thread,
+                 where the worker spawns its children. *)
+              let len, fds = recv_fds_syscall fd bytes pos len in
+              record_received_fds passing fds;
+              len
           with
           | exception Unix.Unix_error (EINTR, _, _) -> refill ()
           | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
@@ -251,6 +410,12 @@ module Session = struct
             `Refill_token parser)
           else (
             match Bytes.unsafe_get bytes pos with
+            | '\000'
+              when Option.is_some open_.fd_passing
+                   &&
+                   match parser with
+                   | Stack.Empty -> true
+                   | Open _ | Sexp _ -> false -> loop parser (pos + 1)
             | '(' -> loop (Stack.open_paren parser) (pos + 1)
             | ')' ->
               let pos = pos + 1 in
@@ -585,7 +750,8 @@ module Server = struct
         Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Stop (Some res));
       match res with
       | Error _ | Ok None -> None
-      | Ok (Some (fd, write_closed)) -> Some (Session.create ~write_closed fd)
+      | Ok (Some (fd, write_closed)) ->
+        Some (Session.create ~write_closed ~fd_passing:None fd)
     in
     Fiber.return (Fiber.Stream.In.create loop)
   ;;
@@ -665,7 +831,7 @@ module Client = struct
              (match t.state with
               | Connecting fd' when Fd.equal fd fd' ->
                 t.state <- Idle;
-                Ok (Session.create ~write_closed fd)
+                Ok (Session.create ~write_closed ~fd_passing:None fd)
               | Idle | Connecting _ | Stopped -> cancelled ())
            | Error `Cancelled -> cancelled ()
            | Error (`Exn exn) -> error exn))

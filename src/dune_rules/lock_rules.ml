@@ -228,7 +228,7 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
                 in
                 (let open Option.O in
                  let+ lock_dir = Workspace.find_lock_dir workspace lock_dir_path in
-                 lock_dir.repositories)
+                 Workspace.Lock_dir.repositories lock_dir)
                 |> Option.value ~default
               in
               let available_repos =

@@ -589,7 +589,8 @@ let%expect_test "encode/decode round trip test with locked repo revision" =
 ;;
 
 let%expect_test
-    "bug: Lock_dir.Pkg.decode crashes on absolute and accepts root extra_sources"
+    "Lock_dir.Pkg.decode rejects absolute, escaping, and root extra_sources with \
+     User_error"
   =
   let test label extra_path =
     let dir = Path.of_string ("bad_extra_sources_" ^ label) in
@@ -612,6 +613,11 @@ let%expect_test
        in
        Printf.printf "%s: OK extras=[%s]\n" label (String.concat ~sep:"," extras)
      | Error msg -> Printf.printf "%s: User_error %s\n" label (User_message.to_string msg)
+     | exception User_error.E msg ->
+       Printf.printf
+         "%s: User_error %s\n"
+         label
+         (String.trim (User_message.to_string msg))
      | exception Code_error.E e ->
        Printf.printf "%s: Code_error %s\n" label (Dyn.to_string (Code_error.to_dyn e)));
     Path.rm_rf dir
@@ -619,10 +625,18 @@ let%expect_test
   test "abs" "/etc/passwd";
   test "root-empty" "";
   test "root-dot" ".";
+  test "win-drive" "C:/foo";
+  test "backslash" "dir\\foo";
+  test "backslash-escape" "..\\escape";
+  test "slash-escape" "../escape";
   [%expect
     {|
-    abs: Code_error ("Local.relative: received absolute path", { t = "."; path = "/etc/passwd" })
-    root-empty: OK extras=[.]
-    root-dot: OK extras=[.]
+    abs: User_error Path "/etc/passwd" must be relative
+    root-empty: User_error Path "" must not be empty or root
+    root-dot: User_error Path "." must not be empty or root
+    win-drive: User_error Path "C:/foo" must be relative
+    backslash: OK extras=[dir/foo]
+    backslash-escape: User_error Path "..\\escape" escapes source directory
+    slash-escape: User_error Path "../escape" escapes source directory
     |}]
 ;;

@@ -308,7 +308,7 @@ let%expect_test "lexer int rule does not steal _ and rejects integer overflow" =
     |}]
 ;;
 
-let%expect_test "bug: Path.Local absolute, root, and backslash paths in opam fields" =
+let%expect_test "Path.Local rejects absolute, root, and backslash paths in opam fields" =
   let test label contents =
     match Parser.parse_opam_file ~contents ~filename:"/paths.opam" with
     | opam ->
@@ -366,16 +366,51 @@ patches: ["dir\\foo.patch"]|};
     "backslash-escape"
     {|opam-version: "2.0"
 patches: ["..\\escape.patch"]|};
+  test
+    "win-drive-slash"
+    {|opam-version: "2.0"
+patches: ["C:/foo.patch"]|};
+  test
+    "win-drive-backslash"
+    {|opam-version: "2.0"
+patches: ["C:\\foo.patch"]|};
+  test
+    "win-drive-rel"
+    {|opam-version: "2.0"
+patches: ["C:foo.patch"]|};
+  test
+    "digit-colon"
+    {|opam-version: "2.0"
+patches: ["1:foo.patch"]|};
+  test
+    "leading-backslash"
+    {|opam-version: "2.0"
+patches: ["\\foo.patch"]|};
+  test
+    "root-dot-slash"
+    {|opam-version: "2.0"
+patches: ["./"]|};
+  test
+    "root-a-dotdot"
+    {|opam-version: "2.0"
+patches: ["a/.."]|};
   [%expect
     {|
-    abs-patch: Code_error ("Local.relative: received absolute path", { t = "."; path = "/etc/passwd" })
-    abs-subst: Code_error ("Local.relative: received absolute path", { t = "."; path = "/foo" })
-    abs-extra-source: Code_error ("Local.relative: received absolute path", { t = "."; path = "/foo" })
-    root-subst: OK substs=[.] patches=[] extra=[] errs=[]
-    root-patch: OK substs=[] patches=[.] extra=[] errs=[]
-    root-extra-source: OK substs=[] patches=[] extra=[.] errs=[]
-    backslash-patch: OK substs=[] patches=[dir\foo.patch] extra=[] errs=[]
-    backslash-escape: OK substs=[] patches=[..\escape.patch] extra=[] errs=[]
+    abs-patch: OK substs=[] patches=[] extra=[] errs=[patches: path must be relative]
+    abs-subst: OK substs=[] patches=[] extra=[] errs=[substs: path must be relative]
+    abs-extra-source: OK substs=[] patches=[] extra=[] errs=[extra-source: path must be relative]
+    root-subst: OK substs=[] patches=[] extra=[] errs=[substs: path must not be empty or root]
+    root-patch: OK substs=[] patches=[] extra=[] errs=[patches: path must not be empty or root]
+    root-extra-source: OK substs=[] patches=[] extra=[] errs=[extra-source: path must not be empty or root]
+    backslash-patch: OK substs=[] patches=[dir/foo.patch] extra=[] errs=[]
+    backslash-escape: OK substs=[] patches=[] extra=[] errs=[patches: path escapes source directory]
+    win-drive-slash: OK substs=[] patches=[] extra=[] errs=[patches: path must be relative]
+    win-drive-backslash: OK substs=[] patches=[] extra=[] errs=[patches: path must be relative]
+    win-drive-rel: OK substs=[] patches=[] extra=[] errs=[patches: path must be relative]
+    digit-colon: OK substs=[] patches=[] extra=[] errs=[patches: path must be relative]
+    leading-backslash: OK substs=[] patches=[] extra=[] errs=[patches: path must be relative]
+    root-dot-slash: OK substs=[] patches=[] extra=[] errs=[patches: path must not be empty or root]
+    root-a-dotdot: OK substs=[] patches=[] extra=[] errs=[patches: path must not be empty or root]
     |}]
 ;;
 

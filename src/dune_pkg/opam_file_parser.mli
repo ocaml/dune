@@ -30,3 +30,7 @@ val parse_dot_config
   :  contents:string
   -> filename:string
   -> (Dune_lang.Package_variable_name.t * OpamFilter.variable_contents) list
+
+val parse_local_path
+  :  string
+  -> (Stdune.Path.Local.t, [ `Absolute | `Escapes | `Root ]) result

@@ -36,13 +36,9 @@ Changing a tool group after locking it makes its lock dir out of sync.
 
   $ write_workspace 1
   $ dune tools install foo
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.1
   $ dune exec foo
   foo 1
   $ dune tools exec ocamllsp
-  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
-  - ocaml-lsp-server.1
        Running 'ocamllsp'
   ocamllsp 1
 
@@ -71,8 +67,6 @@ Installing the group again relocks it, but any other out of sync group still
 prevents running tools:
 
   $ dune tools install foo
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.2
   $ dune exec foo
   File "dune-workspace", lines 9-11, characters 0-101:
    9 | (tool_group
@@ -85,8 +79,6 @@ prevents running tools:
 A group replacing a builtin dev tool is relocked, like the builtin:
 
   $ dune tools exec ocamllsp
-  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
-  - ocaml-lsp-server.2
        Running 'ocamllsp'
   ocamllsp 2
   $ dune exec foo

@@ -32,7 +32,5 @@ installed, even though package management is enabled. See #16190.
 Once installed, the tool of the group is used:
 
   $ dune tools install foo
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.0.0.1
   $ dune exec foo
   hello from the tool group

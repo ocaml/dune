@@ -519,6 +519,11 @@ setup_dev_tool_workspace() {
 	EOF
 }
 
+# The lock directory of a tool.
+tool_lock_dir() {
+  echo "${2:-_build}/.dev-tools.locks/$1"
+}
+
 make_mock_dev_tool_package() {
   local pkg="$1"
   local exe="$2"

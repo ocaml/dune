@@ -66,8 +66,6 @@ A project with an OCaml file to format:
   $ (setup ocaml
   >  echo '(lang dune 3.13)' > dune-project
   >  dune fmt --preview)
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected

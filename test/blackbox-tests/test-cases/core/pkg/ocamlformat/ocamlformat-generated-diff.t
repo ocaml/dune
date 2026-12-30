@@ -17,8 +17,6 @@ Generated diff corrections use the locked OCamlFormat dev tool.
   > EOF
 
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
 
   $ dune build @generate --auto-promote
   File "foo.ml", line 1, characters 0-0:

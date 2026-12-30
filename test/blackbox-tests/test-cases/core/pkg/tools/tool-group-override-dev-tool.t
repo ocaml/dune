@@ -28,7 +28,5 @@ The builtin ocamllsp is solved with the project's compiler, but this group is
 solved in isolation:
 
   $ dune tools exec ocamllsp
-  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
-  - ocaml-lsp-server.0.0.1
        Running 'ocamllsp'
   hello from fake ocamllsp

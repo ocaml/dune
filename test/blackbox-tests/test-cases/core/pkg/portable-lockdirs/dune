@@ -11,5 +11,23 @@
   (= %{os_type} Unix)))
 
 (cram
- (applies_to portable-lockdirs-windows-platform.t)
+ (applies_to
+  portable-lockdirs-common-version-extra-files.t
+  portable-lockdirs-conflict-class-platform.t
+  portable-lockdirs-depexts-basic.t
+  portable-lockdirs-ignore-malformed-unselectable-version.t
+  portable-lockdirs-local-platform-alternative-selection.t
+  portable-lockdirs-local-platform-constraints.t
+  portable-lockdirs-minimize-distinct-avoids.t
+  portable-lockdirs-no-solution.t
+  portable-lockdirs-package-variable-typo-detection.t
+  portable-lockdirs-platform-alternative-selection.t
+  portable-lockdirs-platform-dependant-dependencies.t
+  portable-lockdirs-platform-dependant-version.t
+  portable-lockdirs-platform-filtered-dependency.t
+  portable-lockdirs-print-avoid-version.t
+  portable-lockdirs-single-platform-sat-size.t
+  portable-lockdirs-solver-env-platform-precedence.t
+  portable-lockdirs-validation.t
+  portable-lockdirs-windows-platform.t)
  (alias runtest-windows))

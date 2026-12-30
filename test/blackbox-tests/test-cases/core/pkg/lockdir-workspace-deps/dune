@@ -1,0 +1,8 @@
+(cram
+ (applies_to
+  basic.t
+  compile-against-workspace-lib.t
+  empty-package.t
+  executable.t
+  multiple-workspace-deps.t)
+ (alias runtest-windows))

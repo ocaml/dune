@@ -29,3 +29,7 @@
 (enabled_if
  (= %{profile} dev)
  (plugin.dune_rules check-sh))
+
+(cram
+ (applies_to dev-tool-ocamllsp-outside-dune-project.t)
+ (alias runtest-windows))

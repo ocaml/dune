@@ -14,7 +14,6 @@
 
 type relop = OpamParserTypes.relop
 type version_constraint = relop * OpamPackage.Version.t
-type atom = Dune_lang.Package_name.t * version_constraint option
 
 type 'a formula =
   | Empty
@@ -44,5 +43,3 @@ type version_formula = version_constraint formula
 val check_version_formula : version_formula -> OpamPackage.Version.t -> bool
 
 type t = (Dune_lang.Package_name.t * version_formula) formula
-
-val atoms : t -> atom list

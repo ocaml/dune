@@ -90,4 +90,4 @@ Empty should still be recognized as immediate dependencies by dune pkg outdated:
   > EOF
   $ dune pkg outdated
   1/1 packages in dune.lock are outdated.
-  Showing immediate dependencies, use --transitive to see them all.
+  - undef-foo 1.0 < 2.0

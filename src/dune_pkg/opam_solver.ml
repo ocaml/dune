@@ -2014,7 +2014,7 @@ let solve_package_list packages ~context =
     Error (`Solve_error diagnostics)
   | Error (`Exn exn) ->
     (match exn.exn with
-     | OpamFile.(Bad_format _ | Bad_version _) as bad_format ->
+     | OpamFile.Bad_format _ as bad_format ->
        (* CR-rgrinberg: needs to include locations *)
        Fiber.return
        @@ Error

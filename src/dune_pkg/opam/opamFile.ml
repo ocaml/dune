@@ -14,11 +14,9 @@ open OpamFilter
 
 type bad_format = Stdune.Loc.t option * string
 
-exception Bad_version of bad_format
 exception Bad_format of bad_format
 
 let bad_format ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_format (pos, str))) fmt
-let bad_version ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_version (pos, str))) fmt
 
 let string_of_loc loc =
   let start = Stdune.Loc.start loc in
@@ -34,22 +32,20 @@ let string_of_loc loc =
 
 let string_of_bad_format ?file e =
   match e, file with
-  | Bad_version (None, msg), Some filename | Bad_format (None, msg), Some filename ->
-    Printf.sprintf "In %s:\n%s" filename msg
-  | Bad_version (Some loc, msg), _ | Bad_format (Some loc, msg), _ ->
+  | Bad_format (None, msg), Some filename -> Printf.sprintf "In %s:\n%s" filename msg
+  | Bad_format (Some loc, msg), _ ->
     if Stdune.Loc.is_none loc
     then Printf.sprintf "Input error:\n%s" msg
     else if Stdune.Lexbuf.Loc.is_file_only (Stdune.Loc.to_lexbuf_loc loc)
     then Printf.sprintf "In %s:\n%s" (Stdune.Loc.start loc).pos_fname msg
     else Printf.sprintf "At %s:\n%s" (string_of_loc loc) msg
-  | Bad_version (None, msg), None | Bad_format (None, msg), None ->
-    Printf.sprintf "Input error:\n%s" msg
+  | Bad_format (None, msg), None -> Printf.sprintf "Input error:\n%s" msg
   | _ -> Printexc.to_string e
 ;;
 
 let () =
   Printexc.register_printer (function
-    | (Bad_version _ | Bad_format _) as e -> Some (string_of_bad_format ?file:None e)
+    | Bad_format _ as e -> Some (string_of_bad_format ?file:None e)
     | _ -> None)
 ;;
 

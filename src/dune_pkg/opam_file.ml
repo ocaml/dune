@@ -6,10 +6,6 @@ type t = opamfile
 let opam_file_of_string_exn ~contents path =
   let filename = Path.to_string path in
   try Opam_file_parser.parse_opam_file ~contents ~filename with
-  | OpamFile.Bad_version (_, message) ->
-    User_error.raise
-      ~loc:(Loc.in_file path)
-      [ Pp.text "unexpected version"; Pp.text message ]
   | OpamFile.Bad_format (loc, message) ->
     let loc = Option.value loc ~default:(Loc.in_file path) in
     User_error.raise ~loc [ Pp.text "unable to parse opam file"; Pp.text message ]

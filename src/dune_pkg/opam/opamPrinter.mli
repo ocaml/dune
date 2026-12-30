@@ -13,8 +13,6 @@
 
 open OpamParserTypes
 
-val nopatch_version : string -> string
-val nopatch : string -> int * int
 val relop : relop -> string
 val env_update_op : env_update_op -> string
 val value : value -> string

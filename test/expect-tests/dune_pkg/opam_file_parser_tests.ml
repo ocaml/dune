@@ -224,32 +224,19 @@ let%expect_test "opam-version rules and error cases" =
     | _ -> Printf.printf "%s: UNEXPECTED OK\n" label
     | exception Parser.Parse_error (_, msg) -> Printf.printf "%s: %s\n" label msg
   in
-  check_parse_error
-    "dup-2.1"
-    {|opam-version: "2.1"
-opam-version: "2.1"|};
-  check_parse_error
-    "late-2.1"
-    {|name: "foo"
-opam-version: "2.1"|};
   check_parse_error "unterminated-string" {|name: "abc|};
   check_parse_error "unterminated-comment" {|(* nested (* comment *)|};
   check_parse_error "bad-escape" {|name: "\z"|};
   check_parse_error "bad-envop" {|setenv: [[A =:= "1"]]|};
-  (* Sentinel recovery for opam-version > 2.1 *)
-  let sentinel =
-    Parser.parse
-      ~filename:"v22.opam"
-      {|opam-version: "2.2"
-@@@|}
-  in
-  Printf.printf "sentinel items: %d\n" (List.length sentinel.file_contents);
-  (* Reject opam-version > 2.0 in OpamFile.OPAM.t parser *)
-  (match
+  (* Accept opam-version > 2.0 and missing opam-version in OpamFile.OPAM.t parser *)
+  (let { OpamFile.OPAM.opam_version; _ } =
      Parser.parse_opam_file ~contents:{|opam-version: "2.1"|} ~filename:"/v21.opam"
-   with
-   | _ -> Printf.printf "v2.1 opam: UNEXPECTED OK\n"
-   | exception OpamFile.Bad_version (_, msg) -> Printf.printf "v2.1 opam: %s\n" msg);
+   in
+   Printf.printf "v2.1 opam: OK ver=%s\n" opam_version);
+  (let { OpamFile.OPAM.opam_version; _ } =
+     Parser.parse_opam_file ~contents:"" ~filename:"/empty.opam"
+   in
+   Printf.printf "empty opam: OK ver=%s\n" opam_version);
   (* Accept url.subpath on opam-version 2.0 *)
   (match
      Parser.parse_opam_file
@@ -270,14 +257,12 @@ url {
    | exception OpamFile.Bad_format (_, msg) -> Printf.printf "url.subpath 2.0: %s\n" msg);
   [%expect
     {|
-    dup-2.1: opam-version cannot be repeated
-    late-2.1: opam-version must be the first non-comment line
     unterminated-string: unterminated string
     unterminated-comment: unterminated comment
     bad-escape: illegal escape sequence
     bad-envop: Parse error
-    sentinel items: 2
-    v2.1 opam: unsupported or missing file format version; should be 2.0 or older
+    v2.1 opam: OK ver=2.1
+    empty opam: OK ver=2.0
     url.subpath 2.0: OK subpath=foo
     |}]
 ;;
@@ -598,7 +583,6 @@ let%expect_test
     match Parser.parse_opam_file ~contents ~filename:"/fields.opam" with
     | opam -> Ok opam
     | exception OpamFile.Bad_format (_, msg) -> Error ("Bad_format: " ^ msg)
-    | exception OpamFile.Bad_version (_, msg) -> Error ("Bad_version: " ^ msg)
   in
   let show_errs opam =
     OpamFile.OPAM.format_errors opam
@@ -792,28 +776,12 @@ let%expect_test
       Printf.printf "%s: OK [%s]\n" label s
     | exception OpamFile.Bad_format (_, msg) ->
       Printf.printf "%s: Bad_format %s\n" label msg
-    | exception OpamFile.Bad_version (_, msg) ->
-      Printf.printf "%s: Bad_version %s\n" label msg
   in
   show_dot_config "dot-config-versionless-2.0" {|variables { foo: "bar" }|};
-  (* OpamPrinter.nopatch_version / nopatch on dotted prerelease *)
-  let maj, min = OpamPrinter.nopatch "2.1~rc.1" in
-  Printf.printf
-    "nopatch 2.1~rc.1: str=%S pair=(%d,%d)\n"
-    (OpamPrinter.nopatch_version "2.1~rc.1")
-    maj
-    min;
-  let huge_maj, huge_min = OpamPrinter.nopatch "9223372036854775810.0" in
-  Printf.printf "nopatch huge: saturated=%b min=%d\n" (huge_maj = max_int) huge_min;
-  (match
-     Parser.parse
-       ~filename:"rc.opam"
-       {|name: "x"
-opam-version: "2.1~rc.1"|}
-   with
-   | _ -> Printf.printf "late-2.1~rc.1: OK (should reject)\n"
-   | exception Parser.Parse_error (_, msg) ->
-     Printf.printf "late-2.1~rc.1: Parse_error %s\n" msg);
+  show_dot_config
+    "dot-config-2.1"
+    {|opam-version: "2.1"
+variables { foo: "bar" }|};
   (* OpamPrinter.format_items blank line on elided empty list *)
   let elided =
     OpamPrinter.opamfile
@@ -840,31 +808,6 @@ opam-version: "2.1~rc.1"|}
     | _ -> "<non-string>"
   in
   Printf.printf "crlf-roundtrip: printed=%S reparsed=%S\n" crlf_printed crlf_reparsed;
-  (* Layer 1 opam-version vs OpamPrinter *)
-  (match
-     Parser.parse
-       ~filename:"v21.opam"
-       {|opam-version: "2.1"
-opam-version: 1|}
-   with
-   | ast ->
-     (match OpamPrinter.opamfile ast with
-      | _ -> Printf.printf "dup-nonstring-2.1: OK\n"
-      | exception exn ->
-        Printf.printf
-          "dup-nonstring-2.1: parse OK, printer EXN %s\n"
-          (Printexc.to_string exn))
-   | exception Parser.Parse_error (_, msg) ->
-     Printf.printf "dup-nonstring-2.1: Parse_error %s\n" msg);
-  (match
-     Parser.parse
-       ~filename:"v21opt.opam"
-       {|opam-version: "2.1" { foo }
-opam-version: "2.0"|}
-   with
-   | _ -> Printf.printf "opt-2.1: OK\n"
-   | exception Parser.Parse_error (_, msg) ->
-     Printf.printf "opt-2.1: Parse_error %s\n" msg);
   (* Opam_file.opam_file_of_string_exn relative path becomes absolute in Loc.t *)
   (match
      Opam_file.opam_file_of_string_exn
@@ -907,19 +850,6 @@ synopsis: "bar"|}
   in
   List.iter (OpamFile.OPAM.format_errors opam_bad_name) ~f:(fun (k, (loc, m)) ->
     Printf.printf "bad-name-span: %s @ %s (%s)\n" k (show_loc loc) m);
-  (match
-     Parser.parse_opam_file
-       ~contents:
-         {|name: "foo"
-opam-version: "2.1"
-synopsis: "bar"|}
-       ~filename:"/span2.opam"
-   with
-   | _ -> Printf.printf "late-v21-span: UNEXPECTED OK\n"
-   | exception OpamFile.Bad_format (loc, m) ->
-     Printf.printf "late-v21-span: Bad_format @ %s (%s)\n" (show_loc loc) m
-   | exception OpamFile.Bad_version (loc, m) ->
-     Printf.printf "late-v21-span: Bad_version @ %s (%s)\n" (show_loc loc) m);
   let opam_bad_field =
     Parser.parse_opam_file
       ~contents:
@@ -933,16 +863,11 @@ synopsis: "bar"|}
   [%expect
     {|
     dot-config-versionless-2.0: OK [foo="bar"]
-    nopatch 2.1~rc.1: str="2.1" pair=(2,1)
-    nopatch huge: saturated=true min=0
-    late-2.1~rc.1: Parse_error opam-version must be the first non-comment line
+    dot-config-2.1: OK [foo="bar"]
     elided-list: "a: \"1\"\nc: \"2\""
     crlf-roundtrip: printed="\"\"\"\na\\r\nb\"\"\"" reparsed="\na\r\nb"
-    dup-nonstring-2.1: Parse_error opam-version cannot be repeated
-    opt-2.1: OK
     opam_file_loc: is_relative=true suffix=true
     bad-name-span: name @ 2:6-2:9 (expected string)
-    late-v21-span: Bad_format @ 2:0-2:19 (opam-version must be the first non-comment line)
     skip-bad-field-span: unknown-foo @ 2:0-2:16 (Invalid field unknown-foo)
     |}]
 ;;

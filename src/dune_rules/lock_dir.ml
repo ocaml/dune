@@ -459,8 +459,7 @@ let tool_groups () =
            (Workspace.Tool_group.name group))))
 ;;
 
-let tool_of_executable_opt exe =
-  let+ groups = tool_groups () in
+let find_executable groups exe =
   match
     List.filter_map groups ~f:(fun group ->
       Option.map (tool_group_package_of_executable group exe) ~f:(fun package ->
@@ -480,8 +479,8 @@ let tool_of_executable_opt exe =
 ;;
 
 let tool_of_executable exe =
-  tool_of_executable_opt exe
-  >>| function
+  let+ groups = tool_groups () in
+  match find_executable groups exe with
   | Some tool -> tool
   | None -> User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
 ;;

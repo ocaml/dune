@@ -683,8 +683,7 @@ let shutdown t =
     |> List.iter ~f:(fun (_, fs) -> Fsevents.stop fs)
 ;;
 
-let command ~backend ~watch_exclusions =
-  let inotify_special_path = Lazy.force Sync.special_dir in
+let command ~backend ~sync_dir ~watch_exclusions =
   match backend with
   | `Fswatch fswatch ->
     (* On all other platforms, try to use fswatch. fswatch's event filtering is
@@ -704,14 +703,23 @@ let command ~backend ~watch_exclusions =
       watch_exclusions @ List.map exclude_paths ~f:(fun p -> "/" ^ p)
       |> List.concat_map ~f:(fun x -> [ "--exclude"; x ])
     in
+    let include_sync_dir =
+      (* Lone closing brackets and braces are ordinary characters, and escaping
+         an ordinary character is undefined. *)
+      let special = Re.compile (Re.set {|.[\()*+?{|^$|}) in
+      Re.replace special sync_dir ~f:(fun group -> "\\" ^ Re.Group.get group 0)
+    in
     ( fswatch
     , [ "-r"
+      ; (* [watch_exclusions] are POSIX extended regular expressions, and fswatch
+           reads all its patterns as basic ones by default. *)
+        "--extended"
       ; Path.to_string Path.root
-      ; (* If [inotify_special_path] is not passed here, then the [--exclude
-           _build] makes fswatch not descend into [_build], which means it never
-           even discovers that [inotify_special_path] exists. This is despite
-           the fact that [--include] appears before. *)
-        inotify_special_path
+      ; (* If [sync_dir] is not passed here, then the [--exclude _build] makes
+           fswatch not descend into [_build], which means it never even
+           discovers that [sync_dir] exists. This is despite the fact that
+           [--include] appears before. *)
+        sync_dir
       ; "--event"
       ; "Created"
       ; "--event"
@@ -719,7 +727,7 @@ let command ~backend ~watch_exclusions =
       ; "--event"
       ; "Removed"
       ]
-      @ [ "--include"; inotify_special_path ]
+      @ [ "--include"; include_sync_dir ]
       @ excludes )
 ;;
 
@@ -775,7 +783,7 @@ let prepare_sync () =
 ;;
 
 let%expect_test "only the current file watcher sync marker completes a flush" =
-  Path.Build.set_build_dir (Path.Outside_build_dir.of_string "_build(1)");
+  Path.Build.set_build_dir (Path.Outside_build_dir.of_string "_build");
   prepare_sync ();
   let open Sync in
   let pending = Table.create () in
@@ -829,7 +837,10 @@ let%expect_test "only the current file watcher sync marker completes a flush" =
 
 let%expect_test "fswatch filters" =
   let _, args =
-    command ~backend:(`Fswatch "fswatch") ~watch_exclusions:standard_watch_exclusions
+    command
+      ~backend:(`Fswatch "fswatch")
+      ~sync_dir:"_build(1)/.sync"
+      ~watch_exclusions:standard_watch_exclusions
   in
   (* Without [--extended], fswatch reads patterns as basic regular expressions,
      where alternatives such as [(/|$)] are ordinary characters. The Emacs syntax
@@ -849,26 +860,25 @@ let%expect_test "fswatch filters" =
     let re = Re.compile (Re.alt (patterns flag args)) in
     List.iter paths ~f:(fun path -> Printf.printf "%s: %b\n" path (Re.execp re path))
   in
-  (* BUG: [_opam] and its contents are not excluded *)
   show "--exclude" [ "p/_opam"; "p/_opam/x"; "p/_opam2" ];
   [%expect
     {|
-    p/_opam: false
-    p/_opam/x: false
+    p/_opam: true
+    p/_opam/x: true
     p/_opam2: false
     |}];
-  (* BUG: the dot matches any character *)
   show "--include" [ "_build(1)/.sync"; "_build(1)/xsync" ];
   [%expect
     {|
     _build(1)/.sync: true
-    _build(1)/xsync: true
+    _build(1)/xsync: false
     |}]
 ;;
 
 let spawn_external_watcher ~backend ~watch_exclusions =
   prepare_sync ();
-  let prog, args = command ~backend ~watch_exclusions in
+  let sync_dir = Lazy.force Sync.special_dir in
+  let prog, args = command ~backend ~sync_dir ~watch_exclusions in
   let r_stdout, w_stdout = Unix.pipe () in
   let w_stdout = Fd.unsafe_of_unix_file_descr w_stdout in
   let pid =

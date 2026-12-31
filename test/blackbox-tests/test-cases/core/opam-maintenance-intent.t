@@ -241,3 +241,29 @@ The following are all invalid maintenance intents:
                                            ^^^^^^
   Error: unexpected parenthesis
   [1]
+
+The keywords are only recognized with parentheses. Without them, they are taken
+for versions and written to the opam file, where they have no meaning:
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.18)
+  > (generate_opam_files true)
+  > (package (name foo) (allow_empty))
+  > (maintenance_intent none latest "any" "1.latest")
+  > EOF
+  $ dune build foo.opam
+  $ grep maintenance-intent foo.opam
+  x-maintenance-intent: ["none" "latest" "any" "1.latest"]
+
+The parentheses must be quoted, which the error does not mention:
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.18)
+  > (maintenance_intent (none))
+  > EOF
+  $ dune build
+  File "dune-project", line 2, characters 20-26:
+  2 | (maintenance_intent (none))
+                          ^^^^^^
+  Error: Atom or quoted string expected
+  [1]

@@ -11,3 +11,8 @@
  (applies_to promote-only-when-needed.t)
  (deps
   (package dune-build-info)))
+
+(cram
+ (applies_to file-descriptor-limit.t)
+ (enabled_if
+  (= %{os_type} Unix)))

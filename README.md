@@ -1,6 +1,6 @@
 ![Dune][logo]
 
-# A Composable Build System for OCaml
+# Fast, Portable, and Composable Build System for OCaml
 
 [![Main Workflow][workflow-badge]][workflow]
 [![Release][release-badge]][release]
@@ -48,22 +48,25 @@ simple S-expression syntax. It uses this information to setup build rules,
 generate configuration files for development tools such as [Merlin][merlin],
 handle installation, etc.
 
-Dune itself is fast, has very little overhead, and supports parallel builds on
-all platforms. It has no system dependencies. OCaml is all you need to build
-Dune and packages using Dune.
-
-In particular, one can install OCaml on Windows with a binary installer and then
-use only the Windows Console to build Dune and packages using Dune.
-
 # Strengths
+
+## Fast
+
+Dune has very little overhead and supports parallel builds on all platforms.
+
+## Portable
+
+Dune has no system dependencies: OCaml is all you need to build Dune and
+packages that use it.
 
 ## Composable
 
-Dune is composable, meaning that multiple Dune projects can be arranged
-together, leading to a single build that Dune knows how to execute. This allows
-for monorepos of projects.
+A [workspace][workspace] can contain several projects, and a single `dune build`
+builds them all. Each project can use the public libraries of the others without
+installing them first. This lets you work on several packages at once, build
+local copies of your dependencies, or keep everything in a monorepo.
 
-Dune makes simultaneous development on multiple packages a trivial task.
+[workspace]: https://dune.readthedocs.io/en/latest/usage.html#finding-the-root
 
 ## Gracefully Handles Multi-Package Repositories
 

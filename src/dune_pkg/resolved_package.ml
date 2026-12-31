@@ -115,100 +115,58 @@ let local_package ~command_source (loc, opam_file) opam_package =
 open Fiber.O
 
 let get_opam_package_files resolved_packages =
-  let indexed = List.mapi resolved_packages ~f:(fun i w -> i, w) |> Int.Map.of_list_exn in
-  let from_dirs, from_git =
-    let _dune, without_dune =
-      Int.Map.partition_map indexed ~f:(function
-        | Dune -> Left ()
-        | Rest t -> Right t)
-    in
-    let dirs, git =
-      Int.Map.partition_map without_dune ~f:(fun (resolved_package : rest) ->
-        match resolved_package.extra_files with
-        | Git_files (files_dir, rev) -> Right (files_dir, rev)
-        | Inside_files_dir dir -> Left dir)
-    in
-    dirs, git
-  in
-  let+ from_git =
-    if Int.Map.is_empty from_git
-    then Fiber.return []
-    else (
-      let files_with_idx =
-        Int.Map.to_list_concat_map from_git ~f:(fun idx (files_dir, rev) ->
-          match files_dir with
-          | None -> []
-          | Some files_dir ->
-            Rev_store.At_rev.directory_entries rev ~recursive:true files_dir
-            |> Rev_store.File.Set.to_list_map ~f:(fun file -> idx, files_dir, file))
-      in
+  let results = Array.make (List.length resolved_packages) [] in
+  let git_files = ref [] in
+  let dir_entries = ref [] in
+  List.iteri resolved_packages ~f:(fun idx -> function
+    | Dune -> ()
+    | Rest { extra_files = Git_files (Some files_dir, rev); _ } ->
+      Rev_store.At_rev.directory_entries rev ~recursive:true files_dir
+      |> Rev_store.File.Set.iter ~f:(fun file ->
+        git_files := (idx, files_dir, file) :: !git_files)
+    | Rest { extra_files = Inside_files_dir (Some files_dir); _ } ->
+      dir_entries := (idx, files_dir) :: !dir_entries
+    | Rest { extra_files = Git_files (None, _) | Inside_files_dir None; _ } -> ());
+  let+ () =
+    match !git_files with
+    | [] -> Fiber.return ()
+    | files_with_idx ->
       let* rev_store = Rev_store.get in
       List.map files_with_idx ~f:(fun (_, _, file) -> file)
       |> Rev_store.content_of_files rev_store
-      >>| List.map2 files_with_idx ~f:(fun (idx, files_dir, file) content ->
-        let entry =
-          let local_file =
-            Rev_store.File.path file
-            |> Path.Local.descendant ~of_:files_dir
-            |> Option.value_exn
-          in
-          { File_entry.local_file; original = Content content }
+      >>| List.iter2 files_with_idx ~f:(fun (idx, files_dir, file) content ->
+        let local_file =
+          Rev_store.File.path file
+          |> Path.Local.descendant ~of_:files_dir
+          |> Option.value_exn
         in
-        idx, entry))
+        let entry = { File_entry.local_file; original = Content content } in
+        results.(idx) <- entry :: results.(idx))
   in
   let open Result.O in
-  let+ from_dirs =
-    Int.Map.to_list from_dirs
-    |> Result.List.concat_map ~f:(fun (idx, files_dir) ->
-      match files_dir with
-      | None -> Ok []
-      | Some files_dir ->
-        let+ local_files = scan_files_entries files_dir in
-        List.map local_files ~f:(fun local_file ->
-          ( idx
-          , { File_entry.original = Path (Path.append_local files_dir local_file)
-            ; local_file
-            } )))
+  let+ () =
+    Result.List.iter (List.rev !dir_entries) ~f:(fun (idx, files_dir) ->
+      let+ local_files = scan_files_entries files_dir in
+      results.(idx)
+      <- List.rev_map local_files ~f:(fun local_file ->
+           { File_entry.original = Path (Path.append_local files_dir local_file)
+           ; local_file
+           }))
   in
-  List.rev_append from_git from_dirs
-  |> Int.Map.of_list_multi
-  |> Int.Map.merge indexed ~f:(fun _ pkg files ->
-    match pkg with
-    | None -> assert false
-    | Some _ -> Some (Option.value files ~default:[]))
-  |> Int.Map.values
+  Array.to_list results
 ;;
 
-let digest_extra_files : extra_files -> Dune_digest.t =
-  let none_digest () =
-    Sexp.List [ Atom "inside_files_dir"; Atom "none" ]
-    |> Sexp.to_string
-    |> Dune_digest.string
-  in
-  function
-  | Inside_files_dir None -> none_digest ()
+let digest_extra_files = function
+  | Inside_files_dir None -> `None
   | Inside_files_dir (Some path) ->
     (match Path.lstat path with
-     | Error (Unix.ENOENT, _, _) -> none_digest ()
-     | _ -> Path_digest.digest_with_lstat path)
-  | Git_files (path_opt, rev) ->
-    let path_str =
-      match path_opt with
-      | None -> "None"
-      | Some p -> sprintf "Some %s" (Path.Local.to_string p)
-    in
-    Sexp.List
-      [ Atom "git_files"
-      ; Atom path_str
-      ; Atom (Rev_store.At_rev.rev rev |> Rev_store.Object.to_hex)
-      ]
-    |> Sexp.to_string
-    |> Dune_digest.string
+     | Error (Unix.ENOENT, _, _) -> `None
+     | _ -> `Dir (Path_digest.digest_with_lstat path))
+  | Git_files (path_opt, rev) -> `Git (path_opt, rev)
 ;;
 
-let digest_opam_file (opam : OpamFile.OPAM.t) =
+let feed_opam_file h (opam : OpamFile.OPAM.t) =
   let module M = Dune_digest.Manual in
-  let h = M.create () in
   let url h (u : OpamUrl.t) = M.string h (OpamUrl.to_string u) in
   let hash h (x : Checksum.t) = M.string h (Checksum.to_string x) in
   let basename h b = M.string h (Path.Local.to_string b) in
@@ -231,11 +189,11 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
       M.option h ~f:filter arg_flt);
     M.option h ~f:filter flt
   in
-  let file_url h u =
-    url h (OpamFile.URL.url u);
-    M.list h ~f:url (OpamFile.URL.mirrors u);
-    M.list h ~f:hash (OpamFile.URL.checksum u);
-    M.option h (OpamFile.URL.subpath u) ~f:M.string
+  let file_url h (u : OpamFile.URL.t) =
+    url h u.url;
+    M.list h ~f:url u.mirrors;
+    M.list h ~f:hash u.checksum;
+    M.option h u.subpath ~f:M.string
   in
   M.string h opam.opam_version;
   M.option h opam.name ~f:(fun h n -> M.string h (Package_name.to_string n));
@@ -265,30 +223,28 @@ let digest_opam_file (opam : OpamFile.OPAM.t) =
     M.string h (OpamPackage.to_string pkg);
     url h u);
   M.option h ~f:file_url opam.url;
-  M.option h ~f:M.string opam.synopsis;
-  M.get h |> Dune_digest.to_string
+  M.option h ~f:M.string opam.synopsis
 ;;
 
 let digest res_pkg =
   (* We are explicitly ignoring [loc] here because we don't need to take into
      account the location of the opam file. *)
-  Sexp.record
-    [ "opam_file", Atom (digest_opam_file (opam_file res_pkg))
-    ; ( "package"
-      , let opam_pkg = package res_pkg in
-        Sexp.record
-          [ "name", Atom (OpamPackage.name opam_pkg |> Package_name.to_string)
-          ; "version", Atom (OpamPackage.version opam_pkg |> OpamPackage.Version.to_string)
-          ] )
-    ; "dune_build", Atom (dune_build res_pkg |> Bool.to_string)
-    ; ( "extra_files"
-      , Atom
-          ((match extra_files res_pkg with
-            | None -> ""
-            | Some files -> digest_extra_files files |> Dune_digest.to_string)
-           |> Dune_digest.string
-           |> Dune_digest.to_string) )
-    ]
-  |> Sexp.to_string
-  |> Dune_digest.string
+  let extra_files = Option.map (extra_files res_pkg) ~f:digest_extra_files in
+  let module M = Dune_digest.Manual in
+  let h = M.create () in
+  feed_opam_file h (opam_file res_pkg);
+  let opam_pkg = package res_pkg in
+  M.string h (OpamPackage.name opam_pkg |> Package_name.to_string);
+  M.string h (OpamPackage.version opam_pkg |> OpamPackage.Version.to_string);
+  M.bool h (dune_build res_pkg);
+  M.option h extra_files ~f:(fun h -> function
+    | `None -> M.int h 0
+    | `Dir d ->
+      M.int h 1;
+      M.string h (Dune_digest.to_string_raw d)
+    | `Git (path_opt, rev) ->
+      M.int h 2;
+      M.option h path_opt ~f:(fun h p -> M.string h (Path.Local.to_string p));
+      M.string h (Rev_store.At_rev.rev rev |> Rev_store.Object.to_hex));
+  M.get h
 ;;

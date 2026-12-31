@@ -15,10 +15,6 @@ let[@inline] field_error (t : Lexer.t) msg =
   raise (Field_error (t.start_pos, t.stop_pos, msg))
 ;;
 
-let nopatch_version = OpamPrinter.nopatch_version
-let nopatch = OpamPrinter.nopatch
-let loc_of_filename filename = Loc.of_lexbuf_loc (Lexbuf.Loc.in_file ~fname:filename)
-
 let[@inline] span_pos (t : Lexer.t) (a : Loc.t) (b : Loc.t) : Loc.t =
   if t.null_pos then Loc.none else Loc.span a b
 ;;
@@ -243,73 +239,9 @@ and[@tail_mod_cons] parse_items_ast (t : Lexer.t) (stop_kind : Kind.t)
     item :: parse_items_ast t stop_kind)
 ;;
 
-let check_subsequent_opam_version ~format_2_1_or_greater items =
-  List.iter items ~f:(function
-    | { pelem = Variable ("opam-version", _); pos } when format_2_1_or_greater ->
-      raise (Parse_error (pos, "opam-version cannot be repeated"))
-    | { pelem = Variable ("opam-version", { pelem = String ver; _ }); pos }
-      when nopatch ver > (2, 0) ->
-      raise (Parse_error (pos, "opam-version must be the first non-comment line"))
-    | _ -> ())
-;;
-
-let mk_opam_ver (t : Lexer.t) k_pos v =
-  { pos = span_pos t k_pos v.pos; pelem = Variable ("opam-version", v) }
-;;
-
-let finish_opam_version_ast (t : Lexer.t) k_pos v0 =
-  Lexer.next t;
-  let v =
-    v0 |> parse_atom_rhs_ast t |> parse_opt_tail t |> parse_and_tail t |> parse_or_tail t
-  in
-  let first = mk_opam_ver t k_pos v in
-  first :: parse_items_ast t Eof
-;;
-
 let parse_ast_from_lexer (t : Lexer.t) : opamfile =
   Lexer.next t;
-  let file_contents =
-    match t.kind with
-    | Eof -> []
-    | (Ident | Ident_scoped) when String.equal (Lexer.lexeme t) "opam-version" ->
-      let k_pos = Lexer.current_pos t in
-      Lexer.next t;
-      (match t.kind with
-       | Colon ->
-         Lexer.next t;
-         (match t.kind with
-          | String | String_triple | String_slow ->
-            let ver = Lexer.str_val t in
-            let v0 = { pos = Lexer.current_pos t; pelem = String ver } in
-            let parsed_ver = nopatch ver in
-            if parsed_ver <= (2, 1)
-            then finish_opam_version_ast t k_pos v0
-            else (
-              try finish_opam_version_ast t k_pos v0 with
-              | Parse_error _ | Lexer.Error _ ->
-                let pos = Lexer.current_pos t in
-                let sentinel =
-                  { pos
-                  ; pelem =
-                      Section
-                        { section_kind = "#"; section_name = None; section_items = [] }
-                  }
-                in
-                [ mk_opam_ver t k_pos v0; sentinel ])
-          | _ ->
-            let first = mk_opam_ver t k_pos (parse_value_ast t) in
-            first :: parse_items_ast t Eof)
-       | _ ->
-         let first = parse_item_after_ident t "opam-version" k_pos in
-         first :: parse_items_ast t Eof)
-    | _ -> parse_items_ast t Eof
-  in
-  (match file_contents with
-   | { pelem = Variable ("opam-version", { pelem = String ver; _ }); _ } :: rest ->
-     check_subsequent_opam_version ~format_2_1_or_greater:(nopatch ver >= (2, 1)) rest
-   | _ :: rest -> check_subsequent_opam_version ~format_2_1_or_greater:false rest
-   | [] -> ());
-  { file_contents; file_name = t.filename }
+  { file_contents = parse_items_ast t Eof; file_name = t.filename }
 ;;
 
 let parse ~filename contents : opamfile =
@@ -1066,6 +998,7 @@ module Top_key = struct
 
   type field =
     | Skip
+    | Opam_version
     | Synopsis
     | Depends
     | Depopts
@@ -1077,7 +1010,6 @@ module Top_key = struct
 
   type t =
     | Field of field
-    | Opam_version
     | Url
     | Extra_source
 
@@ -1120,7 +1052,7 @@ module Top_key = struct
      ; "configure-style", Field Skip
      ; "build-test", Field Skip
      ; "build-doc", Field Skip
-     ; "opam-version", Opam_version
+     ; "opam-version", Field Opam_version
      ; "url", Url
      ; "extra-source", Extra_source
     |]
@@ -1133,22 +1065,6 @@ end
 
 let[@inline] is_x_ext (buf : bytes) off len =
   len >= 2 && Bytes.unsafe_get buf off = 'x' && Bytes.unsafe_get buf (off + 1) = '-'
-;;
-
-let validate_opam_version ?(optional = false) ~format_version ~pos v =
-  let ok =
-    match v with
-    | Some v ->
-      v == format_version
-      || Dune_lang.OpamVersionCompare.compare format_version (nopatch_version v) >= 0
-    | None -> optional
-  in
-  if not ok
-  then
-    OpamFile.bad_version
-      ~pos
-      "unsupported or missing file format version; should be %s or older"
-      format_version
 ;;
 
 (* AST helpers for rare/deprecated OPAM fields *)
@@ -1305,8 +1221,7 @@ type opam_state =
   { mutable rare_opam : OpamFile.OPAM.t
   ; mutable seen_lo : int
   ; mutable seen_hi : int
-  ; mutable opam_version : string option
-  ; mutable opam_version_2_1 : bool
+  ; mutable opam_version : string
   ; mutable synopsis : string option
   ; mutable depends : OpamFilter.filtered_formula
   ; mutable depopts : OpamFilter.filtered_formula
@@ -1316,10 +1231,8 @@ type opam_state =
   ; mutable install : OpamFile.command list
   ; mutable url : OpamFile.URL.t option
   ; mutable x_subpath : value option
-  ; mutable x_locked : value option
   ; mutable extra_sources : (Path.Local.t * OpamFile.URL.t) list
   ; mutable format_errors : (string * OpamFile.bad_format) list
-  ; mutable trap_exceptions : bool
   ; mutable cur_key_id : int
   ; mutable cur_val_start : int
   }
@@ -1387,10 +1300,6 @@ let parse_rare_field (t : Lexer.t) (st : opam_state) (key : Top_key.rare) : unit
     raise (Field_error ((Loc.start v.pos).pos_cnum, (Loc.stop v.pos).pos_cnum, msg))
 ;;
 
-let bad_format_file filename msg =
-  raise (OpamFile.Bad_format (Some (loc_of_filename filename), msg))
-;;
-
 let[@inline] is_seen (st : opam_state) key_id =
   if key_id < 30
   then st.seen_lo land (1 lsl key_id) <> 0
@@ -1401,80 +1310,6 @@ let[@inline] mark_seen (st : opam_state) key_id =
   if key_id < 30
   then st.seen_lo <- st.seen_lo lor (1 lsl key_id)
   else st.seen_hi <- st.seen_hi lor (1 lsl (key_id - 30))
-;;
-
-let some_format_version = Some OpamFile.OPAM.format_version
-
-let[@inline never] parse_opam_version_slow
-                     (t : Lexer.t)
-                     (st : opam_state)
-                     ~is_first
-                     ~item_start
-                     ~val_start
-  =
-  let ver_opt =
-    if not (is_string t.kind)
-    then (
-      skip_value t;
-      None)
-    else (
-      let s = Lexer.str_val t in
-      let is_2_0 = String.equal s "2.0" in
-      let parsed_ver = if is_2_0 then 2, 0 else nopatch s in
-      if is_first
-      then (
-        st.opam_version_2_1 <- parsed_ver >= (2, 1);
-        st.trap_exceptions <- parsed_ver > (2, 1));
-      let val_stop = t.stop_pos in
-      Lexer.next t;
-      if is_atom_value_cont t.kind
-      then (
-        Lexer.rewind t val_start;
-        skip_value t;
-        None)
-      else (
-        if not is_first
-        then (
-          let err =
-            if st.opam_version_2_1
-            then Some "opam-version cannot be repeated"
-            else if parsed_ver > (2, 0)
-            then Some "opam-version must be the first non-comment line"
-            else None
-          in
-          Option.iter err ~f:(fun msg ->
-            raise
-              (OpamFile.Bad_format (Some (Lexer.pos_of_offsets t item_start val_stop), msg))));
-        if is_2_0 then some_format_version else Some s))
-  in
-  if Option.is_some st.opam_version
-  then bad_format_file t.filename "Duplicate 'opam-version:' field";
-  match ver_opt with
-  | None -> bad_format_file t.filename "expected string"
-  | Some _ as v -> st.opam_version <- v
-;;
-
-let parse_opam_version_field
-      (t : Lexer.t)
-      (st : opam_state)
-      ~is_first
-      ~item_start
-      ~val_start
-  =
-  if
-    is_first
-    && t.kind == String
-    && t.stop_pos - t.start_pos = 5
-    && Bytes.equal_string_unchecked t.raw_buf ~pos:(t.start_pos + 1) ~len:3 "2.0"
-  then (
-    Lexer.next t;
-    if not (is_atom_value_cont t.kind)
-    then st.opam_version <- some_format_version
-    else (
-      Lexer.rewind t val_start;
-      skip_value t;
-      bad_format_file t.filename "expected string"))
-  else parse_opam_version_slow t st ~is_first ~item_start ~val_start
 ;;
 
 let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_len =
@@ -1536,7 +1371,7 @@ let parse_top_section (t : Lexer.t) (st : opam_state) ~key_id ~item_start ~item_
                 <- mk_err t "extra-source" item_start sec_stop "missing URL"
                    :: st.format_errors
               | Ok (url, _) -> st.extra_sources <- (path, url) :: st.extra_sources)))
-    | Field _ | Opam_version ->
+    | Field _ ->
       let k = Array.unsafe_get Top_key.names key_id in
       st.format_errors
       <- skip_section_err t k item_start ("Invalid section " ^ k) :: st.format_errors)
@@ -1549,8 +1384,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     { rare_opam = OpamFile.OPAM.empty
     ; seen_lo = 0
     ; seen_hi = 0
-    ; opam_version = None
-    ; opam_version_2_1 = false
+    ; opam_version = OpamFile.OPAM.format_version
     ; synopsis = None
     ; depends = OpamFormula.Empty
     ; depopts = OpamFormula.Empty
@@ -1560,15 +1394,12 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     ; install = []
     ; url = None
     ; x_subpath = None
-    ; x_locked = None
     ; extra_sources = []
     ; format_errors = []
-    ; trap_exceptions = false
     ; cur_key_id = -1
     ; cur_val_start = 0
     }
   in
-  let first_item = ref true in
   (try
      Lexer.next t;
      while t.kind != Eof do
@@ -1577,8 +1408,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
            if not (is_ident t.kind) then parse_error t "Parse error";
            let item_start = t.start_pos in
            let item_len = t.stop_pos - item_start in
-           let is_first = !first_item in
-           first_item := false;
            Lexer.next t;
            if t.kind == Colon
            then (
@@ -1596,16 +1425,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                    <- skip_bad_field t ~is_unknown:false ~k:"x-subpath" ~item_start
                       :: st.format_errors
                  else st.x_subpath <- Some (parse_value_ast t)
-               else if
-                 item_len = 8
-                 && Bytes.equal_string_unchecked buf ~pos:item_start ~len:8 "x-locked"
-               then
-                 if Option.is_some st.x_locked
-                 then
-                   st.format_errors
-                   <- skip_bad_field t ~is_unknown:false ~k:"x-locked" ~item_start
-                      :: st.format_errors
-                 else st.x_locked <- Some (parse_value_ast t)
                else skip_value t
              else (
                let key_id =
@@ -1622,8 +1441,6 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                  <- skip_bad_field t ~is_unknown:true ~k ~item_start :: st.format_errors)
                else (
                  match Array.unsafe_get Top_key.kinds key_id with
-                 | Opam_version ->
-                   parse_opam_version_field t st ~is_first ~item_start ~val_start
                  | Url | Extra_source ->
                    let k = Array.unsafe_get Top_key.names key_id in
                    st.format_errors
@@ -1641,6 +1458,7 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
                      st.cur_val_start <- val_start;
                      match field with
                      | Skip -> skip_value t
+                     | Opam_version -> st.opam_version <- expect_string t
                      | Synopsis -> st.synopsis <- Some (expect_stripped_string t)
                      | Depends -> st.depends <- parse_pkg_formula ~conj:true t
                      | Depopts -> st.depopts <- parse_pkg_formula ~conj:false t
@@ -1687,24 +1505,12 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
             :: st.format_errors
      done
    with
-   | (OpamFile.Bad_format _ | OpamFile.Bad_version _) as e -> raise e
-   | Parse_error (pos, msg) ->
-     if not st.trap_exceptions then raise (OpamFile.Bad_format (Some pos, msg))
+   | OpamFile.Bad_format _ as e -> raise e
+   | Parse_error (pos, msg) -> raise (OpamFile.Bad_format (Some pos, msg))
    | Lexer.Error msg ->
-     if not st.trap_exceptions
-     then
-       raise
-         (OpamFile.Bad_format (Some (Lexer.pos_of_offsets t t.start_pos t.stop_pos), msg)));
-  let opam_version =
-    match st.opam_version with
-    | Some v when v == OpamFile.OPAM.format_version -> v
-    | v_opt ->
-      validate_opam_version
-        ~format_version:OpamFile.OPAM.format_version
-        ~pos:(loc_of_filename filename)
-        v_opt;
-      Option.value v_opt ~default:OpamFile.OPAM.format_version
-  in
+     raise
+       (OpamFile.Bad_format (Some (Lexer.pos_of_offsets t t.start_pos t.stop_pos), msg)));
+  let opam_version = st.opam_version in
   let base = st.rare_opam in
   let depopts =
     match st.depopts with
@@ -1722,22 +1528,27 @@ let parse_opam_file ~contents ~filename : OpamFile.OPAM.t =
     | [ _ ] as l -> l
     | entries -> List.sort entries ~compare:(fun (x, _) (y, _) -> Path.Local.compare x y)
   in
-  OpamFile.OPAM.post_parse
-    ~x_subpath:st.x_subpath
-    ~x_locked:st.x_locked
-    { base with
-      opam_version
-    ; depends = st.depends
-    ; depopts
-    ; conflicts
-    ; available = st.available
-    ; build = st.build
-    ; install = st.install
-    ; extra_sources
-    ; url = st.url
-    ; synopsis = st.synopsis
-    ; format_errors = st.format_errors
-    }
+  let url =
+    match st.x_subpath with
+    | Some { pelem = String subpath; _ } ->
+      Option.map st.url ~f:(OpamFile.URL.with_subpath subpath)
+    | Some { pos; _ } ->
+      raise (OpamFile.Bad_format (Some pos, "Field x-subpath must be a string"))
+    | None -> st.url
+  in
+  { base with
+    opam_version
+  ; depends = st.depends
+  ; depopts
+  ; conflicts
+  ; available = st.available
+  ; build = st.build
+  ; install = st.install
+  ; extra_sources
+  ; url
+  ; synopsis = st.synopsis
+  ; format_errors = st.format_errors
+  }
 ;;
 
 let parse_dot_config ~contents ~filename
@@ -1765,16 +1576,6 @@ let parse_dot_config ~contents ~filename
         Dune_lang.Package_variable_name.of_string k, parse_var_contents v
       | { pos; _ } -> raise (OpamFile.Bad_format (Some pos, "expected variable binding")))
   in
-  let opam_version =
-    List.find_map file.file_contents ~f:(function
-      | { pelem = Variable ("opam-version", { pelem = String s; _ }); _ } -> Some s
-      | _ -> None)
-  in
-  validate_opam_version
-    ~optional:true
-    ~format_version:OpamFile.OPAM.format_version
-    ~pos:(loc_of_filename filename)
-    opam_version;
   List.find_map file.file_contents ~f:(function
     | { pelem =
           Section

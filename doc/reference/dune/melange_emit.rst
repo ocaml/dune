@@ -46,7 +46,8 @@ The following fields are optional:
      ``module.exports``.
    - ``esm`` generates `JavaScript modules
      <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules>`_
-     using ``import`` and ``export``.
+     using ``import`` and ``export``. The older name ``es6`` is accepted but
+     deprecated with ``(using melange 1.0)``.
 
    Each entry is a module system name (for ``.js``) or a pair
    ``(<module_system> <extension>)``. Write the extension without a leading

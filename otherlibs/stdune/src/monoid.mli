@@ -9,11 +9,6 @@ module type S = Monoid_intf.S
 module Make (M : Basic) : S with type t := M.t
 
 (** The list monoid with [empty = []] and [combine = ( @ )]. *)
-module List (M : sig
-    type t
-  end) : S with type t = M.t list
-
-(** The list monoid with [empty = []] and [combine = ( @ )]. *)
 module Appendable_list (M : sig
     type t
   end) : S with type t = M.t Appendable_list.t

@@ -1,5 +1,5 @@
-An eager watch build picks up a new copy# source. Even after the rebuild
-has finished, Merlin cannot find its configuration until Dune exits.
+Merlin sees the current copy# source after each eager watch build, without
+waiting for the Dune process to exit.
 
   $ make_dune_project 3.25
   $ touch first.txt second.txt
@@ -13,6 +13,9 @@ has finished, Merlin cannot find its configuration until Dune exits.
   $ wait_for_watch_build_summary 1
   $ head -n 1 _build/default/foo.ml
   # 1 "first.txt"
+  $ lookup () { query_ocaml_merlin_pp "$1" | grep -E 'UNIT_NAME|ERROR'; }
+  $ lookup first.txt
+   (UNIT_NAME foo)
 
   $ printf second.txt > origin
   $ wait_for_watch_build_summary 2
@@ -20,9 +23,10 @@ has finished, Merlin cannot find its configuration until Dune exits.
   # 1 "second.txt"
   $ query_ocaml_merlin_pp foo.ml | grep UNIT_NAME
    (UNIT_NAME foo)
-  $ lookup () { query_ocaml_merlin_pp second.txt | grep -E 'UNIT_NAME|ERROR'; }
-  $ lookup
-  ((ERROR "No config found for file second.txt. Try calling 'dune build'."))
+  $ lookup first.txt
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+  $ lookup second.txt
+   (UNIT_NAME foo)
   $ stop_dune_quiet
-  $ lookup
+  $ lookup second.txt
    (UNIT_NAME foo)

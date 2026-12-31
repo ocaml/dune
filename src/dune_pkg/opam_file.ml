@@ -6,10 +6,6 @@ type t = opamfile
 let opam_file_of_string_exn ~contents path =
   let filename = Path.to_string path in
   try Opam_file_parser.parse_opam_file ~contents ~filename with
-  | OpamFile.Bad_version (_, message) ->
-    User_error.raise
-      ~loc:(Loc.in_file path)
-      [ Pp.text "unexpected version"; Pp.text message ]
   | OpamFile.Bad_format (loc, message) ->
     let loc = Option.value loc ~default:(Loc.in_file path) in
     User_error.raise ~loc [ Pp.text "unable to parse opam file"; Pp.text message ]
@@ -20,17 +16,18 @@ let opam_file_of_path path =
   opam_file_of_string_exn ~contents path
 ;;
 
-let add_opam_package_to_opam_file package opam_file =
-  opam_file
-  |> OpamFile.OPAM.with_version (OpamPackage.version package)
-  |> OpamFile.OPAM.with_name (OpamPackage.name package)
+let add_opam_package_to_opam_file package (opam_file : OpamFile.OPAM.t) =
+  { opam_file with
+    version = Some (OpamPackage.version package)
+  ; name = Some (OpamPackage.name package)
+  }
 ;;
 
 let opam_file_with ~package ~url opam_file =
   let opam_file = add_opam_package_to_opam_file package opam_file in
   match url with
   | None -> opam_file
-  | Some url -> OpamFile.OPAM.with_url (OpamFile.URL.create url) opam_file
+  | Some url -> { opam_file with url = Some (OpamFile.URL.of_url url) }
 ;;
 
 let parse_gen entry ~filename contents =

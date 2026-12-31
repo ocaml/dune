@@ -1,12 +1,6 @@
 open Import
 open Memo.O
 
-module Variable = struct
-  type t =
-    | Global of Package_variable_name.t
-    | Package of Package_variable.t
-end
-
 let is_opam_format src filename =
   try
     let _ = Opam_file_parser.parse ~filename src in
@@ -21,8 +15,7 @@ let unquoted env write s = write @@ OpamFilter.expand_string ~default env s
 let expand_interpolations_in_opam src env write =
   (* Determine if the input file parses in opam-file-format *)
   let quoted s =
-    write
-    @@ OpamFilter.expand_string_aux ~escape_value:OpamFilter.escape_value ~default env s
+    write @@ OpamFilter.expand_string ~escape_value:OpamFilter.escape_value ~default env s
   in
   OpamInterpLexer.main (unquoted env write) quoted (Lexing.from_string src)
 ;;
@@ -38,19 +31,7 @@ let expand_interpolations_line_wise lines env write =
   aux lines
 ;;
 
-let package_variable self ({ scope; variable = name } : OpamFilter.Full_variable.t) =
-  match scope with
-  | Global ->
-    if Package_variable_name.equal Package_variable_name.name name
-    then Variable.Package { Package_variable.scope = Self; name }
-    else if Package_variable_name.equal name Package_variable_name.version
-    then Variable.Package { Package_variable.scope = Self; name }
-    else Variable.Global name
-  | Self -> Variable.Package { Package_variable.scope = Package self; name }
-  | Package p -> Variable.Package { Package_variable.scope = Package p; name }
-;;
-
-let subst env self ~src ~dst =
+let subst env ~src ~dst =
   let contents =
     let contents = Io.read_file_exn src in
     if is_opam_format contents (Path.to_string src)
@@ -72,7 +53,6 @@ let subst env self ~src ~dst =
     expand env write;
     !variables
   in
-  let env full_variable = env (package_variable self full_variable) in
   let+ expansions =
     let+ expanded =
       OpamFilter.Full_variable.Set.to_list variables

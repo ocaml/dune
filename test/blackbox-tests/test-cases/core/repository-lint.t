@@ -141,7 +141,7 @@ reading the root shard definitions.
   >        sub(/.*\(alias_rec /, ""); sub(/\/runtest.*/, ""); print shard, $0
   >      }' RS='' otherlibs/dune RS='\n' dune-file > "$aliases"
   $ printf '%s\n' otherlibs/*/ | sed 's,/$,,' | LC_ALL=C sort > "$TMPDIR/dirs"
-  $ awk '$2 ~ /^otherlibs\/[^/]+$/ { print $2 }' "$aliases" | LC_ALL=C sort \
+  $ awk '$2 ~ /^otherlibs\/[^\/]+$/ { print $2 }' "$aliases" | LC_ALL=C sort \
   >   | diff -u "$TMPDIR/dirs" -
 
 Ordinary root @runtest-<shard> aliases and the direct keys of

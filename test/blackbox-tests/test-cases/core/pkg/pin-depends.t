@@ -167,11 +167,11 @@ Pin to something that doesn't have an opam file
 Pin to an invalid opam file
 
   $ dir=_invalid_opam; mkdir $dir
-  $ touch $dir/opam
+  $ echo 'invalid' > $dir/opam
   $ runtest "file://$PWD/$dir"
-  File "$TESTCASE_ROOT/_invalid_opam/opam", line 1, characters 0-0:
-  Error: unexpected version
-  unsupported or missing file format version; should be 2.0 or older
+  File "$TESTCASE_ROOT/_invalid_opam/opam", line 2, characters 0-0:
+  Error: unable to parse opam file
+  Parse error
   [1]
 
 Pin to an HTTP archive work

@@ -17,7 +17,7 @@ let packages_in_repo ~query repo =
     let open Fiber.O in
     let versions =
       Opam_repo.all_packages_versions_map [ repo ] name
-      |> OpamPackage.Version.Map.bindings
+      |> OpamPackage.Version.Map.to_list
       |> List.rev
     in
     let rec find_newest = function
@@ -101,9 +101,7 @@ let search_packages ~query () =
         exact @ others
     in
     [ Pp.enumerate results ~f:(fun (name, (version, resolved_pkg)) ->
-        let synopsis =
-          resolved_pkg |> Resolved_package.opam_file |> OpamFile.OPAM.synopsis
-        in
+        let synopsis = (Resolved_package.opam_file resolved_pkg).synopsis in
         Pp.concat
           ~sep:Pp.space
           [ Pp.tag User_message.Style.Kwd (Pp.verbatim (Package_name.to_string name))

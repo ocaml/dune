@@ -83,18 +83,18 @@ let to_opam_file
   in
   (* CR-rgrinberg: it's OK to ignore pins here since the solver doesn't touch
      them *)
-  OpamFile.OPAM.empty
-  |> OpamFile.OPAM.with_name name
-  |> OpamFile.OPAM.with_version (Package_version.to_opam_package_version version)
-  |> OpamFile.OPAM.with_depends (Dependency_formula.to_filtered_formula dependencies)
-  |> OpamFile.OPAM.with_conflicts
-       (List.map conflicts ~f:Package_dependency.to_opam_filtered_formula
-        |> OpamFormula.ors)
-  |> OpamFile.OPAM.with_conflict_class conflict_class
-  |> OpamFile.OPAM.with_depopts
-       (List.map depopts ~f:Package_dependency.to_opam_filtered_formula |> OpamFormula.ors)
-  |> OpamFile.OPAM.with_install install
-  |> OpamFile.OPAM.with_build build
+  { OpamFile.OPAM.empty with
+    name = Some name
+  ; version = Some (Package_version.to_opam_package_version version)
+  ; depends = Dependency_formula.to_filtered_formula dependencies
+  ; conflicts =
+      List.map conflicts ~f:Package_dependency.to_opam_filtered_formula |> OpamFormula.ors
+  ; conflict_class
+  ; depopts =
+      List.map depopts ~f:Package_dependency.to_opam_filtered_formula |> OpamFormula.ors
+  ; install
+  ; build
+  }
 ;;
 
 let non_local_dependencies local_deps =
@@ -127,24 +127,15 @@ let of_package (t : Dune_lang.Package.t) =
   | Some { file; contents } ->
     let opam_file = Opam_file.opam_file_of_string_exn ~contents (Path.source file) in
     let command_source =
-      Opam_file
-        { build = opam_file |> OpamFile.OPAM.build
-        ; install = opam_file |> OpamFile.OPAM.install
-        }
+      Opam_file { build = opam_file.build; install = opam_file.install }
     in
-    let dependencies =
-      opam_file |> OpamFile.OPAM.depends |> Dependency_formula.of_filtered_formula
-    in
-    let conflicts =
-      OpamFile.OPAM.conflicts opam_file |> Package_dependency.list_of_opam_disjunction loc
-    in
-    let depopts =
-      OpamFile.OPAM.depopts opam_file |> Package_dependency.list_of_opam_disjunction loc
-    in
-    let conflict_class = OpamFile.OPAM.conflict_class opam_file in
+    let dependencies = Dependency_formula.of_filtered_formula opam_file.depends in
+    let conflicts = Package_dependency.list_of_opam_disjunction loc opam_file.conflicts in
+    let depopts = Package_dependency.list_of_opam_disjunction loc opam_file.depopts in
+    let conflict_class = opam_file.conflict_class in
     let pins =
       match
-        OpamFile.OPAM.pin_depends opam_file
+        opam_file.pin_depends
         |> Package_name.Map.of_list_map ~f:(fun (pkg, url) ->
           let name = OpamPackage.name pkg in
           let version =

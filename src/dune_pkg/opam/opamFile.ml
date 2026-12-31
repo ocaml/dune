@@ -9,17 +9,14 @@
 (*                                                                        *)
 (**************************************************************************)
 
-open OpamParserTypes
 open OpamFormula
 open OpamFilter
 
 type bad_format = Stdune.Loc.t option * string
 
-exception Bad_version of bad_format
 exception Bad_format of bad_format
 
 let bad_format ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_format (pos, str))) fmt
-let bad_version ?pos fmt = Printf.ksprintf (fun str -> raise (Bad_version (pos, str))) fmt
 
 let string_of_loc loc =
   let start = Stdune.Loc.start loc in
@@ -35,22 +32,20 @@ let string_of_loc loc =
 
 let string_of_bad_format ?file e =
   match e, file with
-  | Bad_version (None, msg), Some filename | Bad_format (None, msg), Some filename ->
-    Printf.sprintf "In %s:\n%s" filename msg
-  | Bad_version (Some loc, msg), _ | Bad_format (Some loc, msg), _ ->
+  | Bad_format (None, msg), Some filename -> Printf.sprintf "In %s:\n%s" filename msg
+  | Bad_format (Some loc, msg), _ ->
     if Stdune.Loc.is_none loc
     then Printf.sprintf "Input error:\n%s" msg
     else if Stdune.Lexbuf.Loc.is_file_only (Stdune.Loc.to_lexbuf_loc loc)
     then Printf.sprintf "In %s:\n%s" (Stdune.Loc.start loc).pos_fname msg
     else Printf.sprintf "At %s:\n%s" (string_of_loc loc) msg
-  | Bad_version (None, msg), None | Bad_format (None, msg), None ->
-    Printf.sprintf "Input error:\n%s" msg
+  | Bad_format (None, msg), None -> Printf.sprintf "Input error:\n%s" msg
   | _ -> Printexc.to_string e
 ;;
 
 let () =
   Printexc.register_printer (function
-    | (Bad_version _ | Bad_format _) as e -> Some (string_of_bad_format ?file:None e)
+    | Bad_format _ as e -> Some (string_of_bad_format ?file:None e)
     | _ -> None)
 ;;
 
@@ -157,25 +152,16 @@ module URL = struct
     ; subpath : string option
     }
 
-  let create ?(mirrors = []) ?(checksum = []) ?subpath url =
-    { url; mirrors; checksum; subpath = Option.map normalise_subpath subpath }
-  ;;
+  let of_url url = { url; mirrors = []; checksum = []; subpath = None }
 
   let make ~mirrors ~checksum ~subpath url =
     { url; mirrors; checksum; subpath = Option.map normalise_subpath subpath }
   ;;
 
-  let url t = t.url
-  let mirrors t = t.mirrors
-  let checksum t = t.checksum
-  let subpath t = t.subpath
-  let with_url url t = { t with url }
   let with_subpath subpath t = { t with subpath = Some (normalise_subpath subpath) }
 end
 
 module OPAM = struct
-  module Version_compare = Dune_lang.OpamVersionCompare
-
   let format_version = "2.0"
   let current_version = "2.2.0"
 
@@ -239,82 +225,10 @@ module OPAM = struct
     | Some n -> n
   ;;
 
-  (* Getters *)
-
   let name (t : t) = check "name" t.name
   let version (t : t) = check "version" t.version
   let package t = OpamPackage.create (name t) (version t)
-  let depends t = t.depends
-  let depopts t = t.depopts
-  let conflicts t = t.conflicts
-  let conflict_class t = t.conflict_class
-  let available t = t.available
-  let flags t = t.flags
   let has_flag f t = List.mem f t.flags
-  let env (t : t) = t.env
-  let build t = t.build
-  let install t = t.install
-  let substs t = t.substs
-  let patches t = t.patches
-  let build_env t = t.build_env
-  let extra_sources t = t.extra_sources
-  let depexts t = t.depexts
-  let pin_depends t = t.pin_depends
-  let url t = t.url
-  let synopsis t = t.synopsis
-  let format_errors t = t.format_errors
-
-  (* Setters *)
-
-  let with_name name (t : t) = { t with name = Some name }
-  let with_version version (t : t) = { t with version = Some version }
-  let with_depends depends t = { t with depends }
-  let with_depopts depopts t = { t with depopts }
-  let with_conflicts conflicts t = { t with conflicts }
-  let with_conflict_class conflict_class t = { t with conflict_class }
-  let with_build build t = { t with build }
-  let with_install install t = { t with install }
-  let with_url url t = { t with url = Some url }
-  let with_format_errors format_errors t = { t with format_errors }
-
-  let add_minimal_opam_version min_version t =
-    let opam_version_var = Dune_lang.Package_variable_name.opam_version in
-    if Version_compare.compare t.opam_version min_version >= 0
-    then t
-    else (
-      let available =
-        let opam_restricted =
-          OpamFilter.fold_down_left
-            (fun acc filter ->
-               acc
-               ||
-               match filter with
-               | FOp (FIdent ([], var, None), (Dune_lang.Relop.Eq | Gte), FString version)
-               | FOp (FString version, (Dune_lang.Relop.Eq | Lte), FIdent ([], var, None))
-                 ->
-                 var = opam_version_var
-                 && Version_compare.compare version min_version >= 0
-               | _ -> false)
-            false
-            t.available
-        in
-        if opam_restricted
-        then t.available
-        else (
-          let opam_restriction =
-            FOp
-              ( FIdent ([], opam_version_var, None)
-              , Dune_lang.Relop.Gte
-              , FString min_version )
-          in
-          match t.available with
-          | FBool true -> opam_restriction
-          | available -> FAnd (available, opam_restriction))
-      in
-      { t with available })
-  ;;
-
-  let v_2_1 = "2.1"
 
   let rec is_flat_disj = function
     | OpamFormula.Empty | OpamFormula.Atom _ -> true
@@ -355,32 +269,6 @@ module OPAM = struct
           | And (a, b) -> Or (a, b)
           | f -> f)
         conflicts
-  ;;
-
-  let handle_subpath_2_0 x_subpath t =
-    match x_subpath with
-    | Some { pelem = String subpath; _ } ->
-      let url =
-        match t.url with
-        | Some u -> Some (URL.with_subpath subpath u)
-        | None -> None
-      in
-      add_minimal_opam_version v_2_1 { t with url }
-    | Some { pos; _ } -> bad_format ~pos "Field x-subpath must be a string"
-    | None -> t
-  ;;
-
-  let handle_locked x_locked t =
-    match x_locked with
-    | Some { pelem = String _; _ } -> add_minimal_opam_version v_2_1 t
-    | Some { pos; _ } -> bad_format ~pos "Field x-locked must be a string"
-    | None -> t
-  ;;
-
-  let post_parse ~x_subpath ~x_locked t =
-    if x_subpath = None && x_locked = None
-    then t
-    else t |> handle_subpath_2_0 x_subpath |> handle_locked x_locked
   ;;
 
   let equal o1 o2 = o1 = o2

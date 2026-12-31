@@ -163,14 +163,6 @@ let to_string t =
   aux t
 ;;
 
-let rec fold_down_left f acc filter =
-  match filter with
-  | FOp (l, _, r) | FAnd (l, r) | FOr (l, r) ->
-    fold_down_left f (fold_down_left f (f acc filter) l) r
-  | FNot x -> fold_down_left f (f acc filter) x
-  | x -> f acc x
-;;
-
 let rec map_up f = function
   | FOp (l, op, r) -> f (FOp (map_up f l, op, map_up f r))
   | FAnd (l, r) -> f (FAnd (map_up f l, map_up f r))
@@ -286,7 +278,7 @@ let resolve_ident ?no_undef_expand env fident =
   | None -> FUndef (FIdent fident)
 ;;
 
-let expand_string_aux ?(partial = false) ?(escape_value = fun x -> x) ?default env text =
+let expand_string ?(partial = false) ?(escape_value = fun x -> x) ?default env text =
   let default fident =
     match default, partial with
     | None, false -> None
@@ -316,8 +308,6 @@ let expand_string_aux ?(partial = false) ?(escape_value = fun x -> x) ?default e
   in
   Re.replace string_interp_regex ~f text
 ;;
-
-let expand_string = expand_string_aux ?escape_value:None
 
 let logop1 cstr op = function
   | FUndef f -> FUndef (cstr f)
@@ -392,18 +382,14 @@ let filter_constraints ?default env filtered_constraint =
     filtered_constraint
 ;;
 
-let gen_filter_formula constraints filtered_formula =
+let filter_formula ?default env ff =
   OpamFormula.map
     (fun (name, fc) ->
-       match constraints fc with
+       match filter_constraints ?default env fc with
        | `True -> Atom (name, Empty)
        | `False -> Empty
        | `Formula c -> Atom (name, c))
-    filtered_formula
-;;
-
-let filter_formula ?default env ff =
-  gen_filter_formula (filter_constraints ?default env) ff
+    ff
 ;;
 
 let string_of_filtered_formula =
@@ -447,6 +433,12 @@ let deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev var =
   | _ -> None
 ;;
 
-let filter_deps ~build ~post ?test ?doc ?dev_setup ?dev ?default deps =
-  filter_formula ?default (deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev) deps
+let filter_deps ~env ~build ~post ?test ?doc ?dev_setup ?dev ?default deps =
+  let fallback = deps_var_env ~build ~post ?test ?doc ?dev_setup ?dev in
+  let env var =
+    match env var with
+    | Some _ as v -> v
+    | None -> fallback var
+  in
+  filter_formula ?default env deps
 ;;

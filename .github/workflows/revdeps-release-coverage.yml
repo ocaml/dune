@@ -83,17 +83,6 @@ jobs:
       - name: Pin all repo packages from source
         run: opam pin add -y -n --with-version=dev .
  
-      # Remove once a Merlin release contains ocaml/merlin#2190
-      - name: Patch Merlin's tests
-        if: matrix.package == 'merlin' || matrix.package == 'ocaml-index'
-        run: |
-          opam source merlin.5.9.1-505 --dir "$RUNNER_TEMP/merlin"
-          for commit in 41925577a4c7813ca682ff45831825a8fa08fa89 163f6a8607268cd90db68287a1477942f6387de6; do
-            curl -fsSL -o "$RUNNER_TEMP/$commit.patch" "https://github.com/ocaml/merlin/commit/$commit.patch"
-            patch -p1 -d "$RUNNER_TEMP/merlin" -i "$RUNNER_TEMP/$commit.patch"
-          done
-          opam pin add -y -n --with-version=5.9.1-505 "$RUNNER_TEMP/merlin"
-
       # We allow --update-invariant in case the compiler version needs to be adjusted
       - name: Install and test ${{ matrix.package }}
         run: opam install --update-invariant --with-test --yes --confirm-level=unsafe-yes ${{ matrix.package }}

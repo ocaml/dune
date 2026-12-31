@@ -1,6 +1,14 @@
 open Import
 open Memo.O
 
+let with_watch_build = Copy_line_directive.DB.with_watch_build
+
+let watch_goal goal =
+  with_watch_build (fun () -> Action_builder.evaluate_and_collect_facts goal)
+  |> Memo.ignore
+  |> Action_builder.record_success
+;;
+
 let remove_extension file =
   let dir = Path.Build.parent_exn file in
   let basename =

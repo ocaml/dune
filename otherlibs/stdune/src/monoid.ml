@@ -12,16 +12,6 @@ module Make (M : Basic) = struct
   let map_reduce ~f = List.fold_left ~init:empty ~f:(fun acc a -> combine acc (f a))
 end
 
-module List (M : sig
-    type t
-  end) =
-Make (struct
-    type t = M.t list
-
-    let empty = []
-    let combine = ( @ )
-  end)
-
 module Appendable_list (M : sig
     type t
   end) =

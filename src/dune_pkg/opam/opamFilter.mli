@@ -57,12 +57,12 @@ type filtered_formula = (Dune_lang.Package_name.t * condition) OpamFormula.formu
 
 val filter_ident_of_string : string -> fident
 val to_string : t -> string
-val fold_down_left : ('a -> t -> 'a) -> 'a -> t -> 'a
 val string_interp_regex : Re.re
 val desugar_fident : fident -> fident
 
 val expand_string
   :  ?partial:bool
+  -> ?escape_value:(string -> string)
   -> ?default:(string -> string)
   -> env
   -> string
@@ -70,16 +70,11 @@ val expand_string
 
 val eval_to_bool : ?default:bool -> env -> t -> bool
 val partial_eval : env -> t -> t
-
-val gen_filter_formula
-  :  ('a -> [< `True | `False | `Formula of 'b OpamFormula.formula ])
-  -> ('c * 'a) OpamFormula.formula
-  -> ('c * 'b OpamFormula.formula) OpamFormula.formula
-
 val string_of_filtered_formula : filtered_formula -> string
 
 val filter_deps
-  :  build:bool
+  :  env:env
+  -> build:bool
   -> post:bool
   -> ?test:bool
   -> ?doc:bool
@@ -90,11 +85,3 @@ val filter_deps
   -> OpamFormula.t
 
 val escape_value : string -> string
-
-val expand_string_aux
-  :  ?partial:bool
-  -> ?escape_value:(string -> string)
-  -> ?default:(string -> string)
-  -> env
-  -> string
-  -> string

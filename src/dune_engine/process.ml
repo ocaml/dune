@@ -181,6 +181,8 @@ module Failure_mode = struct
 end
 
 module Io = struct
+  module Id = Stdune.Id.Make ()
+
   type input = Input
   type output = Output
 
@@ -190,7 +192,8 @@ module Io = struct
 
   type kind =
     | File of
-        { path : Path.t
+        { id : Id.t
+        ; path : Path.t
         ; perm : Permissions.Mode.t
         }
     | Null
@@ -290,7 +293,11 @@ module Io = struct
          |> Fd.unsafe_of_unix_file_descr)
     in
     let channel = lazy (channel_of_descr (Lazy.force fd) mode) in
-    { kind = File { path = fn; perm }; fd; channel; status = Close_after_exec }
+    { kind = File { id = Id.gen (); path = fn; perm }
+    ; fd
+    ; channel
+    ; status = Close_after_exec
+    }
   ;;
 
   let flush : type a. a t -> unit =
@@ -1350,7 +1357,7 @@ let runner_stdio (io : _ Io.t) : Process_runner.stdio option =
   match io.kind with
   | Null -> Some Null
   | Terminal _ -> Some Terminal
-  | File { path; perm } -> Some (File { path; perm })
+  | File { path; perm; id = _ } -> Some (File { path; perm })
   | External -> None
 ;;
 
@@ -1370,34 +1377,38 @@ let runner_request
   if not metadata.Process_metadata.can_run_in_action_runner
   then None
   else (
-    let same_output = Stdlib.( == ) stdout_to stderr_to in
-    match runner_stdio stdin_from, runner_stdio stdout_to with
-    | Some stdin_from, Some stdout_to ->
-      let stderr_to =
-        if same_output
-        then Some Process_runner.Stderr.Same_as_stdout
-        else (
-          match runner_stdio stderr_to with
-          | None -> None
-          | Some stderr_to -> Some (Process_runner.Stderr.Output stderr_to))
-      in
-      (match stderr_to with
-       | None -> None
-       | Some stderr_to ->
-         Some
-           { Process_runner.dir
-           ; env
-           ; metadata
-           ; prog
-           ; args
-           ; stdin_from
-           ; stdout_to
-           ; stderr_to
-           ; create_process_group = Option.is_some setpgid
-           ; timeout
-           ; queued
-           })
-    | None, _ | _, None -> None)
+    let same_file =
+      match stdout_to.kind, stderr_to.kind with
+      | File { id = id1; _ }, File { id = id2; _ } -> Io.Id.equal id1 id2
+      | _ -> false
+    in
+    let stdout = runner_stdio stdout_to in
+    let stderr =
+      if same_file
+      then (
+        match stderr_to.status with
+        | Closed -> None
+        | Keep_open | Close_after_exec -> Some Process_runner.Stderr.Same_as_stdout)
+      else
+        Option.map (runner_stdio stderr_to) ~f:(fun stdio ->
+          Process_runner.Stderr.Output stdio)
+    in
+    match stdout, stderr, runner_stdio stdin_from with
+    | Some stdout_to, Some stderr_to, Some stdin_from ->
+      Some
+        { Process_runner.dir
+        ; env
+        ; metadata
+        ; prog
+        ; args
+        ; stdin_from
+        ; stdout_to
+        ; stderr_to
+        ; create_process_group = Option.is_some setpgid
+        ; timeout
+        ; queued
+        }
+    | _ -> None)
 ;;
 
 let exec_locally

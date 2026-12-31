@@ -396,6 +396,10 @@ let sleep t after =
 ;;
 
 let create scheduler_queue =
+  (* The pipe must exist before libev opens its sockets. If it was created after
+     they are closed, it could reuse the handle of a socket that Winsock still
+     lists, and [WSACleanup] would block on it at exit. *)
+  Signal_watcher.ensure_windows_pipe ();
   let loop = Lev.Loop.create () in
   let watchers = Table.create (module Fd) 16 in
   let wakeup = Lev.Async.create (fun _ -> ()) in

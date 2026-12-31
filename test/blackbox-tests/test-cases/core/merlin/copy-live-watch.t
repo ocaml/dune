@@ -1,5 +1,5 @@
-The generated module is available during a watch build, but its original
-source has no Merlin configuration until the Dune process exits.
+The original source and the generated module both resolve as soon as the
+watch server answers the build request.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -18,7 +18,7 @@ source has no Merlin configuration until the Dune process exits.
   $ lookup foo.ml
    (UNIT_NAME foo)
   $ lookup first.txt
-  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ printf second.txt > origin
   $ with_timeout dune rpc flush-file-watcher --wait
   $ build foo.ml
@@ -26,7 +26,7 @@ source has no Merlin configuration until the Dune process exits.
   $ lookup first.txt
   ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
   $ lookup second.txt
-  ((ERROR "No config found for file second.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ stop_dune_quiet
   $ lookup second.txt
    (UNIT_NAME foo)
@@ -59,11 +59,13 @@ not resolve, even after the server exits.
   $ lookup failed.txt
   ((ERROR "No config found for file failed.txt. Try calling 'dune build'."))
 
-Two concurrent requests share a copy. The second request unblocks the
-input while the first is still waiting for slow. Neither client can see
-the mapping before the server exits.
+The first request writes slow.ml without sandboxing. Start the second
+request after the copy but before the rule finishes. The second request
+restarts the build and must not publish the unfinished copy.
 
-  $ export DUNE_CONFIG__LANDLOCK=disabled
+  $ make_dune_project 3.16
+  $ export DUNE_CONFIG__LANDLOCK=disabled DUNE_SANDBOX=none
+  $ touch pending.txt
   $ sync_dir=$(mktemp -d)
   $ cat > dune <<EOF
   > (library (name foo))
@@ -71,33 +73,42 @@ the mapping before the server exits.
   > (rule (target input.txt)
   >  (action
   >   (progn
-  >    (run dune_cmd wait-for-file-to-appear "$sync_dir/go")
+  >    (run dune_cmd wait-for-file-to-appear "$sync_dir/copied")
   >    (write-file input.txt ""))))
   > (rule (action (copy# input.txt foo.ml)))
-  > (rule (target slow)
+  > (rule (target slow.ml)
   >  (action
   >   (progn
+  >    (copy# pending.txt slow.ml)
   >    (run touch "$sync_dir/started")
-  >    (run dune_cmd wait-for-file-to-appear "$sync_dir/release")
-  >    (write-file slow ""))))
+  >    (run dune_cmd wait-for-file-to-appear "$sync_dir/go")
+  >    (run touch "$sync_dir/copied")
+  >    (run dune_cmd wait-for-file-to-appear "$sync_dir/release"))))
   > EOF
   $ start_dune -j 4
   $ build .merlin-conf/lib-foo
   Success
-  $ build foo.ml slow > "$sync_dir/first" 2>&1 &
+  $ build foo.ml slow.ml > "$sync_dir/first" 2>&1 &
   $ first=$!
   $ with_timeout dune_cmd wait-for-file-to-appear "$sync_dir/started"
   $ build foo.ml ready
   Success
   $ test ! -s "$sync_dir/first"
+  $ test -f _build/default/slow.ml
+  $ lookup pending.txt
+  ((ERROR "No config found for file pending.txt. Try calling 'dune build'."))
   $ lookup input.txt
   ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
   $ touch "$sync_dir/release"
   $ wait "$first"
   $ cat "$sync_dir/first"
   Success
+  $ lookup pending.txt
+   (UNIT_NAME foo__Slow)
   $ lookup input.txt
-  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ stop_dune_quiet
+  $ lookup pending.txt
+   (UNIT_NAME foo__Slow)
   $ lookup input.txt
    (UNIT_NAME foo)

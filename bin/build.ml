@@ -41,7 +41,8 @@ let run_build_command ~(common : Common.t) ~config ~request =
   | Yes kind ->
     let sticky_goal =
       match kind with
-      | Eager -> Some (Common.action_builder_of_request request)
+      | Eager ->
+        Some (Common.action_builder_of_request request |> Dune_rules.Merlin.watch_goal)
       | Passive ->
         (* CR-someday aalekseyev: It would've been better to complain if
            [request] is non-empty, but we can't check that here because

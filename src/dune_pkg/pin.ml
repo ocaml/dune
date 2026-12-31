@@ -352,8 +352,7 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
   let pinned_via_opam stack (package : Local_package.pin) =
     let* resolved_package = Pinned_package.resolve_package package in
     mark_resolved package.name resolved_package;
-    Resolved_package.opam_file resolved_package
-    |> OpamFile.OPAM.pin_depends
+    (Resolved_package.opam_file resolved_package).pin_depends
     |> List.filter_map ~f:(fun (pkg, url) ->
       let name = OpamPackage.name pkg in
       let package =
@@ -388,9 +387,9 @@ let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
       let resolved_package =
         let local_package = Local_package.of_package pkg in
         let opam_file =
-          local_package
-          |> Local_package.to_opam_file
-          |> OpamFile.OPAM.with_url (OpamFile.URL.create (snd package.url))
+          { (Local_package.to_opam_file local_package) with
+            url = Some (OpamFile.URL.of_url (snd package.url))
+          }
         in
         let opam_package =
           OpamPackage.create

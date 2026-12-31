@@ -7,7 +7,7 @@
 #
 # The steps of the opam build job of .github/workflows/workflow.yml.in, in
 # the order the job runs them, after prepare, which only the jobs of
-# .github/workflows/weekly.yml run. Its mingw-w64 job runs the same steps:
+# .github/workflows/extra-ci.yml run. Its mingw job runs the same steps:
 #
 #   prepare  Before setup-ocaml: refresh the apt package listing if
 #            APT_UPDATE is true, and select MSVC_CC as the C compiler of the

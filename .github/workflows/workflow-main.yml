@@ -1,11 +1,10 @@
 # This file is auto-generated from workflow.yml.in (main variant). Edit workflow.yml.in instead
 # This template generates two workflows (see ci/update_version.ml):
-# workflow.yml runs on pull requests and release branches; workflow-main.yml
-# runs on main.
+# workflow.yml runs on pull requests; workflow-main.yml runs on main.
 # Lines starting with %%PR%% or %%MAIN%%, and blocks between %%BEGIN PR%%
 # or %%BEGIN MAIN%% and %%END%%, only appear in that variant.
 #
-# workflow.yml runs with read-only permissions and only restores caches. The
+# Pull requests run with read-only permissions and only restore caches. The
 # cache service enforces `cache-mode: read` for every action, including
 # ocaml/setup-ocaml, which cannot disable its own saves. `cache-mode` only
 # accepts a static value, so it cannot depend on the branch and requires a

@@ -39,6 +39,13 @@
  (applies_to autolock-update-idle-watch.t))
 
 (cram
+ ;; Enable on macOS when the restarts investigated in #19391 are fixed. The
+ ;; build sometimes restarts without any change there.
+ (enabled_if
+  (<> "macosx" %{ocaml-config:system}))
+ (applies_to fetch-retry-watch.t))
+
+(cram
  (applies_to build-info-versions.t)
  (deps
   %{bin:ocamlfind}

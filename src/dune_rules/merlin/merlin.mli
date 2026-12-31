@@ -7,6 +7,12 @@
 
 open Import
 
+(** Publish pending Merlin copy mappings when the last watch goal finishes. *)
+val with_watch_build : (unit -> 'a Memo.t) -> 'a Memo.t
+
+(** Like [with_watch_build], for a top-level build request. *)
+val watch_goal : unit Action_builder.t -> unit Action_builder.t
+
 (** Type of "unprocessed" merlin information *)
 type t
 

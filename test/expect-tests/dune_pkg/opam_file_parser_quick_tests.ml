@@ -24,7 +24,6 @@ let parse_value s =
 
 let parse_opam ~filename s =
   try Ok (Parser.parse_opam_file ~contents:s ~filename) with
-  | OpamFile.Bad_version (_, msg) -> Error (`Version msg)
   | OpamFile.Bad_format (_, msg) -> Error (`Format msg)
 ;;
 
@@ -477,7 +476,7 @@ let file_has_newline (f : OpamParserTypes.opamfile) =
   List.exists f.file_contents ~f:item_has_newline
 ;;
 
-let normalize_opam opam = OpamFile.OPAM.with_format_errors [] opam
+let normalize_opam (opam : OpamFile.OPAM.t) = { opam with format_errors = [] }
 
 let check_file_roundtrip ~filename s =
   match parse_file ~filename s with

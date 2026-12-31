@@ -62,6 +62,7 @@ jobs:
             name: aarch64-unknown-linux-musl
             installable: .#monitor-static
             package: dune-monitor
+          # There is no dune-monitor for Windows, which Notty does not support.
           - os: ubuntu-26.04
             name: x86_64-pc-windows-gnu
             installable: .#windows-static

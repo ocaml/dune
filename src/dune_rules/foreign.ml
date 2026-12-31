@@ -245,14 +245,10 @@ module Source = struct
   type t =
     { kind : kind
     ; path : Path.Build.t
+    ; language : Foreign_language.t
     }
 
-  let language t =
-    match t.kind with
-    | Stubs stubs -> stubs.language
-    | Ctypes _ -> C
-  ;;
-
+  let language t = t.language
   let path t = t.path
   let kind t = t.kind
 
@@ -279,7 +275,7 @@ module Source = struct
     |> Filename.of_string_exn
   ;;
 
-  let make kind ~path = { kind; path }
+  let make kind ~path ~language = { kind; path; language }
 end
 
 module Sources = struct

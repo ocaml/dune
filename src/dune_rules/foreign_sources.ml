@@ -144,7 +144,7 @@ let ctypes_stubs sources (ctypes : Ctypes_field.t) =
           (* impossible b/c ctypes fields generates this *)
           assert false
       in
-      let source = Foreign.Source.make (Ctypes ctypes) ~path in
+      let source = Foreign.Source.make (Ctypes ctypes) ~path ~language:C in
       name, (loc, source))
 ;;
 
@@ -182,7 +182,7 @@ let eval_foreign_stubs
           ];
       match Unresolved.find_source sources language (loc, name) with
       | Some path ->
-        let src = Foreign.Source.make (Stubs stubs) ~path in
+        let src = Foreign.Source.make (Stubs stubs) ~path ~language in
         let new_key = Foreign.Source.object_name src |> Filename.to_string in
         String.Map.add_exn acc new_key (loc, src)
       | None ->

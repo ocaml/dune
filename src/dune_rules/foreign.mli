@@ -137,7 +137,7 @@ module Source : sig
       useful for messages where the internally suffixed name would be confusing. *)
   val user_object_name : t -> Filename.t
 
-  val make : kind -> path:Path.Build.t -> t
+  val make : kind -> path:Path.Build.t -> language:Foreign_language.t -> t
 end
 
 (** A map from object names to the corresponding sources. *)

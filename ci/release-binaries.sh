@@ -2,8 +2,9 @@
 # Usage: ci/release-binaries.sh TAG DIR
 #
 # Attach the Dune binaries DIR/dune-TARGET/dune[.exe] to the GitHub release of
-# TAG, one archive per target, together with their checksums. The attestation
-# of each binary must be for this commit. Running it again replaces the files.
+# TAG, one archive per target (a zip for Windows), together with their
+# checksums. The attestation of each binary must be for this commit. Running it
+# again replaces the files.
 #
 # Environment: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA.
 
@@ -23,12 +24,18 @@ for binary in "$dir"/dune-*/dune "$dir"/dune-*/dune.exe; do
   mkdir "$out/$name"
   install -m 755 "$binary" "$out/$name"
   # Archives of the same binary are identical.
-  tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner \
-    --mtime="@$time" -c "$name" | gzip -9n > "$out/$name.tar.gz"
+  if [ -e "$out/$name/dune.exe" ]; then
+    find "$out/$name" -exec touch --date="@$time" {} +
+    (cd "$out" && find "$name" | LC_ALL=C sort |
+      TZ=UTC zip -9qX "$name.zip" -@)
+  else
+    tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner \
+      --mtime="@$time" -c "$name" | gzip -9n > "$out/$name.tar.gz"
+  fi
 done
 
 cd "$out"
-archives=(*.tar.gz)
+archives=(*.tar.gz *.zip)
 if [ ${#archives[@]} = 0 ]; then
   echo "::error::There are no binaries to attach."
   exit 1

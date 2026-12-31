@@ -1,4 +1,4 @@
-(lang dune 3.26)
+(lang dune 3.27)
 ;;         ^^^^
 ;; When changing the version, don't forget to regenerate *.opam files
 ;; by running [$ dune build @opam --auto-promote].

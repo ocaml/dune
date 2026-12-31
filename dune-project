@@ -34,7 +34,7 @@
 
 (package
  (name dune)
- (synopsis "Fast, portable, and opinionated build system")
+ (synopsis "Fast, portable, and composable build system for OCaml")
  ; The "depends" and "build" field are written in dune.opam.template
  (conflicts
   (merlin (< 3.4.0))
@@ -45,22 +45,28 @@
   (js_of_ocaml-compiler (< 3.6.0))
   (jbuilder (= transition)))
  (description "
-Dune is a build system that was designed to simplify the release of
-Jane Street packages. It reads metadata from \"dune\" files following a
-very simple s-expression syntax.
+Dune is a build system for OCaml. It provides a consistent experience
+and takes care of the low-level details of OCaml compilation. You need
+only to provide a description of your project, and Dune will do the
+rest. It reads metadata from \"dune\" files following a very simple
+S-expression syntax.
 
 Dune is fast, has very low-overhead, and supports parallel builds on
 all platforms. It has no system dependencies; all you need to build
 dune or packages using dune is OCaml. You don't need make or bash
 as long as the packages themselves don't use bash explicitly.
 
-Dune is composable; supporting multi-package development by simply
-dropping multiple repositories into the same directory.
+Dune is composable: a workspace can contain several projects, and a
+single \"dune build\" builds them all. Each project can use the public
+libraries of the others without installing them first.
 
 Dune also supports multi-context builds, such as building against
 several opam roots/switches simultaneously. This helps maintaining
 packages across several versions of OCaml and gives cross-compilation
 for free.
+
+Dune was originally designed to simplify the release of Jane Street
+packages.
 "))
 
 (package

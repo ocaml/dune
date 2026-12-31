@@ -1,4 +1,4 @@
-{1 [dune] - Fast, portable, and opinionated build system }
+{1 [dune] - Fast, portable, and composable build system for OCaml }
 
 The documentation for [dune] is available here:
 

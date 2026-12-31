@@ -1,6 +1,7 @@
 open Import
 
 module DB : sig
+  val with_watch_build : (unit -> 'a Memo.t) -> 'a Memo.t
   val load_destinations : unit -> Path.Build.t list Path.Build.Map.t
 end
 

@@ -1,11 +1,7 @@
 open Import
 
 module DB = struct
-  (* Needed to tell resolve the configuration of sources merlin gives us.
-
-     This is all ugly and doesn't work well for watch mode, but it's better
-     than the old hack. It's temporary until we have something RPC based.
-  *)
+  (* Merlin reads the last snapshot published by the build process. *)
   module Persistent = Dune_util.Persistent.Make (struct
       type nonrec t = Path.Build.t Path.Build.Table.t
 
@@ -29,11 +25,36 @@ module DB = struct
   let dump () =
     if !needs_dumping && Path.build_dir_exists ()
     then (
-      needs_dumping := false;
-      Persistent.dump file (Lazy.force t))
+      match Persistent.dump file (Lazy.force t) with
+      | () -> needs_dumping := false
+      | exception (Sys_error _ | Unix.Unix_error _) ->
+        (* Editor metadata must not fail a build. Retry at the next flush. *)
+        ())
   ;;
 
   let () = At_exit.at_exit_ignore Dune_trace.at_exit dump
+
+  (* Goals in the same watch build share the copy database. Wait for all of
+     them: an unsandboxed rule may still be writing its targets. *)
+  let active_watch_goals = ref 0
+
+  let with_watch_build f =
+    let run () =
+      incr active_watch_goals;
+      Memo.run (f ())
+    in
+    let finally () =
+      decr active_watch_goals;
+      if !active_watch_goals = 0
+      then (
+        (* A restart can recreate an interrupted rule's targets before the
+           rule finishes. Leave the mappings pending for the next run. *)
+        match Process.Build.get () with
+        | Some build when Fiber.Cancel.fired (Process.Build.cancellation build) -> ()
+        | None | Some _ -> dump ())
+    in
+    Fiber.finalize_now run ~finally |> Memo.of_reproducible_fiber
+  ;;
 
   let load_destinations () =
     match Persistent.load file with

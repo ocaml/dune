@@ -59,7 +59,8 @@ else
     installPhase = ''
       runHook preInstall
       mkdir -p $out/bin
-      cp _build/default.${crossName}/bin/main.exe $out/bin/${installedName}
+      $STRIP --strip-debug -o $out/bin/${installedName} \
+        _build/default.${crossName}/bin/main.exe
       runHook postInstall
     '';
   })

@@ -22,6 +22,7 @@ for binary in "$dir"/dune-*/dune "$dir"/dune-*/dune.exe; do
   gh attestation verify "$binary" \
     --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA"
   mkdir "$out/$name"
+  install -m 644 LICENSE.md "$out/$name"
   install -m 755 "$binary" "$out/$name"
   # Archives of the same binary are identical.
   if [ -e "$out/$name/dune.exe" ]; then

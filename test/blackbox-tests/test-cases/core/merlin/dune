@@ -11,6 +11,13 @@
  (deps %{bin:merlin_configurations}))
 
 (cram
+ ;; Enable on macOS when #19443 is fixed. The build sometimes restarts without
+ ;; any change there.
+ (enabled_if
+  (<> "macosx" %{ocaml-config:system}))
+ (applies_to copy-live-watch.t))
+
+(cram
  (applies_to merlin-tests.t instrumentation.t)
  (deps %{bin:ocamlfind}))
 

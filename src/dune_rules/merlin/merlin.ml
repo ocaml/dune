@@ -1,9 +1,10 @@
 open Import
 open Memo.O
 
+let with_watch_build = Copy_line_directive.DB.with_watch_build
+
 let watch_goal goal =
-  Copy_line_directive.DB.with_watch_build (fun () ->
-    Action_builder.evaluate_and_collect_facts goal)
+  with_watch_build (fun () -> Action_builder.evaluate_and_collect_facts goal)
   |> Memo.ignore
   |> Action_builder.record_success
 ;;

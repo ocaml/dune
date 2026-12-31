@@ -52,7 +52,7 @@ else
     ++ lib.remove dune_3 (lib.remove buildPackages.stdenv.cc (o.nativeBuildInputs or [ ]));
     buildPhase = ''
       runHook preBuild
-      ${duneForBuild}/bin/dune build -x ${crossName} \
+      ${duneForBuild}/bin/dune build --release -x ${crossName} \
         ''${enableParallelBuilding:+-j $NIX_BUILD_CORES} bin/main.exe
       runHook postBuild
     '';

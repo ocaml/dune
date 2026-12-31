@@ -219,6 +219,11 @@ DUNE_RELEASE_YES_FLAG := $(if $(filter true,$(DUNE_RELEASE_YES)),--yes)
 # a manual step after every alpha.
 DUNE_RELEASE_DRAFT_FLAG := $(if $(filter prerelease,$(RELEASE_KIND)),--draft)
 
+# The GitHub release and the opam pull request link to the changelog of the tag:
+# copying it notifies everyone it mentions, and GitHub limits its size.
+DUNE_RELEASE_TAG = $(shell sed -n '/^[0-9]/{s/ .*//;s/~/_/;p;q;}' CHANGES.md)
+DUNE_RELEASE_MESSAGE = [Changelog](https://github.com/ocaml/dune/blob/$(DUNE_RELEASE_TAG)/CHANGES.md)
+
 # Publishing is a sequence of steps that is not transactional: a failure part
 # way through leaves the earlier steps done. Each step is therefore also a
 # target of its own, so that an interrupted release can be resumed from the
@@ -242,7 +247,7 @@ dune-release-distrib:
 .PHONY: dune-release-publish
 dune-release-publish:
 # See https://github.com/ocamllabs/dune-release/issues/206
-	DUNE_RELEASE_DELEGATE=github-dune-release-delegate dune-release publish --verbose $(if $(filter prerelease,$(RELEASE_KIND)),--prerelease) $(DUNE_RELEASE_YES_FLAG)
+	DUNE_RELEASE_DELEGATE=github-dune-release-delegate dune-release publish --verbose --message "$(DUNE_RELEASE_MESSAGE)" $(if $(filter prerelease,$(RELEASE_KIND)),--prerelease) $(DUNE_RELEASE_YES_FLAG)
 
 .PHONY: dune-release-opam-pkg
 dune-release-opam-pkg:
@@ -250,7 +255,7 @@ dune-release-opam-pkg:
 
 .PHONY: dune-release-opam-submit
 dune-release-opam-submit:
-	dune-release opam submit $(DUNE_RELEASE_DRAFT_FLAG) $(DUNE_RELEASE_YES_FLAG)
+	dune-release opam submit --message "$(DUNE_RELEASE_MESSAGE)" $(DUNE_RELEASE_DRAFT_FLAG) $(DUNE_RELEASE_YES_FLAG)
 
 .PHONY: docker-build-image
 docker-build-image:

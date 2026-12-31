@@ -88,7 +88,7 @@ executable was built.
  (synopsis "Private libraries of Dune")
  (depends
   (ocaml (>= 4.14)))
- (maintenance_intent none)
+ (maintenance_intent "(none)")
  (description "\
 !!!!!!!!!!!!!!!!!!!!!!
 !!!!! DO NOT USE !!!!!
@@ -219,7 +219,7 @@ Among other things, dune-configurator allows one to:
   (ordering (= :version))
   (pp (>= 1.1.0))
   (ppx_expect :with-test))
- (maintenance_intent none)
+ (maintenance_intent "(none)")
  (description "Dynamic type"))
 
 (package
@@ -228,7 +228,7 @@ Among other things, dune-configurator allows one to:
  (synopsis "Element ordering")
  (depends
   (ocaml (>= 4.14)))
- (maintenance_intent none)
+ (maintenance_intent "(none)")
  (description "Element ordering"))
 
 (package
@@ -246,7 +246,7 @@ Among other things, dune-configurator allows one to:
  (synopsis "Topological Closure")
  (depends
   (ocaml (>= 4.14)))
- (maintenance_intent none)
+ (maintenance_intent "(none)")
  (description "Generic Topological Closure"))
 
 (package
@@ -264,7 +264,7 @@ Among other things, dune-configurator allows one to:
   (top-closure (= :version))
   base-threads
   (ppx_expect :with-test))
- (maintenance_intent none)
+ (maintenance_intent "(none)")
  (description "This library offers no backwards compatibility guarantees. Use at your own risk."))
 
 (package
@@ -278,7 +278,7 @@ Among other things, dune-configurator allows one to:
   (dyn (= :version))
   (ppx_expect :with-test)
   (stdune (and :with-test (= :version))))
- (maintenance_intent none)
+ (maintenance_intent "(none)")
  (description "This library offers no backwards compatibility guarantees. Use at your own risk."))
 
 (package
@@ -299,7 +299,7 @@ Among other things, dune-configurator allows one to:
   base-unix
   (ocaml (>= 4.14))
   (ppx_expect :with-test))
- (maintenance_intent none)
+ (maintenance_intent "(none)")
  (description "Misc. Collection of File System Operations"))
 
 (package
@@ -309,5 +309,5 @@ Among other things, dune-configurator allows one to:
  (depends
   (csexp (>= 1.5.0))
   (ocaml (>= 4.14)))
- (maintenance_intent none)
+ (maintenance_intent "(none)")
  (description "Produce trace events from dune actions"))

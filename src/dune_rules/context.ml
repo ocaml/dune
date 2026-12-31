@@ -239,6 +239,8 @@ let host t =
   | Some (_, host) -> host
 ;;
 
+let dev_tool_context t = host t >>| name
+
 let to_dyn t : Dyn.t =
   let open Dyn in
   record

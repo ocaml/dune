@@ -34,15 +34,24 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
       followed, inside the parentheses, by the executables the package
       provides: ``(<name> <constraint>? (executables <string> ...))``. These
       executables are runnable via ``dune tools exec <executable>``, which
-      locks and builds the group first if needed.
+      locks and builds the group first if needed, and ``dune exec
+      <executable>``, which only builds the package providing it.
+      Executables that are not listed can only be run through ``dune tools
+      env``.
 
    At most one of ``lock_dir`` or ``inherit`` may be given. Without either,
    the group behaves as with an empty ``(lock_dir)``.
 
+   Tools are solved from the opam repositories of the project's lock directory,
+   unless the ``lock_dir`` field sets its own ``repositories``. If this lock
+   directory is in the source tree, they use the versions of the repositories
+   that it records: locking the project again with ``dune pkg lock`` updates
+   them.
+
    .. describe:: (lock_dir ...)
 
       Solve the tools of the group together, on their own: the solution does
-      not depend on the project's dependencies or on any context's lock
+      not depend on the packages of the project or of any context's lock
       directory, and the tools are usable from every context. Accepts the
       fields of the :doc:`lock_dir` stanza, which configure this solve.
 
@@ -89,7 +98,8 @@ Example:
 With this workspace:
 
 - ``dune tools install format`` locks and builds ``ocamlformat`` and
-  ``ocp-indent``. Groups are solved again on every install.
+  ``ocp-indent``. Groups are solved again when their inputs change, such as
+  this stanza or the opam repositories.
 - ``dune tools install odig`` installs the first group, named after its only
   tool.
 - ``dune tools install`` installs all three groups.

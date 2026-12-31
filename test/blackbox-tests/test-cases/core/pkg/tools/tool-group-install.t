@@ -15,11 +15,11 @@ Installing tool groups with `dune tools install`.
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))
   > (tool_group
-  >  (tools foo)
+  >  (tools (foo (executables foo)))
   >  (lock_dir (repositories mock)))
   > (tool_group
   >  (name other)
-  >  (tools bar baz)
+  >  (tools bar (baz (executables baz)))
   >  (lock_dir (repositories mock)))
   > EOF
 
@@ -63,19 +63,24 @@ Only declared groups and builtin tools can be installed:
   $ dune exec baz
   hello from baz
 
-A group that is not locked is not built by `dune exec`:
+But not the ones that their group does not list:
+
+  $ dune exec bar
+  Error: Program 'bar' not found!
+  [1]
+
+`dune exec` locks and builds a group on demand:
 
   $ make_mock_dev_tool_package qux qux "hello from qux"
   $ cat >> dune-workspace <<EOF
   > (tool_group
-  >  (tools qux)
+  >  (tools (qux (executables qux)))
   >  (lock_dir (repositories mock)))
   > EOF
   $ dune exec qux
-  Error: Program 'qux' not found!
-  [1]
+  hello from qux
 
-A binary provided by several installed groups is ambiguous:
+A group that does not list a binary it installs is ignored:
 
   $ make_mock_dev_tool_package dup foo "hello from dup"
   $ cat >> dune-workspace <<EOF
@@ -85,5 +90,4 @@ A binary provided by several installed groups is ambiguous:
   > EOF
   $ dune tools install dup
   $ dune exec foo
-  Error: Program "foo" is provided by several tool groups: foo, dup.
-  [1]
+  hello from foo

@@ -1,5 +1,5 @@
-Tools that do not set their repositories use the default ones, not the ones of the
-lock directory of the project.
+Tools that do not set their repositories use the ones of the lock directory of
+the project.
 
   $ mkrepo
   $ make_mock_dev_tool_package foo foo "foo from mock"
@@ -41,16 +41,15 @@ The lock directory of the project is not the default one:
 
 A tool group:
 
-  $ dune tools exec foo 2>&1 | grep -o "transport 'https' not allowed" | sort -u
-  transport 'https' not allowed
-  [1]
+  $ dune tools exec foo
+       Running 'foo'
+  foo from mock
 
 A builtin tool:
 
-  $ dune tools exec ocamlformat 2>&1 \
-  > | grep -o "transport 'https' not allowed" | sort -u
-  transport 'https' not allowed
-  [1]
+  $ dune tools exec ocamlformat
+       Running 'ocamlformat'
+  ocamlformat from mock
 
 A tool group can use other repositories:
 

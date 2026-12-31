@@ -11,7 +11,7 @@ a lockdir containing an "ocaml" lockfile.
 
   $ dune build
 
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune ocaml doc
+  $ dune ocaml doc
   hello from fake odoc
   hello from fake odoc
   File "_doc/_html/_unknown_", line 1, characters 0-0:

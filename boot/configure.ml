@@ -18,7 +18,7 @@ let out =
 ;;
 
 let default_toggles : (string * [ `Disabled | `Enabled ]) list =
-  [ "lock_dev_tool", `Disabled; "portable_lock_dir", `Enabled ]
+  [ "portable_lock_dir", `Enabled ]
 ;;
 
 let toggles = ref default_toggles
@@ -88,11 +88,6 @@ let () =
       , Arg.String (set_dir datadir)
       , "DIR where files for the share_root section are installed for the default build \
          context" )
-    ; ( "--lock-dev-tool"
-      , toggle "lock_dev_tool"
-      , " Enable ocamlformat dev-tool, allows 'dune fmt' to build ocamlformat and use \
-         it, independently from the project dependencies.\n\
-        \      This flag is experimental and shouldn't be relied on by packagers." )
     ; ( "--portable-lock-dir"
       , toggle "portable_lock_dir"
       , "Generate portable lock dirs. If this feature is disabled then lock dirs will be \

@@ -25,9 +25,6 @@ the [Clflags] the generated toplevel uses:
   > (lock_dir
   >  (repositories mock))
   > (lock_dir
-  >  (path "_build/.dev-tools.locks/utop")
-  >  (repositories mock))
-  > (lock_dir
   >  (path foo.lock)
   >  (repositories mock))
   > (repository
@@ -65,19 +62,10 @@ foo uses package management, the default context does not.
   used in the context its tool group inherits.
   [1]
 
-foo does not use package management, but the utop lock directory exists. The
-default context uses it, foo does not:
+foo does not use package management, but utop is locked for the default context:
 
   $ rm -r foo.lock
   $ dune pkg lock dune.lock > /dev/null 2>&1
-  $ test -d _build/.dev-tools.locks && echo exists || echo absent
-  absent
-  $ dune utop --context foo lib
-  File "_build/foo/lib", line 1, characters 0-0:
-  Error: Library "utop" not found.
-  -> required by _build/foo/lib/.utop/.utop.eobjs/byte/dune__exe__Utop.cmo
-  -> required by _build/foo/lib/.utop/utop.bc
-  [1]
   $ dune utop lib
   utop dev tool
   $ dune utop --context foo lib

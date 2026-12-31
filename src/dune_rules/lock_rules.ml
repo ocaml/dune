@@ -143,7 +143,18 @@ module Spec = struct
     in
     match solver_result with
     | Error (`Manifest_error diagnostic) -> raise (User_error.E diagnostic)
-    | Error (`Solve_error diagnostic) -> User_error.raise [ diagnostic ]
+    | Error (`Solve_error diagnostic) ->
+      let context =
+        (* The target may be in a sandbox: only look at the end of its path. *)
+        match Path.Build.parent target |> Option.map ~f:Path.Build.basename with
+        | Some dir when Filename.equal dir Filename.dev_tool_locks_dir_basename ->
+          [ Pp.textf
+              "Unable to lock the tool %S:"
+              (Path.Build.basename target |> Filename.to_string)
+          ]
+        | Some _ | None -> []
+      in
+      User_error.raise (context @ [ diagnostic ])
     | Ok { pinned_packages; files; lock_dir; _ } ->
       let lock_dir_path = Path.build target in
       let+ lock_dir =
@@ -324,6 +335,59 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
   Gen_rules.make ~directory_targets rules
 ;;
 
+let setup_tool_lock_rule (workspace : Workspace.t) (group : Workspace.Tool_group.t) =
+  let context =
+    match group.lock_dir with
+    | Lock_dir _ -> Context_name.default
+    | Inherit { context = _, context; shared_packages = _ } -> context
+  in
+  let+ project_lock_dir =
+    let+ path = Lock_dir.get_path context in
+    Option.value path ~default:Lock_dir.default_source_path
+    |> Workspace.lock_dir workspace
+  in
+  let lock_dir, project_pins =
+    match group.lock_dir with
+    | Lock_dir lock_dir ->
+      ( { lock_dir with
+          repositories =
+            Option.first_some lock_dir.repositories project_lock_dir.repositories
+        }
+      , Memo.return Pin.DB.empty )
+    | Inherit _ -> project_lock_dir, Memo.of_thunk project_pins
+  in
+  let packages =
+    let+ package = Lock_dir.tool_group_package group in
+    Package_name.Map.singleton package.name package
+  in
+  let pins = project_pins >>= resolve_pins workspace ~names:lock_dir.pins in
+  let available_repos =
+    let+ locked = Lock_dir.locked_repositories context in
+    List.map workspace.repos ~f:(Opam_repo.at_locked_revision ~locked)
+  in
+  setup_solve_rule
+    ~available_repos
+    ~info:(Rule.Info.From_dune_file group.loc)
+    ~target:(Lock_dir.tool_lock_dir (Workspace.Tool_group.name group))
+    ~lock_dir:(Some lock_dir)
+    ~packages
+    ~pins
+    ~portable_lock_dir:false
+;;
+
+let setup_tool_lock_rules () =
+  let+ groups = Lock_dir.tool_groups () in
+  let directory_targets =
+    Path.Build.Map.of_list_map_exn groups ~f:(fun group ->
+      Lock_dir.tool_lock_dir (Workspace.Tool_group.name group), group.loc)
+  in
+  let rules =
+    let* workspace = Workspace.workspace () in
+    Memo.parallel_map groups ~f:(setup_tool_lock_rule workspace) >>| Rules.of_rules
+  in
+  Gen_rules.make ~directory_targets rules
+;;
+
 let setup_lock_rules_with_source (workspace : Workspace.t) ~dir ~lock_dir =
   let lock_dir_src = Path.Source.append_local workspace.dir lock_dir in
   Fs_memo.dir_exists (Path.Outside_build_dir.In_source_dir lock_dir_src)
@@ -343,9 +407,12 @@ let setup_rules ~components ~dir =
       let lock_dir = Path.Source.to_local lock_dir_path in
       let+ lock_rule = setup_lock_rules_with_source workspace ~dir ~lock_dir in
       Gen_rules.combine rules lock_rule)
-  | ".lock" :: _ :: _ -> Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)
+  | [ ".dev-tool-locks" ] when Path.Build.equal dir Lock_dir.tool_lock_dirs_root ->
+    setup_tool_lock_rules ()
+  | (".lock" | ".dev-tool-locks") :: _ :: _ ->
+    Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)
   | [] ->
-    let sub_dirs = [ Filename.lock_dir_basename ] in
+    let sub_dirs = [ Filename.lock_dir_basename; Filename.dev_tool_locks_dir_basename ] in
     let build_dir_only_sub_dirs =
       Gen_rules.Build_only_sub_dirs.singleton ~dir @@ Subdir_set.of_list sub_dirs
     in

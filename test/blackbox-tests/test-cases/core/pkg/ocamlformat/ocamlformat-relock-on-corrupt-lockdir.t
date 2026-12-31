@@ -1,5 +1,5 @@
-When installing a dev tool which already has a lockdir, detect the case where
-the tool's lockfile is absent from the lockdir and relock.
+The lockdir of a dev tool is a target: it is generated again when one of its
+files is missing.
 
   $ mkrepo
 

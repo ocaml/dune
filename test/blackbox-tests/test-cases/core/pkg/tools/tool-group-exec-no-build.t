@@ -34,6 +34,7 @@ An installed tool is found:
   $ dune tools install foo > /dev/null 2>&1
   $ dune exec --no-build foo
   hello from foo
+
   $ dune exec --no-build "$foo"
   hello from foo
   $ dune describe location foo

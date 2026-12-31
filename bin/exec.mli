@@ -16,9 +16,20 @@ end
     file will be returned. Note that for this reason all dependencies of the
     project will be built when the returned memo is evaluated (unless the first
     case is hit).
+  - otherwise if [prog] is an executable that a tool group usable from the context
+    declares, the path to that executable will be returned, and the package that
+    provides it will be locked and built if necessary.
   - otherwise if [prog] is the name of an executable in one of the directories
     listed in the PATH environment variable, the path to that executable will be
-    returned. *)
-val get_path : Workspace_root.t -> Super_context.t -> prog:string -> Path.t Memo.t
+    returned.
+
+  With [no_rebuild], tool groups are not locked or built, and only provide the
+  executables they have already installed. *)
+val get_path
+  :  Workspace_root.t
+  -> Super_context.t
+  -> no_rebuild:bool
+  -> prog:string
+  -> Path.t Memo.t
 
 val command : unit Cmd.t

@@ -25,14 +25,14 @@ module Kind = struct
   let enum = Repr.Enum.make "Kind.t" all
 end
 
-let make_target ~kind (source : Source.t) =
+let make_target ~dir ~kind (source : Source.t) =
   let basename = Repr.Enum.to_string Kind.enum kind in
   let prefix, key =
     match source.checksum with
     | None -> "url", digest_of_url (snd source.url) |> Digest.to_string
     | Some (_, checksum) -> "checksum", Checksum.to_string checksum
   in
-  Path.Build.relative context.build_dir (String.concat ~sep:"-" [ prefix; key; basename ])
+  Path.Build.relative dir (String.concat ~sep:"-" [ prefix; key; basename ])
 ;;
 
 let resolve_url =
@@ -134,7 +134,7 @@ module A = Action_ext.Make (Spec)
 
 let action ~url ~checksum ~target ~kind = A.action { Spec.target; checksum; url; kind }
 
-let add_sources sources (lockdir : Dune_pkg.Lock_dir.t) =
+let add_sources ~dir sources (lockdir : Dune_pkg.Lock_dir.t) =
   let from_lockdir =
     Dune_pkg.Lock_dir.Packages.to_pkg_list lockdir.packages
     |> List.fold_left ~init:Path.Build.Map.empty ~f:(fun acc (package : Lock_dir.Pkg.t) ->
@@ -147,39 +147,22 @@ let add_sources sources (lockdir : Dune_pkg.Lock_dir.t) =
       List.fold_left sources ~init:acc ~f:(fun acc source ->
         match Source.kind source with
         | `Directory_or_archive _ -> acc
-        | `Fetch -> Path.Build.Map.set acc (make_target ~kind:Dir source) source))
+        | `Fetch -> Path.Build.Map.set acc (make_target ~dir ~kind:Dir source) source))
   in
   Path.Build.Map.superpose sources from_lockdir
 ;;
 
-let all_sources () =
-  let* init =
-    let* names = Lock_dir.tool_names () in
-    (* Fs_memo can only detect a directory appearing when its parent directory
-       already exists. Always create the tools lockdirs parent directory so we
-       can notice their creation.  *)
-    let (_ : Fpath.mkdir_p_result) =
-      Fpath.mkdir_p (Path.External.to_string (Lock_dir.tool_external_lock_dirs_root ()))
-    in
-    Memo.List.fold_left
-      (Dune_pkg.Tool_name.Set.to_list names)
-      ~init:Path.Build.Map.empty
-      ~f:(fun acc name ->
-        Fs_memo.dir_exists (External (Lock_dir.tool_external_lock_dir name))
-        >>= function
-        | false -> Memo.return acc
-        | true -> Lock_dir.of_tool name >>| add_sources acc)
-  in
+let project_sources () =
   Per_context.list ()
   >>= Memo.List.filter_map ~f:(fun ctx_name ->
     Lock_dir.lock_dir_active ctx_name
     >>= function
     | false -> Memo.return None
     | true -> Lock_dir.get ctx_name >>| Result.to_option)
-  >>| List.fold_left ~init ~f:add_sources
+  >>| List.fold_left ~init:Path.Build.Map.empty ~f:(add_sources ~dir:context.build_dir)
 ;;
 
-let gen_rules_for_source (source : Source.t) =
+let gen_rules_for_source ~dir (source : Source.t) =
   let { Source.url = loc_url, url; checksum; subpath = _ } = source in
   let loc_url = Dune_pkg.Lock_dir.loc_in_source_tree loc_url in
   (* CR-someday rgrinberg: it's possible to share the downloading step between the
@@ -190,7 +173,7 @@ let gen_rules_for_source (source : Source.t) =
     fun { Action_builder.With_targets.build; targets } ->
       Rules.Produce.rule (Rule.make ~info ~targets build)
   in
-  let make_target = make_target source in
+  let make_target ~kind = make_target ~dir ~kind source in
   let action =
     let local_dep =
       if OpamUrl.is_local url && url.backend = `rsync
@@ -229,13 +212,20 @@ let gen_rules_for_source (source : Source.t) =
   ()
 ;;
 
+let tool_sources_rules ~dir lock_dir =
+  add_sources ~dir Path.Build.Map.empty lock_dir
+  |> Path.Build.Map.values
+  |> Memo.parallel_iter ~f:(gen_rules_for_source ~dir)
+;;
+
 let gen_rules = function
   | [] ->
-    let+ sources = all_sources () in
+    let+ sources = project_sources () in
     let directory_targets = Path.Build.Map.map sources ~f:(fun _ -> Loc.none) in
     let rules =
       Rules.collect_unit (fun () ->
-        Path.Build.Map.values sources |> Memo.parallel_iter ~f:gen_rules_for_source)
+        Path.Build.Map.values sources
+        |> Memo.parallel_iter ~f:(gen_rules_for_source ~dir:context.build_dir))
     in
     Gen_rules.make rules ~directory_targets
   | _ -> Memo.return Gen_rules.no_rules
@@ -295,12 +285,12 @@ module Check_subpath = struct
   let action ~src_dir ~loc ~subpath = A.action { Spec.src_dir; loc; subpath }
 end
 
-let fetch ~target kind (source : Source.t) =
+let fetch ~dir ~target kind (source : Source.t) =
   let source_kind = Source.kind source in
   let src =
     match source_kind with
     | `Directory_or_archive p -> Path.external_ p
-    | `Fetch -> Path.build (make_target ~kind source)
+    | `Fetch -> Path.build (make_target ~dir ~kind source)
   in
   let open Action_builder.With_targets.O in
   (* [Action_builder.copy] already adds this dependency for us,

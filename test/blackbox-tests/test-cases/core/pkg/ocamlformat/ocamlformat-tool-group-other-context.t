@@ -31,9 +31,27 @@ Such a group is only usable from the context it inherits.
   +fake ocamlformat from PATH
   [1]
 
-BUG: once installed, the group is used in the default context.
+Installing the group does not change this:
 
   $ dune tools install ocamlformat > /dev/null 2>&1
+  $ dune build @_build/default/fmt 2>&1 | grep "^+[^+]"
+  +fake ocamlformat from PATH
+  [1]
+
+Nor does it make the group's ocamlformat available to other tools:
+
+  $ dune tools env | grep -c "dev-tool/ocamlformat/"
+  0
+  [1]
+
+Conversely, a group that inherits the default context is not used in the other
+one:
+
+  $ dune_cmd subst 'inherit \(context other' 'inherit (context default' dune-workspace
+  $ dune pkg lock dune.lock > /dev/null 2>&1
+  $ dune build @_build/other/fmt 2>&1 | grep "^+[^+]"
+  +fake ocamlformat from PATH
+  [1]
   $ dune build @_build/default/fmt 2>&1 | grep "^+[^+]"
   +formatted by the group
   [1]

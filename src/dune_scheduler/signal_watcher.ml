@@ -24,10 +24,20 @@ let warning =
 
 external sys_exit : int -> _ = "caml_sys_exit"
 
+let windows_pipe =
+  let mutex = Mutex.create () in
+  let pipe = lazy (Unix.pipe ~cloexec:true ()) in
+  fun () -> Mutex.protect mutex (fun () -> Lazy.force pipe)
+;;
+
+let ensure_windows_pipe () =
+  if Sys.win32 then ignore (windows_pipe () : Unix.file_descr * Unix.file_descr)
+;;
+
 let signal_waiter () =
   if Sys.win32
   then (
-    let r, w = Unix.pipe ~cloexec:true () in
+    let r, w = windows_pipe () in
     let buf = Bytes.create 1 in
     Sys.set_signal Sys.sigint (Signal_handle (fun _ -> assert (Unix.write w buf 0 1 = 1)));
     Staged.stage (fun () ->

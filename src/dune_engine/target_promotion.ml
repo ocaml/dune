@@ -44,6 +44,10 @@ end
 let save = To_delete.dump
 let files_in_source_tree_to_delete () = To_delete.get_db ()
 
+(* Every promotion keeps files open, so limit how many run at the same time to
+   stay below the limit on open files. *)
+let promotion_throttle = lazy (Fiber.Throttle.create 8)
+
 let promote_target_if_not_up_to_date
       ~src
       ~src_digest
@@ -73,7 +77,10 @@ let promote_target_if_not_up_to_date
        shared cache. However, we want the file in the source tree to be
        writable by the user, so we explicitly set the user writable bit. *)
     let chmod = Permissions.add Permissions.write in
-    let+ () = promote_source ~chmod ~delete_dst_if_it_is_a_directory:true ~src ~dst in
+    let+ () =
+      Fiber.Throttle.run (Lazy.force promotion_throttle) ~size:1 ~f:(fun () ->
+        promote_source ~chmod ~delete_dst_if_it_is_a_directory:true ~src ~dst)
+    in
     true
 ;;
 

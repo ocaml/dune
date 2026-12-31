@@ -12,6 +12,7 @@
  (deps
   ./lint-change-fragments.sh
   (source_tree added)
+  (source_tree breaking)
   (source_tree changed)
   (source_tree fixed))
  (action

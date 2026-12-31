@@ -16,5 +16,6 @@ val package_target_dir : Dune_pkg.Tool_name.t -> Package.Name.t -> Path.Build.t
     given name *)
 val package_exe_path : Dune_pkg.Tool_name.t -> Package.Name.t -> string -> Path.Build.t
 
-(** [exe_path tool] is the path to the executable for running [tool]. *)
-val exe_path : t -> Path.Build.t Memo.t
+(** [exe_path context tool] is the path to the executable for running [tool] in
+    [context]. *)
+val exe_path : Dune_engine.Context_name.t -> t -> Path.Build.t Memo.t

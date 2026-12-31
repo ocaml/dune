@@ -478,11 +478,24 @@ let find_executable groups exe =
       ]
 ;;
 
-let tool_of_executable exe =
-  let+ groups = tool_groups () in
+let find_executable_exn groups exe =
   match find_executable groups exe with
   | Some tool -> tool
   | None -> User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
+;;
+
+let tool_of_executable exe =
+  let+ groups = tool_groups () in
+  find_executable_exn groups exe
+;;
+
+let usable_tool_groups groups context =
+  List.filter groups ~f:(fun group -> Workspace.Tool_group.usable_from group context)
+;;
+
+let tool_of_dev_tool context dev_tool =
+  let+ groups = tool_groups () in
+  find_executable_exn (usable_tool_groups groups context) (Dev_tool.exe_name dev_tool)
 ;;
 
 let dev_tool_external_lock_dir dev_tool =
@@ -528,6 +541,26 @@ let dev_tools_enabled ctx =
   match Config.get Compile_time.lock_dev_tools with
   | `Enabled -> Memo.return true
   | `Disabled -> lock_dir_active ctx
+;;
+
+let usable_dev_tool context dev_tool =
+  let+ groups = tool_groups () in
+  find_executable (usable_tool_groups groups context) (Dev_tool.exe_name dev_tool)
+;;
+
+let dev_tool_is_locked context dev_tool =
+  usable_dev_tool context dev_tool
+  >>= function
+  | None -> Memo.return false
+  | Some (group, _) ->
+    let lock_dir = tool_external_lock_dir (Workspace.Tool_group.name group) in
+    Fs_memo.dir_exists (Path.Outside_build_dir.External lock_dir)
+;;
+
+let use_dev_tool context dev_tool =
+  match Config.get Compile_time.lock_dev_tools with
+  | `Enabled -> usable_dev_tool context dev_tool >>| Option.is_some
+  | `Disabled -> dev_tool_is_locked context dev_tool
 ;;
 
 let source_kind (source : Dune_pkg.Source.t) =

@@ -38,6 +38,21 @@ val find_executable
     the executable [exe]. It fails if there is none. *)
 val tool_of_executable : string -> (Workspace.Tool_group.t * Package.Name.t) Memo.t
 
+(** Same as [tool_of_executable], for the executable of a dev tool. Only
+    considers the tool groups that are usable from the given context. *)
+val tool_of_dev_tool
+  :  Context_name.t
+  -> Dune_pkg.Dev_tool.t
+  -> (Workspace.Tool_group.t * Package.Name.t) Memo.t
+
+(** Whether a tool group that is usable from the given context provides the given
+    dev tool and is locked. *)
+val dev_tool_is_locked : Context_name.t -> Dune_pkg.Dev_tool.t -> bool Memo.t
+
+(** Whether rules running the given dev tool in the given context must use the
+    one Dune locks and builds, rather than the one in PATH. *)
+val use_dev_tool : Context_name.t -> Dune_pkg.Dev_tool.t -> bool Memo.t
+
 val lock_dir_active : Context_name.t -> bool Memo.t
 
 (** [dev_tools_enabled ctx] is whether [ctx] uses dev tools: when dev tool

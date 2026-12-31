@@ -1,18 +1,20 @@
 open Import
 module Pkg_dev_tool = Dune_rules.Pkg_dev_tool
 
-let dev_tool_bin_dirs =
-  List.map Pkg_dev_tool.all ~f:(fun tool ->
-    Path.Build.relative
-      (Pkg_dev_tool.package_target_dir
-         (Pkg_dev_tool.tool_name tool)
-         (Pkg_dev_tool.package_name tool))
-      "bin"
-    |> Path.build)
-;;
-
-let add_dev_tools_to_path env =
-  List.fold_left dev_tool_bin_dirs ~init:env ~f:(fun acc dir -> Env_path.cons acc ~dir)
+(* The directories with the executables of the tool groups that are usable from
+   the default context. *)
+let tool_bin_dirs () =
+  let open Memo.O in
+  let+ groups = Dune_rules.Lock_dir.tool_groups () in
+  List.filter groups ~f:(fun group ->
+    Workspace.Tool_group.usable_from group Context_name.default)
+  |> List.concat_map ~f:(fun (group : Workspace.Tool_group.t) ->
+    let name = Workspace.Tool_group.name group in
+    List.map
+      group.tools
+      ~f:(fun (_, { Workspace.Tool_group.dependency = { name = package; _ }; _ }) ->
+        Path.Build.relative (Pkg_dev_tool.package_target_dir name package) "bin"
+        |> Path.build))
 ;;
 
 (* Ensure all fs events are flushed so that the daemon sees any lockdir change,
@@ -148,13 +150,16 @@ let exec_command =
                   'dune tools exec ocamlformat -- --help'."))
     in
     let common, config = Common.init builder in
+    let bin_dirs = ref [] in
     let dirs =
       lock_and_build
         ~common
         ~config
         builder
         (let open Memo.O in
-         let* group, _ = Dune_rules.Lock_dir.tool_of_executable exe in
+         let* group, _ = Dune_rules.Lock_dir.tool_of_executable exe
+         and* tool_bin_dirs = tool_bin_dirs () in
+         bin_dirs := tool_bin_dirs;
          let* () = Lock_dev_tool.lock_tool_group_if_stale group in
          tool_group_paths group)
     in
@@ -178,7 +183,8 @@ let exec_command =
       (Common.root common)
       (Path.to_string exe_path)
       args
-      (add_dev_tools_to_path Env.initial)
+      (List.fold_left !bin_dirs ~init:Env.initial ~f:(fun env dir ->
+         Env_path.cons env ~dir))
   in
   let info =
     let doc =
@@ -241,40 +247,20 @@ let env_command =
             ~doc:(Some "Print command for the fish shell rather than POSIX shells"))
     in
     let _common, config = Common.init builder in
-    let lock_dir_bin_dirs, tool_group_bin_dirs =
+    let lock_dir_bin_dirs, tool_bin_dirs =
       Scheduler_setup.no_build_no_rpc ~config (fun () ->
         Memo.run
-          (let open Memo.O in
-           let+ lock_dir_bin_dirs =
-             Dune_rules.Pkg_rules.bin_paths_for_packages
-               ~packages:Package.Name.Selection.All
-               Context_name.default
-           and+ workspace = Workspace.workspace () in
-           let tool_group_bin_dirs =
-             (* This environment is the default context's. *)
-             List.filter workspace.tool_groups ~f:(fun group ->
-               Workspace.Tool_group.usable_from group Context_name.default)
-             |> List.concat_map ~f:(fun group ->
-               let name = Workspace.Tool_group.name group in
-               List.map
-                 group.tools
-                 ~f:
-                   (fun
-                     (_, { Workspace.Tool_group.dependency = { name = package; _ }; _ })
-                   ->
-                   Path.build
-                     (Path.Build.relative
-                        (Pkg_dev_tool.package_target_dir name package)
-                        "bin")))
-           in
-           lock_dir_bin_dirs, tool_group_bin_dirs))
+          (Memo.both
+             (Dune_rules.Pkg_rules.bin_paths_for_packages
+                ~packages:Package.Name.Selection.All
+                Context_name.default)
+             (tool_bin_dirs ())))
     in
-    let dev_tool_bin_dirs = tool_group_bin_dirs @ dev_tool_bin_dirs in
     if fish
     then (
       let space_separated_paths =
         String.concat_map
-          (dev_tool_bin_dirs @ lock_dir_bin_dirs)
+          (tool_bin_dirs @ lock_dir_bin_dirs)
           ~sep:" "
           ~f:Path.to_string_maybe_quoted
       in
@@ -283,7 +269,7 @@ let env_command =
       let initial_path = Env.get Env.initial Env_path.var in
       let new_path =
         List.fold_left
-          (List.rev lock_dir_bin_dirs @ dev_tool_bin_dirs)
+          (List.rev lock_dir_bin_dirs @ tool_bin_dirs)
           ~init:initial_path
           ~f:(fun acc bin_dir -> Some (Bin.cons_path bin_dir ~_PATH:acc))
       in

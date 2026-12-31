@@ -72,7 +72,7 @@ val resolve_installed_file
   -> file:Path.Local.t
   -> Path.t Action_builder.t
 
-val dev_tool_env : Dune_pkg.Dev_tool.t -> Env.t Memo.t
+val dev_tool_env : Context_name.t -> Dune_pkg.Dev_tool.t -> Env.t Memo.t
 val all_filtered_depexts : Context_name.t -> string list Memo.t
 
 val setup_pkg_install_alias

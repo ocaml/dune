@@ -59,7 +59,7 @@ check_dir() {
 
 if [[ $# -eq 0 ]]; then
   cd "$(dirname "$0")"
-  set -- added changed fixed
+  set -- added breaking changed fixed
 fi
 
 for dir in "$@"; do

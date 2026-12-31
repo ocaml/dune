@@ -4,7 +4,9 @@ Document every notable user-visible change with a changelog fragment. Do not
 edit `CHANGES.md` directly. Add the fragment under the appropriate directory:
 
 - `added/` for a new user-visible feature or behavior
-- `changed/` for a change to existing user-visible behavior
+- `breaking/` for a change that can break existing projects, even without a new
+  `(lang dune ...)` version
+- `changed/` for any other change to existing user-visible behavior
 - `fixed/` for a bug fix that restores the expected behavior
 - `unreleased/` only in special cases; normally use one of the other categories
 

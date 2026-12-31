@@ -13,4 +13,5 @@ is fine, but you then need to update the list of such exceptions below.
   $ grep '(lang dune' ../*.rst | grep -v "$DUNE_LANG" | grep -v -F '{{latest}}'
   ../hacking.rst:``(lang dune 2.7)`` in their ``dune`` project file to use it.
   ../melange.rst:  (lang dune 3.24)
+  ../sites.rst:   ``(lang dune 3.26)``, this was also the case for ``dune-site``.
   ../tests.rst:   (lang dune 2.7)

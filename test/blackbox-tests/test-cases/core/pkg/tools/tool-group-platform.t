@@ -15,7 +15,7 @@ A tool that is not needed on the current platform is not built.
   >  (url "file://$(pwd)/mock-opam-repository"))
   > (tool_group
   >  (name tools)
-  >  (tools foo (bar (= :os not-this-os)))
+  >  (tools (foo (executables foo)) (bar (= :os not-this-os)))
   >  (lock_dir (repositories mock)))
   > EOF
 

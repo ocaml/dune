@@ -103,6 +103,7 @@ printf '%s' "$warning_prefix" >> "$output"
 generate_version_header
 
 # Extract the information from the changes/**/*.md files
+append_files_in_dir_if_not_empty "Breaking changes" "breaking"
 append_files_in_dir_if_not_empty "Fixed" "fixed"
 append_files_in_dir_if_not_empty "Added" "added"
 append_files_in_dir_if_not_empty "Changed" "changed"

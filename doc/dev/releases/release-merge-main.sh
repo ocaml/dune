@@ -72,7 +72,7 @@ cd "${ROOT_DIR}"
 
 changelog="CHANGES.md"
 # The directories holding the change fragments consumed by build_changelog.sh
-fragment_dirs=(doc/changes/added doc/changes/changed doc/changes/fixed)
+fragment_dirs=(doc/changes/{added,breaking,changed,fixed})
 
 git fetch --tags "${DUNE_REMOTE}" main
 main="${DUNE_REMOTE}/main"

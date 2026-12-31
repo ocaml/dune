@@ -171,9 +171,9 @@ module Context = struct
     | Invalid_argument _ -> false
   ;;
 
-  let is_opam_available_in_env t ~solver_env opam =
+  let is_opam_available_in_env t ~solver_env (opam : OpamFile.OPAM.t) =
     let package = OpamFile.OPAM.package opam in
-    OpamFile.OPAM.available opam
+    opam.available
     |> OpamFilter.partial_eval
          (Solver_env.Variables.to_env (Solver_env.variables solver_env)
           |> Solver_stats.Updater.wrap_env t.stats_updater
@@ -756,12 +756,10 @@ module Solver = struct
                    |> xform
                    |> list_deps ~importance ~rank ~platform
                  in
-                 (OpamFile.OPAM.depends opam
-                  |> make_deps Context.filter_deps Ensure ensure)
-                 @ (OpamFile.OPAM.conflicts opam
-                    |> make_deps Context.filter_formula Prevent prevent))
+                 (opam.depends |> make_deps Context.filter_deps Ensure ensure)
+                 @ (opam.conflicts |> make_deps Context.filter_formula Prevent prevent))
             in
-            let conflict_class = OpamFile.OPAM.conflict_class opam in
+            let conflict_class = opam.conflict_class in
             Some (RealImpl { pkg; avoid; requires; conflict_class }))
     ;;
 
@@ -2161,7 +2159,7 @@ let package_kind =
 ;;
 
 let resolve_url (file_url : OpamFile.URL.t) =
-  let url = OpamFile.URL.url file_url in
+  let url = file_url.url in
   let+ url : OpamUrl.t =
     match url.backend with
     | `git ->
@@ -2186,7 +2184,7 @@ let resolve_url (file_url : OpamFile.URL.t) =
       { url with hash = Some resolved_hash }
     | _ -> Fiber.return url
   in
-  OpamFile.URL.with_url url file_url
+  { file_url with url }
 ;;
 
 let resolve_opam_packages opam_packages_to_lock candidates_cache =
@@ -2202,11 +2200,11 @@ let resolve_opam_packages opam_packages_to_lock candidates_cache =
     let+ resolved_package =
       let opam_file = Resolved_package.opam_file resolved_package in
       let+ opam_file =
-        match OpamFile.OPAM.url opam_file with
+        match opam_file.url with
         | None -> Fiber.return opam_file
         | Some url ->
           let+ url = resolve_url url in
-          OpamFile.OPAM.with_url url opam_file
+          { opam_file with url = Some url }
       in
       Resolved_package.with_opam_file opam_file resolved_package
     in
@@ -2279,8 +2277,8 @@ let solve_lock_dir
                     opam_file.version
                     ~default:Context.local_package_default_version
                 in
-                let depends = OpamFile.OPAM.depends opam_file in
-                let conflicts = OpamFile.OPAM.conflicts opam_file in
+                let depends = opam_file.depends in
+                let conflicts = opam_file.conflicts in
                 { Context.opam_file
                 ; version
                 ; depends

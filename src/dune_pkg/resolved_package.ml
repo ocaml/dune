@@ -189,11 +189,11 @@ let feed_opam_file h (opam : OpamFile.OPAM.t) =
       M.option h ~f:filter arg_flt);
     M.option h ~f:filter flt
   in
-  let file_url h u =
-    url h (OpamFile.URL.url u);
-    M.list h ~f:url (OpamFile.URL.mirrors u);
-    M.list h ~f:hash (OpamFile.URL.checksum u);
-    M.option h (OpamFile.URL.subpath u) ~f:M.string
+  let file_url h (u : OpamFile.URL.t) =
+    url h u.url;
+    M.list h ~f:url u.mirrors;
+    M.list h ~f:hash u.checksum;
+    M.option h u.subpath ~f:M.string
   in
   M.string h opam.opam_version;
   M.option h opam.name ~f:(fun h n -> M.string h (Package_name.to_string n));

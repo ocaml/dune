@@ -8,9 +8,9 @@ let check_opam_file name contents =
   let printed = OpamPrinter.opamfile ast in
   ignore (Parser.parse ~filename printed);
   let opam = Parser.parse_opam_file ~contents ~filename in
-  assert (List.is_empty (OpamFile.OPAM.format_errors opam));
+  assert (List.is_empty opam.format_errors);
   let opam2 = Parser.parse_opam_file ~contents:printed ~filename in
-  assert (List.is_empty (OpamFile.OPAM.format_errors opam2));
+  assert (List.is_empty opam2.format_errors);
   opam
 ;;
 
@@ -74,16 +74,16 @@ url {
   in
   Printf.printf
     "standard: synopsis=%S deps=%s avail=%s url=%s checksums=%d\n"
-    (Option.value (OpamFile.OPAM.synopsis opam) ~default:"")
+    (Option.value opam.synopsis ~default:"")
     (OpamFormula.string_of_formula
        (fun (n, _) -> Dune_lang.Package_name.to_string n)
-       (OpamFile.OPAM.depends opam))
-    (OpamFilter.to_string (OpamFile.OPAM.available opam))
-    (OpamFile.OPAM.url opam
-     |> Option.map ~f:(fun u -> OpamUrl.to_string (OpamFile.URL.url u))
+       opam.depends)
+    (OpamFilter.to_string opam.available)
+    (opam.url
+     |> Option.map ~f:(fun (u : OpamFile.URL.t) -> OpamUrl.to_string u.url)
      |> Option.value ~default:"")
-    (OpamFile.OPAM.url opam
-     |> Option.map ~f:(fun u -> List.length (OpamFile.URL.checksum u))
+    (opam.url
+     |> Option.map ~f:(fun (u : OpamFile.URL.t) -> List.length u.checksum)
      |> Option.value ~default:0);
   (* 2. Multiple extra-source sections (sorted), patches, substs, depexts v2, setenv/build-env,
         pin-depends, extra-files, flags + flags in tags, features, messages, libraries/syntax *)
@@ -155,12 +155,12 @@ extra-source "a.tar.gz" {
   Printf.printf
     "kitchen-sink: pkg=%s flags=%d extra_sources=%s depexts=%d env=%d\n"
     (OpamPackage.to_string (OpamFile.OPAM.package opam))
-    (List.length (OpamFile.OPAM.flags opam))
-    (OpamFile.OPAM.extra_sources opam
+    (List.length opam.flags)
+    (opam.extra_sources
      |> List.map ~f:(fun (p, _) -> Path.Local.to_string p)
      |> String.concat ~sep:",")
-    (List.length (OpamFile.OPAM.depexts opam))
-    (List.length (OpamFile.OPAM.env opam));
+    (List.length opam.depexts)
+    (List.length opam.env);
   (* 3. Escapes, CRLF line endings, defined pfxop, x-subpath/x-locked *)
   let opam =
     check_opam_file
@@ -174,11 +174,11 @@ extra-source "a.tar.gz" {
   in
   Printf.printf
     "escapes: synopsis=%S subpath=%s avail=%s\n"
-    (Option.value (OpamFile.OPAM.synopsis opam) ~default:"")
-    (OpamFile.OPAM.url opam
-     |> Option.bind ~f:OpamFile.URL.subpath
+    (Option.value opam.synopsis ~default:"")
+    (opam.url
+     |> Option.bind ~f:(fun (u : OpamFile.URL.t) -> u.subpath)
      |> Option.value ~default:"")
-    (OpamFilter.to_string (OpamFile.OPAM.available opam));
+    (OpamFilter.to_string opam.available);
   [%expect
     {|
     standard: synopsis="Fast, portable, and opinionated build system" deps=ocaml & dune & alcotest & odoc & (foo | bar) avail=arch != "arm32" & (os = "linux" | os = "macos") url=https://github.com/ocaml/dune/releases/download/3.16.0/dune-3.16.0.tbz checksums=2
@@ -251,8 +251,8 @@ url {
    | opam ->
      Printf.printf
        "url.subpath 2.0: OK subpath=%s\n"
-       (OpamFile.OPAM.url opam
-        |> Option.bind ~f:OpamFile.URL.subpath
+       (opam.url
+        |> Option.bind ~f:(fun (u : OpamFile.URL.t) -> u.subpath)
         |> Option.value ~default:"None")
    | exception OpamFile.Bad_format (_, msg) -> Printf.printf "url.subpath 2.0: %s\n" msg);
   [%expect
@@ -302,16 +302,11 @@ let%expect_test "Path.Local rejects absolute, root, and backslash paths in opam 
   let test label contents =
     match Parser.parse_opam_file ~contents ~filename:"/paths.opam" with
     | opam ->
-      let errs =
-        OpamFile.OPAM.format_errors opam |> List.map ~f:(fun (k, (_, m)) -> k ^ ": " ^ m)
-      in
-      let substs = OpamFile.OPAM.substs opam |> List.map ~f:Path.Local.to_string in
-      let patches =
-        OpamFile.OPAM.patches opam |> List.map ~f:(fun (p, _) -> Path.Local.to_string p)
-      in
+      let errs = List.map opam.format_errors ~f:(fun (k, (_, m)) -> k ^ ": " ^ m) in
+      let substs = List.map opam.substs ~f:Path.Local.to_string in
+      let patches = List.map opam.patches ~f:(fun (p, _) -> Path.Local.to_string p) in
       let extra_sources =
-        OpamFile.OPAM.extra_sources opam
-        |> List.map ~f:(fun (p, _) -> Path.Local.to_string p)
+        List.map opam.extra_sources ~f:(fun (p, _) -> Path.Local.to_string p)
       in
       Printf.printf
         "%s: OK substs=[%s] patches=[%s] extra=[%s] errs=[%s]\n"
@@ -493,8 +488,8 @@ let%expect_test "Dune_lang.Url.split_url and bug: Source.kind relative file://" 
   in
   Printf.printf
     "parse_opam_file wayback: OK %s\n"
-    (OpamFile.OPAM.url opam
-     |> Option.map ~f:(fun u -> OpamUrl.to_string (OpamFile.URL.url u))
+    (opam.url
+     |> Option.map ~f:(fun (u : OpamFile.URL.t) -> OpamUrl.to_string u.url)
      |> Option.value ~default:"NONE");
   List.iter
     [ "git nested", "git://host/prefix/https://other"
@@ -584,10 +579,15 @@ let%expect_test
     | opam -> Ok opam
     | exception OpamFile.Bad_format (_, msg) -> Error ("Bad_format: " ^ msg)
   in
-  let show_errs opam =
-    OpamFile.OPAM.format_errors opam
+  let show_errs (opam : OpamFile.OPAM.t) =
+    opam.format_errors
     |> List.map ~f:(fun (k, (_, m)) -> k ^ ": " ^ m)
     |> String.concat ~sep:"; "
+  in
+  let url_subpath (opam : OpamFile.OPAM.t) =
+    opam.url
+    |> Option.bind ~f:(fun (u : OpamFile.URL.t) -> u.subpath)
+    |> Option.value ~default:"None"
   in
   (* 1. ast_unwrap_list_depth on empty [] *)
   (match
@@ -601,12 +601,12 @@ pin-depends: []|}
    | Ok opam ->
      Printf.printf
        "empty-lists: depexts=%d errs=[%s]\n"
-       (List.length (OpamFile.OPAM.depexts opam))
+       (List.length opam.depexts)
        (show_errs opam)
    | Error e -> Printf.printf "empty-lists: %s\n" e);
   (* 2. ast_depexts bracketing forms *)
-  let show_depexts opam =
-    OpamFile.OPAM.depexts opam
+  let show_depexts (opam : OpamFile.OPAM.t) =
+    opam.depexts
     |> List.map ~f:(fun (pkgs, filter) ->
       let pkgs =
         OpamFile.Sys_pkg.Set.to_list pkgs
@@ -645,8 +645,8 @@ install: []|}
    | Ok opam ->
      Printf.printf
        "empty-commands: build=%d install=%d\n"
-       (List.length (OpamFile.OPAM.build opam))
-       (List.length (OpamFile.OPAM.install opam))
+       (List.length opam.build)
+       (List.length opam.install)
    | Error e -> Printf.printf "empty-commands: %s\n" e);
   (match
      parse
@@ -656,7 +656,7 @@ build: [] { dev }|}
    | Ok opam ->
      Printf.printf
        "filtered-empty-command: build=%d errs=[%s]\n"
-       (List.length (OpamFile.OPAM.build opam))
+       (List.length opam.build)
        (show_errs opam)
    | Error e -> Printf.printf "filtered-empty-command: %s\n" e);
   (* 4. opam-version 2.0.1 vs url.subpath and x-subpath *)
@@ -669,10 +669,8 @@ url { src: "https://example.com/a.tar.gz" }|}
    | Ok opam ->
      Printf.printf
        "v2.0.1-x-subpath: subpath=%s avail=%s\n"
-       (OpamFile.OPAM.url opam
-        |> Option.bind ~f:OpamFile.URL.subpath
-        |> Option.value ~default:"None")
-       (OpamFilter.to_string (OpamFile.OPAM.available opam))
+       (url_subpath opam)
+       (OpamFilter.to_string opam.available)
    | Error e -> Printf.printf "v2.0.1-x-subpath: %s\n" e);
   (match
      parse
@@ -682,12 +680,7 @@ url {
   subpath: "pkg"
 }|}
    with
-   | Ok opam ->
-     Printf.printf
-       "v2.0.1-url-subpath: OK subpath=%s\n"
-       (OpamFile.OPAM.url opam
-        |> Option.bind ~f:OpamFile.URL.subpath
-        |> Option.value ~default:"None")
+   | Ok opam -> Printf.printf "v2.0.1-url-subpath: OK subpath=%s\n" (url_subpath opam)
    | Error e -> Printf.printf "v2.0.1-url-subpath: %s\n" e);
   (* 5. duplicate x-subpath and x-locked error message *)
   (match
@@ -700,9 +693,7 @@ url { src: "https://example.com/a.tar.gz" }|}
    | Ok opam ->
      Printf.printf
        "dup-x-subpath: OK subpath=%s errs=[%s]\n"
-       (OpamFile.OPAM.url opam
-        |> Option.bind ~f:OpamFile.URL.subpath
-        |> Option.value ~default:"None")
+       (url_subpath opam)
        (show_errs opam)
    | Error e -> Printf.printf "dup-x-subpath: %s\n" e);
   (match
@@ -715,9 +706,7 @@ url { src: "https://example.com/a.tar.gz" }|}
    | Ok opam ->
      Printf.printf
        "dup-x-subpath-valid: subpath=%s errs=[%s]\n"
-       (OpamFile.OPAM.url opam
-        |> Option.bind ~f:OpamFile.URL.subpath
-        |> Option.value ~default:"None")
+       (url_subpath opam)
        (show_errs opam)
    | Error e -> Printf.printf "dup-x-subpath-valid: %s\n" e);
   (match
@@ -729,7 +718,7 @@ x-locked: "second"|}
    | Ok opam ->
      Printf.printf
        "dup-x-locked-valid: avail=%s errs=[%s]\n"
-       (OpamFilter.to_string (OpamFile.OPAM.available opam))
+       (OpamFilter.to_string opam.available)
        (show_errs opam)
    | Error e -> Printf.printf "dup-x-locked-valid: %s\n" e);
   (match
@@ -848,7 +837,7 @@ name: 123
 synopsis: "bar"|}
       ~filename:"/span.opam"
   in
-  List.iter (OpamFile.OPAM.format_errors opam_bad_name) ~f:(fun (k, (loc, m)) ->
+  List.iter opam_bad_name.format_errors ~f:(fun (k, (loc, m)) ->
     Printf.printf "bad-name-span: %s @ %s (%s)\n" k (show_loc loc) m);
   let opam_bad_field =
     Parser.parse_opam_file
@@ -858,7 +847,7 @@ unknown-foo: 123
 synopsis: "bar"|}
       ~filename:"/span3.opam"
   in
-  List.iter (OpamFile.OPAM.format_errors opam_bad_field) ~f:(fun (k, (loc, m)) ->
+  List.iter opam_bad_field.format_errors ~f:(fun (k, (loc, m)) ->
     Printf.printf "skip-bad-field-span: %s @ %s (%s)\n" k (show_loc loc) m);
   [%expect
     {|
@@ -882,7 +871,7 @@ depends: [ ("local_a" | "local_b") "ext" ]|}
   in
   let removed =
     Dependency_formula.remove_packages
-      (Dependency_formula.of_filtered_formula (OpamFile.OPAM.depends opam))
+      (Dependency_formula.of_filtered_formula opam.depends)
       (Dune_lang.Package_name.Set.of_list
          [ Dune_lang.Package_name.of_string "local_a"
          ; Dune_lang.Package_name.of_string "local_b"
@@ -908,18 +897,17 @@ depends: [ ("local_a" | "local_b") "ext" ]|}
 
 let show_sources contents =
   let opam = Parser.parse_opam_file ~filename:"/sources.opam" ~contents in
-  let show_url name url =
-    Printf.printf "%s: %s\n" name (OpamUrl.to_string (OpamFile.URL.url url));
-    List.iter (OpamFile.URL.checksum url) ~f:(fun hash ->
-      Printf.printf "  %s\n" (Checksum.to_string hash));
-    List.iter (OpamFile.URL.mirrors url) ~f:(fun mirror ->
+  let show_url name ({ url; checksum; mirrors; subpath = _ } : OpamFile.URL.t) =
+    Printf.printf "%s: %s\n" name (OpamUrl.to_string url);
+    List.iter checksum ~f:(fun hash -> Printf.printf "  %s\n" (Checksum.to_string hash));
+    List.iter mirrors ~f:(fun mirror ->
       Printf.printf "  mirror: %s\n" (OpamUrl.to_string mirror))
   in
-  Option.iter (OpamFile.OPAM.url opam) ~f:(show_url "url");
-  List.iter (OpamFile.OPAM.extra_sources opam) ~f:(fun (path, url) ->
+  Option.iter opam.url ~f:(show_url "url");
+  List.iter opam.extra_sources ~f:(fun (path, url) ->
     show_url (Path.Local.to_string path) url);
-  Option.iter (OpamFile.OPAM.synopsis opam) ~f:(Printf.printf "synopsis: %s\n");
-  List.iter (OpamFile.OPAM.format_errors opam) ~f:(fun (field, (_, msg)) ->
+  Option.iter opam.synopsis ~f:(Printf.printf "synopsis: %s\n");
+  List.iter opam.format_errors ~f:(fun (field, (_, msg)) ->
     Printf.printf "%s: %s\n" field msg)
 ;;
 

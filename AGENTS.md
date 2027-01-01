@@ -169,9 +169,8 @@ Refer to `doc/hacking.rst` for detailed style and design conventions, and to
 - Avoid qualifying record fields on access (`record.Module.field`): prefer
   unqualified destructuring or projection with a type annotation, and avoid
   wildcard `; _` where exhaustive matching is desired.
-- Do not write `to_dyn` functions by hand (this supersedes the older `to_dyn`
-  example in `doc/hacking.rst`). Write `Repr.t` values and derive `to_dyn` with
-  `Repr.to_dyn`.
+- Do not write `to_dyn` functions by hand. Write `Repr.t` values and derive
+  `to_dyn` with `Repr.to_dyn`.
 
 ## Hard Constraints
 

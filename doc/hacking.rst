@@ -872,22 +872,24 @@ in particular with the team.
   * Whenever a function is changed to return an error via its return value, we
     want the compiler to notify all the callers that need to be updated.
 
-- To write a ``to_dyn`` function on a record type, use the following pattern. It
-  ensures that the pattern matching will break when a field is added. To ignore
-  a field, add ``; d = _``, not ``; _``.
+- Do not write ``to_dyn`` functions by hand. Instead, define a ``Repr.t`` value
+  and derive ``to_dyn`` with ``Repr.to_dyn``:
 
   .. code:: ocaml
 
-     let to_dyn {a; b; c} =
-       Dyn.record
-         [ ("a", A.to_dyn a)
-         ; ("b", B.to_dyn b)
-         ; ("c", C.to_dyn c)
+     let repr =
+       Repr.record
+         "foo"
+         [ Repr.field "a" A.repr ~get:(fun t -> t.a)
+         ; Repr.field "b" B.repr ~get:(fun t -> t.b)
+         ; Repr.field "c" C.repr ~get:(fun t -> t.c)
          ]
 
+     let to_dyn = Repr.to_dyn repr
+
 - To write an equality function, use the following pattern (this applies to
-  other kinds of binary functions). The same remarks about about pattern
-  matching and ignoring fields apply.
+  other kinds of binary functions). It ensures that the pattern matching will
+  break when a field is added. To ignore a field, add ``; d = _``, not ``; _``.
 
   .. code:: ocaml
 

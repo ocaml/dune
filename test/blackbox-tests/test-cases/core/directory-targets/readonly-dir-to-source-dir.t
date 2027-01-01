@@ -1,6 +1,6 @@
 Replacing a directory target containing a read-only (0555) subdirectory with a
-source directory leaves `_build/default/sub/ro` read-only and breaks subsequent
-incremental builds with `EACCES`.
+source directory restores write permissions on `_build/default/sub/ro` so stale
+artifacts are cleaned and incremental builds succeed.
 
   $ make_dune_project 3.24
 
@@ -23,9 +23,34 @@ Remove the directory target rule and create a source directory `sub/ro/`:
   $ mkdir -p sub/ro
   $ echo new > sub/ro/new.txt
 
-CR: Cleaning `sub/ro/old.txt` fails with `Permission denied` because
-`_build/default/sub/ro` still has mode 0555:
+Cleaning `sub/ro/old.txt` restores write permissions and copies `sub/ro/new.txt`:
 
   $ dune build sub/ro/new.txt
-  Error: unlink(_build/default/sub/ro/old.txt): Permission denied
-  [1]
+  $ cat _build/default/sub/ro/new.txt
+  new
+  $ test ! -e _build/default/sub/ro/old.txt && echo cleaned
+  cleaned
+
+Replacing a nested subdirectory inside a read-only (0555) directory with a
+source file also restores write permissions and removes the stale directory:
+
+  $ rm -rf sub
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (target (dir sub))
+  >  (action
+  >   (bash
+  >    "\| mkdir -p sub/ro/nested
+  >    "\| echo inner > sub/ro/nested/file.txt
+  >    "\| chmod 0555 sub/ro
+  >   )))
+  > EOF
+
+  $ dune build sub
+  $ rm dune
+  $ mkdir -p sub/ro
+  $ echo replacement > sub/ro/nested
+
+  $ dune build sub/ro/nested
+  $ cat _build/default/sub/ro/nested
+  replacement

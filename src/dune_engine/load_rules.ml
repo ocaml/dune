@@ -213,7 +213,7 @@ let remove_old_artifacts
       | _ ->
         let path = Path.Build.relative_fname dir fn in
         let () = Rule_cache.remove_target path in
-        Fpath.unlink_exn (Path.Build.to_string path)))
+        Fpath.unlink_exn ~chmod:true (Path.Build.to_string path)))
 ;;
 
 (* We don't remove files in there as we don't know upfront if they are stale or

@@ -20,9 +20,10 @@ is defined with:
 
    (plugin
     (name <name>)
-    (executable <relative-path>))
+    (executable <relative-path>)
+    (expand_if <blang>))
 
-Both fields are required:
+``name`` and ``executable`` are required; ``expand_if`` is optional:
 
 .. describe:: (name <name>)
 
@@ -33,6 +34,13 @@ Both fields are required:
 
    Specifies the executable relative to the directory containing the plugin
    definition. Dune uses that directory as the process's working directory.
+
+.. describe:: (expand_if <blang>)
+
+   Optional boolean condition controlling whether invocations of this plugin are
+   expanded. When ``<blang>`` evaluates to ``false``, invocations of
+   ``(plugin.<name> ...)`` expand to no stanzas without building or running the
+   executable.
 
 Invoke the plugin with a top-level form in a ``dune`` file:
 

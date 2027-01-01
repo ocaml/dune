@@ -36,6 +36,7 @@ module Definition = struct
     { loc : Loc.t
     ; name : Name.t
     ; executable : string
+    ; expand_if : Blang.t
     }
 
   let decode =
@@ -44,8 +45,9 @@ module Definition = struct
     fields
       (let+ loc = loc
        and+ name = field "name" Name.decode
-       and+ executable = field "executable" relative_file in
-       { loc; name; executable })
+       and+ executable = field "executable" relative_file
+       and+ expand_if = field "expand_if" Blang.decode ~default:Blang.true_ in
+       { loc; name; executable; expand_if })
   ;;
 
   include Stanza.Make (struct

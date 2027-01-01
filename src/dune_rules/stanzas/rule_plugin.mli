@@ -20,6 +20,7 @@ module Definition : sig
     { loc : Loc.t
     ; name : Name.t
     ; executable : string
+    ; expand_if : Blang.t
     }
 
   include Stanza.S with type t := t

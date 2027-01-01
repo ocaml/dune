@@ -566,8 +566,14 @@ module Solver = struct
 
       let hash = function
         | Real (name, platform) ->
-          Package_name.hash name * 65599 lxor Solver_env.Variables.hash platform
-        | Virtual (id, _) -> Virtual_id.hash id lxor 0x55555555
+          let hash = Hash.create () in
+          let hash = Hash.feed hash 0 in
+          let hash = Hash.feed hash (Package_name.hash name) in
+          Hash.feed hash (Solver_env.Variables.hash platform) |> Hash.hash
+        | Virtual (id, _) ->
+          let hash = Hash.create () in
+          let hash = Hash.feed hash 1 in
+          Hash.feed hash (Virtual_id.hash id) |> Hash.hash
       ;;
 
       let platform = function

@@ -90,8 +90,16 @@ module Variables = struct
     type t = Variable_value.t Package_variable_name.Map.t
 
     let to_dyn = Package_variable_name.Map.to_dyn Variable_value.to_dyn
-    let equal = Package_variable_name.Map.equal ~equal:Variable_value.equal
-    let compare = Package_variable_name.Map.compare ~compare:Variable_value.compare
+
+    let equal a b =
+      phys_equal a b || Package_variable_name.Map.equal ~equal:Variable_value.equal a b
+    ;;
+
+    let compare a b =
+      if phys_equal a b
+      then Eq
+      else Package_variable_name.Map.compare ~compare:Variable_value.compare a b
+    ;;
   end
 
   include T

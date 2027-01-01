@@ -362,7 +362,7 @@ let lock workspace ~version_preference ~lock_dirs_arg ~print_perf_stats ~portabl
   in
   let lock_dirs =
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
-    |> List.map ~f:(fun path -> Workspace.lock_dir workspace (Path.source path))
+    |> List.map ~f:(fun path -> Workspace.lock_dir workspace path)
   in
   let+ summary_messages =
     solve

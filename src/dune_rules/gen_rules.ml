@@ -714,7 +714,8 @@ let raise_on_lock_dir_out_of_sync =
     let* lock_dir_available = Lock_dir.lock_dir_active ctx in
     if lock_dir_available
     then
-      let* path, lock_dir = Lock_dir.get_with_path ctx >>| User_error.ok_exn in
+      let* path = Lock_dir.get_path ctx
+      and* lock_dir = Lock_dir.get_exn ctx in
       let+ local_packages =
         Dune_load.packages ()
         >>| Dune_lang.Package.Name.Map.map ~f:Dune_pkg.Local_package.of_package
@@ -726,12 +727,13 @@ let raise_on_lock_dir_out_of_sync =
       with
       | `Valid -> ()
       | `Invalid ->
-        let source_path = Dune_pkg.Lock_dir.in_source_tree path in
-        let loc_path = Path.source source_path in
-        let loc = Loc.in_file (Path.relative loc_path "lock.dune") in
+        let loc =
+          Option.map path ~f:(fun path ->
+            Loc.in_file (Path.source (Path.Source.relative path "lock.dune")))
+        in
         let hints = Pp.[ text "run dune pkg lock" ] in
         User_error.raise
-          ~loc
+          ?loc
           ~hints
           [ Pp.text "The lock dir is not in sync with your dune-project" ]
     else Memo.return ())

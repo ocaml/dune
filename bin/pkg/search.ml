@@ -2,8 +2,6 @@ open Import
 module OpamFile = Dune_pkg.OpamFile
 module OpamPackage = Dune_pkg.OpamPackage
 
-let get_default_lock_dir_path () = Dune_rules.Lock_dir.default_source_path |> Path.source
-
 let packages_in_repo ~query repo =
   let package_names = Opam_repo.packages_in_repo repo in
   let filtered_packages =
@@ -41,9 +39,7 @@ let search_packages ~query () =
   Pkg_common.error_if_pkg_management_disabled workspace;
   let* lock_dir_path = Dune_rules.Lock_dir.get_path Context_name.default |> Memo.run in
   let lock_dir_path =
-    match lock_dir_path with
-    | Some p -> p
-    | None -> get_default_lock_dir_path ()
+    Option.value lock_dir_path ~default:Dune_rules.Lock_dir.default_source_path
   in
   let* repos =
     Dune_pkg.Opam_repo.resolve_repositories

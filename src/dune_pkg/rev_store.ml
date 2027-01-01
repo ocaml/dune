@@ -577,35 +577,30 @@ let add_object_ref { dir; _ } ~negotiation_ref_prefix obj =
       [ "object", Dyn.string hex; "exit_code", Dyn.int exit_code ]
 ;;
 
-let object_exists_no_lock { dir; _ } obj =
-  let git = git () in
-  let+ (), code =
-    Process.run
-      ~dir
-      ~display:Quiet
-      ~env
-      Return
-      git
-      [ "cat-file"; "-e"; Object.to_hex obj ]
-  in
-  code = 0
-;;
-
-let object_exists ({ present_objects; _ } as t) obj =
+let is_complete ({ present_objects; _ } as t) obj =
   let* () = Fiber.return () in
   match Table.find present_objects obj with
   | Some () -> Fiber.return true
   | None ->
-    let+ res = object_exists_no_lock t obj in
+    (* An interrupted [git fetch] can leave a commit without its tree or files.
+       Skip what is reachable from the refs of [add_object_ref], as those are
+       only created by finished fetches. *)
+    let+ res =
+      run
+        t
+        ~display:Quiet
+        [ "rev-list"
+        ; "--objects"
+        ; "--quiet"
+        ; "--max-count=1"
+        ; Object.to_hex obj
+        ; "--not"
+        ; "--glob=refs/dune-pkg/*"
+        ]
+      >>| Result.is_ok
+    in
     if res then Table.set present_objects obj ();
     res
-;;
-
-let resolve_object t hash =
-  with_mutex t hash ~f:(fun () -> object_exists t hash)
-  >>| function
-  | false -> None
-  | true -> Some hash
 ;;
 
 let mem_path repo obj path =
@@ -747,7 +742,8 @@ module Entry = struct
       let type_ = Re.(rep1 alpha) in
       let size = Re.(alt [ rep1 digit; str "-" ]) in
       let path = Re.(rep1 any) in
-      [ perm
+      [ Re.bos
+      ; perm
       ; space
       ; Re.group type_
       ; space
@@ -784,7 +780,7 @@ end
 
 let fetch_allow_failure ~env repo ~url obj =
   with_mutex repo obj ~f:(fun () ->
-    object_exists repo obj
+    is_complete repo obj
     >>= function
     | true -> Fiber.return `Fetched
     | false ->
@@ -952,23 +948,29 @@ module At_rev = struct
     ;;
   end
 
+  (* [None] if an entry is invalid. [git ls-tree --long] gives [BAD] as the size
+     of a missing file, which older versions of Dune could cache. *)
   let parse_ls_tree_lines lines =
     List.fold_left
       lines
-      ~init:(File.Set.empty, Commit.Set.empty)
-      ~f:(fun (files, commits) line ->
-        match Entry.parse line with
-        | None -> files, commits
-        | Some (File file) -> File.Set.add files file, commits
-        | Some (Commit commit) -> files, Commit.Set.add commits commit)
+      ~init:(Some (File.Set.empty, Commit.Set.empty))
+      ~f:(fun acc line ->
+        match acc, Entry.parse line with
+        | None, _ | _, None -> None
+        | Some (files, commits), Some (File file) ->
+          Some (File.Set.add files file, commits)
+        | Some (files, commits), Some (Commit commit) ->
+          Some (files, Commit.Set.add commits commit))
   ;;
 
   let files_and_submodules repo key =
-    let cached = Cache.Files_and_submodules.get key in
+    let cached =
+      Cache.Files_and_submodules.get key |> Option.bind ~f:parse_ls_tree_lines
+    in
     if !Debug.files_and_submodules_cache
     then Debug.print "files_and_submodules" [ "cached", Dyn.option Dyn.opaque cached ];
     match cached with
-    | Some lines -> Fiber.return (parse_ls_tree_lines lines)
+    | Some entries -> Fiber.return entries
     | None ->
       let+ lines =
         run_capture_zero_separated_lines
@@ -976,8 +978,14 @@ module At_rev = struct
           [ "ls-tree"; "-z"; "--long"; "-r"; Object.to_hex key ]
         >>| Git_error.result_get_or_code_error
       in
-      Cache.Files_and_submodules.set key lines;
-      parse_ls_tree_lines lines
+      (match parse_ls_tree_lines lines with
+       | Some entries ->
+         Cache.Files_and_submodules.set key lines;
+         entries
+       | None ->
+         Code_error.raise
+           "git ls-tree returned an invalid entry"
+           [ "revision", Dyn.string (Object.to_hex key) ])
   ;;
 
   let path_commit_map submodules =
@@ -1228,11 +1236,7 @@ let resolve_revision t (remote : Remote.t) ~revision =
   | Some obj as s ->
     let+ () = fetch ~env t ~url:remote.url obj in
     s
-  | None ->
-    rev_parse t revision
-    >>= (function
-     | None -> Fiber.return None
-     | Some obj -> resolve_object t obj)
+  | None -> rev_parse t revision
 ;;
 
 let fetch_object ?(env = env) t (remote : Remote.t) revision =

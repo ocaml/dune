@@ -22,7 +22,7 @@ set explicitly, so that the test does not depend on how fast it runs.
 
   $ dune build @change
 
-BUG: On Windows, the next build does not notice the new file.
+The next build notices the new file.
 
   $ dune build @list
-  dir/a
+  dir/a dir/b

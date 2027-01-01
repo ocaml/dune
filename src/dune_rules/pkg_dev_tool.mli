@@ -12,5 +12,9 @@ val universe_install_path : Dune_pkg.Tool_name.t -> Path.Build.t
     installed *)
 val package_target_dir : Dune_pkg.Tool_name.t -> Package.Name.t -> Path.Build.t
 
+(** The path to an executable installed by the given package of the tool with the
+    given name *)
+val package_exe_path : Dune_pkg.Tool_name.t -> Package.Name.t -> string -> Path.Build.t
+
 (** [exe_path tool] is the path to the executable for running [tool]. *)
 val exe_path : t -> Path.Build.t Memo.t

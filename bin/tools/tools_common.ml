@@ -67,14 +67,14 @@ let tool_group_paths group =
    the paths to build to install it. *)
 let lock_tool name =
   let open Memo.O in
-  let* group =
-    let* groups = Dune_rules.Lock_dir.tool_groups () in
+  let* groups = Dune_rules.Lock_dir.tool_groups () in
+  let group =
     match
       List.find groups ~f:(fun group ->
         String.equal (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group)) name)
     with
-    | Some group -> Memo.return (Some group)
-    | None -> Dune_rules.Lock_dir.tool_of_executable_opt name >>| Option.map ~f:fst
+    | Some group -> Some group
+    | None -> Dune_rules.Lock_dir.find_executable groups name |> Option.map ~f:fst
   in
   match group with
   | Some group ->
@@ -215,12 +215,8 @@ let which_command =
         Memo.run
           (let open Memo.O in
            let+ group, package = Dune_rules.Lock_dir.tool_of_executable exe in
-           Path.build
-             (Path.Build.L.relative
-                (Pkg_dev_tool.package_target_dir
-                   (Workspace.Tool_group.name group)
-                   package)
-                [ "bin"; exe ])))
+           Pkg_dev_tool.package_exe_path (Workspace.Tool_group.name group) package exe
+           |> Path.build))
     in
     if allow_not_installed || Fpath.exists (Path.to_string path)
     then print_endline (Path.to_absolute_filename path)

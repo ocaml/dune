@@ -113,8 +113,6 @@ let exe_name = function
   | Merlin -> "ocamlmerlin"
 ;;
 
-let exe_path_components_within_package t = [ "bin"; exe_name t ]
-
 let needs_to_build_with_same_compiler_as_project = function
   | Ocamlformat -> false
   | Ocamlearlybird ->

@@ -21,7 +21,8 @@ module Lock_dir : sig
       (** The "with-dev-setup", "with-doc" and "with-test" stanzas. *)
     ; unset_solver_vars : Dune_lang.Package_variable_name.Set.t option
       (** The "unset_solver_vars" stanza. *)
-    ; repositories : (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list
+    ; repositories : (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list option
+      (** The "repositories" field, see [repositories] below. *)
     ; constraints : Dune_lang.Package_dependency.t list
     ; pins : (Loc.t * string) list
     ; depopts : (Loc.t * Package.Name.t) list
@@ -34,6 +35,10 @@ module Lock_dir : sig
   (** The location of the lock directory on disk. Tool lock directories are
       under the build directory, outside the source tree. *)
   val path : t -> Path.t
+
+  (** The repositories to solve from: the default ones if there is no
+      "repositories" field. *)
+  val repositories : t -> (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list
 
   (** [combined_solver_env t ~dune_version ~current_system] combines
       [current_system] with the solver environment set by the lock directory

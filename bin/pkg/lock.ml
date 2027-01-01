@@ -195,7 +195,7 @@ let solve_lock_dir
     := Some (Progress_indicator.Per_lockdir.State.Updating_repos repo_names);
     Dune_pkg.Opam_repo.resolve_repositories
       ~available_repos:repo_map
-      ~repositories:lock_dir.repositories
+      ~repositories:(Workspace.Lock_dir.repositories lock_dir)
   in
   let* pins = Pin.Project.resolve project_pins in
   let time_solve_start = Time.now () in

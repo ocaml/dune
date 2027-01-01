@@ -40,4 +40,3 @@ DUNE_DIR_LOCATIONS, Plugins.list should return it only once.
   $ locations=$(dune exec ./encode.exe -- "$d1" "$d2")
   $ DUNE_DIR_LOCATIONS="$locations" dune exec ./main.exe
   plugin1
-  plugin1

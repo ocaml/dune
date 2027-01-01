@@ -1303,19 +1303,25 @@ let () = Load_rules.set_current_rule_loc current_rule_loc
    the results of both [Action_builder.static_deps] and [Action_builder.exec]
    are cached. *)
 let file_exists fn =
-  match Path.destruct_build_dir (Path.parent_exn fn) with
-  | `Outside dir ->
-    let+ filenames = filenames_outside_build_dir dir in
-    Filename.Array.Set.mem filenames (Path.basename fn)
-  | `Inside dir ->
-    Load_rules.load_build_dir ~dir
-    >>= (function
-     | Build { rules_here; _ } ->
-       Memo.return (Filename.Map.mem rules_here.by_file_targets (Path.basename fn))
-     | Under_directory_target { directory_target_ancestor } ->
-       let+ path_map = build_directory_targets directory_target_ancestor in
-       (* Note that in the case of directory targets, we also check if directories exist. *)
-       Targets.Produced.mem_any path_map (Path.as_in_build_dir_exn fn))
+  match Path.parent fn with
+  | None -> Memo.return false
+  | Some parent ->
+    (match Path.destruct_build_dir parent with
+     | `Outside dir ->
+       let+ filenames = filenames_outside_build_dir dir in
+       Filename.Array.Set.mem filenames (Path.basename fn)
+     | `Inside dir ->
+       if Path.Build.is_root dir
+       then Memo.return false
+       else
+         Load_rules.load_build_dir ~dir
+         >>= (function
+          | Build { rules_here; _ } ->
+            Memo.return (Filename.Map.mem rules_here.by_file_targets (Path.basename fn))
+          | Under_directory_target { directory_target_ancestor } ->
+            let+ path_map = build_directory_targets directory_target_ancestor in
+            (* Note that in the case of directory targets, we also check if directories exist. *)
+            Targets.Produced.mem_any path_map (Path.as_in_build_dir_exn fn)))
 ;;
 
 let files_of ~dir =

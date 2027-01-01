@@ -120,3 +120,21 @@ the directory target itself.
   target directory: false
   nested directory: true
   nested file: true
+
+`file-available` should return `false` on the workspace root and its parent
+instead of failing or crashing.
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (alias root)
+  >  (action (echo "dot=%{file-available:.}\n")))
+  > (rule
+  >  (alias parent)
+  >  (action (echo "dotdot=%{file-available:..}\n")))
+  > EOF
+
+  $ dune build @root
+  dot=false
+
+  $ dune build @parent
+  dotdot=false

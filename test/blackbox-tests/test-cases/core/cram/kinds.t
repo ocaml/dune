@@ -92,6 +92,15 @@ A dune file next to run.t is test data. Dune warns about it since 3.27.
   > EOF
   $ make_dune_project 3.26
   $ dune runtest dir/dir.t
+  $ echo '(warnings (dune_file_in_cram_test disabled))' >> dune-project
+  $ dune runtest dir/dir.t
+  File "dune-project", line 2, characters 10-43:
+  2 | (warnings (dune_file_in_cram_test disabled))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: 'dune_file_in_cram_test' is only available since version 3.27 of the
+  dune language. Please update your dune-project file to have (lang dune 3.27).
+  [1]
+
   $ mkdir dir/plain.t
   $ touch dir/plain.t/run.t
   $ make_dune_project 3.27
@@ -104,3 +113,24 @@ A dune file next to run.t is test data. Dune warns about it since 3.27.
 
   $ echo '(warnings (dune_file_in_cram_test disabled))' >> dune-project
   $ dune runtest dir/dir.t
+
+Dune only recognizes dune-file when enabled. It then takes precedence over dune.
+
+  $ make_dune_project 3.27
+  $ mkdir -p alt/test.t
+  $ touch alt/test.t/run.t alt/test.t/dune-file
+  $ dune runtest alt
+  $ echo '(accept_alternative_dune_file_name)' >> dune-project
+  $ dune runtest alt
+  File "alt/test.t/dune-file", line 1, characters 0-0:
+  Warning: Dune treats this dune file as test data and ignores its stanzas.
+  Hint: Put the cram stanza in the parent directory's dune file.
+  Hint: To disable this warning, add the following to your dune-project file:
+  (warnings (dune_file_in_cram_test disabled))
+  $ touch alt/test.t/dune
+  $ dune runtest alt
+  File "alt/test.t/dune-file", line 1, characters 0-0:
+  Warning: Dune treats this dune file as test data and ignores its stanzas.
+  Hint: Put the cram stanza in the parent directory's dune file.
+  Hint: To disable this warning, add the following to your dune-project file:
+  (warnings (dune_file_in_cram_test disabled))

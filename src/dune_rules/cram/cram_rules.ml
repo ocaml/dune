@@ -458,12 +458,12 @@ let warn_about_dune_file =
   Memo.create
     "warn-about-dune-file-in-cram-test"
     ~input:(module Path.Source)
-    (fun dir ->
+    (fun file ->
+       let dir = Path.Source.parent_exn file in
        Warning_emit.emit
          dune_file_in_cram_test
          (Warning_emit.Context.source_dir_or_enable (Path.Source.parent dir))
          (fun () ->
-            let file = Path.Source.relative_fname dir Filename.dune in
             User_message.make
               ~loc:(Loc.in_file (Path.source file))
               ~hints:
@@ -475,7 +475,8 @@ let warn_about_dune_file =
 ;;
 
 let cram_tests dir =
-  match Dune_project.cram (Source_tree.Dir.project dir) with
+  let project = Source_tree.Dir.project dir in
+  match Dune_project.cram project with
   | false -> Memo.return []
   | true ->
     let path = Source_tree.Dir.path dir in
@@ -505,8 +506,10 @@ let cram_tests dir =
           then Memo.return (Some (Error (Missing_run_t test)))
           else
             let+ () =
-              Memo.when_ (Filename.Array.Set.mem files Filename.dune) (fun () ->
-                warn_about_dune_file dir)
+              let has_file = Filename.Array.Set.mem files in
+              match Source.Dune_file.find_fname project ~has_file with
+              | None -> Memo.return ()
+              | Some name -> warn_about_dune_file (Path.Source.relative_fname dir name)
             in
             Some (Ok test))
     in

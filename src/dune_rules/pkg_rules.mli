@@ -75,7 +75,13 @@ val resolve_installed_file
   -> file:Path.Local.t
   -> Path.t Action_builder.t
 
-val dev_tool_env : Dune_pkg.Dev_tool.t -> Env.t Memo.t
+(** Run an action in the environment exported by the packages of a tool, and make
+    it depend on the variables of that environment. *)
+val add_dev_tool_env
+  :  Dune_pkg.Dev_tool.t
+  -> Action.Full.t Action_builder.t
+  -> Action.Full.t Action_builder.t
+
 val all_filtered_depexts : Context_name.t -> string list Memo.t
 
 val setup_pkg_install_alias

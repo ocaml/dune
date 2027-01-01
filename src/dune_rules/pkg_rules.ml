@@ -2379,6 +2379,16 @@ let dev_tool_env tool =
   Pkg.exported_env pkg
 ;;
 
+let add_dev_tool_env tool action =
+  let open Action_builder.O in
+  let* env = Action_builder.of_memo (dev_tool_env tool) in
+  let+ () =
+    Action_builder.deps
+      (Env.vars env |> Env.Var.Set.to_list |> Dep.Set.of_list_map ~f:Dep.env)
+  and+ action = action in
+  Action.Full.add_env env action
+;;
+
 let exported_env context =
   Memo.push_stack_frame ~human_readable_description:(fun () ->
     Pp.textf "lock directory environment for context %S" (Context_name.to_string context))

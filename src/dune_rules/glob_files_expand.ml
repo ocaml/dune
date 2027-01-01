@@ -12,13 +12,16 @@ let source_dirs ~dir ~prefix =
     in
     (dir, prefix) :: rest
   in
-  Source_tree.find_dir (Path.Build.drop_build_context_exn dir)
-  >>= function
+  match Path.Build.drop_build_context dir with
   | None -> Memo.return [ dir, prefix ]
-  | Some source_dir -> loop dir source_dir prefix
+  | Some source_dir ->
+    Source_tree.find_dir source_dir
+    >>= (function
+     | None -> Memo.return [ dir, prefix ]
+     | Some source_dir -> loop dir source_dir prefix)
 ;;
 
-let split_glob_string_into_parent_and_pattern glob_string =
+let split_glob_string_into_parent_and_pattern ~loc glob_string =
   (* Extract the component of the string after the last path separator. This
      will be the entire string if it contains no path separators. *)
   let pattern_str = Filename.basename glob_string in
@@ -32,9 +35,9 @@ let split_glob_string_into_parent_and_pattern glob_string =
     match String.drop_suffix glob_string ~suffix:pattern_str with
     | Some x -> x
     | None ->
-      Code_error.raise
-        "Filename.basename did not return a suffix of the string"
-        [ "glob_string", Dyn.string glob_string ]
+      User_error.raise
+        ~loc
+        [ Pp.textf "Invalid glob %S: missing filename pattern." glob_string ]
   in
   let parent_str = Filename.dirname glob_string in
   prefix, parent_str, pattern_str
@@ -113,12 +116,12 @@ struct
     let loc = String_with_vars.loc glob in
     let+ glob_str = f glob >>| Value.to_string ~dir:(Path.build base_dir) in
     let prefix, parent_str, pattern_str =
-      split_glob_string_into_parent_and_pattern glob_str
+      split_glob_string_into_parent_and_pattern ~loc glob_str
     in
     let glob = Glob.of_string_exn loc pattern_str in
     let dir : Glob_dir.t =
       if Filename.is_relative parent_str
-      then Relative (Path.Build.relative base_dir parent_str)
+      then Relative (Path.Build.relative ~error_loc:loc base_dir parent_str)
       else Absolute (Path.External.of_string parent_str)
     in
     { Without_vars.glob; dir; prefix; recursive }

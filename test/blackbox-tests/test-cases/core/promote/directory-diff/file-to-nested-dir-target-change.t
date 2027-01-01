@@ -1,6 +1,5 @@
 Changing a diffed target from a file to a directory containing a nested file
-crashes `Diff_promotion.register_intermediate` with `ENOTDIR` because the
-previous promoted file remains in `_build/.promotion-staging/expected`.
+fails with `Not a directory` when staging the promotion.
 
   $ make_dune_project 3.24
 

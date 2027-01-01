@@ -1,6 +1,6 @@
 Replacing a directory target that produced a symlink to another build directory
-with a source directory causes `Load_rules.remove_old_artifacts` to follow the
-symlink, delete unrelated build targets, and leave `Rule_cache` stale.
+with a source directory follows the symlink during cleanup, deletes unrelated
+build artifacts, and breaks subsequent builds.
 
   $ make_dune_project 3.24
 
@@ -45,7 +45,7 @@ CR: Building `sub/new.txt` follows `_build/default/sub -> other`, deletes
   $ test -e _build/default/other/new.txt && echo leaked || echo clean
   leaked
 
-Subsequent builds depending on `other/keep.txt` hit stale `Rule_cache` and fail:
+Subsequent builds depending on `other/keep.txt` fail because it was deleted:
 
   $ dune build out
   File "dune", lines 1-4, characters 0-79:

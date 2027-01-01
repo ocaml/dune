@@ -217,34 +217,43 @@ module Context = struct
      constraints (used for conflicts, where ANDing constraints would invert
      them under [OpamFormula.neg]). *)
   let filter_formula t ~platform package filtered_formula =
-    let package_is_local =
-      OpamPackage.name package |> Package_name.Map.mem (Lazy.force t.local_packages)
-    in
-    let solver_env = solver_env_for_platform t platform in
-    Solver_env.to_env solver_env ~local:package_is_local
-    |> Solver_stats.Updater.wrap_env t.stats_updater
-    |> Lock_pkg.add_self_to_filter_env package
-    |> Resolve_opam_formula.apply_filter ~formula:filtered_formula
+    match filtered_formula with
+    | OpamFormula.Empty -> OpamFormula.Empty
+    | _ ->
+      let package_is_local =
+        OpamPackage.name package |> Package_name.Map.mem (Lazy.force t.local_packages)
+      in
+      let solver_env = solver_env_for_platform t platform in
+      Solver_env.to_env solver_env ~local:package_is_local
+      |> Solver_stats.Updater.wrap_env t.stats_updater
+      |> Lock_pkg.add_self_to_filter_env package
+      |> Resolve_opam_formula.apply_filter ~formula:filtered_formula
   ;;
 
   (* Filter deps for a specific platform, injecting workspace constraints. *)
   let filter_deps t ~platform package filtered_formula =
-    (* Add additional constraints to the formula. This works in two steps.
-       First identify all the additional constraints applied to packages which
-       appear in the current package's dependency formula. Then each additional
-       constraint is and-ed with the current package's dependency formula. *)
-    let filtered_formula =
-      OpamFormula.fold_left
-        (fun additional_formulae (pkg, _) ->
-           match Package_name.Map.find t.constraints pkg with
-           | None -> additional_formulae
-           | Some additional -> additional :: additional_formulae)
-        []
-        filtered_formula
-      |> List.fold_left ~init:filtered_formula ~f:(fun additional acc ->
-        OpamFormula.And (acc, additional))
-    in
-    filter_formula t ~platform package filtered_formula
+    match filtered_formula with
+    | OpamFormula.Empty -> OpamFormula.Empty
+    | _ ->
+      (* Add additional constraints to the formula. This works in two steps.
+         First identify all the additional constraints applied to packages which
+         appear in the current package's dependency formula. Then each additional
+         constraint is and-ed with the current package's dependency formula. *)
+      let filtered_formula =
+        if Package_name.Map.is_empty t.constraints
+        then filtered_formula
+        else
+          OpamFormula.fold_left
+            (fun additional_formulae (pkg, _) ->
+               match Package_name.Map.find t.constraints pkg with
+               | None -> additional_formulae
+               | Some additional -> additional :: additional_formulae)
+            []
+            filtered_formula
+          |> List.fold_left ~init:filtered_formula ~f:(fun additional acc ->
+            OpamFormula.And (acc, additional))
+      in
+      filter_formula t ~platform package filtered_formula
   ;;
 
   let filtered_local_formulas t ~platform local_package =

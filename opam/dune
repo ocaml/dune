@@ -1,8 +1,4 @@
 ; FIXME(shonfeder): workaround for broken `--with-test` installation
 ; see https://github.com/ocaml/dune/issues/13732
 
-(enabled_if
- (or
-  (= %{profile} dev)
-  (= %{profile} bench))
- (plugin.dune_rules opam-templates dune-private-libs.opam.template))
+(plugin.dune_rules opam-templates dune-private-libs.opam.template)

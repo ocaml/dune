@@ -6,6 +6,4 @@
  (applies_to dev-tool-merlin-env.t)
  (deps %{bin:which}))
 
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules check-sh))
+(plugin.dune_rules check-sh)

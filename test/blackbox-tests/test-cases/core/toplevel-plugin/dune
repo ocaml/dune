@@ -1,6 +1,4 @@
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules
-  cram-packages
-  (applies_to :whole_subtree)
-  (packages dune-site)))
+(plugin.dune_rules
+ cram-packages
+ (applies_to :whole_subtree)
+ (packages dune-site))

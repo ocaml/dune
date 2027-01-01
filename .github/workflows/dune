@@ -1,6 +1,4 @@
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules
-  github-workflows
-  (workflow.yml workflow.yml.in --variant pr)
-  (workflow-main.yml workflow.yml.in --variant main)))
+(plugin.dune_rules
+ github-workflows
+ (workflow.yml workflow.yml.in --variant pr)
+ (workflow-main.yml workflow.yml.in --variant main))

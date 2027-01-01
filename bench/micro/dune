@@ -40,11 +40,8 @@
   (pps ppx_bench))
  (libraries base stdune core_bench.inline_benchmarks))
 
-(enabled_if
- (or
-  (= %{profile} dev)
-  (= %{profile} bench))
- (plugin.dune_rules check-sh)
- (plugin.dune_rules
-  bench-mains
-  (exclude dune_bench)))
+(plugin.dune_rules check-sh)
+
+(plugin.dune_rules
+ bench-mains
+ (exclude dune_bench))

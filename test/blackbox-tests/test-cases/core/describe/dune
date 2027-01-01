@@ -8,6 +8,4 @@
  (deps
   (package csexp)))
 
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules cram-windows describe-pp-windows.t))
+(plugin.dune_rules cram-windows describe-pp-windows.t)

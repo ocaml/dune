@@ -4,9 +4,7 @@
  (action
   (run %{bin:jq} -L. "include \"dune\"; .")))
 
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules check-sh))
+(plugin.dune_rules check-sh)
 
 ;; This rule is here to make sure that all of our tests have descriptions
 

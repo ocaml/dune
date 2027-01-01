@@ -54,6 +54,4 @@
  (name ocaml_index)
  (libraries cmdliner))
 
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules check-sh))
+(plugin.dune_rules check-sh)

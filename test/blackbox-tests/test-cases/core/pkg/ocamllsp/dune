@@ -26,6 +26,4 @@
   dev-tool-ocamllsp-no-ocaml-lockfile.t)
  (enabled_if false))
 
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules check-sh))
+(plugin.dune_rules check-sh)

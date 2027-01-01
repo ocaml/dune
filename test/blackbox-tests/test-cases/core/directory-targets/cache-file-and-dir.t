@@ -110,3 +110,103 @@ The target remains intact for subsequent builds:
   $ dune build stamp tree
   $ cat _build/default/stamp
   ready
+
+Replacing a directory target (including read-only subdirectories) with a file
+target and back works incrementally across rule changes.
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (target (dir replaced_dir))
+  >  (action
+  >   (bash
+  >    "\| echo running-dir
+  >    "\| mkdir -p replaced_dir/ro
+  >    "\| echo nested > replaced_dir/ro/file
+  >    "\| chmod 555 replaced_dir/ro
+  >   )))
+  > EOF
+  $ dune build replaced_dir
+  running-dir
+  $ cat _build/default/replaced_dir/ro/file
+  nested
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (target replaced_dir)
+  >  (action
+  >   (bash
+  >    "\| echo running-file
+  >    "\| echo now-a-file > replaced_dir
+  >   )))
+  > EOF
+  $ dune build replaced_dir
+  running-file
+  $ cat _build/default/replaced_dir
+  now-a-file
+  $ dune build replaced_dir
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (target (dir replaced_dir))
+  >  (action
+  >   (bash
+  >    "\| echo running-dir
+  >    "\| mkdir -p replaced_dir/ro
+  >    "\| echo nested > replaced_dir/ro/file
+  >    "\| chmod 555 replaced_dir/ro
+  >   )))
+  > EOF
+  $ dune build replaced_dir
+  running-dir
+  $ cat _build/default/replaced_dir/ro/file
+  nested
+  $ dune build replaced_dir
+
+Replacing a former source subdirectory (containing both a built target and a
+copied source file) with a file target removes the old build directory via
+`remove_target_file`; restoring the subdirectory must re-run its rules and
+re-copy its source files.
+
+  $ rm -f dune
+  $ mkdir sub
+  $ echo hello > sub/a.txt
+  $ cat > sub/dune <<'EOF'
+  > (rule
+  >  (target gen)
+  >  (action
+  >   (bash
+  >    "\| echo running-gen
+  >    "\| echo gen > gen
+  >   )))
+  > (rule
+  >  (target copy)
+  >  (deps a.txt)
+  >  (action (copy a.txt copy)))
+  > EOF
+  $ dune build sub/gen sub/copy --wait-for-filesystem-clock
+  running-gen
+  $ cat _build/default/sub/copy
+  hello
+
+  $ mv sub sub.bak
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (target sub)
+  >  (action (write-file sub file-now)))
+  > EOF
+  $ dune build sub
+  $ cat _build/default/sub
+  file-now
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (target other)
+  >  (action (write-file other ok)))
+  > EOF
+  $ mv sub.bak sub
+  $ dune build other
+  $ dune build sub/gen sub/copy
+  running-gen
+  $ cat _build/default/sub/copy
+  hello
+  $ dune build sub/gen sub/copy

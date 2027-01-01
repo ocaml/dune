@@ -147,34 +147,25 @@ let tool_group_binary sctx ~prog =
   let open Memo.O in
   let context = Super_context.context sctx |> Context.name in
   let* workspace = Workspace.workspace () in
-  let* binaries =
+  let* installed =
     List.filter workspace.tool_groups ~f:(fun group ->
       Workspace.Tool_group.usable_from group context)
-    |> Memo.List.filter_map ~f:(fun (group : Workspace.Tool_group.t) ->
-      let name = Workspace.Tool_group.name group in
-      Dune_engine.Fs_memo.dir_exists
-        (Path.Outside_build_dir.External (Dune_rules.Lock_dir.tool_external_lock_dir name))
-      >>= function
-      | false -> Memo.return None
-      | true ->
-        let+ binaries =
-          Dune_rules.Lock_dir.tool_group_tools group
-          >>= fun packages -> Dune_rules.Pkg_rules.tool_binaries name ~packages
-        in
-        Filename.Map.find binaries (Filename.of_string_exn prog)
-        |> Option.map ~f:(fun path -> name, path))
+    |> Memo.List.filter ~f:(fun group ->
+      Workspace.Tool_group.name group
+      |> Dune_rules.Lock_dir.tool_external_lock_dir
+      |> fun dir -> Dune_engine.Fs_memo.dir_exists (Path.Outside_build_dir.External dir))
   in
-  match binaries with
-  | [] -> Memo.return None
-  | [ (_, path) ] -> Memo.return (Some path)
-  | _ :: _ :: _ ->
-    User_error.raise
-      [ Pp.textf
-          "Program %S is provided by several tool groups: %s."
-          prog
-          (String.concat_map binaries ~sep:", " ~f:(fun (name, _) ->
-             Dune_pkg.Tool_name.to_string name))
-      ]
+  match Dune_rules.Lock_dir.find_executable installed prog with
+  | None -> Memo.return None
+  | Some (group, package) ->
+    let* packages = Dune_rules.Lock_dir.tool_group_tools group in
+    if List.mem packages package ~equal:Package.Name.equal
+    then
+      let+ binaries =
+        Dune_rules.Pkg_rules.tool_binaries (Workspace.Tool_group.name group) package
+      in
+      Filename.Map.find binaries (Filename.of_string_exn prog)
+    else Memo.return None
 ;;
 
 let dir_of_context (root : Workspace_root.t) sctx =

@@ -51,13 +51,10 @@ val bin_paths_for_packages
     depends on. *)
 val compiler_bin_paths : Context_name.t -> Path.t list Memo.t
 
-(** [tool_binaries name ~packages] are the binaries installed by [packages] in
-    the lock directory of the tool [name], not by their dependencies. Computing
-    them builds the packages. *)
-val tool_binaries
-  :  Dune_pkg.Tool_name.t
-  -> packages:Package.Name.t list
-  -> Path.t Filename.Map.t Memo.t
+(** [tool_binaries name package] are the binaries installed by [package] in the
+    lock directory of the tool [name], not by its dependencies. Computing them
+    builds the package. *)
+val tool_binaries : Dune_pkg.Tool_name.t -> Package.Name.t -> Path.t Filename.Map.t Memo.t
 
 val exported_env : Context_name.t -> Env.t Memo.t
 val project_ocamlpath : Context_name.t -> Path.t list Memo.t

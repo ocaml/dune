@@ -25,3 +25,17 @@
    (= %{os_type} Unix)))
  (preprocess
   (pps ppx_expect)))
+
+(test
+ (name exit_test)
+ (modules exit_test)
+ (enabled_if
+  (= %{os_type} Win32))
+ (libraries lev unix threads.posix))
+
+(alias
+ (name runtest-windows)
+ (enabled_if
+  (= %{os_type} Win32))
+ (deps
+  (alias runtest-exit_test)))

@@ -665,6 +665,8 @@ let%expect_test "events of an inner dune affect the state of the server" =
     let summary = sample_lwd (Monitor_state.trace_summary state) in
     let rounds = sample_lwd (Monitor_state.build_rounds state) in
     let promoted = sample_lwd (Monitor_state.promoted_files state) in
+    let active = sample_lwd (Monitor_state.active_processes state) in
+    let slowest = sample_lwd (Monitor_state.slowest_actions state) in
     let { Monitor_state.Trace_summary.version; pid; root } =
       Option.value_exn summary.server_info
     in
@@ -686,7 +688,10 @@ let%expect_test "events of an inner dune affect the state of the server" =
     printfn "  cache stats: %b" (Option.is_some summary.cache_stats);
     printfn "  heap: %b" (Option.is_some summary.last_heap);
     printfn "  watcher warning: %b" (Option.is_some summary.watcher_warning);
-    printfn "  promoted: %d" (String.Set.cardinal promoted)
+    printfn "  promoted: %d" (String.Set.cardinal promoted);
+    printfn "  active processes: %d" (Int.Map.cardinal active);
+    printfn "  slowest actions: %d" (List.length slowest);
+    printfn "  trace events: %d" summary.total_events
   in
   let init ~ts ~version ~pid ~root fields =
     parse_trace_event
@@ -700,6 +705,8 @@ let%expect_test "events of an inner dune affect the state of the server" =
     state
     [ init ~ts:100 ~version:"3.26.0" ~pid:"1" ~root:"/outer" []
     ; parse_trace_event (build_start_sexp ~ts:200 ~run_id:0 [])
+    ; parse_trace_event
+        (trace_sexp "process" "start" ~ts:210 [ kv "prog" "sh"; kv "pid" "10" ])
     ];
   show "before";
   let inner = [ kv "digest" "abc" ] in
@@ -713,8 +720,12 @@ let%expect_test "events of an inner dune affect the state of the server" =
     ; inner_event "cache" "miss" ~ts:320 [ kv "head" "a"; kv "reason" "not found" ]
     ; inner_event "gc" "gc" ~ts:330 [ kv "heap_words" "1024" ]
     ; inner_event "file_watcher" "queue_overflow" ~ts:340 []
-    ; inner_event "promote" "promote" ~ts:350 [ kv "dst" "a.ml" ]
+    ; parse_trace_event
+        (trace_dur_sexp "process" "finish" ~ts:352 ~dur_ns:5L (kv "prog" "sh" :: inner))
+    ; parse_trace_event (trace_dur_sexp "sandbox" "create" ~ts:354 ~dur_ns:5L inner)
     ; parse_trace_event (build_finish_sexp ~ts:360 ~dur_ns:50L ~run_id:0 inner)
+    ; parse_trace_event (build_start_sexp ~ts:370 ~run_id:1 inner)
+    ; inner_event "promote" "promote" ~ts:380 [ kv "dst" "a.ml" ]
     ];
   show "after inner dune";
   [%expect
@@ -726,12 +737,18 @@ let%expect_test "events of an inner dune affect the state of the server" =
       heap: false
       watcher warning: false
       promoted: 0
+      active processes: 1
+      slowest actions: 0
+      trace events: 3
     after inner dune:
       server: 3.26.0 pid=2 /inner
-      rounds: #0 finished
+      rounds: #1 running, #0 finished
       cache stats: true
       heap: true
       watcher warning: true
       promoted: 1
+      active processes: 0
+      slowest actions: 2
+      trace events: 13
     |}]
 ;;

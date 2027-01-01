@@ -1884,7 +1884,13 @@ static EV_ATOMIC_T have_monotonic; /* did clock_gettime (CLOCK_MONOTONIC) work? 
 # define EV_WIN32_HANDLE_TO_FD(handle) _open_osfhandle (handle, 0)
 #endif
 #ifndef EV_WIN32_CLOSE_FD
-# define EV_WIN32_CLOSE_FD(fd) close (fd)
+# ifdef _WIN32
+/* only used for the sockets made by ev_pipe. closesocket leaves the fd allocated, */
+/* but close would leave the socket registered with winsock */
+#  define EV_WIN32_CLOSE_FD(fd) closesocket (EV_FD_TO_WIN32_HANDLE (fd))
+# else
+#  define EV_WIN32_CLOSE_FD(fd) close (fd)
+# endif
 #endif
 
 #ifdef _WIN32

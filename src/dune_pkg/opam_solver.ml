@@ -183,25 +183,23 @@ module Context = struct
       Solver_env.extend t.solver_env platform)
   ;;
 
-  let is_opam_available_in_env t ~solver_env (opam : OpamFile.OPAM.t) =
-    let package = OpamFile.OPAM.package opam in
-    opam.available
-    |> OpamFilter.partial_eval
-         (Solver_env.Variables.to_env (Solver_env.variables solver_env)
-          |> Solver_stats.Updater.wrap_env t.stats_updater
-          |> Lock_pkg.add_self_to_filter_env package)
-    |> eval_to_bool
-  ;;
-
-  let is_available_for_platform t ~platform opam =
-    let package = OpamFile.OPAM.package opam in
-    let available_by_platform =
-      Table.find_or_add t.platform_available_cache package ~f:(fun _ ->
-        Table.create (module Solver_env.Variables) 1)
-    in
-    Table.find_or_add available_by_platform platform ~f:(fun platform ->
-      let solver_env = solver_env_for_platform t platform in
-      is_opam_available_in_env t ~solver_env opam)
+  let is_available_for_platform t ~platform (opam : OpamFile.OPAM.t) =
+    match opam.available with
+    | FBool b -> b
+    | filter ->
+      let package = OpamFile.OPAM.package opam in
+      let available_by_platform =
+        Table.find_or_add t.platform_available_cache package ~f:(fun _ ->
+          Table.create (module Solver_env.Variables) 1)
+      in
+      Table.find_or_add available_by_platform platform ~f:(fun platform ->
+        let solver_env = solver_env_for_platform t platform in
+        filter
+        |> OpamFilter.partial_eval
+             (Solver_env.Variables.to_env (Solver_env.variables solver_env)
+              |> Solver_stats.Updater.wrap_env t.stats_updater
+              |> Lock_pkg.add_self_to_filter_env package)
+        |> eval_to_bool)
   ;;
 
   let pinned_candidate resolved_package =

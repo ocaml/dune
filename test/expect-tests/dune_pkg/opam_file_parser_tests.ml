@@ -880,18 +880,9 @@ depends: [ ("local_a" | "local_b") "ext" ]|}
   Printf.printf
     "remove_packages: %s\n"
     (Dyn.to_string (Dependency_formula.to_dyn removed));
-  let calls = ref 0 in
-  ignore
-    (OpamFormula.map_up_formula
-       (fun x ->
-          incr calls;
-          x)
-       (Atom "a"));
-  Printf.printf "map_up_formula calls on Atom: %d\n" !calls;
   [%expect
     {|
-    remove_packages: And [ Block Empty; Atom ("ext", Empty) ]
-    map_up_formula calls on Atom: 2
+    remove_packages: Atom ("ext", Empty)
     |}]
 ;;
 

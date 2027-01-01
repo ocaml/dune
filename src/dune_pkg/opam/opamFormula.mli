@@ -33,7 +33,6 @@ val ors : 'a formula list -> 'a formula
 val ors_to_list : 'a formula -> 'a formula list
 val map : ('a -> 'b formula) -> 'a formula -> 'b formula
 val map_formula : ('a formula -> 'a formula) -> 'a formula -> 'a formula
-val map_up_formula : ('a formula -> 'a formula) -> 'a formula -> 'a formula
 val neg : ('a -> 'a) -> 'a formula -> 'a formula
 val iter : ('a -> unit) -> 'a formula -> unit
 val fold_left : ('a -> 'b -> 'a) -> 'a -> 'b formula -> 'a

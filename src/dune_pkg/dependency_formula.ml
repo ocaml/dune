@@ -12,11 +12,9 @@ let to_dyn = Opam_dyn.filtered_formula
 let ands = OpamFormula.ands
 
 let remove_packages (v : OpamFilter.filtered_formula) pkgs =
-  OpamFormula.map_up_formula
-    (function
-      | Atom (name, _condition) as a ->
-        if Package_name.Set.mem pkgs name then Empty else a
-      | x -> x)
+  OpamFormula.map
+    (fun ((name, _condition) as a) ->
+       if Package_name.Set.mem pkgs name then Empty else Atom a)
     v
 ;;
 

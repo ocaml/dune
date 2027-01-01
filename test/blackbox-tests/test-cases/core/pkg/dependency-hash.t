@@ -152,3 +152,26 @@ The formula also changes if the dependencies being picked end up being the same
   ---
   > b704ac23e0d16a5e7a1b10aa6a8cbe0e
   [1]
+
+Removing local packages inside a parenthesized disjunction collapses the empty
+block so the dependency hash matches the simplified formula:
+
+  $ make_dune_project 3.11
+  $ rm -f local.opam
+  $ cat > local_b.opam <<EOF
+  > opam-version: "2.0"
+  > EOF
+  $ cat > local_c.opam <<EOF
+  > opam-version: "2.0"
+  > EOF
+  $ cat > local_a.opam <<EOF
+  > opam-version: "2.0"
+  > depends: [ "ext" ]
+  > EOF
+  $ dune describe pkg dependency-hash > hash-ext.txt
+  $ cat > local_a.opam <<EOF
+  > opam-version: "2.0"
+  > depends: [ ("local_b" | "local_c") "ext" ]
+  > EOF
+  $ dune describe pkg dependency-hash > hash-ext-block.txt
+  $ diff hash-ext.txt hash-ext-block.txt

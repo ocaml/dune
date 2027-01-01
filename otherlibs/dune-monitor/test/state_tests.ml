@@ -655,3 +655,83 @@ let%expect_test "peeked job lifecycle clears on stop, disconnect, and clear_rpc_
     after disconnect: none
     after clear_rpc_state: none |}]
 ;;
+
+(* When an action runs dune, the events of the inner dune are copied to the trace
+   of the outer dune with an added [digest] field. They currently replace the state
+   of the server, see #19496. *)
+let%expect_test "events of an inner dune affect the state of the server" =
+  let state = Monitor_state.create () in
+  let show label =
+    let summary = sample_lwd (Monitor_state.trace_summary state) in
+    let rounds = sample_lwd (Monitor_state.build_rounds state) in
+    let promoted = sample_lwd (Monitor_state.promoted_files state) in
+    let { Monitor_state.Trace_summary.version; pid; root } =
+      Option.value_exn summary.server_info
+    in
+    printfn "%s:" label;
+    printfn
+      "  server: %s pid=%d %s"
+      (Option.value_exn version)
+      (Pid.to_int (Option.value_exn pid))
+      (Option.value_exn root);
+    printfn
+      "  rounds: %s"
+      (String.concat_map rounds ~sep:", " ~f:(fun (r : Monitor_state.Build_round.t) ->
+         let status =
+           match r.status with
+           | Running -> "running"
+           | Finished _ -> "finished"
+         in
+         Printf.sprintf "#%d %s" (Trace_event.Run_id.to_int r.run_id) status));
+    printfn "  cache stats: %b" (Option.is_some summary.cache_stats);
+    printfn "  heap: %b" (Option.is_some summary.last_heap);
+    printfn "  watcher warning: %b" (Option.is_some summary.watcher_warning);
+    printfn "  promoted: %d" (String.Set.cardinal promoted)
+  in
+  let init ~ts ~version ~pid ~root fields =
+    parse_trace_event
+      (trace_sexp
+         "config"
+         "init"
+         ~ts
+         (kv "version" version :: kv "pid" pid :: kv "root" root :: fields))
+  in
+  Monitor_state.add_trace_events
+    state
+    [ init ~ts:100 ~version:"3.26.0" ~pid:"1" ~root:"/outer" []
+    ; parse_trace_event (build_start_sexp ~ts:200 ~run_id:0 [])
+    ];
+  show "before";
+  let inner = [ kv "digest" "abc" ] in
+  let inner_event cat name ~ts fields =
+    parse_trace_event (trace_sexp cat name ~ts (fields @ inner))
+  in
+  Monitor_state.add_trace_events
+    state
+    [ init ~ts:300 ~version:"3.26.0" ~pid:"2" ~root:"/inner" inner
+    ; parse_trace_event (build_start_sexp ~ts:310 ~run_id:0 inner)
+    ; inner_event "cache" "miss" ~ts:320 [ kv "head" "a"; kv "reason" "not found" ]
+    ; inner_event "gc" "gc" ~ts:330 [ kv "heap_words" "1024" ]
+    ; inner_event "file_watcher" "queue_overflow" ~ts:340 []
+    ; inner_event "promote" "promote" ~ts:350 [ kv "dst" "a.ml" ]
+    ; parse_trace_event (build_finish_sexp ~ts:360 ~dur_ns:50L ~run_id:0 inner)
+    ];
+  show "after inner dune";
+  [%expect
+    {|
+    before:
+      server: 3.26.0 pid=1 /outer
+      rounds: #0 running
+      cache stats: false
+      heap: false
+      watcher warning: false
+      promoted: 0
+    after inner dune:
+      server: 3.26.0 pid=2 /inner
+      rounds: #0 finished
+      cache stats: true
+      heap: true
+      watcher warning: true
+      promoted: 1
+    |}]
+;;

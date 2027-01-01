@@ -16,7 +16,7 @@ module Database = struct
       ; dynamic_deps_stages
       ; targets_digest
       ; produced_targets
-      ; generation = t.generation
+      ; generation = Workspace_cache.subtree_generation ()
       }
     in
     Path.Build.Table.set t.rules path entry;
@@ -50,7 +50,7 @@ module Database = struct
         && entry.generation = generation
       in
       let head_still_matches =
-        Workspace_cache.Rule_cache.is_generation_valid t head ~generation
+        Workspace_cache.is_generation_valid head ~generation
         &&
         match Path.Build.Table.find t.digests head with
         | Some entry -> is_same_entry entry
@@ -79,7 +79,7 @@ module Database = struct
     match Path.Build.Table.find t.digests path with
     | None -> None
     | Some ({ produced_targets; generation; _ } : Workspace_cache.Rule_cache.Entry.t) ->
-      if Workspace_cache.Rule_cache.is_generation_valid t path ~generation
+      if Workspace_cache.is_generation_valid path ~generation
       then (
         match Targets.Produced.find produced_targets path with
         | Some digest -> Some digest
@@ -90,14 +90,6 @@ module Database = struct
       else (
         remove_target path;
         None)
-  ;;
-
-  let remove_subtree root =
-    Fs_memo.Source_file_copy_cache.remove_subtree root;
-    let t = Workspace_cache.rule_cache () in
-    Workspace_cache.mark_dirty ();
-    t.generation <- t.generation + 1;
-    Path.Build.Table.set t.invalidated_subtrees root t.generation
   ;;
 end
 
@@ -229,6 +221,7 @@ let remove targets = Database.remove targets
 let remove_target = Database.remove_target
 
 let delete_subtree path =
-  Database.remove_subtree path;
+  Fs_memo.Source_file_copy_cache.remove_subtree path;
+  Workspace_cache.invalidate_subtree path;
   Path.rm_rf ~chmod:true (Path.build path)
 ;;

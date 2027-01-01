@@ -216,8 +216,6 @@ module Rule_cache = struct
   type t =
     { rules : Entry.t Path.Build.Table.t
     ; digests : Entry.t Path.Build.Table.t
-    ; invalidated_subtrees : int Path.Build.Table.t
-    ; mutable generation : int
     }
 
   let repr =
@@ -231,7 +229,24 @@ module Rule_cache = struct
           "digests"
           (Repr.abstract (Path.Build.Table.to_dyn (Repr.to_dyn Entry.repr)))
           ~get:(fun t -> t.digests)
-      ; Repr.field
+      ]
+  ;;
+
+  let create () =
+    { rules = Path.Build.Table.create 128; digests = Path.Build.Table.create 128 }
+  ;;
+end
+
+module Subtree_invalidation = struct
+  type t =
+    { invalidated_subtrees : int Path.Build.Table.t
+    ; mutable generation : int
+    }
+
+  let repr =
+    Repr.record
+      "workspace-cache-subtree-invalidation"
+      [ Repr.field
           "invalidated_subtrees"
           (Repr.abstract (Path.Build.Table.to_dyn Dyn.int))
           ~get:(fun t -> t.invalidated_subtrees)
@@ -239,12 +254,12 @@ module Rule_cache = struct
       ]
   ;;
 
-  let create () =
-    { rules = Path.Build.Table.create 128
-    ; digests = Path.Build.Table.create 128
-    ; invalidated_subtrees = Path.Build.Table.create 16
-    ; generation = 0
-    }
+  let create () = { invalidated_subtrees = Path.Build.Table.create 16; generation = 0 }
+  let is_empty t = Path.Build.Table.length t.invalidated_subtrees = 0
+
+  let invalidate t root =
+    t.generation <- t.generation + 1;
+    Path.Build.Table.set t.invalidated_subtrees root t.generation
   ;;
 
   (* Take the maximum invalidation generation along the path to the root. *)
@@ -262,41 +277,18 @@ module Rule_cache = struct
     loop path 0
   ;;
 
-  let is_generation_valid t path ~generation =
-    Path.Build.Table.length t.invalidated_subtrees = 0
-    || generation >= invalidation_generation t.invalidated_subtrees path
-  ;;
-
-  (* We intentionally do not prune [t.rules] here. Rebuilding an existing
-     directory target overwrites its [t.rules] entry in place, and deleted file
-     targets are removed via [Rule_cache.remove_target]. Only permanently
-     deleted subtrees leave orphaned [Entry.t] records, and pruning them would
-     require scanning [t.rules] on every compaction. *)
-  let compact t =
-    if Path.Build.Table.length t.invalidated_subtrees > 0
-    then (
-      Path.Build.Table.filteri_inplace
-        t.digests
-        ~f:(fun ~key:path ~data:{ Entry.produced_targets; generation; _ } ->
-          is_generation_valid t path ~generation
-          &&
-          let head = Targets.Produced.head produced_targets in
-          Path.Build.equal path head || is_generation_valid t head ~generation);
-      Path.Build.Table.clear t.invalidated_subtrees)
+  let is_valid t path ~generation =
+    is_empty t || generation >= invalidation_generation t.invalidated_subtrees path
   ;;
 
   let%expect_test "subtree invalidation generations" =
     let p s = Path.Build.relative Path.Build.root s in
     let t = create () in
-    let invalidate root =
-      t.generation <- t.generation + 1;
-      Path.Build.Table.set t.invalidated_subtrees root t.generation
-    in
     let check label path generation =
-      Printf.printf "%s: %b\n" label (is_generation_valid t (p path) ~generation)
+      Printf.printf "%s: %b\n" label (is_valid t (p path) ~generation)
     in
     check "empty gen0" "default/a/b" 0;
-    invalidate (p "default/a");
+    invalidate t (p "default/a");
     Printf.printf "gen after a: %d\n" t.generation;
     check "root gen0" "default/a" 0;
     check "root gen1" "default/a" 1;
@@ -305,17 +297,17 @@ module Rule_cache = struct
     check "ancestor gen0" "default" 0;
     check "sibling gen0" "default/other" 0;
     check "prefix-sibling gen0" "default/a_2" 0;
-    invalidate (p "default/a/b");
+    invalidate t (p "default/a/b");
     check "child-inv desc gen1" "default/a/b/c" 1;
     check "child-inv desc gen2" "default/a/b/c" 2;
     check "child-inv sibling gen1" "default/a/x" 1;
-    invalidate (p "default/a");
+    invalidate t (p "default/a");
     check "parent-inv overrides child gen2" "default/a/b/c" 2;
     check "parent-inv overrides child gen3" "default/a/b/c" 3;
-    compact t;
-    check "after compact gen0" "default/a/b/c" 0;
-    invalidate (p "default/other");
-    Printf.printf "gen after compact+inv: %d\n" t.generation;
+    Path.Build.Table.clear t.invalidated_subtrees;
+    check "after clear gen0" "default/a/b/c" 0;
+    invalidate t (p "default/other");
+    Printf.printf "gen after clear+inv: %d\n" t.generation;
     [%expect
       {|
       empty gen0: true
@@ -332,8 +324,8 @@ module Rule_cache = struct
       child-inv sibling gen1: true
       parent-inv overrides child gen2: false
       parent-inv overrides child gen3: true
-      after compact gen0: true
-      gen after compact+inv: 4 |}]
+      after clear gen0: true
+      gen after clear+inv: 4 |}]
   ;;
 end
 
@@ -341,6 +333,7 @@ type t =
   { fs_memo : Fs_memo.t
   ; rule_cache : Rule_cache.t
   ; source_file_copies : Source_file_copy.t Path.Build.Table.t
+  ; subtree_invalidation : Subtree_invalidation.t
   }
 
 let file = Path.relative Path.build_dir ".db"
@@ -355,6 +348,8 @@ let repr =
         "source_file_copies"
         (Repr.abstract (Path.Build.Table.to_dyn (Repr.to_dyn Source_file_copy.repr)))
         ~get:(fun t -> t.source_file_copies)
+    ; Repr.field "subtree_invalidation" Subtree_invalidation.repr ~get:(fun t ->
+        t.subtree_invalidation)
     ]
 ;;
 
@@ -362,7 +357,7 @@ module P = Persistent.Make (struct
     type nonrec t = t
 
     let name = "WORKSPACE-CACHE"
-    let version = 9
+    let version = 10
     let sharing = true
     let repr = repr
   end)
@@ -374,6 +369,7 @@ let cache =
        ( { fs_memo = Fs_memo.create ()
          ; rule_cache = Rule_cache.create ()
          ; source_file_copies = Path.Build.Table.create 128
+         ; subtree_invalidation = Subtree_invalidation.create ()
          }
        , false )
      | Some t -> t, true)
@@ -394,6 +390,41 @@ let mark_dirty () =
     Fpath.unlink_exn (Path.to_string file))
 ;;
 
+let subtree_generation () =
+  let { subtree_invalidation = { generation; _ }; _ } = get () in
+  generation
+;;
+
+let invalidate_subtree root =
+  let { subtree_invalidation; _ } = get () in
+  mark_dirty ();
+  Subtree_invalidation.invalidate subtree_invalidation root
+;;
+
+let is_generation_valid path ~generation =
+  let { subtree_invalidation; _ } = get () in
+  Subtree_invalidation.is_valid subtree_invalidation path ~generation
+;;
+
+(* We intentionally do not prune [rule_cache.rules] here. Rebuilding an existing
+   directory target overwrites its [rules] entry in place, and deleted file
+   targets are removed via [Rule_cache.remove_target]. Only permanently deleted
+   subtrees leave orphaned [Entry.t] records, and pruning them would require
+   scanning [rule_cache.rules] on every compaction. *)
+let compact { rule_cache; subtree_invalidation; _ } =
+  if not (Subtree_invalidation.is_empty subtree_invalidation)
+  then (
+    Path.Build.Table.filteri_inplace
+      rule_cache.digests
+      ~f:(fun ~key:path ~data:{ Rule_cache.Entry.produced_targets; generation; _ } ->
+        Subtree_invalidation.is_valid subtree_invalidation path ~generation
+        &&
+        let head = Targets.Produced.head produced_targets in
+        Path.Build.equal path head
+        || Subtree_invalidation.is_valid subtree_invalidation head ~generation);
+    Path.Build.Table.clear subtree_invalidation.invalidated_subtrees)
+;;
+
 let dump () =
   if !needs_dumping && Path.build_dir_exists ()
   then (
@@ -402,7 +433,7 @@ let dump () =
       (Live (fun () -> Pp.hbox (Pp.text "Saving workspace cache...")))
       ~f:(fun () ->
         let t = get () in
-        Rule_cache.compact t.rule_cache;
+        compact t;
         P.dump file t;
         Fpath.unlink_no_err (Path.to_string old_digest_file)))
 ;;

@@ -26,6 +26,16 @@ let touch_and_respond path =
   run (fun _ -> Lwt.return_unit)
 ;;
 
+let read_and_print path =
+  let open Lwt.Infix in
+  run (fun t ->
+    read_file t ~path
+    >>= fun contents ->
+    print_string contents;
+    flush stdout;
+    Lwt.return_unit)
+;;
+
 let initialize_only started release =
   let module Rpc = Dune_rpc.Private in
   let module Canonical = Csexp.Make (Stdune.Sexp) in
@@ -79,10 +89,11 @@ let () =
      | [ _; "noop" ] -> noop ()
      | [ _; "hold"; started; release ] -> hold started release
      | [ _; "touch"; path ] -> touch_and_respond path
+     | [ _; "read"; path ] -> read_and_print path
      | [ _; "initialize-only"; started; release ] -> initialize_only started release
      | _ ->
        prerr_endline
          "Usage: action_plugin_helper (noop | hold <started> <release> | touch <path> | \
-          initialize-only <started> <release>)";
+          read <path> | initialize-only <started> <release>)";
        exit 1)
 ;;

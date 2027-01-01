@@ -28,7 +28,7 @@
  (setup_scripts cached-failed-actions-helpers.sh))
 
 (cram
- (applies_to rpc-flush-file-watcher.t rpc-registry.t)
+ (applies_to dynamic-run-watch.t rpc-flush-file-watcher.t rpc-registry.t)
  (deps %{bin:action_plugin_helper}))
 
 (plugin.dune_rules check-sh)
@@ -40,7 +40,7 @@
 
 (plugin.dune_rules
  cram-packages
- (applies_to rpc-flush-file-watcher.t rpc-registry.t)
+ (applies_to dynamic-run-watch.t rpc-flush-file-watcher.t rpc-registry.t)
  (packages dune-rpc-lwt))
 
 (cram

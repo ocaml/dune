@@ -18,18 +18,25 @@ error instead of crashing with an internal Code_error.
   >  (action (echo "ok\n")))
   > EOF
 
-CR: Trailing-slash and empty glob strings crash with Code_error.
-
-  $ dune build @slash 2>&1 | grep -F 'Filename.basename'
-    ("Filename.basename did not return a suffix of the string",
+  $ dune build @slash
+  File "dune", line 3, characters 19-24:
+  3 |  (deps (glob_files tree/))
+                         ^^^^^
+  Error: Invalid glob "tree/": missing filename pattern.
   [1]
 
-  $ dune build @empty 2>&1 | grep -F 'Filename.basename'
-    ("Filename.basename did not return a suffix of the string",
+  $ dune build @empty
+  File "dune", line 7, characters 19-21:
+  7 |  (deps (glob_files ""))
+                         ^^
+  Error: Invalid glob "": missing filename pattern.
   [1]
 
-CR: Recursive glob in `..` at workspace root crashes with Code_error.
-
-  $ dune build @parent 2>&1 | grep -F 'drop_build_context_exn'
-    ("Path.Build.drop_build_context_exn", { t = "." })
+  $ dune build @parent
+  Error: _build is an internal directory reserved by Dune.
+  -> required by { dir = In_build_dir "."
+     ; predicate = Element (Glob "*.txt")
+     ; only_generated_files = false
+     }
+  -> required by alias parent in dune:9
   [1]

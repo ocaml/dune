@@ -177,7 +177,7 @@ type rule_execution_result =
   }
 
 let remove_target_file path =
-  match Fpath.unlink (Path.Build.to_string path) with
+  match Fpath.unlink ~chmod:true (Path.Build.to_string path) with
   | Success | Does_not_exist -> Ok ()
   | Is_a_directory ->
     (* The target may have changed from a directory to a file. *)

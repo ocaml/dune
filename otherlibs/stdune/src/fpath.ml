@@ -166,17 +166,25 @@ type unlink_status =
   | Is_a_directory
   | Error of exn
 
-let unlink t =
-  match unlink_exn t with
-  | () -> Success
-  | exception exn ->
-    (match exn with
-     | Unix.Unix_error (ENOENT, _, _) -> Does_not_exist
-     | Unix.Unix_error (error, _, _) ->
-       (match error, Platform.OS.value with
-        | EISDIR, _ | EPERM, Darwin -> Is_a_directory
-        | _ -> Error exn)
-     | _ -> Error exn)
+let unlink ?(chmod = false) t =
+  let unlink_once () =
+    match unlink_exn t with
+    | () -> Success
+    | exception exn ->
+      (match exn with
+       | Unix.Unix_error (ENOENT, _, _) -> Does_not_exist
+       | Unix.Unix_error (error, _, _) ->
+         (match error, Platform.OS.value with
+          | EISDIR, _ | EPERM, Darwin -> Is_a_directory
+          | _ -> Error exn)
+       | _ -> Error exn)
+  in
+  match unlink_once () with
+  | Error (Unix.Unix_error ((EPERM | EACCES), _, _)) when chmod ->
+    (match Unix.chmod (Filename.dirname t) 0o777 with
+     | () -> unlink_once ()
+     | exception exn -> Error exn)
+  | res -> res
 ;;
 
 let unlink_no_err t =

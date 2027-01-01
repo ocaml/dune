@@ -61,7 +61,7 @@ type unlink_status =
   | Error of exn
 
 (** Unlink and return error, if any. *)
-val unlink : string -> unlink_status
+val unlink : ?chmod:bool -> string -> unlink_status
 
 type rename_error =
   [ `Not_found

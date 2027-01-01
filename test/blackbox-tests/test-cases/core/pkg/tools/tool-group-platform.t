@@ -20,8 +20,6 @@ A tool that is not needed on the current platform is not built.
   > EOF
 
   $ dune tools install tools
-  Solution for _build/.dev-tools.locks/tools:
-  - foo.0.0.1
   $ (eval $(dune tools env) && foo)
   hello from foo
   $ dune exec foo

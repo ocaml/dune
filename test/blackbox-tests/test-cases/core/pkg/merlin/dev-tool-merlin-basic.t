@@ -23,11 +23,6 @@ The dev tool's non-portable lock directory describes the same compiler as the
 project's portable lock directory, but the dev tool currently rebuilds it.
 
   $ DUNE_CACHE=disabled dune tools exec ocamlmerlin 2>&1 | tee output
-  Solution for _build/.dev-tools.locks/merlin:
-  - merlin.0.0.1
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
   building fake compiler
        Running 'ocamlmerlin'
   hello from fake ocamlmerlin

@@ -337,9 +337,9 @@ let solve
          :: solver_errors)
   | Ok write_disks_with_summaries ->
     let write_disk_list, summary_messages = List.split write_disks_with_summaries in
-    List.iter summary_messages ~f:Console.print_user_message;
     (* All the file IO side effects happen here: *)
-    List.iter write_disk_list ~f:Lock_dir.Write_disk.commit
+    List.iter write_disk_list ~f:Lock_dir.Write_disk.commit;
+    summary_messages
 ;;
 
 let project_pins =
@@ -364,16 +364,19 @@ let lock workspace ~version_preference ~lock_dirs_arg ~print_perf_stats ~portabl
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
     |> List.map ~f:(fun path -> Workspace.lock_dir workspace (Path.source path))
   in
-  solve
-    workspace
-    ~dune_version
-    ~local_packages
-    ~project_pins
-    ~solver_env_from_current_system
-    ~version_preference
-    ~lock_dirs
-    ~print_perf_stats
-    ~portable_lock_dir
+  let+ summary_messages =
+    solve
+      workspace
+      ~dune_version
+      ~local_packages
+      ~project_pins
+      ~solver_env_from_current_system
+      ~version_preference
+      ~lock_dirs
+      ~print_perf_stats
+      ~portable_lock_dir
+  in
+  List.iter summary_messages ~f:Console.print_user_message
 ;;
 
 let term =

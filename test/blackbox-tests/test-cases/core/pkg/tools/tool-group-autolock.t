@@ -41,8 +41,6 @@ other groups:
   Error: Program 'foo' not found!
   [1]
   $ dune tools exec foo
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.1
        Running 'foo'
   foo 1
 

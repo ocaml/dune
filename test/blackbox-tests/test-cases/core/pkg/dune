@@ -169,3 +169,48 @@
 (cram
  (deps %{bin:curl} %{bin:sha256sum} %{bin:tar})
  (applies_to extra-source-mirror.t opam-source-subpath.t))
+
+(cram
+ (enabled_if
+  (= "macosx" %{ocaml-config:system}))
+ (applies_to
+  zz-diag-1.t
+  zz-diag-2.t
+  zz-diag-3.t
+  zz-diag-4.t
+  zz-diag-5.t
+  zz-diag-6.t
+  zz-diag-7.t
+  zz-diag-8.t
+  zz-diag-9.t
+  zz-diag-10.t
+  zz-diag-11.t
+  zz-diag-12.t
+  zz-diag-13.t
+  zz-diag-14.t
+  zz-diag-15.t
+  zz-diag-16.t
+  zz-diag-17.t
+  zz-diag-18.t
+  zz-diag-19.t
+  zz-diag-20.t
+  zz-diag-21.t
+  zz-diag-22.t
+  zz-diag-23.t
+  zz-diag-24.t
+  zz-diag-25.t
+  zz-diag-26.t
+  zz-diag-27.t
+  zz-diag-28.t
+  zz-diag-29.t
+  zz-diag-30.t
+  zz-diag-31.t
+  zz-diag-32.t
+  zz-diag-33.t
+  zz-diag-34.t
+  zz-diag-35.t
+  zz-diag-36.t
+  zz-diag-37.t
+  zz-diag-38.t
+  zz-diag-39.t
+  zz-diag-40.t))

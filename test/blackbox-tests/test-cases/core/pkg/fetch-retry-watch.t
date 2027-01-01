@@ -14,10 +14,11 @@ In watch mode, a failed download is tried again when the lock directory changes.
   > }
   $ make_test_pkg 1
 
-The file recording the downloads exists from the start, so that a download does
-not add a file to the project and restart the build:
+The fake curl serves a file only once, unless it cannot record that it did. The
+build can restart during a download, which then has to work again:
 
-  $ touch fake-curls already-served
+  $ touch fake-curls
+  $ ln -s /dev/null already-served
   $ target=$(get_build_pkg_dir test)/target
   $ start_dune
   $ build $target

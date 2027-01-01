@@ -83,7 +83,7 @@ empty directories)
   $ mkdir -p dir-empty/dir.t
   $ dune runtest dir-empty
 
-A dune file next to run.t is test data. Dune silently ignores its stanzas.
+A dune file next to run.t is test data. Dune warns about it since 3.27.
 
   $ echo '(cram (deps %{bin:foo}))' > dir/dir.t/dune
   $ cat >> dir/dir.t/run.t << EOF
@@ -92,5 +92,15 @@ A dune file next to run.t is test data. Dune silently ignores its stanzas.
   > EOF
   $ make_dune_project 3.26
   $ dune runtest dir/dir.t
+  $ mkdir dir/plain.t
+  $ touch dir/plain.t/run.t
   $ make_dune_project 3.27
+  $ dune runtest dir/dir.t
+  File "dir/dir.t/dune", line 1, characters 0-0:
+  Warning: Dune treats this dune file as test data and ignores its stanzas.
+  Hint: Put the cram stanza in the parent directory's dune file.
+  Hint: To disable this warning, add the following to your dune-project file:
+  (warnings (dune_file_in_cram_test disabled))
+
+  $ echo '(warnings (dune_file_in_cram_test disabled))' >> dune-project
   $ dune runtest dir/dir.t

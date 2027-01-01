@@ -657,9 +657,8 @@ let%expect_test "peeked job lifecycle clears on stop, disconnect, and clear_rpc_
 ;;
 
 (* When an action runs dune, the events of the inner dune are copied to the trace
-   of the outer dune with an added [digest] field. They currently replace the state
-   of the server, see #19496. *)
-let%expect_test "events of an inner dune affect the state of the server" =
+   of the outer dune with an added [digest] field. *)
+let%expect_test "events of an inner dune do not affect the state of the server" =
   let state = Monitor_state.create () in
   let show label =
     let summary = sample_lwd (Monitor_state.trace_summary state) in
@@ -741,14 +740,14 @@ let%expect_test "events of an inner dune affect the state of the server" =
       slowest actions: 0
       trace events: 3
     after inner dune:
-      server: 3.26.0 pid=2 /inner
-      rounds: #1 running, #0 finished
-      cache stats: true
-      heap: true
-      watcher warning: true
-      promoted: 1
-      active processes: 0
-      slowest actions: 2
+      server: 3.26.0 pid=1 /outer
+      rounds: #0 running
+      cache stats: false
+      heap: false
+      watcher warning: false
+      promoted: 0
+      active processes: 1
+      slowest actions: 0
       trace events: 13
     |}]
 ;;

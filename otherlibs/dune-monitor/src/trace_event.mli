@@ -123,6 +123,9 @@ type t =
   ; name : string
   ; dur : Time.Span.t option
   ; kind : Kind.t
+  ; from_action : bool
+    (** Whether dune copied the event from the trace of an action, for example of
+        a dune process run by a cram test. *)
   }
 
 val of_sexp : Csexp.t -> t option

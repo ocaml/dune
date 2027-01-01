@@ -703,6 +703,7 @@ let apply_trace_event t acc (event : Trace_event.t) =
   let summary = { acc.summary with total_events = acc.summary.total_events + 1 } in
   let acc = { acc with events = event :: acc.events; summary } in
   match event.kind with
+  | _ when event.from_action -> acc
   | Cache_hit _ ->
     let prev = Option.value summary.cache_stats ~default:{ hits = 0; misses = 0 } in
     { acc with

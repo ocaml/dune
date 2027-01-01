@@ -13,8 +13,11 @@ module Updater = struct
 
   let expand_variable t variable =
     let { expanded_variables } = !t in
-    t
-    := { expanded_variables = Package_variable_name.Set.add expanded_variables variable }
+    if not (Package_variable_name.Set.mem expanded_variables variable)
+    then
+      t
+      := { expanded_variables = Package_variable_name.Set.add expanded_variables variable
+         }
   ;;
 
   let wrap_env t env (variable : OpamFilter.Full_variable.t) =

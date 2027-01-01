@@ -29,6 +29,16 @@ let dump sctx ~dir =
   and+ rocq_dump =
     Dune_rules.Rocq.Rocq_rules.rocq_env ~dir
     >>| Dune_rules.Rocq.Rocq_flags.dump ~dir:(Path.build dir)
+  and+ rocq_wrapper_dump =
+    let+ wrapper = Dune_rules.Rocq.Rocq_rules.command_wrapper ~dir in
+    let wrapper =
+      match wrapper with
+      | None -> []
+      | Some (Ok path) -> [ Path.reach path ~from:(Path.build dir) ]
+      | Some (Error not_found) ->
+        [ Filename.to_string (Action.Prog.Not_found.program not_found) ]
+    in
+    [ Dune_lang.Encoder.(pair string (list string)) ("rocq_wrapper", wrapper) ]
   and+ jsoo_js_dump =
     let module Js_of_ocaml = Dune_lang.Js_of_ocaml in
     let* jsoo = Action_builder.of_memo (Dune_rules.Jsoo_rules.jsoo_env ~dir ~mode:JS) in
@@ -45,6 +55,7 @@ let dump sctx ~dir =
       ; link_flags_dump
       ; menhir_dump
       ; rocq_dump
+      ; rocq_wrapper_dump
       ; jsoo_js_dump
       ; jsoo_wasm_dump
       ]

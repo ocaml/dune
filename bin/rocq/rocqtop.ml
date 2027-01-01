@@ -150,6 +150,20 @@ let term =
       let* prog = Super_context.resolve_program_memo sctx ~dir ~loc:None real_binary in
       let prog = Action.Prog.ok_exn prog in
       let* () = Build_system.build_file prog in
+      let* (wrapper, _) : Action.Prog.t option * Dep.Fact.t Dep.Map.t =
+        Action_builder.evaluate_and_collect_facts
+          (Dune_rules.Rocq.Rocq_rules.command_wrapper ~dir)
+      in
+      (* With a wrapper, the wrapper is run instead of [prog], with the path to
+         [prog] as first argument. *)
+      let* prog, rocq_arg =
+        match wrapper with
+        | None -> Memo.return (prog, rocq_arg)
+        | Some wrapper ->
+          let wrapper = Action.Prog.ok_exn wrapper in
+          let+ () = Build_system.build_file wrapper in
+          wrapper, Path.to_absolute_filename prog :: rocq_arg
+      in
       (* Get args *)
       let* (args, _) : string list * Dep.Fact.t Dep.Map.t =
         let* args = args in

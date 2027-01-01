@@ -106,6 +106,10 @@ explain a diff by your change, do not promote it or edit the expected output to
 match, even to get a requested test passing: find the bug, or report the
 failure.
 
+**Flaky Tests:** Flaky tests do not belong in the test suite. If you encounter
+a test that appears to be flaky, point it out and suggest disabling it rather
+than ignoring it or silently retrying around it.
+
 **Experimentation:** Create cram tests (`.t` files) to experiment with how
 things work. Don't run commands manually - run them through `./dune.exe runtest`
 to capture and verify behavior.

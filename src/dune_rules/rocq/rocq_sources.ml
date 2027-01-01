@@ -133,7 +133,13 @@ let of_dir stanzas ~dir ~include_subdirs ~dirs =
   List.fold_left stanzas ~init:{ empty with expected_files } ~f:(fun acc stanza ->
     match Stanza.repr stanza with
     | Theory.T rocq ->
-      let modules = Rocq_module.eval ~dir rocq.modules ~standard:modules in
+      let modules =
+        Rocq_module.eval
+          ~dir
+          rocq.modules
+          ~standard:modules
+          ~check_excluded:(Dune_project.dune_version rocq.project >= (3, 27))
+      in
       let directories =
         Rocq_lib_name.Map.add_exn
           acc.directories

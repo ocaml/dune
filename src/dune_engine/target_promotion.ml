@@ -33,6 +33,14 @@ module To_delete = struct
       needs_dumping := true)
   ;;
 
+  let remove p =
+    let db = Lazy.force db in
+    if Path.Source.Set.mem !db p
+    then (
+      db := Path.Source.Set.remove !db p;
+      needs_dumping := true)
+  ;;
+
   let dump () =
     if !needs_dumping && Path.build_dir_exists ()
     then (
@@ -56,6 +64,7 @@ let promote_target_if_not_up_to_date
       ~promote_until_clean
   =
   let open Fiber.O in
+  if promote_until_clean then To_delete.add dst else To_delete.remove dst;
   (* It is OK to use [Fs_memo.Untracked.file_digest] here because below we use
      the tracked [Fs_memo.file_digest] to subscribe to the promotion result. *)
   match
@@ -72,7 +81,6 @@ let promote_target_if_not_up_to_date
     Fiber.return false
   | _ ->
     Dune_trace.emit Promote (fun () -> Dune_trace.Event.Promote.promote src dst);
-    if promote_until_clean then To_delete.add dst;
     (* The file in the build directory might be read-only if it comes from the
        shared cache. However, we want the file in the source tree to be
        writable by the user, so we explicitly set the user writable bit. *)

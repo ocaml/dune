@@ -34,9 +34,9 @@ Swap `a` to `(promote (until-clean))` and `b` to permanent `(mode promote)`:
   $ dune build a b
   $ dune clean
 
-CR: `a` should be cleaned and `b` should be kept:
+`a` is cleaned and `b` is kept:
 
   $ test -e a && echo present || echo cleaned
-  present
+  cleaned
   $ test -e b && echo kept || echo deleted
-  deleted
+  kept

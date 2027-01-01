@@ -30,13 +30,14 @@ module Fs_memo = struct
     type t = string
 
     let int64_size = 8
+    let int16_size = 2
     let mtime_offset = 0
     let ctime_offset = mtime_offset + int64_size
     let size_offset = ctime_offset + int64_size
-    let perm_offset = size_offset + int64_size
-    let dev_offset = perm_offset + int64_size
+    let dev_offset = size_offset + int64_size
     let ino_offset = dev_offset + int64_size
-    let length = ino_offset + int64_size
+    let perm_offset = ino_offset + int64_size
+    let length = perm_offset + int16_size
     let get t offset = String.get_int64_ne t offset |> Int64.to_int
     let set t offset value = Bytes.set_int64_ne t offset (Int64.of_int value)
 
@@ -45,16 +46,16 @@ module Fs_memo = struct
       set t mtime_offset (Time.to_ns mtime);
       set t ctime_offset (Time.to_ns ctime);
       set t size_offset size;
-      set t perm_offset perm;
       set t dev_offset dev;
       set t ino_offset ino;
+      Bytes.set_int16_ne t perm_offset perm;
       Bytes.unsafe_to_string t
     ;;
 
     let mtime t = Time.of_ns (get t mtime_offset)
     let ctime t = Time.of_ns (get t ctime_offset)
     let size t = get t size_offset
-    let perm t = get t perm_offset
+    let perm t = String.get_uint16_ne t perm_offset
     let dev t = get t dev_offset
     let ino t = get t ino_offset
 
@@ -62,7 +63,7 @@ module Fs_memo = struct
       get t mtime_offset = Time.to_ns mtime
       && get t ctime_offset = Time.to_ns ctime
       && get t size_offset = size
-      && get t perm_offset = perm
+      && String.get_uint16_ne t perm_offset = perm
       && get t dev_offset = dev
       && get t ino_offset = ino
     ;;
@@ -320,7 +321,7 @@ module P = Persistent.Make (struct
     type nonrec t = t
 
     let name = "WORKSPACE-CACHE"
-    let version = 7
+    let version = 8
     let sharing = true
     let repr = repr
   end)

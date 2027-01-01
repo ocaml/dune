@@ -1,4 +1,4 @@
-`(diff a b)` does not depend on `a` when `a` is a generated directory target.
+`(diff a b)` depends on `a` when `a` is a generated directory target.
 
   $ make_dune_project 3.24
 
@@ -24,13 +24,4 @@
   >  (action (diff a b)))
   > EOF
 
-CR: Both `a` and `b` produce identical `x`, yet `(diff a b)` fails because `a`
-is never built or staged into the sandbox:
-
   $ dune build @runtest
-  File "a/x", line 1, characters 0-0:
-  --- a/x
-  +++ b/x
-  @@ -0,0 +1 @@
-  +v1
-  [1]

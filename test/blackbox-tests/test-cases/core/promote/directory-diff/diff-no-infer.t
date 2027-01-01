@@ -50,10 +50,8 @@ on generated directory target `a`:
   +v1
   [1]
 
-Case 3: `(no-infer (diff src_dir b))` with a source directory `src_dir`.
-
-CR: `source_tree_if_directory` ignores `no-infer`, so `src_dir` is still
-staged into the sandbox even though it is not listed in `(deps ...)`:
+Case 3: `(no-infer (diff src_dir b))` with a source directory `src_dir` must
+not stage `src_dir` into the sandbox when it is not listed in `(deps ...)`:
 
   $ mkdir src_dir
   $ echo v1 > src_dir/x
@@ -69,3 +67,9 @@ staged into the sandbox even though it is not listed in `(deps ...)`:
   > EOF
 
   $ dune build @src
+  File "src_dir/x", line 1, characters 0-0:
+  --- src_dir/x
+  +++ b/x
+  @@ -0,0 +1 @@
+  +v1
+  [1]

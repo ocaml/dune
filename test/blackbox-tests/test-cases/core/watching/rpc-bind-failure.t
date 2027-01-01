@@ -43,3 +43,57 @@ removes the bound socket:
 
   $ kill "$DUNE_PID"
   $ wait_for_dune_exit_with_timeout || (kill -KILL "$DUNE_PID" 2>/dev/null; wait "$DUNE_PID" 2>/dev/null; false)
+
+In batch mode, RPC startup failure is non-fatal, so builds without plugins still
+succeed while plugin runners see no active RPC server.
+
+  $ mkdir -p plugin_test/plugin plugin_test/use
+  $ cat > plugin_test/dune-project <<'EOF'
+  > (lang dune 3.26)
+  > (using action-plugin 0.1)
+  > (using plugin 0.1)
+  > EOF
+  $ cat > plugin_test/plugin/dune <<'EOF'
+  > (executable
+  >  (name fake_plugin))
+  > (plugin
+  >  (name fake)
+  >  (executable ./fake_plugin.exe))
+  > EOF
+  $ cat > plugin_test/plugin/fake_plugin.ml <<'EOF'
+  > let () =
+  >   prerr_endline "fake plugin spawned";
+  >   exit 1
+  > EOF
+  $ dune build --root plugin_test plugin/fake_plugin.exe
+
+When RPC cannot start, action plugins fail before spawning the executable:
+
+  $ rm -rf plugin_test/_build/.rpc
+  $ : > plugin_test/_build/.rpc
+  $ cat > plugin_test/use/dune <<'EOF'
+  > (rule
+  >  (target out)
+  >  (action (dynamic-run ../plugin/fake_plugin.exe)))
+  > EOF
+  $ dune build --root plugin_test use/out
+  Entering directory 'plugin_test'
+  File "use/dune", lines 1-3, characters 0-70:
+  1 | (rule
+  2 |  (target out)
+  3 |  (action (dynamic-run ../plugin/fake_plugin.exe)))
+  Error: Dune RPC server is not running.
+  Leaving directory 'plugin_test'
+  [1]
+
+Rule plugins likewise fail before spawning the executable:
+
+  $ cat > plugin_test/use/dune <<'EOF'
+  > (plugin.fake)
+  > EOF
+  $ dune build --root plugin_test use
+  Entering directory 'plugin_test'
+  Error: Dune RPC server is not running.
+  -> required by rule plugin fake
+  Leaving directory 'plugin_test'
+  [1]

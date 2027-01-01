@@ -94,6 +94,7 @@ module Context = struct
     ; solver_env : Solver_env.t
       (* Base solver env. Full platform-specific envs are computed by extending
          this with the platform's own env. *)
+    ; platform_solver_envs : (Solver_env.Variables.t, Solver_env.t) Table.t
     ; dune_version : OpamPackage.Version.t
     ; platforms : Solver_env.Variables.t list
     ; stats_updater : Solver_stats.Updater.t
@@ -138,15 +139,21 @@ module Context = struct
            packages pkg pkg.conflicts);
          acc)
     in
+    let solver_env =
+      Solver_env.add_sentinel_values_for_unset_platform_vars solver_env
+      (* The platform envs don't need sentinel values - they only contain
+         platform-specific vars that will override the sentinels in solver_env
+         when extended. *)
+    in
+    let platform_solver_envs = Table.create (module Solver_env.Variables) 4 in
+    List.iter platforms ~f:(fun platform ->
+      Table.set platform_solver_envs platform (Solver_env.extend solver_env platform));
     { repos
     ; version_preference
     ; local_packages
     ; pinned_packages
-    ; solver_env =
-        Solver_env.add_sentinel_values_for_unset_platform_vars solver_env
-        (* The platform envs don't need sentinel values - they only contain
-         platform-specific vars that will override the sentinels in solver_env
-         when extended. *)
+    ; solver_env
+    ; platform_solver_envs
     ; dune_version = Dune_dep.version
     ; platforms
     ; stats_updater
@@ -171,6 +178,11 @@ module Context = struct
     | Invalid_argument _ -> false
   ;;
 
+  let solver_env_for_platform t platform =
+    Table.find_or_add t.platform_solver_envs platform ~f:(fun platform ->
+      Solver_env.extend t.solver_env platform)
+  ;;
+
   let is_opam_available_in_env t ~solver_env (opam : OpamFile.OPAM.t) =
     let package = OpamFile.OPAM.package opam in
     opam.available
@@ -188,7 +200,7 @@ module Context = struct
         Table.create (module Solver_env.Variables) 1)
     in
     Table.find_or_add available_by_platform platform ~f:(fun platform ->
-      let solver_env = Solver_env.extend t.solver_env platform in
+      let solver_env = solver_env_for_platform t platform in
       is_opam_available_in_env t ~solver_env opam)
   ;;
 
@@ -210,7 +222,7 @@ module Context = struct
     let package_is_local =
       OpamPackage.name package |> Package_name.Map.mem (Lazy.force t.local_packages)
     in
-    let solver_env = Solver_env.extend t.solver_env platform in
+    let solver_env = solver_env_for_platform t platform in
     Solver_env.to_env solver_env ~local:package_is_local
     |> Solver_stats.Updater.wrap_env t.stats_updater
     |> Lock_pkg.add_self_to_filter_env package

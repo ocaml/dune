@@ -31,6 +31,11 @@ val eval_pred : File_selector.t -> Filename_set.t Memo.t
 (** Same as [eval_pred] with [Predicate.true_] as predicate. *)
 val files_of : dir:Path.t -> Filename_set.t Memo.t
 
+(** Build a directory target (or one of its descendants) and return all of its
+    descendant subdirectories relative to [dir]. Returns [None] for paths
+    outside directory targets. *)
+val directory_target_subdirs : Path.Build.t -> Path.Local.t list option Memo.t
+
 (** Execute an action and capture its stdout. The execution is cached. *)
 val execute_action_stdout : Rule.Anonymous_action.t -> string Memo.t
 

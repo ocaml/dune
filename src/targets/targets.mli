@@ -110,6 +110,9 @@ module Produced : sig
       The resulting [Path.Local.t]s are relative to [t.root]. *)
   val all_dirs_seq : 'a t -> Path.Local.t Seq.t
 
+  (** Same as [all_dirs_seq], starting from a [dir_contents] subtree. *)
+  val dir_contents_dirs_seq : 'a dir_contents -> Path.Local.t Seq.t
+
   (** Check if a file is present in the targets. *)
   val mem : 'a t -> Path.Build.t -> bool
 

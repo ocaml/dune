@@ -509,29 +509,18 @@ let report_rule_internal_dir_conflict target_name loc =
 
 (* Compute source paths ignored by specific rules *)
 let source_paths_to_ignore rules =
-  let filenames, dirnames =
-    List.fold_left
-      rules
-      ~init:(Filename.Set.empty, Filename.Set.empty)
-      ~f:(fun ((filenames, dirnames) as acc) { Rule.targets; mode; _ } ->
-        match mode with
-        | Standard | Fallback -> acc
-        | Ignore_source_files | Promote { only = None; _ } ->
-          ( Filename.Set.union filenames targets.files
-          , Filename.Set.union dirnames targets.dirs )
-        | Promote { only = Some pred; _ } ->
-          (* Note that the [only] predicate applies to the files inside the
-             directory targets rather than to directory names themselves. *)
-          let target_filenames =
-            Filename.Set.filter targets.files ~f:(Predicate.test pred)
-          in
-          ( Filename.Set.union filenames target_filenames
-          , Filename.Set.union dirnames targets.dirs ))
-  in
-  let of_filename_set set =
-    Filename.Set.to_list set |> Filename.Array.Set.of_sorted_list
-  in
-  of_filename_set filenames, of_filename_set dirnames
+  List.fold_left rules ~init:Filename.Set.empty ~f:(fun acc { Rule.targets; mode; _ } ->
+    match mode with
+    | Standard | Fallback -> acc
+    | Ignore_source_files | Promote { only = None; _ } ->
+      Filename.Set.union acc (Filename.Set.union targets.files targets.dirs)
+    | Promote { only = Some pred; _ } ->
+      (* Note that the [only] predicate applies to the files inside the
+           directory targets rather than to directory names themselves. *)
+      let target_filenames = Filename.Set.filter targets.files ~f:(Predicate.test pred) in
+      Filename.Set.union acc (Filename.Set.union target_filenames targets.dirs))
+  |> Filename.Set.to_list
+  |> Filename.Array.Set.of_sorted_list
 ;;
 
 module Source_files_and_dirs = struct
@@ -555,10 +544,9 @@ let source_files_and_dirs ~rules dir =
   | Some dir ->
     let filenames = Source_tree.Dir.filenames dir in
     let dirnames = Source_tree.Dir.sub_dir_names dir in
-    let ignored_filenames, ignored_dirnames = source_paths_to_ignore rules in
-    { Source_files_and_dirs.source_filenames =
-        Filename.Array.Set.diff filenames ignored_filenames
-    ; source_dirs = Filename.Array.Set.diff dirnames ignored_dirnames
+    let ignored = source_paths_to_ignore rules in
+    { Source_files_and_dirs.source_filenames = Filename.Array.Set.diff filenames ignored
+    ; source_dirs = Filename.Array.Set.diff dirnames ignored
     }
 ;;
 

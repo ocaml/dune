@@ -58,7 +58,7 @@ val tool_binaries : Dune_pkg.Tool_name.t -> Package.Name.t -> Path.t Filename.Ma
 
 val exported_env : Context_name.t -> Env.t Memo.t
 val project_ocamlpath : Context_name.t -> Path.t list Memo.t
-val dev_tool_ocamlpath : Dune_pkg.Dev_tool.t -> Path.t list Memo.t
+val dev_tool_ocamlpath : Context_name.t -> Dune_pkg.Dev_tool.t -> Path.t list Memo.t
 val find_package : Context_name.t -> Package.Name.t -> unit Action_builder.t option Memo.t
 
 (** Installation prefixes and owning packages from the context's lock directory. *)

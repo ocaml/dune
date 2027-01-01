@@ -162,3 +162,18 @@ A malformed constraint is reported:
   Error: Logical operators with no arguments was deleted in version 3.9 of the
   dune language.
   [1]
+
+Developer tools are not configured through the path of a lock directory:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (lock_dir
+  >  (path _build/.dev-tools.locks/ocamlformat))
+  > EOF
+  $ dune build
+  File "dune-workspace", lines 2-3, characters 0-54:
+  2 | (lock_dir
+  3 |  (path _build/.dev-tools.locks/ocamlformat))
+  Error: The lock directories of developer tools cannot be configured.
+  Hint: Declare the tool with a (tool_group ...) stanza instead.
+  [1]

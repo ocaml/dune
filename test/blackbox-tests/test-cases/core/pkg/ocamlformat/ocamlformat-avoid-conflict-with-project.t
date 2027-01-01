@@ -1,4 +1,4 @@
-If the dev-tool feature is enabled then "dune fmt" should invoke the "ocamlformat"
+If package management is enabled then "dune fmt" should invoke the "ocamlformat"
 executable from the dev-tool and not the one from PATH.
 
   $ mkrepo
@@ -8,6 +8,7 @@ executable from the dev-tool and not the one from PATH.
 
 Make dune-project that uses the mocked dev-tool opam-reposiotry.
   $ make_project_with_dev_tool_lockdir
+  $ enable_pkg
 
 Change the 'dune' file to use an executable called 'ocamlformat'
   $ cat > dune <<EOF
@@ -27,7 +28,7 @@ Add a fake executable in the PATH
   $TESTCASE_ROOT/.bin/ocamlformat
 
 Build the OCamlFormat binary dev-tool
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
+  $ dune fmt --preview
   File "dune", line 1, characters 0-0:
   --- dune
   +++ dune.corrected
@@ -52,7 +53,7 @@ Build the OCamlFormat binary dev-tool
   +formatted with version 0.26.2
   [1]
 
-When the dev-tool feature is disabled dune runs the OCamlFormat binary from the
-PATH and not the dev-tool one.
+Rules of the project run the OCamlFormat binary from the PATH and not the
+dev-tool one.
   $ dune build
   fake ocamlformat from PATH

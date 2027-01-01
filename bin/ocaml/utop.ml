@@ -39,29 +39,24 @@ let term =
           Path.build (Path.Build.relative build_dir filename)
         in
         let utop_exe = utop_target_path Utop.utop_exe in
+        let* dev_tool_context = Context.dev_tool_context context in
+        let* use_dev_tool = Dune_rules.Lock_dir.use_dev_tool dev_tool_context Utop
+        and* lock_dir_active = Dune_rules.Lock_dir.lock_dir_active dev_tool_context in
         let* () =
-          (* Calling [Build_system.file_exists] has the side effect of checking
-             and memoizing whether or not the utop dev tool lockdir exists.
-             thus if we generate the lockdir any later than this point, dune
-             will not observe the fact that it now exists. *)
-          let* dev_tools_enabled = Dune_rules.Lock_dir.dev_tools_enabled ctx_name in
-          if dev_tools_enabled
+          if lock_dir_active && not use_dev_tool
           then
-            let* group, _ =
+            let+ group, _ =
               Dune_rules.Lock_dir.tool_of_executable (Dune_pkg.Dev_tool.exe_name Utop)
             in
-            if Workspace.Tool_group.usable_from group ctx_name
-            then Lock_dev_tool.lock_dev_tool Utop
-            else
-              User_error.raise
-                [ Pp.textf
-                    "The utop dev tool cannot be used in context %S."
-                    (Context_name.to_string ctx_name)
-                ; Pp.textf
-                    "Its tool group %S inherits another context, and a dev tool can only \
-                     be used in the context its tool group inherits."
-                    (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
-                ]
+            User_error.raise
+              [ Pp.textf
+                  "The utop dev tool cannot be used in context %S."
+                  (Context_name.to_string ctx_name)
+              ; Pp.textf
+                  "Its tool group %S inherits another context, and a dev tool can only \
+                   be used in the context its tool group inherits."
+                  (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
+              ]
           else Memo.return ()
         in
         Build_system.file_exists utop_exe
@@ -75,13 +70,12 @@ let term =
         | true ->
           let* () = Build_system.build_file utop_exe in
           let* findlib_conf =
-            Utop.uses_utop_dev_tool ctx_name
-            >>= function
-            | false -> Memo.return None
-            | true ->
+            if use_dev_tool
+            then (
               let path = utop_target_path Utop.utop_findlib_conf in
               let+ () = Build_system.build_file path in
-              Some path
+              Some path)
+            else Memo.return None
           in
           let+ env =
             let* requires = Utop.requires_under_dir sctx ~dir:build_dir in

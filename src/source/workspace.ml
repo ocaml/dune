@@ -1269,23 +1269,25 @@ let find_lock_dir t path =
   List.find t.lock_dirs ~f:(fun lock_dir -> Path.Source.equal lock_dir.path path)
 ;;
 
+let default_lock_dir t path =
+  { Lock_dir.loc = Loc.none
+  ; path
+  ; version_preference = None
+  ; solver_env = None
+  ; qualifiers = Solver_env.Qualifiers.unset
+  ; unset_solver_vars = None
+  ; repositories = Some (List.map t.repos ~f:(fun repo -> Loc.none, Repository.name repo))
+  ; constraints = []
+  ; pins = []
+  ; depopts = []
+  ; solve_for_platforms = None
+  }
+;;
+
 let lock_dir t path =
   match find_lock_dir t path with
   | Some lock_dir -> lock_dir
-  | None ->
-    { Lock_dir.loc = Loc.none
-    ; path
-    ; version_preference = None
-    ; solver_env = None
-    ; qualifiers = Solver_env.Qualifiers.unset
-    ; unset_solver_vars = None
-    ; repositories =
-        Some (List.map t.repos ~f:(fun repo -> Loc.none, Repository.name repo))
-    ; constraints = []
-    ; pins = []
-    ; depopts = []
-    ; solve_for_platforms = None
-    }
+  | None -> default_lock_dir t path
 ;;
 
 module Clflags = struct
@@ -1442,6 +1444,17 @@ let check_no_default_repo_redefinition user_defined_repos =
             "Repository %S is a default repository and cannot be redefined."
             (Repository.Name.to_string name)
         ]))
+;;
+
+let check_no_dev_tool_lock_dirs lock_dirs =
+  List.iter lock_dirs ~f:(fun { Lock_dir.path; loc; _ } ->
+    match Path.Source.explode path |> Filename.L.to_string |> List.rev with
+    | _ :: ".dev-tools.locks" :: _ ->
+      User_error.raise
+        ~loc
+        [ Pp.text "The lock directories of developer tools cannot be configured." ]
+        ~hints:[ Pp.text "Declare the tool with a (tool_group ...) stanza instead." ]
+    | _ -> ())
 ;;
 
 let check_lock_dirs_no_dupes lock_dirs =
@@ -1678,6 +1691,7 @@ let step1 ~lang_version clflags =
            then Some Context_name.default
            else None
        in
+       check_no_dev_tool_lock_dirs lock_dirs;
        check_lock_dirs_no_dupes lock_dirs;
        check_no_duplicate_tool_group_names tool_groups;
        check_no_duplicate_tools tool_groups;

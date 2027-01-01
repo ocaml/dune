@@ -14,10 +14,10 @@ let ocaml_index sctx ~dir =
   let* context =
     Super_context.context sctx |> Context.dev_tool_context |> Action_builder.of_memo
   in
-  let* is_locked =
-    Action_builder.of_memo (Lock_dir.dev_tool_is_locked context Ocaml_index)
+  let* use_dev_tool =
+    Action_builder.of_memo (Lock_dir.use_dev_tool context Ocaml_index)
   in
-  match is_locked with
+  match use_dev_tool with
   | true -> ocaml_index_dev_tool_exe_path_building_if_necessary context
   | false ->
     Super_context.resolve_program

@@ -4,6 +4,18 @@ present and a lockdir is absent.
   $ mkrepo
   $ make_project_with_dev_tool_lockdir
 
+Use the ocamlformat that dune locks, without enabling package management:
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools (ocamlformat (executables ocamlformat)))
+  >  (lock_dir (repositories mock)))
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > EOF
+
 Make a fake ocamlformat package that appends a comment to the end of its input.
   $ mkpkg ocamlformat <<EOF
   > install: [
@@ -38,7 +50,7 @@ yet been defined, so the fact that `dune fmt` works indicates that dune did not
 attempt to build the package "foo".
   $ cat foo.ml
   let () = print_endline "Hello, world"
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -61,7 +73,7 @@ Create a lockdir and define the package "bar". Note its install command is
 
 Now run `dune fmt` again. It attempts to build the project and its
 dependencies, and fails to install the dependency "bar".
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune fmt
   File "dune.lock/bar.pkg", line 2, characters 14-19:
   2 | (install (run false))
                     ^^^^^

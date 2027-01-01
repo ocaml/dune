@@ -122,41 +122,28 @@ let requires ~loc ~db ~libs =
   >>= Lib.closure ~linking:true ~for_
 ;;
 
-let uses_utop_dev_tool context =
-  Lock_dir.dev_tools_enabled context
-  >>= function
-  | false -> Memo.return false
-  | true ->
-    Lock_dir.tool_of_executable (Pkg_dev_tool.exe_name Utop)
-    >>= (function
-     | group, _ when not (Workspace.Tool_group.usable_from group context) ->
-       Memo.return false
-     | _ ->
-       Lock_dir.dev_tool_external_lock_dir Utop
-       >>= fun path -> Fs_memo.dir_exists (Path.Outside_build_dir.External path))
-;;
-
 let utop_findlib_conf =
   Filename.append (Filename.to_string utop_dir_basename) Filename.findlib_conf
 ;;
 
 (* The library directories of the locked utop package and its dependencies. *)
 let utop_ocamlpath =
-  Memo.Lazy.create ~name:"utop-ocamlpath" (fun () -> Pkg_rules.dev_tool_ocamlpath Utop)
+  Per_context.create_by_name ~name:"utop-ocamlpath" (fun context ->
+    Pkg_rules.dev_tool_ocamlpath context Utop)
+  |> Staged.unstage
 ;;
 
 (* Utop uses findlib at runtime. Give it a findlib.conf pointing to the
    locked library directories instead of relying on the system configuration. *)
 let findlib_conf sctx ~dir =
-  uses_utop_dev_tool (Context.name (Super_context.context sctx))
+  let* context = Super_context.context sctx |> Context.dev_tool_context in
+  Lock_dir.use_dev_tool context Utop
   >>= function
-  | false ->
-    (* If there isn't lockdir don't create the findlib.conf rule. *)
-    Memo.return ()
+  | false -> Memo.return ()
   | true ->
     let path = Path.Build.relative dir utop_findlib_conf in
     let contents =
-      Memo.Lazy.force utop_ocamlpath
+      utop_ocamlpath context
       >>| String.concat_map ~sep:":" ~f:Path.to_absolute_filename
       >>| sprintf "path=\"%s\""
       |> Action_builder.of_memo
@@ -166,13 +153,12 @@ let findlib_conf sctx ~dir =
 
 let lib_db sctx ~dir =
   let* scope = Scope.DB.find_by_dir dir in
-  let* uses_utop_dev_tool =
-    uses_utop_dev_tool (Context.name (Super_context.context sctx))
-  in
-  match uses_utop_dev_tool with
+  let* context = Super_context.context sctx |> Context.dev_tool_context in
+  let* use_dev_tool = Lock_dir.use_dev_tool context Utop in
+  match use_dev_tool with
   | false -> Memo.return (Scope.libs scope)
   | true ->
-    let* ocamlpath = Memo.Lazy.force utop_ocamlpath in
+    let* ocamlpath = utop_ocamlpath context in
     Lib.DB.of_paths (Super_context.context sctx) ~paths:ocamlpath
     >>| Lib.DB.with_parent ~parent:(Some (Scope.libs scope))
 ;;

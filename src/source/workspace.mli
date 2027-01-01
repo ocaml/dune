@@ -11,10 +11,8 @@ module Lock_dir : sig
   type t =
     { loc : Loc.t
     ; path : Path.Source.t
-      (** The path to the lock directory.
-
-          CR-someday: this may NOT be in the source tree but in the build tree
-          instead, and we do all sorts of gymnastics to work around this.  *)
+      (** The path of the lock directory. It may not exist, in which case Dune
+          generates the lock directory. *)
     ; version_preference : Dune_pkg.Version_preference.t option
     ; solver_env : Dune_pkg.Solver_env.Variables.t option (** The "solver_env" stanza. *)
     ; qualifiers : bool option Dune_pkg.Solver_env.Qualifiers.t
@@ -31,6 +29,9 @@ module Lock_dir : sig
 
   val equal : t -> t -> bool
   val to_dyn : t -> Dyn.t
+
+  (** The configuration of an empty "lock_dir" stanza. *)
+  val default : loc:Loc.t -> dir:Path.Source.t -> t
 
   (** The location of the lock directory on disk. Tool lock directories are
       under the build directory, outside the source tree. *)

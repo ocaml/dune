@@ -72,7 +72,6 @@ pin. The tool solve needs that compiler pin, but not unrelated project pins.
   $ echo 'depends: [ "compiler-support" ]' >>pinned-compiler/ocaml-base-compiler.opam
   $ dune pkg lock >project-solve 2>&1
   $ grep -q compiler-support project-solve
-  $ rm -rf "$dev_tool_lock_dir"
   $ if dune tools exec ocamllsp >tool-solve 2>&1; then
   >   tail -n 1 tool-solve
   > elif grep -q compiler-support tool-solve; then

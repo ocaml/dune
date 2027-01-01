@@ -1,3 +1,2 @@
-(** Returns the version from the current project's .ocamlformat file,
-    if it exists *)
-val version_of_current_project's_ocamlformat_config : unit -> Package_version.t option
+(** The version required by the contents of an .ocamlformat file, if any *)
+val version_of_config : string -> Package_version.t option

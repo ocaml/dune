@@ -69,7 +69,7 @@ But not the ones that their group does not list:
   Error: Program 'bar' not found!
   [1]
 
-A group that is not locked is not built by `dune exec`:
+`dune exec` locks and builds a group on demand:
 
   $ make_mock_dev_tool_package qux qux "hello from qux"
   $ cat >> dune-workspace <<EOF
@@ -78,8 +78,7 @@ A group that is not locked is not built by `dune exec`:
   >  (lock_dir (repositories mock)))
   > EOF
   $ dune exec qux
-  Error: Program 'qux' not found!
-  [1]
+  hello from qux
 
 A group that does not list a binary it installs is ignored:
 

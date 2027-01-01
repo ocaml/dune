@@ -8,20 +8,26 @@ module Database = struct
     Path.Build.Table.find t.rules path
   ;;
 
-  let set path e (targets : _ Targets.Produced.t) =
+  let set path ~rule_digest ~dynamic_deps_stages ~targets_digest produced_targets =
     let t = Workspace_cache.rule_cache () in
     Workspace_cache.mark_dirty ();
-    Path.Build.Table.set t.rules path e;
+    let entry : Workspace_cache.Rule_cache.Entry.t =
+      { rule_digest; dynamic_deps_stages; targets_digest }
+    in
+    Path.Build.Table.set t.rules path entry;
     let set_digest p digest =
       let digest =
         { Workspace_cache.Rule_cache.digest
-        ; siblings = targets
+        ; siblings = produced_targets
         ; generation = t.generation
         }
       in
-      Path.Build.Table.set t.digests (Path.Build.append_local targets.root p) digest
+      Path.Build.Table.set
+        t.digests
+        (Path.Build.append_local produced_targets.root p)
+        digest
     in
-    Targets.Produced.iteri targets ~f:set_digest ~d:(fun _ -> ())
+    Targets.Produced.iteri produced_targets ~f:set_digest ~d:(fun _ -> ())
   ;;
 
   let remove (targets : Targets.Validated.t) =
@@ -72,9 +78,15 @@ module Database = struct
     let t = Workspace_cache.rule_cache () in
     match Path.Build.Table.find t.digests path with
     | None -> None
-    | Some ({ generation; _ } as digest) ->
+    | Some { digest = _; siblings; generation } ->
       if Workspace_cache.Rule_cache.is_generation_valid t path ~generation
-      then Some digest
+      then (
+        match Targets.Produced.find siblings path with
+        | Some digest -> Some digest
+        | None ->
+          Code_error.raise
+            "Rule_cache: target is absent from its produced targets"
+            [ "target", Path.Build.to_dyn path ])
       else (
         remove_target path;
         None)
@@ -90,7 +102,7 @@ module Database = struct
 end
 
 let store ~targets ~head_target ~rule_digest ~dynamic_deps_stages ~targets_digest =
-  Database.set head_target { rule_digest; dynamic_deps_stages; targets_digest } targets
+  Database.set head_target ~rule_digest ~dynamic_deps_stages ~targets_digest targets
 ;;
 
 module Miss_reason = struct
@@ -132,7 +144,7 @@ let compute_target_digests (targets : Targets.Validated.t)
        Targets.Produced.map_with_errors targets ~f:(fun file ->
          match Database.digest file with
          | None -> Error ()
-         | Some { digest; siblings = _; _ } -> Ok digest)
+         | Some digest -> Ok digest)
      with
      | Ok produced_targets -> Dune_cache.Hit_or_miss.Hit produced_targets
      | Error _ -> Miss Miss_reason.Targets_missing)

@@ -119,6 +119,9 @@ module Produced : sig
   (* Check if a path is present (either as a file or as a directory) in the targets. *)
   val mem_any : 'a t -> Path.Build.t -> bool
 
+  (** Find the value associated with a file, if any. *)
+  val find : 'a t -> Path.Build.t -> 'a option
+
   (* Find the value associated with a file, or all the files of a subdirectory, if any. *)
   val find_any : 'a t -> Path.Build.t -> ('a, 'a dir_contents) either option
 

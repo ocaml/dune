@@ -284,6 +284,57 @@ module Rule_cache = struct
           Path.Build.equal path head || is_generation_valid t head ~generation);
       Path.Build.Table.clear t.invalidated_subtrees)
   ;;
+
+  let%expect_test "subtree invalidation generations" =
+    let p s = Path.Build.relative Path.Build.root s in
+    let t = create () in
+    let invalidate root =
+      t.generation <- t.generation + 1;
+      Path.Build.Table.set t.invalidated_subtrees root t.generation
+    in
+    let check label path generation =
+      Printf.printf "%s: %b\n" label (is_generation_valid t (p path) ~generation)
+    in
+    check "empty gen0" "default/a/b" 0;
+    invalidate (p "default/a");
+    Printf.printf "gen after a: %d\n" t.generation;
+    check "root gen0" "default/a" 0;
+    check "root gen1" "default/a" 1;
+    check "desc gen0" "default/a/b/c" 0;
+    check "desc gen1" "default/a/b/c" 1;
+    check "ancestor gen0" "default" 0;
+    check "sibling gen0" "default/other" 0;
+    check "prefix-sibling gen0" "default/a_2" 0;
+    invalidate (p "default/a/b");
+    check "child-inv desc gen1" "default/a/b/c" 1;
+    check "child-inv desc gen2" "default/a/b/c" 2;
+    check "child-inv sibling gen1" "default/a/x" 1;
+    invalidate (p "default/a");
+    check "parent-inv overrides child gen2" "default/a/b/c" 2;
+    check "parent-inv overrides child gen3" "default/a/b/c" 3;
+    compact t;
+    check "after compact gen0" "default/a/b/c" 0;
+    invalidate (p "default/other");
+    Printf.printf "gen after compact+inv: %d\n" t.generation;
+    [%expect
+      {|
+      empty gen0: true
+      gen after a: 1
+      root gen0: false
+      root gen1: true
+      desc gen0: false
+      desc gen1: true
+      ancestor gen0: true
+      sibling gen0: true
+      prefix-sibling gen0: true
+      child-inv desc gen1: false
+      child-inv desc gen2: true
+      child-inv sibling gen1: true
+      parent-inv overrides child gen2: false
+      parent-inv overrides child gen3: true
+      after compact gen0: true
+      gen after compact+inv: 4 |}]
+  ;;
 end
 
 type t =

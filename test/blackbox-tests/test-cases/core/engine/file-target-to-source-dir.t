@@ -23,12 +23,8 @@ Case 1: file target replaced by an immediate source directory.
   >  (action (write-file gen ok)))
   > EOF
   $ dune build sub/gen
-  Error: Unable to read directory _build/default/sub
-  Reason: opendir(_build/default/sub): Not a directory
-  [1]
   $ cat _build/default/sub/gen
-  cat: _build/default/sub/gen: Not a directory
-  [1]
+  ok
 
 Case 2: file target replaced by a nested source directory.
 
@@ -49,12 +45,8 @@ Case 2: file target replaced by a nested source directory.
   >  (action (write-file gen ok)))
   > EOF
   $ dune build deep/nested/gen
-  Error: Unable to read directory _build/default/deep/nested
-  Reason: opendir(_build/default/deep/nested): Not a directory
-  [1]
   $ cat _build/default/deep/nested/gen
-  cat: _build/default/deep/nested/gen: Not a directory
-  [1]
+  ok
 
 Case 3: copied source file replaced by a source directory.
 
@@ -67,9 +59,5 @@ Case 3: copied source file replaced by a source directory.
   $ mkdir src_to_dir
   $ echo new-src > src_to_dir/a.txt
   $ dune build src_to_dir/a.txt
-  Error: Unable to read directory _build/default/src_to_dir
-  Reason: opendir(_build/default/src_to_dir): Not a directory
-  [1]
   $ cat _build/default/src_to_dir/a.txt
-  cat: _build/default/src_to_dir/a.txt: Not a directory
-  [1]
+  new-src

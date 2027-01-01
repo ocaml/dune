@@ -27,18 +27,6 @@ Switch to a promoted directory target with the same name:
   >   )))
   > EOF
 
-CR: Fails with a multiple-rules conflict instead of replacing the promoted file:
-
-  $ dune build foo
-  Error: Multiple rules generated for _build/default/foo:
-  - file present in source tree
-  - dune:1
-  Hint: rm -f foo
-  [1]
-
-Remove `foo` so the directory target can be promoted:
-
-  $ rm -f foo
   $ dune build foo
   $ cat foo/a
   v2
@@ -62,8 +50,7 @@ Switch back to a promoted file target:
   >  (action (write-file foo "v3")))
   > EOF
 
-CR: Fails with a source-directory conflict and suggests adding `(mode promote)`
-even though it is already present:
+Fails with a source-directory conflict without suggesting `(mode promote)`:
 
   $ dune build foo
   File "dune", lines 1-4, characters 0-68:
@@ -73,9 +60,8 @@ even though it is already present:
   4 |  (action (write-file foo "v3")))
   Error: This rule defines a target "foo" whose name conflicts with a source
   directory in the same directory.
-  Hint: If you want Dune to generate and replace "foo", add (mode promote) to
-  the rule stanza. Alternatively, you can delete "foo" from the source tree or
-  change the rule to generate a different target.
+  Hint: Delete "foo" from the source tree or change the rule to generate a
+  different target.
   [1]
 
 Building `@all` also reports the conflict and leaves `foo/` intact:
@@ -88,9 +74,8 @@ Building `@all` also reports the conflict and leaves `foo/` intact:
   4 |  (action (write-file foo "v3")))
   Error: This rule defines a target "foo" whose name conflicts with a source
   directory in the same directory.
-  Hint: If you want Dune to generate and replace "foo", add (mode promote) to
-  the rule stanza. Alternatively, you can delete "foo" from the source tree or
-  change the rule to generate a different target.
+  Hint: Delete "foo" from the source tree or change the rule to generate a
+  different target.
   [1]
   $ cat foo/a
   v2
@@ -150,11 +135,10 @@ existing file:
   >   )))
   > EOF
 
-CR: Fails with a multiple-rules conflict instead of replacing `baz`:
-
   $ dune build baz
-  Error: Multiple rules generated for _build/default/baz:
-  - file present in source tree
-  - dune:1
-  Hint: rm -f baz
-  [1]
+  $ cat baz/keep.txt
+  kept
+  $ cat _build/default/baz/skip.bin
+  skipped
+  $ test ! -e baz/skip.bin && echo not-promoted
+  not-promoted

@@ -133,15 +133,8 @@ instead of failing or crashing.
   >  (action (echo "dotdot=%{file-available:..}\n")))
   > EOF
 
-CR: `file_exists` fails on the build context root and crashes with Code_error
-on `Path.Build.root`.
-
   $ dune build @root
-  Error: _build is an internal directory reserved by Dune.
-  -> required by %{file-available:.} at dune:3
-  -> required by alias root in dune:1
-  [1]
+  dot=false
 
-  $ dune build @parent 2>&1 | grep -F 'Path.parent:exn'
-    ("Path.parent:exn t is root", { t = In_build_dir "." })
-  [1]
+  $ dune build @parent
+  dotdot=false

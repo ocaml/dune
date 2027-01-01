@@ -27,8 +27,8 @@ let package_exe_path name package exe =
   Path.Build.L.relative (package_target_dir name package) [ "bin"; exe ]
 ;;
 
-let exe_path t =
+let exe_path context t =
   let open Memo.O in
-  let+ group, package = Lock_dir.tool_of_executable (exe_name t) in
+  let+ group, package = Lock_dir.tool_of_dev_tool context t in
   package_exe_path (Workspace.Tool_group.name group) package (exe_name t)
 ;;

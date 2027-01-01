@@ -2368,8 +2368,8 @@ let dev_tool_ocamlpath dev_tool =
 let lock_dir_active = Lock_dir.lock_dir_active
 let lock_dir_path = Lock_dir.get_path
 
-let dev_tool_env tool =
-  let* group, package_name = Lock_dir.tool_of_executable (Pkg_dev_tool.exe_name tool) in
+let dev_tool_env context tool =
+  let* group, package_name = Lock_dir.tool_of_dev_tool context tool in
   Memo.push_stack_frame ~human_readable_description:(fun () ->
     Pp.textf
       "lock directory environment for dev tools %S"

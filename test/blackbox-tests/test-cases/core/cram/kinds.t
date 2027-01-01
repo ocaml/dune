@@ -82,3 +82,15 @@ empty directories)
 
   $ mkdir -p dir-empty/dir.t
   $ dune runtest dir-empty
+
+A dune file next to run.t is test data. Dune silently ignores its stanzas.
+
+  $ echo '(cram (deps %{bin:foo}))' > dir/dir.t/dune
+  $ cat >> dir/dir.t/run.t << EOF
+  >   $ cat dune
+  >   (cram (deps %{bin:foo}))
+  > EOF
+  $ make_dune_project 3.26
+  $ dune runtest dir/dir.t
+  $ make_dune_project 3.27
+  $ dune runtest dir/dir.t

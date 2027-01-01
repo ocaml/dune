@@ -1,3 +1,1 @@
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules cram-c-library example))
+(plugin.dune_rules cram-c-library example)

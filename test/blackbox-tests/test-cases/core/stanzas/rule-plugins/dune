@@ -1,5 +1,3 @@
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules
-  cram-packages
-  (packages dune-rules-plugin-lwt)))
+(plugin.dune_rules
+ cram-packages
+ (packages dune-rules-plugin-lwt))

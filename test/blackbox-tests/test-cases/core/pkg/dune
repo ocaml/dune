@@ -8,9 +8,7 @@
   (env-vars
    (DUNE_DEBUG_PACKAGE_LOGS 1))))
 
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules check-sh))
+(plugin.dune_rules check-sh)
 
 (cram
  (deps %{bin:git})
@@ -161,14 +159,12 @@
   toolchain-path.t)
  (alias runtest-windows))
 
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules
-  cram-windows
-  build-with-executable-script-on-windows.t
-  installed-binary-windows.t
-  native-paths-windows.t
-  install-entry-missing-exe-suffix.t))
+(plugin.dune_rules
+ cram-windows
+ build-with-executable-script-on-windows.t
+ installed-binary-windows.t
+ native-paths-windows.t
+ install-entry-missing-exe-suffix.t)
 
 (cram
  (deps %{bin:curl} %{bin:sha256sum} %{bin:tar})

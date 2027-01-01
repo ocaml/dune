@@ -18,6 +18,4 @@
  (action
   (run %{bin:bash} ./lint-change-fragments.sh)))
 
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules check-sh))
+(plugin.dune_rules check-sh)

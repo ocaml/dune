@@ -4,9 +4,7 @@
   (env-vars
    (DUNE_SANDBOX symlink))))
 
-(enabled_if
- (= %{profile} dev)
- (plugin.dune_rules check-sh))
+(plugin.dune_rules check-sh)
 
 (cram
  (applies_to :whole_subtree)

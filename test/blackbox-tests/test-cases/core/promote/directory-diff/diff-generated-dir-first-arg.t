@@ -1,5 +1,4 @@
-`(diff a b)` does not depend on `a` when `a` is a generated directory target
-because `Build_system.file_exists` ignores `by_directory_targets`.
+`(diff a b)` does not depend on `a` when `a` is a generated directory target.
 
   $ make_dune_project 3.24
 

@@ -25,14 +25,14 @@ a source directory `sub/`:
   $ echo ax > sub/a/x
   $ dune build other/b
 
-CR: 1-level build fails with `ENOENT` because `opendir` returns `ENOENT` on the
-dangling symlink and `Fpath.mkdir` returns `Already_exists`:
+CR: Building a file directly under `sub/` fails with `No such file or directory`:
 
   $ dune build sub/x
   Error: open(_build/default/sub/x): No such file or directory
   [1]
 
-CR: 2-level build crashes with an internal `Code_error`:
+CR: Building a file in a nested subdirectory `sub/a/` crashes with an internal
+error:
 
   $ dune build sub/a/x 2>&1 | grep -E 'Internal error!|failed to create parent directory'
   Internal error! Please report to https://github.com/ocaml/dune/issues,

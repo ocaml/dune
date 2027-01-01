@@ -1,7 +1,5 @@
-A `dynamic-run` action that discovers dependencies dynamically over RPC drops
-its Memo dependency edges on a cache miss in watch mode, because
-`Action_plugin.Server.build_deps` executes `Memo.run` inside the RPC server
-fiber where `Deps_collector` is inactive.
+Editing a dependency discovered dynamically by a `dynamic-run` action should
+rebuild the target in watch mode.
 
   $ setup_xdg_runtime_dir
 

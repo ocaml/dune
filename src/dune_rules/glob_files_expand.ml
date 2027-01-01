@@ -1,38 +1,21 @@
 open Import
 open Memo.O
 
-(* Returns a list containing all descendant directories of the directory whose
-   path is the concatenation of [relative_dir] onto [base_dir]. E.g., if
-   [base_dir] is "foo/bar" and [relative_dir] is "baz/qux", then this function
-   will return the list containing all descendants of the directory
-   "foo/bar/baz/qux". The descendants of a directory are that directory's
-   subdirectories, and each of of their subdirectories, and so on ad infinitum. *)
-let get_descendants_of_relative_dir_relative_to_base_dir_local
-      ~base_dir
-      ~relative_dir
-      ~prefix
-  =
-  let base_dir = Path.Build.drop_build_context_exn base_dir in
-  let rec get_descendants_rec relative_dir prefix =
-    let absolute_dir = Path.Source.relative base_dir relative_dir in
-    let* children =
-      Source_tree.find_dir absolute_dir
-      >>| function
-      | None -> []
-      | Some dir ->
-        Source_tree.Dir.sub_dirs dir
-        |> Filename.Array.Map.keys
-        |> Filename.Array.Set.to_list
-    in
+let source_dirs ~dir ~prefix =
+  let rec loop dir source_dir prefix =
     let+ rest =
-      Memo.List.concat_map children ~f:(fun child ->
-        get_descendants_rec
-          (Filename.append relative_dir child)
-          (Filename.append prefix child))
+      Source_tree.Dir.sub_dirs source_dir
+      |> Filename.Array.Map.to_list
+      |> Memo.List.concat_map ~f:(fun (name, sub_dir) ->
+        let* sub_dir = Source_tree.Dir.sub_dir_as_t sub_dir in
+        loop (Path.Build.relative_fname dir name) sub_dir (Filename.append prefix name))
     in
-    (relative_dir, prefix) :: rest
+    (dir, prefix) :: rest
   in
-  get_descendants_rec relative_dir prefix
+  Source_tree.find_dir (Path.Build.drop_build_context_exn dir)
+  >>= function
+  | None -> Memo.return [ dir, prefix ]
+  | Some source_dir -> loop dir source_dir prefix
 ;;
 
 let split_glob_string_into_parent_and_pattern glob_string =
@@ -63,10 +46,7 @@ module Glob_dir = struct
      the glob) or absolute. *)
   type t =
     | Absolute of Path.External.t
-    | Relative of
-        { relative_dir : string
-        ; base_dir : Path.Build.t
-        }
+    | Relative of Path.Build.t
 end
 
 module Without_vars = struct
@@ -91,22 +71,13 @@ module Without_vars = struct
      found by expanding the glob. *)
   let file_selectors_with_prefixes { glob; dir; prefix; recursive } ~loc =
     match (dir : Glob_dir.t) with
-    | Relative { relative_dir; base_dir } ->
-      let make_file_selector relative_dir =
-        let dir = Path.Build.relative base_dir relative_dir in
-        File_selector.of_glob ~dir:(Path.build dir) glob
+    | Relative dir ->
+      let make_file_selector (dir, prefix) =
+        File_selector.of_glob ~dir:(Path.build dir) glob, prefix
       in
       if recursive
-      then
-        get_descendants_of_relative_dir_relative_to_base_dir_local
-          ~base_dir
-          ~relative_dir
-          ~prefix
-        |> Memo.map
-             ~f:
-               (List.map ~f:(fun (relative_dir, prefix) ->
-                  make_file_selector relative_dir, prefix))
-      else Memo.return [ make_file_selector relative_dir, prefix ]
+      then source_dirs ~dir ~prefix >>| List.map ~f:make_file_selector
+      else Memo.return [ make_file_selector (dir, prefix) ]
     | Absolute dir ->
       if recursive
       then
@@ -147,7 +118,7 @@ struct
     let glob = Glob.of_string_exn loc pattern_str in
     let dir : Glob_dir.t =
       if Filename.is_relative parent_str
-      then Relative { relative_dir = parent_str; base_dir }
+      then Relative (Path.Build.relative base_dir parent_str)
       else Absolute (Path.External.of_string parent_str)
     in
     { Without_vars.glob; dir; prefix; recursive }

@@ -184,10 +184,33 @@ let remove_subdir_if_stale ~dir ~subdirs_to_keep fn =
   then Rule_cache.delete_subtree (Path.Build.relative_fname dir fn)
 ;;
 
+let rec remove_non_dir_ancestor path =
+  if not (Path.Build.is_root path)
+  then (
+    match Path.Untracked.lstat (Path.build path) with
+    | Ok { st_kind = S_DIR; _ } -> ()
+    | Ok _ ->
+      Rule_cache.remove_target path;
+      (match Fpath.unlink (Path.Build.to_string path) with
+       | Success | Does_not_exist | Is_a_directory -> ()
+       | Error _ -> Fpath.unlink_exn ~chmod:true (Path.Build.to_string path))
+    | Error (Unix.ENOTDIR, _, _) ->
+      Option.iter (Path.Build.parent path) ~f:remove_non_dir_ancestor
+    | Error (Unix.ENOENT, _, _) -> ()
+    | Error unix_error ->
+      User_error.raise
+        [ Pp.textf "Unable to read directory %s" (Path.Build.to_string_maybe_quoted path)
+        ; Unix_error.Detailed.pp_reason unix_error
+        ])
+;;
+
 let readdir_build_dir_for_cleanup dir =
   match Path.Untracked.readdir_unsorted_with_kinds (Path.build dir) with
   | Ok files -> files
   | Error (Unix.ENOENT, _, _) -> []
+  | Error (Unix.ENOTDIR, _, _) ->
+    remove_non_dir_ancestor dir;
+    []
   | Error unix_error ->
     User_error.raise
       [ Pp.textf "Unable to read directory %s" (Path.Build.to_string_maybe_quoted dir)

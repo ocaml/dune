@@ -358,6 +358,16 @@ let tool_group_tools (group : Workspace.Tool_group.t) =
   let+ lock_dir = of_tool (Workspace.Tool_group.name group)
   and+ package = tool_group_package group
   and+ platform = Sys_vars.solver_env in
+  (* Leave out the inherited packages: they can include a tool that is not
+     needed on this platform. *)
+  let package =
+    { package with
+      Local_package.dependencies =
+        Dependency_formula.of_dependencies
+          (List.map group.tools ~f:(fun (_, (tool : Workspace.Tool_group.tool)) ->
+             tool.dependency))
+    }
+  in
   let selected =
     Package_universe.selected_dependencies_of_local_package
       (Package_universe.create_unvalidated

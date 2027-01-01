@@ -258,6 +258,7 @@ module Node = struct
 end
 
 let node = dep_node
+let node_opt (t : (_, _) Table.t) input = Store.find t.cache input
 
 module Implicit_output = Implicit_output
 

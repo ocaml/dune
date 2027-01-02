@@ -35,6 +35,7 @@ let override_xdg : Xdg.t -> unit =
 ;;
 
 let ( / ) = Path.relative
+let dev_tools_lock_dirs = Path.Build.relative Path.Build.root ".dev-tools.locks"
 
 (** The default directory of all caches (build and others), used when
     [$DUNE_CACHE_ROOT] is unset.

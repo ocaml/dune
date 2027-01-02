@@ -1,6 +1,5 @@
-Combining `(targets (dir foo))` with `(mode fallback)` succeeds in a directory
-with no source files, then crashes with an internal `Code_error` as soon as an
-unrelated source file is added to that directory.
+Combining `(targets (dir foo))` with `(mode fallback)` is rejected with a user
+error regardless of whether the directory contains source files.
 
   $ make_dune_project 3.24
 
@@ -17,19 +16,30 @@ unrelated source file is added to that directory.
   > EOF
 
   $ dune build sub/foo
-  $ cat _build/default/sub/foo/a
-  x
-
-Adding an unrelated source file in `sub/` triggers `add_non_fallback_rules`
-which crashes with an internal `Code_error`:
+  File "dune", lines 2-9, characters 1-113:
+  2 |  (rule
+  3 |   (targets (dir foo))
+  4 |   (mode fallback)
+  5 |   (action
+  6 |    (bash
+  7 |     "\| mkdir foo
+  8 |     "\| echo x > foo/a
+  9 |    ))))
+  Error: Directory targets are not supported with (mode fallback).
+  [1]
 
   $ mkdir sub
   $ echo unrelated > sub/other.txt
 
-CR: Crashes with an internal `Code_error` instead of either rejecting the rule
-stanza or handling directory targets in fallback mode:
-
-  $ dune build sub/foo 2>&1 | grep -E 'Internal error!|Unexpected directory target in a Fallback rule'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Unexpected directory target in a Fallback rule",
+  $ dune build sub/foo
+  File "dune", lines 2-9, characters 1-113:
+  2 |  (rule
+  3 |   (targets (dir foo))
+  4 |   (mode fallback)
+  5 |   (action
+  6 |    (bash
+  7 |     "\| mkdir foo
+  8 |     "\| echo x > foo/a
+  9 |    ))))
+  Error: Directory targets are not supported with (mode fallback).
   [1]

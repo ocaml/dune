@@ -23,7 +23,17 @@ let command =
     match paths with
     | [] ->
       Dune_engine.Target_promotion.files_in_source_tree_to_delete ()
-      |> Path.Source.Set.iter ~f:(fun p -> Fpath.unlink_no_err (Path.Source.to_string p));
+      |> Path.Source.Set.to_list
+      |> List.rev
+      |> List.iter ~f:(fun p ->
+        if not (Path.Source.is_root p)
+        then (
+          let s = Path.Source.to_string p in
+          match Fpath.unlink s with
+          | Success | Does_not_exist | Error _ -> ()
+          | Is_a_directory ->
+            (try Unix.rmdir s with
+             | Unix.Unix_error _ -> ())));
       Path.rm_rf ~chmod:true Path.build_dir
     | paths ->
       let remove_build_path path =

@@ -1,0 +1,6 @@
+(env
+ (_
+  (c_flags (:standard -DSTANDARD_MARKER))))
+(executable
+ (name example)
+ (libraries examplelib))

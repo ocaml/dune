@@ -140,10 +140,6 @@ let encode
   list sexp (string "package" :: fields)
 ;;
 
-let decode_name ~version =
-  if version >= (3, 11) then Name.decode_opam_compatible else Name.decode
-;;
-
 let decode =
   let open Decoder in
   let enabled_if ~version =
@@ -203,7 +199,7 @@ let decode =
     fields
     @@ let* lang_version = Syntax.get_exn Stanza.syntax in
        let+ loc = loc
-       and+ name = field "name" (decode_name ~version:lang_version)
+       and+ name = field "name" Name.decode
        and+ synopsis = field_o "synopsis" string
        and+ description = field_o "description" string
        and+ version =

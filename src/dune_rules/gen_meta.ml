@@ -256,7 +256,7 @@ let gen ~(package : Package.t) ~add_directory_entry entries =
         in
         Package pkg)
     in
-    { name = Some (Lib_name.parse_string_exn (Loc.none, name)); entries = entries @ subs }
+    { name = Some name; entries = entries @ subs }
   in
   loop (Package.Name.to_string (Package.name package)) pkgs
 ;;

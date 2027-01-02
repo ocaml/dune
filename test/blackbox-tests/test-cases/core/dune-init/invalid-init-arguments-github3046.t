@@ -24,8 +24,5 @@ are given as parameters
 
   $ dune init lib foo --public="some/invalid&name!"
   Usage: dune init library [--help] [OPTION]… NAME [PATH]
-  dune: option '--public': Public names are composed of an opam package name
-        and optional dot-separated string suffixes. Package names can contain
-        letters, numbers, '-', '_' and '+', and need to contain at least a
-        letter.
+  dune: option '--public': "some/invalid&name!" is an invalid library name.
   [1]

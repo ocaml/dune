@@ -418,9 +418,10 @@ module Loader = struct
         in
         loop ~loc:external_location ~full_name meta acc)
     in
-    let name = Option.value_exn meta.name in
+    let package_name = Option.value_exn meta.name |> Package.Name.of_string in
+    let name = Lib_name.of_package_name package_name in
     let+ entries = loop ~loc ~full_name:name meta Lib_name.Map.empty in
-    { Dune_package.name = Lib_name.package_name name
+    { Dune_package.name = package_name
     ; version =
         Lib_name.Map.find entries name |> Option.bind ~f:Dune_package.Entry.version
     ; entries
@@ -538,18 +539,22 @@ module Loader = struct
           let+ sub_dirs =
             Filename.Set.to_list sub_dirs
             |> Memo.List.filter_map ~f:(fun name ->
-              Path.relative_fname (Path.relative_fname dir name) Findlib.Package.meta_fn
-              |> Fs.file_exists
-              >>| function
-              | true -> Some (Package.Name.of_string (Filename.to_string name))
-              | false -> None)
+              match Package.Name.of_string_opt (Filename.to_string name) with
+              | None -> Memo.return None
+              | Some pkg ->
+                Path.relative_fname (Path.relative_fname dir name) Findlib.Package.meta_fn
+                |> Fs.file_exists
+                >>| (function
+                 | true -> Some pkg
+                 | false -> None))
           in
           let metas =
-            Filename.Set.to_list_map metas ~f:(fun fn ->
+            Filename.Set.to_list metas
+            |> List.filter_map ~f:(fun fn ->
               Filename.to_string fn
               |> String.drop_prefix ~prefix:Findlib_dir.file_prefix
               |> Option.value_exn
-              |> Package.Name.of_string)
+              |> Package.Name.of_string_opt)
           in
           List.rev_append sub_dirs metas)
       >>| Package.Name.Set.of_list

@@ -92,9 +92,12 @@ include Stringlike.Make (struct
     let description = "library name"
 
     let of_string_opt name =
-      match name with
-      | "" -> None
-      | s -> Option.some_if (s.[0] <> '.') s
+      let pkg =
+        match String.lsplit2 name ~on:'.' with
+        | None -> name
+        | Some (p, _) -> p
+      in
+      Option.map (Package_name.of_string_opt pkg) ~f:(fun _ -> name)
     ;;
   end)
 

@@ -247,18 +247,15 @@ module Key = struct
 end
 
 let all_package_versions t opam_package_name : Key.t list =
-  if not (Package_name.is_opam_compatible opam_package_name)
-  then []
-  else (
-    match t.source with
-    | Path dir ->
-      all_packages_versions_in_dir t.loc ~dir opam_package_name
-      |> List.map ~f:(fun pkg -> Key.Directory (dir, pkg))
-    | Git rev ->
-      all_packages_versions_at_rev rev opam_package_name
-      |> List.map ~f:(fun (file, pkg) ->
-        let files_dir = Paths.files_dir pkg in
-        Key.Git (file, pkg, rev, files_dir)))
+  match t.source with
+  | Path dir ->
+    all_packages_versions_in_dir t.loc ~dir opam_package_name
+    |> List.map ~f:(fun pkg -> Key.Directory (dir, pkg))
+  | Git rev ->
+    all_packages_versions_at_rev rev opam_package_name
+    |> List.map ~f:(fun (file, pkg) ->
+      let files_dir = Paths.files_dir pkg in
+      Key.Git (file, pkg, rev, files_dir))
 ;;
 
 let all_packages_versions_map ts opam_package_name =

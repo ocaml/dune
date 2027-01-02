@@ -24,11 +24,10 @@ include (
             contain at least a letter.")
     ;;
 
-    let hint_valid = Some Package_name.Opam_compatible.make_valid
+    let hint_valid = Some Package_name.make_valid
 
     let of_string_opt s =
-      Option.map (Package_name.Opam_compatible.of_string_opt s) ~f:(fun name ->
-        Package_name.Opam_compatible.to_package_name name |> Package_name.to_string)
+      Option.map (Package_name.of_string_opt s) ~f:Package_name.to_string
     ;;
   end) :
     Stringlike with type t := t)

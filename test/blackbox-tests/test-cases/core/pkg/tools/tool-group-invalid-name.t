@@ -21,8 +21,8 @@ A tool whose name is not a valid opam package name.
   File "dune-workspace", line 7, characters 9-22:
   7 |  (tools (./ocamlformat (executables bar)))
                ^^^^^^^^^^^^^
-  Error: "./ocamlformat" is an invalid opam package name.
+  Error: "./ocamlformat" is an invalid package name.
   Package names can contain letters, numbers, '-', '_' and '+', and need to
   contain at least a letter.
-  Hint: __ocamlformat would be a correct opam package name
+  Hint: __ocamlformat would be a correct package name
   [1]

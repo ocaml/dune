@@ -1322,8 +1322,13 @@ module Package_filename = struct
       in
       match String.lsplit2 without_extension ~on:'.' with
       | Some (left, right) ->
-        Ok (Package_name.of_string left, Some (Package_version.of_string right))
-      | None -> Ok (Package_name.of_string without_extension, None))
+        (match Package_name.of_string_opt left with
+         | Some name -> Ok (name, Some (Package_version.of_string right))
+         | None -> Error `Invalid_package_name)
+      | None ->
+        (match Package_name.of_string_opt without_extension with
+         | Some name -> Ok (name, None)
+         | None -> Error `Invalid_package_name))
     else Error `Bad_extension
   ;;
 end

@@ -40,4 +40,4 @@ module Set : sig
   val to_string_list : t -> string list
 end
 
-val nest : t -> t -> t
+val nest : t -> string -> t

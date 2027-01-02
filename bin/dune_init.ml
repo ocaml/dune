@@ -269,26 +269,6 @@ let check_module_name name =
 
 module Public_name = struct
   include Lib_name
-  module Pkg = Dune_lang.Package_name.Opam_compatible
-
-  let is_opam_compatible l =
-    Lib_name.package_name l |> Dune_lang.Package_name.is_opam_compatible
-  ;;
-
-  let of_string_user_error (loc, s) =
-    let open Result.O in
-    let* l = of_string_user_error (loc, s) in
-    if is_opam_compatible l
-    then Ok l
-    else
-      Error
-        (User_error.make
-           [ Pp.text
-               "Public names are composed of an opam package name and optional \
-                dot-separated string suffixes."
-           ; Pkg.description_of_valid_string
-           ])
-  ;;
 
   let of_name_exn name =
     let s = Dune_lang.Atom.to_string name in

@@ -855,3 +855,350 @@ let%expect_test
     write_first: Closed
     |}]
 ;;
+
+let%expect_test "csexp session take_fds after session closes" =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let sender = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let receiver = Session.of_fd (Fd.unsafe_of_unix_file_descr fd2) in
+    let r, w = Unix.pipe ~cloexec:true () in
+    let w = Fd.unsafe_of_unix_file_descr w in
+    let* fds =
+      Session.send_fds sender [ w ]
+      >>| function
+      | Ok fds -> fds
+      | Error `Closed -> failwith "unexpected closed"
+    in
+    Fd.close w;
+    let* () = Session.write sender [ Atom "req" ] >>| ok_exn in
+    let* () = Session.close sender in
+    let* first = Session.read receiver in
+    (match first with
+     | Some sexp -> printfn "first: %s" (Csexp.to_string sexp)
+     | None -> printfn "first: None");
+    let* second = Session.read receiver in
+    (match second with
+     | Some sexp -> printfn "second: %s" (Csexp.to_string sexp)
+     | None -> printfn "second: None");
+    Unix.set_nonblock r;
+    let buf = Bytes.create 1 in
+    let unclaimed_closed =
+      match Unix.read r buf 0 1 with
+      | 0 -> true
+      | _ -> false
+      | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> false
+    in
+    printfn "unclaimed fd closed: %b" unclaimed_closed;
+    Unix.close r;
+    (match Session.take_fds receiver fds with
+     | Ok fds ->
+       Array.iter fds ~f:Fd.close;
+       printfn "take_fds: ok"
+     | Error `Closed -> printfn "take_fds: closed");
+    Session.close receiver
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    first: 3:req
+    second: None
+    unclaimed fd closed: true
+    take_fds: closed
+    |}]
+;;
+
+let%expect_test "csexp session send_fds closes session when peer is gone" =
+  let run ~close_before_of_fd =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    if close_before_of_fd then Unix.close fd2;
+    let fd = Fd.unsafe_of_unix_file_descr fd1 in
+    let session = Session.of_fd fd in
+    if not close_before_of_fd then Unix.close fd2;
+    let r, w = Unix.pipe ~cloexec:true () in
+    let w = Fd.unsafe_of_unix_file_descr w in
+    let* res = Session.send_fds session [ w ] in
+    Fd.close w;
+    Unix.close r;
+    (match res with
+     | Ok _ -> printfn "close_before=%b: ok" close_before_of_fd
+     | Error `Closed ->
+       printfn
+         "close_before=%b: closed (fd_closed=%b)"
+         close_before_of_fd
+         (Fd.is_closed fd));
+    Session.close session
+  in
+  run_scheduler (fun () -> run ~close_before_of_fd:true);
+  run_scheduler (fun () -> run ~close_before_of_fd:false);
+  [%expect
+    {|
+    close_before=true: closed (fd_closed=true)
+    close_before=false: closed (fd_closed=true)
+    |}]
+;;
+
+let%expect_test "csexp session send_fds handles more than three descriptors" =
+  let run count =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let sender = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let receiver = Session.of_fd (Fd.unsafe_of_unix_file_descr fd2) in
+    let pipes =
+      List.init count ~f:(fun _ ->
+        let r, w = Unix.pipe ~cloexec:true () in
+        r, Fd.unsafe_of_unix_file_descr w)
+    in
+    let cleanup () =
+      List.iter pipes ~f:(fun (r, w) ->
+        Fd.close w;
+        Unix.close r)
+    in
+    Fiber.finalize
+      ~finally:(fun () ->
+        cleanup ();
+        let* () = Session.close sender in
+        Session.close receiver)
+      (fun () ->
+         let* fds =
+           Session.send_fds sender (List.map pipes ~f:snd)
+           >>| function
+           | Ok fds -> fds
+           | Error `Closed -> failwith "unexpected closed"
+         in
+         let* () = Session.write sender [ Atom "ok" ] >>| ok_exn in
+         let+ packet = Session.read receiver in
+         (match packet with
+          | Some sexp -> printfn "packet: %s" (Csexp.to_string sexp)
+          | None -> printfn "packet: None");
+         match Session.take_fds receiver fds with
+         | Error `Closed -> printfn "take_fds: closed"
+         | Ok received ->
+           Array.iteri received ~f:(fun i fd ->
+             let s = Printf.sprintf "%02d" i in
+             let (_ : int) =
+               Unix.single_write_substring (Fd.unsafe_to_unix_file_descr fd) s 0 2
+             in
+             Fd.close fd);
+           let got =
+             List.map pipes ~f:(fun (r, _) ->
+               let buf = Bytes.create 2 in
+               let n = Unix.read r buf 0 2 in
+               Bytes.sub_string buf ~pos:0 ~len:n)
+           in
+           printfn
+             "received (%d): %s"
+             (Array.length received)
+             (String.concat ~sep:"," got))
+  in
+  run_scheduler (fun () -> run 5);
+  run_scheduler (fun () -> run 20);
+  [%expect
+    {|
+    packet: 2:ok
+    received (5): 00,01,02,03,04
+    packet: 2:ok
+    received (20): 00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19
+    |}]
+;;
+
+let%expect_test "csexp session send_fds and take_fds validate state and closed fds" =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let sender = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let receiver = Session.of_fd (Fd.unsafe_of_unix_file_descr fd2) in
+    let* empty =
+      Session.send_fds sender []
+      >>| function
+      | Ok fds -> fds
+      | Error `Closed -> failwith "unexpected closed"
+    in
+    let r, w = Unix.pipe ~cloexec:true () in
+    let w = Fd.unsafe_of_unix_file_descr w in
+    Fd.close w;
+    Unix.close r;
+    let* closed_fd_res = Fiber.collect_errors (fun () -> Session.send_fds sender [ w ]) in
+    (match closed_fd_res with
+     | Ok (Ok _) -> printfn "closed fd: ok"
+     | Ok (Error `Closed) -> printfn "closed fd: closed"
+     | Error ({ Exn_with_backtrace.exn = Code_error.E e; _ } :: _) ->
+       printfn "closed fd: code_error (%s)" e.message
+     | Error ({ Exn_with_backtrace.exn; _ } :: _) ->
+       printfn "closed fd: raised %s" (Printexc.to_string exn)
+     | Error [] -> assert false);
+    let* () = Session.close sender in
+    let* () = Session.close receiver in
+    let* send_empty = Session.send_fds sender [] in
+    (match send_empty with
+     | Ok _ -> printfn "send_fds [] on closed: ok"
+     | Error `Closed -> printfn "send_fds [] on closed: closed");
+    match Session.take_fds receiver empty with
+    | Ok _ ->
+      printfn "take_fds Empty on closed: ok";
+      Fiber.return ()
+    | Error `Closed ->
+      printfn "take_fds Empty on closed: closed";
+      Fiber.return ()
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    closed fd: code_error (Csexp_rpc.Session.send_fds called on closed fd)
+    send_fds [] on closed: closed
+    take_fds Empty on closed: closed
+    |}]
+;;
+
+let%expect_test "csexp session overlapping send_fds can be claimed out of order" =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let sender = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let receiver = Session.of_fd (Fd.unsafe_of_unix_file_descr fd2) in
+    let r1, w1 = Unix.pipe ~cloexec:true () in
+    let r2, w2 = Unix.pipe ~cloexec:true () in
+    let w1 = Fd.unsafe_of_unix_file_descr w1 in
+    let w2 = Fd.unsafe_of_unix_file_descr w2 in
+    Fiber.finalize
+      ~finally:(fun () ->
+        Fd.close w1;
+        Fd.close w2;
+        Unix.close r1;
+        Unix.close r2;
+        let* () = Session.close sender in
+        Session.close receiver)
+      (fun () ->
+         let* fds1 =
+           Session.send_fds sender [ w1 ]
+           >>| function
+           | Ok fds -> fds
+           | Error `Closed -> failwith "unexpected closed"
+         in
+         let* fds2 =
+           Session.send_fds sender [ w2 ]
+           >>| function
+           | Ok fds -> fds
+           | Error `Closed -> failwith "unexpected closed"
+         in
+         let* () = Session.write sender [ Atom "two" ] >>| ok_exn in
+         let* () = Session.write sender [ Atom "one" ] >>| ok_exn in
+         let* p1 = Session.read receiver in
+         let+ p2 = Session.read receiver in
+         let show = function
+           | Some sexp -> Csexp.to_string sexp
+           | None -> "None"
+         in
+         printfn "packets: %s, %s" (show p1) (show p2);
+         let write_and_close fds msg =
+           match Session.take_fds receiver fds with
+           | Error `Closed -> failwith "unexpected closed"
+           | Ok [| fd |] ->
+             let (_ : int) =
+               Unix.single_write_substring
+                 (Fd.unsafe_to_unix_file_descr fd)
+                 msg
+                 0
+                 (String.length msg)
+             in
+             Fd.close fd
+           | Ok _ -> failwith "unexpected fd count"
+         in
+         write_and_close fds2 "second";
+         write_and_close fds1 "first";
+         let read_pipe r len =
+           let buf = Bytes.create len in
+           let n = Unix.read r buf 0 len in
+           Bytes.sub_string buf ~pos:0 ~len:n
+         in
+         printfn "r1=%s r2=%s" (read_pipe r1 5) (read_pipe r2 6))
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    packets: 3:two, 3:one
+    r1=first r2=second
+    |}]
+;;
+
+let%expect_test "csexp session NUL framing edge cases" =
+  let run_fd_passing_nul_eof () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let sender = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let receiver = Session.of_fd (Fd.unsafe_of_unix_file_descr fd2) in
+    let r, w = Unix.pipe ~cloexec:true () in
+    let w = Fd.unsafe_of_unix_file_descr w in
+    let* (_ : Session.Fds.t) =
+      Session.send_fds sender [ w ]
+      >>| function
+      | Ok fds -> fds
+      | Error `Closed -> failwith "unexpected closed"
+    in
+    Fd.close w;
+    let* () = Session.close sender in
+    let* res = Session.read receiver in
+    Unix.set_nonblock r;
+    let buf = Bytes.create 1 in
+    let closed =
+      match Unix.read r buf 0 1 with
+      | 0 -> true
+      | _ -> false
+      | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> false
+    in
+    Unix.close r;
+    printfn
+      "nul-then-eof: read=%s fd_closed=%b"
+      (match res with
+       | None -> "None"
+       | Some _ -> "Some")
+      closed;
+    Session.close receiver
+  in
+  let run_mid_sexp_nul () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let payload = "(\000)" in
+    let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+    Unix.close fd2;
+    let fd = Fd.unsafe_of_unix_file_descr fd1 in
+    let session = Session.of_fd fd in
+    let* res = Session.read session in
+    printfn
+      "mid-sexp-nul: read=%s closed=%b"
+      (match res with
+       | None -> "None"
+       | Some _ -> "Some")
+      (Fd.is_closed fd);
+    Session.close session
+  in
+  let run_nul_without_fd_passing () =
+    let tmp_dir = temp_rpc_dir () in
+    let path = Path.to_string (Path.relative tmp_dir "nul-no-fd.sock") in
+    let addr = Unix.ADDR_UNIX path in
+    let server = server addr in
+    let* sessions = Server.serve server in
+    let accepted = Fiber.Ivar.create () in
+    let+ () =
+      Fiber.fork_and_join_unit
+        (fun () ->
+           let fd = write_raw addr "\000(4:ping)" in
+           let+ () = Fiber.Ivar.read accepted in
+           Unix.close fd)
+        (fun () ->
+           Fiber.Stream.In.parallel_iter sessions ~f:(fun session ->
+             let* () = Fiber.Ivar.fill accepted () in
+             let* res = Session.read session in
+             printfn
+               "no-fd-passing-nul: read=%s"
+               (match res with
+                | None -> "None"
+                | Some _ -> "Some");
+             Server.stop server))
+    in
+    Fpath.unlink_no_err path
+  in
+  run_scheduler run_fd_passing_nul_eof;
+  run_scheduler run_mid_sexp_nul;
+  run_scheduler run_nul_without_fd_passing;
+  [%expect
+    {|
+    nul-then-eof: read=None fd_closed=true
+    mid-sexp-nul: read=None closed=true
+    no-fd-passing-nul: read=None
+    |}]
+;;

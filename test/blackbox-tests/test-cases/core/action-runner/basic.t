@@ -175,28 +175,27 @@ stdin should each read the next byte, writing to separate stdout and stderr.
 Build the rules together so their requests can overlap. The trace should show
 that all six spawned commands run in the worker.
 
-CR: The worker opens each redirection again instead of sharing the original
-file. This loses earlier output and resets the input offset.
-
   $ dune build -j 3 --action-runner runner.out mixed.out bytes.out
   $ cat _build/default/runner.out
+  first
   second
   $ cat _build/default/mixed.out
+  first
+  second
+  third
   fourth
   $ printf 'stdout=%s\nstderr=%s\n' "$(cat _build/default/bytes.out)" "$(cat _build/default/bytes.err)"
-  stdout=
-  stderr=a
+  stdout=a
+  stderr=b
   $ dune trace cat | jq -s '
   >   include "dune";
   >   actionRunnerTraceEvents("action-runner")
   >   | map(select(.cat == "process" and .name == "start")) | length'
   6
 
-Shared outputs created via `with-outputs-to` in `progn` and `pipe-stderr` under
-`with-stderr-to` should also run in the action runner and preserve all output.
-
-CR: `with-outputs-to` in `progn` still reopens the target file for the second
-command and loses the first command's output.
+Shared outputs created via `with-outputs-to` in `progn`, `pipe-stderr` under
+`with-stderr-to`, and `concurrent` under `with-stdout-to` should also run in
+the action runner and preserve all output.
 
   $ cat > dune <<'EOF'
   > (rule
@@ -209,16 +208,26 @@ command and loses the first command's output.
   >   (pipe-stderr
   >    (bash "echo first >&2")
   >    (bash "cat; echo second >&2"))))
+  > (rule
+  >  (with-stdout-to concurrent.out
+  >   (concurrent
+  >    (run echo one)
+  >    (run echo two))))
   > EOF
-  $ dune build -j 2 --action-runner both.out pipe-err.out
+  $ dune build -j 3 --action-runner both.out pipe-err.out concurrent.out
   $ cat _build/default/both.out
+  out1
+  err1
   out2
   err2
   $ cat _build/default/pipe-err.out
   first
   second
+  $ sort _build/default/concurrent.out
+  one
+  two
   $ dune trace cat | jq -s '
   >   include "dune";
   >   actionRunnerTraceEvents("action-runner")
   >   | map(select(.cat == "process" and .name == "start")) | length'
-  4
+  6

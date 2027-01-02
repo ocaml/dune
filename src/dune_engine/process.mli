@@ -112,10 +112,12 @@ module Build : sig
 end
 
 (** Execute a [Process_runner.request] locally without taking another scheduler job
-    slot. The caller must already account for scheduler concurrency. This is
+    slot. The caller must already account for scheduler concurrency. [fds] holds
+    the descriptors transferred for any [Process_runner.Fd] redirections. This is
     intended for the external worker implementation. *)
 val exec_locally
   :  build:Build.t
+  -> fds:Fd.t array
   -> Process_runner.request
   -> Process_runner.response Fiber.t
 

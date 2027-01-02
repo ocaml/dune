@@ -64,7 +64,7 @@ let finish_exec t run_id =
     Fiber.Ivar.fill active.drained ()
 ;;
 
-let exec_process t ({ Request.Exec.run_id; process } : Request.Exec.t) =
+let exec_process_with_fds t ~fds ~run_id process =
   if is_cancelled t run_id
   then Fiber.return Request.Exec.Cancelled
   else (
@@ -72,8 +72,19 @@ let exec_process t ({ Request.Exec.run_id; process } : Request.Exec.t) =
     Fiber.finalize
       ~finally:(fun () -> finish_exec t run_id)
       (fun () ->
-         let+ response = Process.exec_locally ~build process in
+         let+ response = Process.exec_locally ~build ~fds process in
          Request.Exec.Completed response))
+;;
+
+let exec_process t connection ({ Request.Exec.run_id; process; fds } : Request.Exec.t) =
+  (* Claim and guard descriptors before checking [is_cancelled] so cancelled
+     builds do not leave descriptors unclaimed in the session. *)
+  match Root.Rpc.Csexp_rpc.Session.take_fds connection fds with
+  | Error `Closed -> Fiber.return Request.Exec.Cancelled
+  | Ok fds ->
+    Fiber.finalize_now
+      ~finally:(fun () -> Array.iter fds ~f:Fd.close)
+      (fun () -> exec_process_with_fds t ~fds ~run_id process)
 ;;
 
 let cancel_build t ~name ({ Request.Cancel_build.run_id } : Request.Cancel_build.t) =
@@ -113,7 +124,7 @@ let start ~name ~rpc_fd =
     Dune_trace.Event.Action.Runner.runner_event ~name Connection_established);
   let private_menu : Client.proc list =
     [ Client.Request Decl.ready
-    ; Handle_request (Decl.exec, exec_process t)
+    ; Handle_request (Decl.exec, exec_process t connection)
     ; Handle_request (Decl.cancel_build, cancel_build t ~name)
     ; Handle_request (Decl.finish_build, finish_build t)
     ]

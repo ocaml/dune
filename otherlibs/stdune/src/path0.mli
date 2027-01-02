@@ -17,6 +17,7 @@ module Local : sig
   val root : t
   val of_comps : Filename.t list -> t
   val is_root : t -> bool
+  val is_canonicalized : string -> bool
   val relative : t -> string -> t
   val relative_fname : t -> Filename.t -> t
   val relative_result : t -> string -> (t, [ `Outside_the_workspace ]) Result.t
@@ -57,6 +58,7 @@ module Source : sig
 
   val root : t
   val is_root : t -> bool
+  val is_canonicalized : string -> bool
   val relative : t -> string -> t
   val relative_fname : t -> Filename.t -> t
   val relative_result : t -> string -> (t, [ `Outside_the_workspace ]) Result.t
@@ -86,6 +88,7 @@ module Build : sig
 
   val root : t
   val is_root : t -> bool
+  val is_canonicalized : string -> bool
   val relative : t -> string -> t
   val relative_fname : t -> Filename.t -> t
   val relative_result : t -> string -> (t, [ `Outside_the_workspace ]) Result.t

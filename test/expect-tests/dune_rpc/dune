@@ -19,4 +19,5 @@
  digests
  dune_rpc_tests
  long_polling
- finalization)
+ finalization
+ remote_action_tests)

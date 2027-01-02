@@ -11,6 +11,7 @@
 
 let
   inherit (pkgs) lib stdenv;
+  nativelink = pkgs.callPackage ./nativelink.nix { };
 in
 {
   core = {
@@ -58,6 +59,20 @@ in
       nottui
       notty-community
     ];
+    dune-reapi =
+      [
+        base64
+        curl
+        curl_lwt
+        digestif
+        ocaml-protoc-plugin
+        ptime
+        zstd
+        pkgs.openssl
+        pkgs.protobuf
+        pkgs.python3
+      ]
+      ++ lib.optionals (nativelink != null) [ nativelink ];
     melange = [
       melange
       pkgs.nodejs-slim

@@ -96,6 +96,10 @@ test: $(BIN)
 test-dune-monitor: $(BIN)
 	$(BIN) build @runtest-dune-monitor
 
+.PHONY: test-dune-reapi
+test-dune-reapi: $(BIN)
+	$(BIN) build @runtest-dune-reapi
+
 test-core: $(BIN)
 	$(BIN) build @runtest-core
 

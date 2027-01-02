@@ -1,0 +1,41 @@
+(data_only_dirs build google)
+
+(rule
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (targets
+  bytestream.ml
+  operations.ml
+  remote_execution.ml
+  semver.ml
+  status.ml)
+ (deps
+  build/bazel/semver/semver.proto
+  google/rpc/status.proto
+  google/api/http.proto
+  google/api/annotations.proto
+  google/api/field_behavior.proto
+  google/api/client.proto
+  google/longrunning/operations.proto
+  google/bytestream/bytestream.proto
+  build/bazel/remote/execution/v2/remote_execution.proto)
+ (action
+  (run
+   protoc
+   -I
+   .
+   --ocaml_out=.
+   build/bazel/semver/semver.proto
+   google/rpc/status.proto
+   google/longrunning/operations.proto
+   google/bytestream/bytestream.proto
+   build/bazel/remote/execution/v2/remote_execution.proto)))
+
+(library
+ (name dune_reapi_proto)
+ (package dune-reapi)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (libraries ocaml-protoc-plugin ocaml-protoc-plugin.google_types)
+ (flags
+  (:standard -open Google_types -w -a)))

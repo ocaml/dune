@@ -97,7 +97,7 @@ let run_change loc ~patch_back ~sandbox (mode : Diff.Mode.t) = function
 ;;
 
 let register_promotions how promotions =
-  List.iter promotions ~f:(function
+  Fiber.sequential_iter promotions ~f:(function
     | Promote_file { source_file; correction_file } ->
       Diff_promotion.register_intermediate how ~source_file ~correction_file
     | Delete (what, source_file) -> Diff_promotion.register_delete what source_file
@@ -290,18 +290,27 @@ let exec_plan
     let target_is_copied_from_source_tree =
       is_copied_from_source_tree (Path.build file2)
     in
-    Fiber.finalize_now
-      (fun () ->
-         Fiber.parallel_iter changes ~f:(run_change loc ~patch_back ~sandbox mode))
-      ~finally:(fun () ->
-        match optional with
-        | false ->
-          if in_source_or_target && not target_is_copied_from_source_tree
-          then register_promotions `Copy promotions
-        | true ->
-          if in_source_or_target
-          then register_promotions `Move promotions
-          else remove_intermediate_target file2)
+    let open Fiber.O in
+    let* res =
+      Fiber.collect_errors (fun () ->
+        Fiber.parallel_iter changes ~f:(run_change loc ~patch_back ~sandbox mode))
+    in
+    let* () =
+      match optional with
+      | false ->
+        if in_source_or_target && not target_is_copied_from_source_tree
+        then register_promotions `Copy promotions
+        else Fiber.return ()
+      | true ->
+        if in_source_or_target
+        then register_promotions `Move promotions
+        else (
+          remove_intermediate_target file2;
+          Fiber.return ())
+    in
+    (match res with
+     | Ok () -> Fiber.return ()
+     | Error exns -> Fiber.reraise_all exns)
 ;;
 
 let exec ~sandbox loc ~patch_back diff =

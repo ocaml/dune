@@ -671,8 +671,8 @@ let print_timeout_correction_and_fail ~src ~timeout ~sandbox command_outputs =
     match write_correction ~src ~current command_outputs with
     | None -> Fiber.return ()
     | Some corrected_file ->
-      let+ diff = Dune_engine.Print_diff.get ~sandbox src corrected_file in
-      let () =
+      let* diff = Dune_engine.Print_diff.get ~sandbox src corrected_file in
+      let+ () =
         let source_file = Path.drop_optional_build_context_src_exn src in
         let correction_file = Path.as_in_build_dir_exn corrected_file in
         Dune_engine.Diff_promotion.register_intermediate

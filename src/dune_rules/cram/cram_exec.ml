@@ -580,25 +580,20 @@ let create_sh_script cram_stanzas ~temp_dir ~setup_scripts (shell : Cram_stanza.
   { script; cram_to_output; metadata_file; time_file = user_shell_time_file }
 ;;
 
-let make_run_env env ~temp_dir ~cwd =
-  let env = Env.add env ~var:Env.Var._LC_ALL ~value:"C" in
-  let temp_dir = Path.relative temp_dir "tmp" in
-  let physical_cwd =
-    Path.to_absolute_filename cwd
-    |> Path.External.of_string
-    |> Path.External.normalize
-    |> Path.External.to_string
-  in
-  let env =
+let make_run_env =
+  let mapping source target = Some { Build_path_prefix_map.source; target } in
+  fun env ~temp_dir ~cwd ->
+    let temp_dir = Path.relative temp_dir "tmp" |> Path.to_absolute_filename in
+    let cwd = Path.to_absolute_filename cwd |> Path.External.of_string in
     Dune_util.Build_path_prefix_map.extend_build_path_prefix_map
       env
       `New_rules_have_precedence
-      [ Some { source = Path.to_absolute_filename cwd; target = "$TESTCASE_ROOT" }
-      ; Some { source = physical_cwd; target = "$TESTCASE_ROOT" }
-      ; Some { source = Path.to_absolute_filename temp_dir; target = "$TMPDIR" }
+      [ mapping (Path.External.to_string cwd) "$TESTCASE_ROOT"
+      ; mapping (Path.External.to_string (Path.External.normalize cwd)) "$TESTCASE_ROOT"
+      ; mapping temp_dir "$TMPDIR"
       ]
-  in
-  Env.add env ~var:Env.Var.temp_dir ~value:(Path.to_absolute_filename temp_dir)
+    |> Env.add ~var:Env.Var._LC_ALL ~value:"C"
+    |> Env.add ~var:Env.Var.temp_dir ~value:temp_dir
 ;;
 
 let make_temp_dir ~script =

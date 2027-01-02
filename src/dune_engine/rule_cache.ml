@@ -40,10 +40,10 @@ module Database = struct
   let remove_target path =
     Fs_memo.Source_file_copy_cache.remove path;
     let t = Workspace_cache.rule_cache () in
-    Workspace_cache.mark_dirty ();
     match Path.Build.Table.find t.digests path with
     | None -> ()
     | Some { produced_targets; generation; _ } ->
+      Workspace_cache.mark_dirty ();
       let head = Targets.Produced.head produced_targets in
       let is_same_entry (entry : Workspace_cache.Rule_cache.Entry.t) =
         phys_equal entry.produced_targets produced_targets
@@ -135,11 +135,11 @@ let compute_target_digests (targets : Targets.Validated.t)
     (match
        Targets.Produced.map_with_errors targets ~f:(fun file ->
          match Database.digest file with
-         | None -> Error ()
+         | None -> raise_notrace Exit
          | Some digest -> Ok digest)
      with
      | Ok produced_targets -> Dune_cache.Hit_or_miss.Hit produced_targets
-     | Error _ -> Miss Miss_reason.Targets_missing)
+     | Error _ | (exception Exit) -> Miss Miss_reason.Targets_missing)
 ;;
 
 let lookup_impl ~rule_digest ~targets ~env ~build_deps =

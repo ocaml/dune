@@ -254,9 +254,9 @@ let resolve_ident_raw ?(no_undef_expand = false) env fident =
            if acc = Some false
            then acc
            else (
-             match resolve name with
-             | Some (B true) -> acc
-             | v -> v >>= bool_of_value))
+             match resolve name >>= bool_of_value with
+             | Some true -> acc
+             | v -> v))
         (Some true)
         names
       >>| fun b -> B b

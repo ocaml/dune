@@ -1,6 +1,0 @@
-(library
- (name scheme_tests)
- (libraries stdune dune_engine scheme fiber memo)
- (inline_tests)
- (preprocess
-  (pps ppx_expect)))

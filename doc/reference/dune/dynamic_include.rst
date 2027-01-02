@@ -27,5 +27,6 @@ directory.
 The following stanzas cannot be dynamically generated:
 
 * Libraries, Rocq theories, library redirects
-* Public executables or install section with the ``bin`` section
+* Public executables
+* Install stanzas
 * Plugin stanzas

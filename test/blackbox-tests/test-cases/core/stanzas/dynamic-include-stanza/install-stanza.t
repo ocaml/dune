@@ -1,4 +1,5 @@
-An install stanza generated with dynamic_include is ignored. See #13492.
+An install stanza generated with dynamic_include is rejected, since it would
+not be installed. See #13492.
 
   $ cat >dune-project <<EOF
   > (lang dune 3.26)
@@ -24,8 +25,9 @@ An install stanza generated with dynamic_include is ignored. See #13492.
   >  (files data.txt))
   > EOF
 
-The build succeeds, but data.txt is not installed:
-
   $ dune build b/x @install
-  $ grep data.txt _build/default/foo.install
+  File "_build/default/a/dune.inc", line 2, characters 10-15:
+  2 |  (section share)
+                ^^^^^
+  Error: install stanzas cannot be generated dynamically
   [1]

@@ -153,8 +153,18 @@ let rec is_subset t ~of_ =
   | Universal, _ | _, Empty -> false
   | Nontrivial x, Nontrivial y ->
     ((not x.here) || y.here)
-    && ((not x.default) || y.default)
-    && Filename.Map.is_subset x.exceptions ~of_:y.exceptions ~f:is_subset
+    &&
+      (match x.default, y.default with
+      | true, false -> false
+      | false, false -> Filename.Map.is_subset x.exceptions ~of_:y.exceptions ~f:is_subset
+      | false, true ->
+        Filename.Map.for_alli x.exceptions ~f:(fun k tx ->
+          match Filename.Map.find y.exceptions k with
+          | None -> true
+          | Some ty -> is_subset tx ~of_:ty)
+      | true, true ->
+        Filename.Map.is_subset y.exceptions ~of_:x.exceptions ~f:(fun ty ~of_:tx ->
+          is_subset tx ~of_:ty))
 ;;
 
 let rec to_dyn =
@@ -189,4 +199,22 @@ let toplevel_subdirs t =
   | Empty -> Finite Filename.Set.empty
   | Nontrivial t ->
     if t.default then Infinite else Finite (Filename.Set.of_keys t.exceptions)
+;;
+
+let%expect_test "is_subset with default = true" =
+  let p s = Path.Local.of_string s in
+  let a = singleton (p "a") in
+  let b = singleton (p "b") in
+  let not_a = negate a in
+  let not_b = negate b in
+  let not_ab = negate (union a b) in
+  Printf.printf "a <= ~b: %b\n" (is_subset a ~of_:not_b);
+  Printf.printf "~a <= ~{a,b}: %b\n" (is_subset not_a ~of_:not_ab);
+  Printf.printf "~{a,b} <= ~a: %b\n" (is_subset not_ab ~of_:not_a);
+  [%expect
+    {|
+    a <= ~b: true
+    ~a <= ~{a,b}: false
+    ~{a,b} <= ~a: true
+    |}]
 ;;

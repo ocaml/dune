@@ -462,13 +462,6 @@ module Exec_result = struct
     }
 end
 
-type rule_kind =
-  | Normal_rule
-  | Anonymous_action of
-      { stamp_file : Path.Build.t
-      ; capture_stdout : bool
-      }
-
 module Anonymous_action = struct
   type t =
     { action : Action.Full.t
@@ -492,6 +485,13 @@ module Anonymous_action = struct
 
   let to_dyn = Repr.to_dyn repr
 end
+
+type rule_kind =
+  | Normal_rule
+  | Anonymous_action of
+      { stamp_file : Path.Build.t
+      ; capture_stdout : bool
+      }
 
 (* CR-soon amokhov: Instead of wrapping the result into a variant, [build_file_impl]
    could always return [targets : Digest.t Targets.Produced.t], and the latter could

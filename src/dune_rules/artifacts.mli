@@ -53,6 +53,7 @@ val create
 
 (** Restrict [binary] and [binary_available] to the binaries installed by
     [visible_packages], whether they come from a workspace package or from the
-    lock directory. Programs found on the ambient [PATH] and binaries bound by
-    [(env (binaries ...))] are unaffected. *)
+    lock directory. The binaries of the locked compiler, programs found on the
+    ambient [PATH] and binaries bound by [(env (binaries ...))] are
+    unaffected. *)
 val set_visible_packages : t -> visible_packages:Package.Name.Selection.t -> t

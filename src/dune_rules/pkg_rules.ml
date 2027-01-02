@@ -136,6 +136,18 @@ module Paths = struct
     { source_dir; target_dir; extra_sources; name; install_paths; install_roots }
   ;;
 
+  let of_prefix name ~prefix ~relative =
+    let install_roots = lazy (install_roots ~target_dir:prefix ~relative) in
+    let install_paths = lazy (install_paths (Lazy.force install_roots) name ~relative) in
+    { source_dir = prefix
+    ; target_dir = prefix
+    ; extra_sources = prefix
+    ; name
+    ; install_paths
+    ; install_roots
+    }
+  ;;
+
   let extra_source t extra_source = Path.append_local t.extra_sources extra_source
 
   let extra_source_build t extra_source =
@@ -308,6 +320,12 @@ module Value_list_env = struct
       let paths = Option.value paths ~default:[] in
       Some (Value.Dir path :: paths))
   ;;
+
+  let add_roots (t : t) (roots : Path.t Install.Roots.t) : t =
+    let init = add_path t Env_path.var roots.bin in
+    let vars = Install.Roots.to_env_without_path roots ~relative:Path.relative in
+    List.fold_left vars ~init ~f:(fun acc (var, path) -> add_path acc var path)
+  ;;
 end
 
 module Env_update = struct
@@ -372,6 +390,7 @@ module Pkg = struct
     ; build_command : Build_command.t option
     ; install_command : Dune_lang.Action.t option
     ; depends : t list
+    ; workspace_deps : Package.Name.Set.t
     ; depends_on_dune : bool
       (* whether the package declares a dependency on Dune, even if Dune is stripped from [depends] *)
     ; depexts : Depexts.t list
@@ -422,22 +441,13 @@ module Pkg = struct
      the input list. Environment updates via the `exported_env` field
      (equivalent to opam's `setenv` field) are applied for each
      package in the same order as the argument list. *)
-  let build_env_of_deps ts =
-    List.fold_left ts ~init:Env.Map.empty ~f:(fun env t ->
-      let env =
-        let roots = install_roots t in
-        let init = Value_list_env.add_path env Env_path.var roots.bin in
-        let vars = Install.Roots.to_env_without_path roots ~relative:Path.relative in
-        List.fold_left vars ~init ~f:(fun acc (var, path) ->
-          Value_list_env.add_path acc var path)
-      in
+  let build_env_of_deps_with_init ~init ts =
+    List.fold_left ts ~init ~f:(fun env t ->
+      let env = Value_list_env.add_roots env (install_roots t) in
       List.fold_left t.exported_env ~init:env ~f:Env_update.set)
   ;;
 
-  (* [build_env t] returns an env containing paths containing all the
-     tools and libraries required to build the package [t] inside the
-     faux opam directory contained in the _build dir. *)
-  let build_env t = build_env_of_deps @@ deps_closure t
+  let build_env_of_deps ts = build_env_of_deps_with_init ~init:Env.Map.empty ts
 
   let base_env t =
     Env.Map.of_list_exn
@@ -453,10 +463,19 @@ module Pkg = struct
       ]
   ;;
 
-  (* [exported_value_env t] returns the complete env that will be used
-     to build the package [t] *)
-  let exported_value_env t =
-    let package_env = build_env t |> Env.Map.superpose (base_env t) in
+  (* [exported_value_env_with_roots t ws_roots] returns the complete env that
+     will be used to build the package [t], placing any workspace install
+     layout [ws_roots] underneath locked dependencies so downstream locked
+     packages take precedence and host path variables are not leaked. *)
+  let exported_value_env_with_roots t ws_roots =
+    let init =
+      match ws_roots with
+      | None -> Env.Map.empty
+      | Some roots -> Value_list_env.add_roots Env.Map.empty roots
+    in
+    let package_env =
+      build_env_of_deps_with_init ~init (deps_closure t) |> Env.Map.superpose (base_env t)
+    in
     (* TODO: Run actions in a constrained environment. [Global.env ()] is the
        environment from which dune was executed, and some of the environment
        variables may affect builds in unintended ways and make builds less
@@ -467,6 +486,7 @@ module Pkg = struct
     Value_list_env.extend_concat_path (Lazy.force Value_list_env.global) package_env
   ;;
 
+  let exported_value_env t = exported_value_env_with_roots t None
   let exported_env t = Value_list_env.to_env @@ exported_value_env t
 end
 
@@ -1032,9 +1052,108 @@ module Action_expander = struct
           let dep_info = Package.Name.Map.add_exn dep_info info.name (variables, paths) in
           { binaries; dep_info })
     ;;
+
+    let workspace_dep_info init ctx workspace_deps =
+      if Package.Name.Set.is_empty workspace_deps
+      then Memo.return init
+      else
+        let+ ws_pkgs = Lock_dir.workspace_packages () in
+        let layout_root = Path.build (Install_layout.root ctx workspace_deps) in
+        Package.Name.Set.fold workspace_deps ~init ~f:(fun name acc ->
+          if Package.Name.Map.mem acc name
+          then acc
+          else (
+            match Package.Name.Map.find ws_pkgs name with
+            | None -> acc
+            | Some p ->
+              let version =
+                Option.value (Package.version p) ~default:Pkg_info.default_version
+              in
+              let vars =
+                Pkg_info.variables
+                  { Pkg_info.name
+                  ; version
+                  ; dev = true
+                  ; avoid = false
+                  ; source = None
+                  ; extra_sources = []
+                  }
+              in
+              let paths =
+                Paths.of_prefix name ~prefix:layout_root ~relative:Path.relative
+              in
+              Package.Name.Map.add_exn acc name (vars, paths)))
+    ;;
+
+    let workspace_binaries init ctx workspace_deps =
+      if Package.Name.Set.is_empty workspace_deps
+      then Memo.return init
+      else (
+        let layout_root = Install_layout.root ctx workspace_deps in
+        let bin_dir =
+          (Install.Roots.opam_from_prefix layout_root ~relative:Path.Build.relative).bin
+        in
+        let+ bin_files = Build_system.files_of ~dir:(Path.build bin_dir) in
+        Filename_set.filenames bin_files
+        |> Filename.Array.Set.fold ~init ~f:(fun fn acc ->
+          let name = Filename.of_string_exn (Bin.strip_exe (Filename.to_string fn)) in
+          if Filename.Map.mem acc name
+          then acc
+          else
+            Filename.Map.set acc name (Path.build (Path.Build.relative_fname bin_dir fn))))
+    ;;
   end
 
+  let is_project_pkg context (pkg : Pkg.t) =
+    Path.is_descendant
+      pkg.paths.target_dir
+      ~of_:
+        (Path.build
+         @@ Path.Build.L.relative
+              Private_context.t.build_dir
+              [ Context_name.to_string context; ".pkg" ])
+  ;;
+
+  let workspace_deps_of_pkg context (pkg : Pkg.t) =
+    if not (is_project_pkg context pkg)
+    then Package.Name.Set.empty
+    else
+      List.fold_left
+        (pkg :: Pkg.deps_closure pkg)
+        ~init:Package.Name.Set.empty
+        ~f:(fun acc (p : Pkg.t) -> Package.Name.Set.union acc p.workspace_deps)
+  ;;
+
+  let workspace_dep_layouts context (pkg : Pkg.t) =
+    if not (is_project_pkg context pkg)
+    then []
+    else (
+      let ws_deps = workspace_deps_of_pkg context pkg in
+      if Package.Name.Set.is_empty ws_deps
+      then []
+      else (
+        let dep_layouts =
+          Pkg.deps_closure pkg
+          |> List.filter_map ~f:(fun (dep : Pkg.t) ->
+            if List.is_empty dep.exported_env
+            then None
+            else Some (workspace_deps_of_pkg context dep))
+        in
+        ws_deps :: dep_layouts
+        |> List.filter ~f:(fun s -> not (Package.Name.Set.is_empty s))
+        |> List.sort_uniq ~compare:Package.Name.Set.compare))
+  ;;
+
+  let workspace_roots context workspace_deps =
+    if Package.Name.Set.is_empty workspace_deps
+    then None
+    else (
+      let layout_root = Path.build (Install_layout.root context workspace_deps) in
+      Some (Install.Roots.opam_from_prefix layout_root ~relative:Path.relative))
+  ;;
+
   let expander context (pkg : Pkg.t) ~self_installed =
+    let workspace_deps = workspace_deps_of_pkg context pkg in
     let closure =
       Memo.lazy_
         ~name:"package-dependency-closure"
@@ -1044,21 +1163,24 @@ module Action_expander = struct
             (Package.Name.to_string pkg.info.name))
         (fun () -> Pkg.deps_closure pkg |> Artifacts_and_deps.of_closure)
     in
-    let env = Pkg.exported_value_env pkg in
+    let env =
+      Pkg.exported_value_env_with_roots pkg (workspace_roots context workspace_deps)
+    in
     let depends =
-      Memo.Lazy.map
-        ~name:"package-dependency-info"
-        closure
-        ~f:(fun { Artifacts_and_deps.dep_info; _ } ->
+      Memo.Lazy.create ~name:"package-dependency-info" (fun () ->
+        let* { Artifacts_and_deps.dep_info; _ } = Memo.Lazy.force closure in
+        let dep_info =
           Package.Name.Map.add_exn
             dep_info
             pkg.info.name
-            (Pkg_info.variables pkg.info, pkg.paths))
+            (Pkg_info.variables pkg.info, pkg.paths)
+        in
+        Artifacts_and_deps.workspace_dep_info dep_info context workspace_deps)
       |> Memo.Lazy.force
     in
     let artifacts =
-      let+ { Artifacts_and_deps.binaries; _ } = Memo.Lazy.force closure in
-      binaries
+      let* { Artifacts_and_deps.binaries; _ } = Memo.Lazy.force closure in
+      Artifacts_and_deps.workspace_binaries binaries context workspace_deps
     in
     { Expander.paths = pkg.paths
     ; artifacts
@@ -1116,10 +1238,39 @@ module DB = struct
     type entry =
       { pkg : Pkg.t
       ; deps : dep list
+      ; workspace_deps : Package.Name.Set.t
       ; has_dune_dep : bool
       }
 
-    let of_lock_dir (lock_dir : Dune_pkg.Lock_dir.t) ~platform ~system_provided =
+    let expand_workspace_deps ~platform ~ws_pkgs initial =
+      let rec loop seen_ws locked_deps queue =
+        match queue with
+        | [] -> seen_ws, locked_deps
+        | name :: rest ->
+          if Package.Name.Set.mem seen_ws name
+          then loop seen_ws locked_deps rest
+          else (
+            let seen_ws = Package.Name.Set.add seen_ws name in
+            match Package.Name.Map.find ws_pkgs name with
+            | None -> loop seen_ws locked_deps rest
+            | Some pkg ->
+              let ws_next, locked_next =
+                Dune_pkg.Local_package.of_package pkg
+                |> Dune_pkg.Local_package.build_dependencies ~platform
+                |> List.partition ~f:(Package.Name.Map.mem ws_pkgs)
+              in
+              let locked_deps =
+                Package.Name.Set.union locked_deps (Package.Name.Set.of_list locked_next)
+              in
+              loop seen_ws locked_deps (ws_next @ rest))
+      in
+      loop
+        Package.Name.Set.empty
+        Package.Name.Set.empty
+        (Package.Name.Set.to_list initial)
+    ;;
+
+    let of_lock_dir (lock_dir : Dune_pkg.Lock_dir.t) ~platform ~system_provided ~ws_pkgs =
       let pkgs_by_name = Dune_pkg.Lock_dir.packages_on_platform lock_dir ~platform in
       let cache = Package.Name.Table.create 10 in
       let rec compute_entry (pkg : Pkg.t) ~seen_set ~seen_list =
@@ -1138,28 +1289,67 @@ module DB = struct
         Package.Name.Table.find_or_add cache pkg.info.name ~f:(fun name ->
           let seen_set = Package.Name.Set.add seen_set name in
           let seen_list = pkg :: seen_list in
-          let has_dune_dep, deps =
+          let has_dune_dep, deps, direct_ws_deps =
             Dune_pkg.Lock_dir.Conditional_choice.choose_for_platform pkg.depends ~platform
             |> Option.value ~default:[]
             |> List.fold_right
-                 ~init:(false, [])
+                 ~init:(false, [], Package.Name.Set.empty)
                  ~f:
                    (fun
                      { Dune_pkg.Lock_dir.Dependency.name; loc = dep_loc }
-                     (has_dune_dep, acc)
+                     (has_dune_dep, acc, ws_deps)
                    ->
                    match
                      ( Dune_lang.Package_name.equal name Dune_dep.name
                      , Package.Name.Set.mem system_provided name )
                    with
-                   | true, _ -> true, acc
-                   | false, true -> has_dune_dep, acc
+                   | true, _ -> true, acc, ws_deps
+                   | false, true -> has_dune_dep, acc, ws_deps
                    | _, false ->
-                     let dep_pkg = Package.Name.Map.find_exn pkgs_by_name name in
-                     let (_ : entry) = compute_entry dep_pkg ~seen_set ~seen_list in
-                     has_dune_dep, { dep_pkg; dep_loc } :: acc)
+                     (match Package.Name.Map.find pkgs_by_name name with
+                      | Some dep_pkg ->
+                        let (_ : entry) = compute_entry dep_pkg ~seen_set ~seen_list in
+                        has_dune_dep, { dep_pkg; dep_loc } :: acc, ws_deps
+                      | None ->
+                        if Dune_pkg.Lock_dir.Packages.mem lock_dir.packages name
+                        then
+                          User_error.raise
+                            ~loc:dep_loc
+                            [ Pp.textf
+                                "Package %S depends on %S, which is not enabled on the \
+                                 current platform."
+                                (Package.Name.to_string pkg.info.name)
+                                (Package.Name.to_string name)
+                            ]
+                        else has_dune_dep, acc, Package.Name.Set.add ws_deps name))
           in
-          { pkg; deps; has_dune_dep })
+          let deps, workspace_deps =
+            if Package.Name.Set.is_empty direct_ws_deps
+            then deps, direct_ws_deps
+            else (
+              let workspace_deps, extra_locked =
+                expand_workspace_deps ~platform ~ws_pkgs direct_ws_deps
+              in
+              let direct_dep_names =
+                List.map deps ~f:(fun { dep_pkg; _ } -> dep_pkg.info.name)
+                |> Package.Name.Set.of_list
+              in
+              let extra_deps =
+                Package.Name.Set.fold extra_locked ~init:[] ~f:(fun dep_name acc ->
+                  if
+                    Package.Name.Set.mem system_provided dep_name
+                    || Package.Name.Set.mem direct_dep_names dep_name
+                  then acc
+                  else (
+                    match Package.Name.Map.find pkgs_by_name dep_name with
+                    | None -> acc
+                    | Some dep_pkg ->
+                      let (_ : entry) = compute_entry dep_pkg ~seen_set ~seen_list in
+                      { dep_pkg; dep_loc = Loc.none } :: acc))
+              in
+              deps @ extra_deps, workspace_deps)
+          in
+          { pkg; deps; workspace_deps; has_dune_dep })
       in
       Package.Name.Map.map
         pkgs_by_name
@@ -1199,13 +1389,22 @@ module DB = struct
                     "invalid context"
                     [ "context", Context_name.to_dyn ctx ])
            in
-           let+ lock_dir_path, lock_dir = Package_universe.lock_dir_with_path universe
-           and+ platform = Lock_dir.Sys_vars.solver_env in
+           let* lock_dir_path, lock_dir = Package_universe.lock_dir_with_path universe
+           and* platform = Lock_dir.Sys_vars.solver_env in
+           let+ ws_pkgs =
+             match (universe : Package_universe.t) with
+             | Tool _ -> Memo.return Package.Name.Map.empty
+             | Dependencies _ ->
+               if Dune_pkg.Lock_dir.self_contained lock_dir
+               then Memo.return Package.Name.Map.empty
+               else Lock_dir.workspace_packages ()
+           in
            let pkg_table =
              Pkg_table.of_lock_dir
                lock_dir
                ~platform
                ~system_provided:default_system_provided
+               ~ws_pkgs
            in
            let uses_versioned_paths = Dune_pkg.Lock_dir.uses_versioned_paths lock_dir in
            { id = Id.gen (); pkg_table; lock_dir_path; uses_versioned_paths; platform })
@@ -1269,6 +1468,7 @@ end = struct
             ; enabled_on_platforms = _
             }
         ; deps
+        ; workspace_deps
         ; has_dune_dep
         } ->
       let choose_for_current_platform field =
@@ -1294,6 +1494,7 @@ end = struct
         ; build_command
         ; install_command
         ; depends
+        ; workspace_deps
         ; depends_on_dune = has_dune_dep
         ; depexts
         ; paths
@@ -1965,6 +2166,33 @@ let dune_dep =
 ;;
 
 let build_rule context_name ~source_deps (pkg : Pkg.t) =
+  let ws_deps = Action_expander.workspace_deps_of_pkg context_name pkg in
+  let* () =
+    if Package.Name.Set.is_empty ws_deps
+    then Memo.return ()
+    else
+      let+ visible_pkgs = Lock_dir.visible_workspace_packages () in
+      let missing =
+        Package.Name.Set.filter ws_deps ~f:(fun name ->
+          not (Package.Name.Map.mem visible_pkgs name))
+      in
+      if not (Package.Name.Set.is_empty missing)
+      then (
+        let names =
+          Package.Name.Set.to_list_map missing ~f:Package.Name.to_string
+          |> List.map ~f:(Printf.sprintf "%S")
+        in
+        let plural = Package.Name.Set.cardinal missing > 1 in
+        User_error.raise
+          [ Pp.textf
+              "Locked package %S depends on workspace %s %s, which %s disabled or \
+               excluded by --only-packages."
+              (Package.Name.to_string pkg.info.name)
+              (if plural then "packages" else "package")
+              (String.enumerate_and names)
+              (if plural then "are" else "is")
+          ])
+  in
   let+ build_action =
     let+ copy_action, build_action, install_action, install_action_kind =
       let+ copy_action =
@@ -2065,6 +2293,7 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
     |> List.concat
     |> Action_builder.progn
   in
+  let ws_layouts = Action_expander.workspace_dep_layouts context_name pkg in
   let open Action_builder.With_targets.O in
   (let deps =
      let open Action_builder.O in
@@ -2079,11 +2308,26 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
    in
    Action_builder.with_no_targets (Action_builder.dyn_deps deps))
   (* TODO should we add env deps on these? *)
-  >>>
-  let env =
-    Pkg.exported_env pkg |> Env.remove ~var:Opam_switch.opam_switch_prefix_var_name
-  in
-  add_env env build_action
+  >>> (let env =
+         Pkg.exported_value_env_with_roots
+           pkg
+           (Action_expander.workspace_roots context_name ws_deps)
+         |> Value_list_env.to_env
+         |> Env.remove ~var:Opam_switch.opam_switch_prefix_var_name
+       in
+       match ws_layouts with
+       | [] -> add_env env build_action
+       | layouts ->
+         let { Action_builder.With_targets.build; targets } = build_action in
+         Action_builder.with_targets
+           ~targets
+           (let open Action_builder.O in
+            let+ () =
+              Action_builder.all_unit
+                (List.map layouts ~f:(fun s ->
+                   Install_layout.env context_name s |> Action_builder.ignore))
+            and+ action = build in
+            Action.Full.add_env env action))
   |> Action_builder.With_targets.map ~f:(fun action ->
     let action =
       Action.Full.map action ~f:(fun action ->
@@ -2312,6 +2556,11 @@ module Context_and_packages = struct
   let hash = Tuple.T2.hash Context_name.hash Package.Name.Selection.hash
 end
 
+let depends_on_workspace (pkg : Pkg.t) =
+  List.exists (pkg :: Pkg.deps_closure pkg) ~f:(fun (p : Pkg.t) ->
+    not (Package.Name.Set.is_empty p.workspace_deps))
+;;
+
 let lock_dir_binaries =
   Memo.create
     "lock-directory-binaries"
@@ -2323,10 +2572,24 @@ let lock_dir_binaries =
            (describe_packages packages)
            (Context_name.to_string context)))
     (fun (context, packages) ->
+       let* deps = project_deps ~packages context in
+       let deps =
+         match packages with
+         | All -> List.filter deps ~f:(fun pkg -> not (depends_on_workspace pkg))
+         | Only _ -> deps
+       in
        let+ { binaries; dep_info = _ } =
-         project_deps ~packages context >>= Action_expander.Artifacts_and_deps.of_closure
+         Action_expander.Artifacts_and_deps.of_closure deps
        in
        binaries)
+;;
+
+let locked_packages_depending_on context ~packages workspace_package =
+  project_deps ~packages context
+  >>| List.filter ~f:(fun pkg ->
+    Action_expander.workspace_deps_of_pkg context pkg
+    |> fun deps -> Package.Name.Set.mem deps workspace_package)
+  >>| Package.Name.Set.of_list_map ~f:(fun (pkg : Pkg.t) -> pkg.info.name)
 ;;
 
 let which ~packages context program =
@@ -2441,7 +2704,18 @@ let find_package ctx pkg =
   | false -> Memo.return None
   | true ->
     let+ pkg = resolve_pkg_dep ctx (Loc.none, pkg) in
-    Some (Action_builder.deps (Dep.Set.add (Pkg.package_deps pkg) (Pkg.dep pkg)))
+    let ws_layouts = Action_expander.workspace_dep_layouts ctx pkg in
+    let open Action_builder.O in
+    let build =
+      let+ () = Action_builder.deps (Dep.Set.add (Pkg.package_deps pkg) (Pkg.dep pkg))
+      and+ () =
+        Action_builder.all_unit
+          (List.map ws_layouts ~f:(fun s ->
+             Install_layout.env ctx s |> Action_builder.ignore))
+      in
+      ()
+    in
+    Some build
 ;;
 
 let package_prefixes ctx =
@@ -2453,6 +2727,17 @@ let package_prefixes ctx =
     >>| List.map
           ~f:(fun { Pkg.info = { name; _ }; write_paths = { Paths.target_dir; _ }; _ } ->
             target_dir, name)
+;;
+
+let workspace_dependent_packages ctx =
+  lock_dir_active ctx
+  >>= function
+  | false -> Memo.return Package.Name.Set.empty
+  | true ->
+    all_project_deps ctx
+    >>| List.filter_map ~f:(fun (pkg : Pkg.t) ->
+      if depends_on_workspace pkg then Some pkg.info.name else None)
+    >>| Package.Name.Set.of_list
 ;;
 
 let resolve_installed_file ~loc ~context_name ~pkg_name ~section ~file =

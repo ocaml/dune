@@ -1,7 +1,7 @@
 A lock-dir package depends on an empty workspace package (one declared
 with [(allow_empty)] and no source content).
 
-  $ make_dune_project 3.24
+  $ make_dune_project 3.26
   $ cat >> dune-project <<EOF
   > (package (name ws-empty) (allow_empty))
   > EOF
@@ -20,15 +20,8 @@ A rule depends on the lock-dir package:
 
   $ write_lockdir_consumer_rule
 
-Lock-dir validation does not currently recognise workspace packages as
-valid dependency targets:
+Lock-dir validation recognises empty workspace packages as valid dependency
+targets:
 
   $ dune build out 2>&1
-  File "dune.lock/consumer.pkg", line 2, characters 9-17:
-  The package "consumer" depends on the package "ws-empty", but "ws-empty" does
-  not appear in the lockdir dune.lock.
-  Error: At least one package dependency is itself not present as a package in
-  the lockdir dune.lock.
-  Hint: This could indicate that the lockdir is corrupted. Delete it and then
-  regenerate it by running: 'dune pkg lock'
-  [1]
+  building consumer

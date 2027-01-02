@@ -843,11 +843,17 @@ let visible_packages t =
     | None -> Memo.return Package.Name.Selection.All
     | Some pkg_id ->
       let name = Package.Id.name pkg_id in
-      let+ selected =
+      let* packages =
         let+ universe = Memo.exec package_universe context in
         Dune_pkg.Package_universe.selected_dependencies_of_local_package universe name
+        |> List.cons name
+        |> Package.Name.Set.of_list
       in
-      Package.Name.Selection.Only (Package.Name.Set.of_list (name :: selected)))
+      (* Building these needs [name], so using them from [name] is a cycle. *)
+      let+ cyclic =
+        Pkg_rules.locked_packages_depending_on context ~packages:(Only packages) name
+      in
+      Package.Name.Selection.Only (Package.Name.Set.diff packages cyclic))
 ;;
 
 let expand_pform_macro t ~source (macro_invocation : Pform.Macro_invocation.t) : value =

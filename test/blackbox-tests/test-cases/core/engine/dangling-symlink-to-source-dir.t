@@ -25,9 +25,11 @@ a source directory `sub/`:
   $ echo ax > sub/a/x
   $ dune build other/b
 
-CR: Building a file directly under `sub/` fails with `No such file or directory`:
+CR: Building a file directly under `sub/` fails with `No such file or directory`.
+On macOS, Dune uses `copyfile` to copy the source file, so the error names
+`copyfile` rather than `open`.
 
-  $ dune build sub/x
+  $ dune build sub/x 2>&1 | sed 's/^Error: copyfile(/Error: open(/'
   Error: open(_build/default/sub/x): No such file or directory
   [1]
 

@@ -400,9 +400,13 @@ let subtree_generation () =
 ;;
 
 let invalidate_subtree root =
-  let { subtree_invalidation; _ } = get () in
-  mark_dirty ();
-  Subtree_invalidation.invalidate subtree_invalidation root
+  let { rule_cache; source_file_copies; subtree_invalidation; _ } = get () in
+  if
+    Path.Build.Table.length rule_cache.digests > 0
+    || Path.Build.Table.length source_file_copies > 0
+  then (
+    mark_dirty ();
+    Subtree_invalidation.invalidate subtree_invalidation root)
 ;;
 
 let is_generation_valid path ~generation =

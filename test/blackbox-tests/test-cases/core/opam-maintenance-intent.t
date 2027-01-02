@@ -242,8 +242,8 @@ The following are all invalid maintenance intents:
   Error: unexpected parenthesis
   [1]
 
-The keywords are only recognized with parentheses. Without them, they are taken
-for versions and written to the opam file, where they have no meaning:
+Before Dune 3.27, keywords without parentheses are written to the opam file
+as ordinary versions:
 
   $ cat >dune-project <<EOF
   > (lang dune 3.18)
@@ -255,7 +255,7 @@ for versions and written to the opam file, where they have no meaning:
   $ grep maintenance-intent foo.opam
   x-maintenance-intent: ["none" "latest" "any" "1.latest"]
 
-The parentheses must be quoted, which the error does not mention:
+A parenthesized keyword needs quotes:
 
   $ cat >dune-project <<EOF
   > (lang dune 3.18)
@@ -265,5 +265,69 @@ The parentheses must be quoted, which the error does not mention:
   File "dune-project", line 2, characters 20-26:
   2 | (maintenance_intent (none))
                           ^^^^^^
+  Error: Maintenance intent patterns containing parentheses must be quoted.
+  Hint: Use "(none)" instead.
+  [1]
+
+Dune 3.26 still accepts bare keywords:
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.26)
+  > (maintenance_intent none latest "any" "1.latest")
+  > EOF
+  $ dune build
+
+Dune 3.27 suggests parentheses around each keyword:
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent none)
+  > EOF
+  $ dune build
+  File "dune-project", line 2, characters 20-24:
+  2 | (maintenance_intent none)
+                          ^^^^
+  Error: Maintenance intent keywords must be enclosed in parentheses.
+  Hint: Use "(none)" instead.
+  [1]
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent "any")
+  > EOF
+  $ dune build
+  File "dune-project", line 2, characters 20-25:
+  2 | (maintenance_intent "any")
+                          ^^^^^
+  Error: Maintenance intent keywords must be enclosed in parentheses.
+  Hint: Use "(any)" instead.
+  [1]
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent "1.latest.any")
+  > EOF
+  $ dune build
+  File "dune-project", line 2, characters 20-34:
+  2 | (maintenance_intent "1.latest.any")
+                          ^^^^^^^^^^^^^^
+  Error: Maintenance intent keywords must be enclosed in parentheses.
+  Hint: Use "1.(latest).(any)" instead.
+  [1]
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent (lates))
+  > EOF
+  $ dune build
+  File "dune-project", line 2, characters 20-27:
+  2 | (maintenance_intent (lates))
+                          ^^^^^^^
   Error: Atom or quoted string expected
   [1]
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent none1 "1.(latest).(any)" "(latest-1)")
+  > EOF
+  $ dune build

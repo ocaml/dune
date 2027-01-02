@@ -40,31 +40,6 @@ module Projects_and_dune_files =
 module Source_tree_map_reduce =
   Source_tree.Make_map_reduce_with_progress (Projects_and_dune_files)
 
-module Package_map_traversals = Memo.Map (Package.Name.Map)
-
-let eval_project_packages packages =
-  Package_map_traversals.parallel_map packages ~f:(fun _name package ->
-    let+ status =
-      match Package.enabled_if package with
-      | None -> Memo.return `Enabled
-      | Some expr ->
-        Blang_expand.eval expr ~dir:Path.root ~f:(fun ~source:_ pform ->
-          match pform with
-          | Var (Os v) -> Lock_dir.Sys_vars.(os_values poll v)
-          | Var Architecture ->
-            let+ arch = Memo.Lazy.force Lock_dir.Sys_vars.poll.arch in
-            [ Value.String (Option.value ~default:"" arch) ]
-          | _ ->
-            Code_error.raise
-              "unexpected pform in package enabled_if"
-              [ "pform", Pform.to_dyn pform ])
-        >>| (function
-         | true -> `Enabled
-         | false -> `Disabled)
-    in
-    package, status)
-;;
-
 let load () =
   let status dir =
     match Source_tree.Dir.status dir with
@@ -99,7 +74,7 @@ let load () =
       ~init:(Package.Name.Map.empty, Package.Name.Set.empty)
       ~f:(fun (acc_packages, vendored) (status, (project : Dune_project.t)) ->
         let+ packages =
-          Dune_project.including_hidden_packages project |> eval_project_packages
+          Dune_project.including_hidden_packages project |> Lock_dir.eval_project_packages
         in
         let vendored =
           match status with

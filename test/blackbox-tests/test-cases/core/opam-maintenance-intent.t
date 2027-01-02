@@ -267,3 +267,46 @@ The parentheses must be quoted, which the error does not mention:
                           ^^^^^^
   Error: Atom or quoted string expected
   [1]
+
+Bare keywords at the language version boundary:
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.26)
+  > (maintenance_intent none latest "any" "1.latest")
+  > EOF
+  $ dune build
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent none)
+  > EOF
+  $ dune build
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent "any")
+  > EOF
+  $ dune build
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent "1.latest.any")
+  > EOF
+  $ dune build
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent (lates))
+  > EOF
+  $ dune build
+  File "dune-project", line 2, characters 20-27:
+  2 | (maintenance_intent (lates))
+                          ^^^^^^^
+  Error: Atom or quoted string expected
+  [1]
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.27)
+  > (maintenance_intent none1 "1.(latest).(any)" "(latest-1)")
+  > EOF
+  $ dune build

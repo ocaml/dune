@@ -20,9 +20,8 @@ include struct
 end
 
 module Spec = struct
-  type ('path, 'target) t =
+  type (_, 'target) t =
     { target : 'target
-    ; lock_dir : 'path
     ; packages : Local_package.t Package.Name.Map.t
     ; repos : Opam_repo.t list
     ; solver_env : Solver_env.t
@@ -38,12 +37,11 @@ module Spec = struct
   let version = 2
   let runs_process = false
   let can_run_in_action_runner = false
-  let bimap t f g = { t with lock_dir = f t.lock_dir; target = g t.target }
+  let bimap t _ g = { t with target = g t.target }
   let is_useful_to_memoize = true
 
   let encode
         { target
-        ; lock_dir
         ; packages
         ; repos
         ; solver_env
@@ -54,12 +52,11 @@ module Spec = struct
         ; pins
         ; version_preference
         }
-        encode_path
+        _
         encode_target
     =
     Sexp.record
       [ "target", encode_target target
-      ; "lock_dir", encode_path lock_dir
       ; ( "packages"
         , match Package_universe.dependency_digest packages with
           | None -> Atom "no packages"
@@ -117,7 +114,6 @@ module Spec = struct
 
   let action
         { target
-        ; lock_dir = _
         ; packages
         ; repos
         ; solver_env
@@ -166,7 +162,6 @@ module A = Action_ext.Make (Spec)
 
 let lock_action
       ~target
-      ~lock_dir
       ~packages
       ~repos
       ~solver_env
@@ -179,7 +174,6 @@ let lock_action
   =
   A.action
     { Spec.target
-    ; lock_dir
     ; packages
     ; repos
     ; solver_env
@@ -192,125 +186,139 @@ let lock_action
     }
 ;;
 
+let setup_solve_rule
+      ~available_repos
+      ~info
+      ~target
+      ~(lock_dir : Workspace.Lock_dir.t option)
+      ~packages
+      ~pins
+      ~portable_lock_dir
+  =
+  let constraints, selected_depopts, version_preference =
+    match lock_dir with
+    | None -> [], [], None
+    | Some { constraints; depopts; version_preference; _ } ->
+      constraints, List.map depopts ~f:snd, version_preference
+  in
+  let version_preference =
+    Option.value version_preference ~default:Version_preference.default
+  in
+  let { Action_builder.With_targets.build; targets } =
+    (let open Action_builder.O in
+     let+ packages = Action_builder.of_memo packages
+     and+ repos =
+       Action_builder.of_memo
+         (Memo.of_thunk (fun () ->
+            let open Memo.O in
+            let* available_repos = available_repos in
+            let repositories =
+              match lock_dir with
+              | Some lock_dir -> Workspace.Lock_dir.repositories lock_dir
+              | None ->
+                List.map Workspace.default_repositories ~f:(fun repo ->
+                  Loc.none, Pkg_workspace.Repository.name repo)
+            in
+            let available_repos =
+              Pkg_workspace.Repository.Name.Map.of_list_map_exn
+                available_repos
+                ~f:(fun repo -> Pkg_workspace.Repository.name repo, repo)
+            in
+            Opam_repo.resolve_repositories ~available_repos ~repositories
+            |> Memo.of_non_reproducible_fiber))
+     and+ solver_env_from_current_system =
+       Action_builder.of_memo Lock_dir.Sys_vars.solver_env
+     and+ dune_version = Action_builder.of_memo (Source_tree.root_dune_version ())
+     and+ pins = Action_builder.of_memo pins in
+     let solver_env =
+       Workspace.Lock_dir.combined_solver_env
+         lock_dir
+         ~dune_version
+         ~current_system:(Some solver_env_from_current_system)
+     in
+     let solve_for_platforms =
+       match portable_lock_dir with
+       | true -> [ Dune_pkg.Sys_poll.host_platform_exn solver_env_from_current_system ]
+       | false -> []
+     in
+     let solver_env, platform_overlays =
+       Opam_solver.base_solver_env_and_platforms
+         solver_env
+         ~solve_for_platforms
+         ~portable_lock_dir
+     in
+     lock_action
+       ~target
+       ~packages
+       ~repos
+       ~solver_env
+       ~platform_overlays
+       ~portable_lock_dir
+       ~constraints
+       ~selected_depopts
+       ~pins
+       ~version_preference
+     |> Action.Full.make
+          ~can_go_in_shared_cache:false (* TODO: probably ok this allow this? *)
+          ~sandbox:Sandbox_config.needs_sandboxing)
+    |> Action_builder.with_no_targets
+    |> Action_builder.With_targets.add_directories ~directory_targets:[ target ]
+  in
+  Rule.make ~info ~targets build
+;;
+
+(* CR-soon Alizter: This pin logic (extracting workspace pins, combining with
+   project pins) is duplicated in bin/pkg/lock.ml. The pattern of
+   Pin.DB.Workspace.extract and Pin.DB.combine_exn could be factored into a
+   shared helper. *)
+let resolve_pins (workspace : Workspace.t) ~names project_pins =
+  let workspace_pins =
+    Pin.DB.Workspace.of_stanza workspace.pins |> Pin.DB.Workspace.extract ~names
+  in
+  Memo.of_thunk (fun () ->
+    Pin.DB.combine_exn workspace_pins project_pins
+    |> Pin.Project.resolve
+    |> Memo.of_reproducible_fiber)
+;;
+
+let project_pins () = Dune_load.projects () >>| Pin.Project.collect_all
+
 let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
   let target = Path.Build.append_local dir lock_dir in
-  let lock_dir_param = lock_dir in
   let rules =
     let+ workspace = Workspace.workspace () in
-    let lock_dir_path = Path.Source.of_local lock_dir_param in
-    let lock_dir = Workspace.find_lock_dir workspace lock_dir_path in
-    let constraints =
-      match lock_dir with
-      | None -> []
-      | Some lock_dir -> lock_dir.constraints
+    let lock_dir_path = Path.Source.of_local lock_dir in
+    let packages =
+      Dune_load.packages () >>| Dune_lang.Package.Name.Map.map ~f:Local_package.of_package
     in
-    let selected_depopts =
-      match lock_dir with
-      | None -> []
-      | Some lock_dir -> lock_dir.depopts |> List.map ~f:snd
+    let pins =
+      let* project_pins = project_pins () in
+      let names =
+        Dune_lang.Pin_stanza.Workspace.map workspace.pins
+        |> String.Map.foldi ~init:[] ~f:(fun _repo_name pkg_map acc ->
+          Dune_lang.Package_name.Map.foldi
+            pkg_map
+            ~init:acc
+            ~f:(fun pkg_name ((loc, _url), _pkg) acc ->
+              (loc, Dune_lang.Package_name.to_string pkg_name) :: acc))
+      in
+      resolve_pins workspace ~names project_pins
     in
-    let { Action_builder.With_targets.build; targets } =
-      (let open Action_builder.O in
-       let+ packages =
-         let open Memo.O in
-         Dune_load.packages ()
-         >>| Dune_lang.Package.Name.Map.map ~f:Local_package.of_package
-         |> Action_builder.of_memo
-       and+ repos =
-         Action_builder.of_memo
-           (Memo.of_thunk (fun () ->
-              let repositories =
-                let default =
-                  Workspace.default_repositories
-                  |> List.map ~f:(fun repo ->
-                    let name = Pkg_workspace.Repository.name repo in
-                    Loc.none, name)
-                in
-                (let open Option.O in
-                 let+ lock_dir = Workspace.find_lock_dir workspace lock_dir_path in
-                 Workspace.Lock_dir.repositories lock_dir)
-                |> Option.value ~default
-              in
-              let available_repos =
-                Pkg_workspace.Repository.Name.Map.of_list_map_exn
-                  workspace.repos
-                  ~f:(fun repo -> Pkg_workspace.Repository.name repo, repo)
-              in
-              Opam_repo.resolve_repositories ~available_repos ~repositories
-              |> Memo.of_non_reproducible_fiber))
-       and+ solver_env_from_current_system =
-         Action_builder.of_memo Lock_dir.Sys_vars.solver_env
-       and+ dune_version = Action_builder.of_memo (Source_tree.root_dune_version ())
-       and+ pins =
-         (* CR-soon Alizter: This pin logic (extracting workspace pins,
-            combining with project pins) is duplicated in bin/pkg/lock.ml. The
-            pattern of Pin.DB.Workspace.extract and Pin.DB.combine_exn could be
-            factored into a shared helper. *)
-         Action_builder.of_memo
-           (Memo.of_thunk (fun () ->
-              let open Memo.O in
-              let* project_pins = Dune_load.projects () >>| Pin.Project.collect_all in
-              let names =
-                Dune_lang.Pin_stanza.Workspace.map workspace.pins
-                |> String.Map.foldi ~init:[] ~f:(fun _repo_name pkg_map acc ->
-                  Dune_lang.Package_name.Map.foldi
-                    pkg_map
-                    ~init:acc
-                    ~f:(fun pkg_name ((loc, _url), _pkg) acc ->
-                      (loc, Dune_lang.Package_name.to_string pkg_name) :: acc))
-              in
-              let workspace_pins =
-                Pin.DB.Workspace.of_stanza workspace.pins
-                |> Pin.DB.Workspace.extract ~names
-              in
-              Memo.return (Pin.DB.combine_exn workspace_pins project_pins)
-              >>| Pin.Project.resolve
-              >>= Memo.of_reproducible_fiber))
-       in
-       let version_preference =
-         match lock_dir with
-         | None -> Version_preference.default
-         | Some { version_preference = None; _ } -> Version_preference.default
-         | Some { version_preference = Some vp; _ } -> vp
-       in
-       let solver_env =
-         Workspace.Lock_dir.combined_solver_env
-           lock_dir
-           ~dune_version
-           ~current_system:(Some solver_env_from_current_system)
-       in
-       let portable_lock_dir, solve_for_platforms =
-         match Config.get Compile_time.portable_lock_dir with
-         | `Enabled ->
-           true, [ Dune_pkg.Sys_poll.host_platform_exn solver_env_from_current_system ]
-         | `Disabled -> false, []
-       in
-       let solver_env, platform_overlays =
-         Opam_solver.base_solver_env_and_platforms
-           solver_env
-           ~solve_for_platforms
-           ~portable_lock_dir
-       in
-       lock_action
-         ~target
-         ~lock_dir:(Path.source lock_dir_path)
-         ~packages
-         ~repos
-         ~solver_env
-         ~platform_overlays
-         ~portable_lock_dir
-         ~constraints
-         ~selected_depopts
-         ~pins
-         ~version_preference
-       |> Action.Full.make
-            ~can_go_in_shared_cache:false (* TODO: probably ok this allow this? *)
-            ~sandbox:Sandbox_config.needs_sandboxing)
-      |> Action_builder.with_no_targets
-      |> Action_builder.With_targets.add_directories ~directory_targets:[ target ]
+    let portable_lock_dir =
+      match Config.get Compile_time.portable_lock_dir with
+      | `Enabled -> true
+      | `Disabled -> false
     in
-    let rule = Rule.make ~targets build in
-    Rules.of_rules [ rule ]
+    Rules.of_rules
+      [ setup_solve_rule
+          ~available_repos:(Memo.return workspace.repos)
+          ~info:Rule.Info.Internal
+          ~target
+          ~lock_dir:(Workspace.find_lock_dir workspace lock_dir_path)
+          ~packages
+          ~pins
+          ~portable_lock_dir
+      ]
   in
   let directory_targets = Path.Build.Map.singleton target Loc.none in
   Gen_rules.make ~directory_targets rules

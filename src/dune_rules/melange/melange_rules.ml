@@ -724,46 +724,39 @@ let setup_runtime_assets_rules sctx ~scope ~dir ~mode ~promote_in_source ~output
   >>= fun { Runtime_deps.copy; deps } ->
   let loc = mel.loc in
   let project = Scope.project scope in
-  Memo.parallel_map copy ~f:(fun (src, dst) ->
-    let mode =
-      compute_promote_in_source ~promote_in_source ~project ~dir ~output ~mode ~src ~dst
-    in
-    Memo.Option.bind
-      (Path.as_in_build_dir src)
-      ~f:Dir_status.find_directory_target_ancestor
-    >>= function
-    | None ->
-      Memo.Option.map (Path.as_outside_build_dir src) ~f:Fs_memo.is_directory
-      >>= fun is_dir ->
-      let dst, builder =
-        match is_dir with
-        | Some (Ok true) -> Either.Right dst, Action_builder.copy_dir ~src ~dst
-        | Some (Ok false) | Some (Error _) | None ->
-          Either.Left dst, Action_builder.copy ~src ~dst
+  let* copied_paths =
+    Memo.parallel_map copy ~f:(fun (src, dst) ->
+      let mode =
+        compute_promote_in_source ~promote_in_source ~project ~dir ~output ~mode ~src ~dst
       in
-      let+ () = add_rule sctx ~loc ~dir ~mode builder in
-      dst
-    | Some directory_target_ancestor ->
-      let new_src = Path.build directory_target_ancestor in
-      let dst =
-        let rel = Path.reach ~from:src new_src in
-        Path.Build.relative dst rel
-      in
-      let builder = Action_builder.copy_dir ~src:new_src ~dst in
-      let+ () = add_rule sctx ~loc ~dir ~mode builder in
-      Either.Right dst)
-  >>| List.partition_map ~f:Fun.id
-  >>= fun (file_deps, directory_targets) ->
-  let+ () =
-    let paths =
-      List.concat_map [ file_deps; directory_targets ] ~f:(List.map ~f:Path.build) @ deps
-    in
-    add_deps_to_aliases
-      ?alias:mel.alias
-      (Action_builder.paths paths)
-      ~dir:(Output_kind.target_dir output)
+      Memo.Option.bind
+        (Path.as_in_build_dir src)
+        ~f:Dir_status.find_directory_target_ancestor
+      >>= function
+      | None ->
+        Memo.Option.map (Path.as_outside_build_dir src) ~f:Fs_memo.is_directory
+        >>= fun is_dir ->
+        let builder =
+          match is_dir with
+          | Some (Ok true) -> Action_builder.copy_dir ~src ~dst
+          | Some (Ok false) | Some (Error _) | None -> Action_builder.copy ~src ~dst
+        in
+        let+ () = add_rule sctx ~loc ~dir ~mode builder in
+        Path.build dst
+      | Some directory_target_ancestor ->
+        let new_src = Path.build directory_target_ancestor in
+        let dst =
+          let rel = Path.reach ~from:src new_src in
+          Path.Build.relative dst rel
+        in
+        let builder = Action_builder.copy_dir ~src:new_src ~dst in
+        let+ () = add_rule sctx ~loc ~dir ~mode builder in
+        Path.build dst)
   in
-  Path.Build.Map.of_list_map_exn directory_targets ~f:(fun p -> p, loc)
+  add_deps_to_aliases
+    ?alias:mel.alias
+    (Action_builder.paths (copied_paths @ deps))
+    ~dir:(Output_kind.target_dir output)
 ;;
 
 let modules_for_js_and_obj_dir ~sctx ~dir_contents ~scope (mel : Melange_stanzas.Emit.t) =
@@ -821,7 +814,7 @@ let setup_entries_js
     let modules = Modules.With_vlib.modules local_modules in
     make_same_lib_emission_deps ~sctx ~compile_flags ~modules ~obj_dir:local_obj_dir
   in
-  let+ directory_targets =
+  let+ () =
     setup_runtime_assets_rules
       sctx
       ~scope
@@ -849,7 +842,7 @@ let setup_entries_js
         ~same_lib_emission_deps
         m)
   in
-  directory_targets
+  ()
 ;;
 
 let setup_js_rules_libraries =
@@ -906,68 +899,67 @@ let setup_js_rules_libraries =
           | None -> acc
           | Some sub -> if Lib.equal sub lib then acc else sub :: acc)
     in
-    let+ dir_targets =
-      Memo.parallel_map requires_link ~f:(fun lib ->
-        let info = Lib.info lib in
-        let build_js =
-          let loc = Lib_info.loc info in
-          let obj_dir = Lib_info.obj_dir info in
-          let pkg_name = Lib_info.package info in
-          build_js ~loc ~promote_in_source ~pkg_name ~obj_dir
-        in
-        let output = output_of_lib ~target_dir ~info lib in
-        let* includes =
-          let+ requires_link =
-            requires_link_for_lib
-              ~scope
-              ~allow_overlaps:mel.allow_overlapping_dependencies
-              lib
-            |> Resolve.Memo.map ~f:(with_vlib_implementations lib)
-          in
-          cmj_includes ~requires_link ~scope lib_config
-        in
-        let+ directory_targets =
-          setup_runtime_assets_rules
-            sctx
+    Memo.parallel_iter requires_link ~f:(fun lib ->
+      let info = Lib.info lib in
+      let build_js =
+        let loc = Lib_info.loc info in
+        let obj_dir = Lib_info.obj_dir info in
+        let pkg_name = Lib_info.package info in
+        build_js ~loc ~promote_in_source ~pkg_name ~obj_dir
+      in
+      let output = output_of_lib ~target_dir ~info lib in
+      let* includes =
+        let+ requires_link =
+          requires_link_for_lib
             ~scope
-            ~dir
-            ~mode
-            ~promote_in_source
-            ~output
-            ~for_:(`Library info)
-            mel
-        and+ () =
-          match Lib.implements lib with
-          | None -> Memo.return ()
-          | Some vlib ->
-            let* vlib = Resolve.Memo.read_memo vlib in
-            let vlib_info = Lib.info vlib in
-            let vlib_output = output_of_lib ~target_dir ~info:vlib_info vlib in
-            (match vlib_output, output with
-             | Public_library _, Private_library_or_emit _ ->
-               User_error.raise
-                 ~loc:(Lib_info.loc info)
-                 [ Pp.text
-                     "Dune doesn't currently support building private implementations of \
-                      virtual public libaries for `(modes melange)`"
+            ~allow_overlaps:mel.allow_overlapping_dependencies
+            lib
+          |> Resolve.Memo.map ~f:(with_vlib_implementations lib)
+        in
+        cmj_includes ~requires_link ~scope lib_config
+      in
+      let+ () =
+        setup_runtime_assets_rules
+          sctx
+          ~scope
+          ~dir
+          ~mode
+          ~promote_in_source
+          ~output
+          ~for_:(`Library info)
+          mel
+      and+ () =
+        match Lib.implements lib with
+        | None -> Memo.return ()
+        | Some vlib ->
+          let* vlib = Resolve.Memo.read_memo vlib in
+          let vlib_info = Lib.info vlib in
+          let vlib_output = output_of_lib ~target_dir ~info:vlib_info vlib in
+          (match vlib_output, output with
+           | Public_library _, Private_library_or_emit _ ->
+             User_error.raise
+               ~loc:(Lib_info.loc info)
+               [ Pp.text
+                   "Dune doesn't currently support building private implementations of \
+                    virtual public libaries for `(modes melange)`"
+               ]
+               ~hints:
+                 [ Pp.textf
+                     "Add a `public_name` to the library `%s'."
+                     (Lib_name.to_string (Lib_info.name info))
                  ]
-                 ~hints:
-                   [ Pp.textf
-                       "Add a `public_name` to the library `%s'."
-                       (Lib_name.to_string (Lib_info.name info))
-                   ]
-             | Public_library _, Public_library _ | Private_library_or_emit _, _ ->
-               let* includes =
+           | Public_library _, Public_library _ | Private_library_or_emit _, _ ->
+             let* includes =
+               let+ requires_link =
                  let+ requires_link =
-                   let+ requires_link =
-                     requires_link_for_lib
-                       ~scope
-                       ~allow_overlaps:mel.allow_overlapping_dependencies
-                       vlib
-                   in
-                   let open Resolve.O in
-                   let+ requires_link = requires_link in
-                   (* Whenever a `concrete_lib` implementation contains a field
+                   requires_link_for_lib
+                     ~scope
+                     ~allow_overlaps:mel.allow_overlapping_dependencies
+                     vlib
+                 in
+                 let open Resolve.O in
+                 let+ requires_link = requires_link in
+                 (* Whenever a `concrete_lib` implementation contains a field
                     `(implements virt_lib)`, we also set up the JS targets for the
                     modules defined in `virt_lib`.
 
@@ -977,27 +969,25 @@ let setup_js_rules_libraries =
                     `virt_lib` depend on `concrete_lib`, such that Melange can find
                     the correct `.cmj` file, which is needed to emit the correct
                     path in `import` / `require`. *)
-                   lib :: requires_link
-                 in
-                 cmj_includes ~requires_link ~scope lib_config
+                 lib :: requires_link
                in
-               parallel_build_source_modules
-                 ~compile_flags
-                 ~sctx
-                 ~scope
-                 vlib
-                 ~f:(build_js ~dir ~output:vlib_output ~includes ~compile_flags))
-        and+ () =
-          parallel_build_source_modules
-            ~compile_flags
-            ~sctx
-            ~scope
-            lib
-            ~f:(build_js ~dir ~output ~includes ~compile_flags)
-        in
-        directory_targets)
-    in
-    List.fold_left dir_targets ~init:Path.Build.Map.empty ~f:Path.Build.Map.union_exn
+               cmj_includes ~requires_link ~scope lib_config
+             in
+             parallel_build_source_modules
+               ~compile_flags
+               ~sctx
+               ~scope
+               vlib
+               ~f:(build_js ~dir ~output:vlib_output ~includes ~compile_flags))
+      and+ () =
+        parallel_build_source_modules
+          ~compile_flags
+          ~sctx
+          ~scope
+          lib
+          ~f:(build_js ~dir ~output ~includes ~compile_flags)
+      in
+      ())
 ;;
 
 let setup_js_rules_libraries_and_entries
@@ -1015,7 +1005,7 @@ let setup_js_rules_libraries_and_entries
     let+ ocaml = Super_context.context sctx |> Context.ocaml in
     ocaml.lib_config
   and* compile_flags = melange_compile_flags ~sctx ~dir mel in
-  let+ dir_targets_libraries =
+  let+ () =
     setup_js_rules_libraries
       ~dir
       ~scope
@@ -1027,7 +1017,7 @@ let setup_js_rules_libraries_and_entries
       ~promote_in_source
       ~mode
       mel
-  and+ directory_targets =
+  and+ () =
     setup_entries_js
       ~sctx
       ~dir
@@ -1041,7 +1031,7 @@ let setup_js_rules_libraries_and_entries
       ~mode
       mel
   in
-  Path.Build.Map.union_exn dir_targets_libraries directory_targets
+  ()
 ;;
 
 let setup_emit_js_rules ~dir_contents ~scope ~sctx mel =
@@ -1088,21 +1078,18 @@ let setup_emit_js_rules ~dir_contents ~scope ~sctx mel =
     let module_systems = mel.module_systems in
     let output = Output_kind.Private_library_or_emit target_dir in
     let loc = mel.loc in
-    let+ () =
-      Memo.parallel_iter modules_for_js ~f:(fun m ->
-        js_outputs_of_module ~module_systems ~output m
-        |> Memo.parallel_iter ~f:(fun (_module_system, js_output) ->
-          let file_targets = [ js_output ] in
-          add_rule
-            sctx
-            ~dir
-            ~loc
-            ~mode
-            (Action_builder.fail
-               { fail = (fun () -> Resolve.raise_error_with_stack_trace resolve_error) }
-             |> Action_builder.with_file_targets ~file_targets)))
-    in
-    Path.Build.Map.empty
+    Memo.parallel_iter modules_for_js ~f:(fun m ->
+      js_outputs_of_module ~module_systems ~output m
+      |> Memo.parallel_iter ~f:(fun (_module_system, js_output) ->
+        let file_targets = [ js_output ] in
+        add_rule
+          sctx
+          ~dir
+          ~loc
+          ~mode
+          (Action_builder.fail
+             { fail = (fun () -> Resolve.raise_error_with_stack_trace resolve_error) }
+           |> Action_builder.with_file_targets ~file_targets)))
 ;;
 
 (* The emit stanza of melange outputs in a single output directory (and its
@@ -1119,7 +1106,7 @@ type t =
   }
 
 let emit_rules sctx { stanza_dir; stanza } =
-  Rules.collect (fun () ->
+  Rules.collect_unit (fun () ->
     let* sctx = sctx in
     let* dir_contents = Dir_contents.get sctx ~dir:stanza_dir in
     let* scope = Scope.DB.find_by_dir stanza_dir in
@@ -1170,8 +1157,8 @@ let gen_emit_rules sctx ~dir ({ stanza_dir; stanza } as for_melange) =
   | false -> Memo.return None
   | true ->
     under_melange_emit_target ~dir:stanza_dir
-    >>| (function
-     | None -> Some (emit_rules sctx for_melange)
+    >>= (function
+     | None -> emit_rules sctx for_melange >>| Option.some
      | Some { stanza_dir = _; stanza = parent_stanza } ->
        let main_message = Pp.text "melange.emit stanzas cannot be nested" in
        let compound =
@@ -1200,11 +1187,11 @@ let setup_emit_js_rules sctx ~dir =
   >>= function
   | Some melange ->
     gen_emit_rules sctx ~dir melange
-    >>= (function
-     | None -> Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)
-     | Some melange ->
-       let+ directory_targets, melange = melange in
-       Gen_rules.make ~directory_targets (Memo.return melange))
+    >>| (function
+     | None -> Gen_rules.Redirect_to_parent Gen_rules.Rules.empty
+     | Some rules ->
+       let directory_targets = Rules.directory_targets rules in
+       Gen_rules.make ~directory_targets (Memo.return rules))
   | None ->
     (* this should probably be handled by [Dir_status] *)
     Dune_load.stanzas_in_dir dir

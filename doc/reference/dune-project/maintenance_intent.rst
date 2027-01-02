@@ -11,8 +11,8 @@ maintenance_intent
    Valid for all packages defined in the current Dune project. May be overriden
    by the per-package field (see :doc:`package`).
 
-   Enclose the keywords ``none``, ``latest`` and ``any`` in parentheses and quote
-   the whole pattern, as in ``"(none)"`` or ``"1.(latest)"``.
+   Enclose the keywords ``none``, ``latest`` and ``any`` in parentheses and
+   quote the whole pattern, as in ``"(none)"`` or ``"1.(latest)"``.
 
    .. versionchanged:: 3.27
 

@@ -76,42 +76,22 @@ module Event = struct
   ;;
 end
 
-module Async = struct
-  type data =
-    { args : Event.args option
-    ; cat : Category.t
-    ; name : string
-    }
+let fetch ~url ~target ~checksum ~start ~stop =
+  let dur = Time.diff stop start in
+  let args =
+    let args = [ "url", Arg.string url; "target", Arg.path target ] in
+    match checksum with
+    | None -> args
+    | Some c -> ("checksum", Arg.string c) :: args
+  in
+  Event.complete ~args ~start ~dur Pkg ~name:"fetch"
+;;
 
-  type nonrec t =
-    { event_data : data
-    ; start : Time.t
-    }
-
-  let create ~event_data ~start = { event_data; start }
-
-  let create_sandbox ~loc =
-    { args = Some [ "loc", Arg.string (Loc.to_file_colon_line loc) ]
-    ; name = "create-sandbox"
-    ; cat = Sandbox
-    }
-  ;;
-
-  let fetch ~url ~target ~checksum =
-    let args =
-      let args = [ "url", Arg.string url; "target", Arg.path target ] in
-      match checksum with
-      | None -> args
-      | Some c -> ("checksum", Arg.string c) :: args
-    in
-    { args = Some args; cat = Pkg; name = "fetch" }
-  ;;
-
-  let pkg_load_lock_dir ~path =
-    let args = [ "path", Arg.string path ] in
-    { args = Some args; cat = Pkg; name = "load_lock_dir" }
-  ;;
-end
+let pkg_load_lock_dir ~path ~start ~stop =
+  let dur = Time.diff stop start in
+  let args = [ "path", Arg.string path ] in
+  Event.complete ~args ~start ~dur Pkg ~name:"load_lock_dir"
+;;
 
 type t = Event.t
 

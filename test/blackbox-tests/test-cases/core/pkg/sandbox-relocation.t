@@ -80,8 +80,8 @@ on the input file's subdirectory depth:
   prefix=../../target
   lib=../../target/lib
 
-4. (exported_env ...) expands self-package paths relative to source_dir, so a
-consumer receives ../target/share instead of the dependency's target/share:
+4. (exported_env ...) expands self-package paths as absolute paths so consumers
+resolve them to the dependency's target dir:
 
   $ make_lockpkg dep <<'EOF'
   > (version 0.0.1)
@@ -105,6 +105,6 @@ consumer receives ../target/share instead of the dependency's target/share:
   > EOF
 
   $ build_pkg consumer 2>&1 | censor
-  DEP_PREFIX=../target
-  DEP_SHARE=../target/share
-  found=no
+  DEP_PREFIX=$PWD/_build/_private/default/.pkg/dep/target
+  DEP_SHARE=$PWD/_build/_private/default/.pkg/dep/target/share
+  found=yes

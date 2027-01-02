@@ -17,7 +17,9 @@ module Kind = struct
   let lowest_priority = max_int
 
   let of_dir_contents files =
-    if Filename.Set.mem files Source.Workspace.filename
+    if
+      Option.is_none (Env.get Env.initial Source.Workspace.no_workspace_var)
+      && Filename.Set.mem files Source.Workspace.filename
     then Some Dune_workspace
     else if Filename.Set.mem files Dune_lang.Dune_project.filename
     then Some Dune_project

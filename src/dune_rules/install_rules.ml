@@ -551,12 +551,17 @@ end = struct
         match kind with
         | File | Directory -> Memo.return ()
         | Source_tree ->
-          let src = Path.Build.drop_build_context_exn entry.src in
-          let+ dir = Source_tree.find_dir src in
-          if Option.is_none dir
-          then (
-            let msg = Pp.text "This source directory does not exist" in
-            User_error.raise ~loc [ msg ])
+          (match Path.Build.drop_build_context entry.src with
+           | None ->
+             User_error.raise
+               ~loc
+               [ Pp.text "Source tree path cannot escape the workspace." ]
+           | Some src ->
+             let+ dir = Source_tree.find_dir src in
+             if Option.is_none dir
+             then (
+               let msg = Pp.text "This source directory does not exist" in
+               User_error.raise ~loc [ msg ]))
       in
       Install.Entry.Sourced.Unexpanded.create ~loc entry
     in

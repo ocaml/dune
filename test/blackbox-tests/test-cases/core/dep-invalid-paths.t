@@ -16,14 +16,13 @@ an internal `Code_error`.
   >  (action (echo "ok\n")))
   > EOF
 
-  $ dune build @src-ext 2>&1 | sed '/^Raised at /,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Path.extract_build_context_dir_exn", { t = External "/tmp" })
+  $ dune build @src-ext
+  File "dune", line 3, characters 20-24:
+  3 |  (deps (source_tree /tmp))
+                          ^^^^
+  Error: source_tree path /tmp must be inside the workspace.
   [1]
-  $ dune build @src-parent 2>&1 | sed '/^Raised at /,$d'
+  $ dune build @src-parent
   File "dune", line 8, characters 20-22:
   8 |  (deps (source_tree ..))
                           ^^
@@ -37,10 +36,9 @@ an internal `Code_error`.
   >  (source_trees (.. as foo)))
   > EOF
 
-  $ dune build mypkg.install 2>&1 | sed '/^Raised at /,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Path.Build.drop_build_context_exn", { t = "." })
+  $ dune build mypkg.install
+  File "dune", line 4, characters 16-18:
+  4 |  (source_trees (.. as foo)))
+                      ^^
+  Error: Source tree path cannot escape the workspace.
   [1]

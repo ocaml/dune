@@ -58,7 +58,7 @@ let run_fmt_command ~common ~config ~preview builder =
 
 let command =
   let term =
-    let+ builder = Common.Builder.term
+    let+ builder = Common.Builder.term_no_disable_promotion
     and+ preview =
       Arg.(
         value

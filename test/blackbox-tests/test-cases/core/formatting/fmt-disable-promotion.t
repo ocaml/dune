@@ -1,5 +1,5 @@
-`dune fmt` promotes the formatted files even with --disable-promotion. See
-#5946.
+`dune fmt` formats by promotion, so it does not accept --disable-promotion.
+See #5946.
 
   $ make_dune_project 3.0
 
@@ -8,6 +8,16 @@
   > EOF
 
   $ dune fmt --disable-promotion
+  Usage: dune fmt [--help] [OPTION]…
+  dune: unknown option '--disable-promotion'
+  [1]
+
+  $ cat dune
+  (rule (write-file a b))
+
+--preview prints the changes without applying them:
+
+  $ dune fmt --preview
   File "dune", line 1, characters 0-0:
   --- dune
   +++ dune.corrected
@@ -15,9 +25,7 @@
   -(rule (write-file a b))
   +(rule
   + (write-file a b))
-  Promoting _build/default/dune.corrected to dune.
   [1]
 
   $ cat dune
-  (rule
-   (write-file a b))
+  (rule (write-file a b))

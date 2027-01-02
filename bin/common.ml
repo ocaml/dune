@@ -673,7 +673,7 @@ module Builder = struct
     Buffer.contents b
   ;;
 
-  let make_term ~(trace : bool) ~allow_pkg_flag =
+  let make_term ~(trace : bool) ~allow_pkg_flag ~allow_disable_promotion =
     let docs = copts_sect in
     let+ no_build = No_build.term
     and+ config_from_command_line = shared_with_config_file ~allow_pkg_flag
@@ -733,26 +733,32 @@ module Builder = struct
             ~doc:(Some doc)
             ~env:(Cmd.Env.info ~doc "DUNE_WORKSPACE"))
     and+ promote =
-      one_of
-        (let+ auto =
-           Arg.(
-             value
-             & flag
-             & info
-                 [ "auto-promote" ]
-                 ~docs
-                 ~doc:
-                   (Some
-                      "Automatically promote files. This is similar to running $(b,dune \
-                       promote) after the build."))
-         in
-         Option.some_if auto Clflags.Promote.Automatically)
-        (let+ disable =
-           let doc = "Disable all promotion rules" in
-           let env = Cmd.Env.info ~doc "DUNE_DISABLE_PROMOTION" in
-           Arg.(value & flag & info [ "disable-promotion" ] ~docs ~env ~doc:(Some doc))
-         in
-         Option.some_if disable Clflags.Promote.Never)
+      let auto =
+        let+ auto =
+          Arg.(
+            value
+            & flag
+            & info
+                [ "auto-promote" ]
+                ~docs
+                ~doc:
+                  (Some
+                     "Automatically promote files. This is similar to running $(b,dune \
+                      promote) after the build."))
+        in
+        Option.some_if auto Clflags.Promote.Automatically
+      in
+      if allow_disable_promotion
+      then
+        one_of
+          auto
+          (let+ disable =
+             let doc = "Disable all promotion rules" in
+             let env = Cmd.Env.info ~doc "DUNE_DISABLE_PROMOTION" in
+             Arg.(value & flag & info [ "disable-promotion" ] ~docs ~env ~doc:(Some doc))
+           in
+           Option.some_if disable Clflags.Promote.Never)
+      else auto
     and+ force =
       Arg.(
         value
@@ -1054,13 +1060,23 @@ module Builder = struct
     }
   ;;
 
-  let make_term ~trace ~allow_pkg_flag =
-    let+ builder, used_args = Term.with_used_args (make_term ~trace ~allow_pkg_flag) in
+  let make_term ~trace ~allow_pkg_flag ~allow_disable_promotion =
+    let+ builder, used_args =
+      Term.with_used_args (make_term ~trace ~allow_pkg_flag ~allow_disable_promotion)
+    in
     { builder with has_used_args = not (List.is_empty used_args) }
   ;;
 
-  let term_no_trace_no_pkg = make_term ~trace:false ~allow_pkg_flag:false
-  let term = make_term ~trace:true ~allow_pkg_flag:true
+  let term_no_trace_no_pkg =
+    make_term ~trace:false ~allow_pkg_flag:false ~allow_disable_promotion:true
+  ;;
+
+  let term = make_term ~trace:true ~allow_pkg_flag:true ~allow_disable_promotion:true
+
+  let term_no_disable_promotion =
+    make_term ~trace:true ~allow_pkg_flag:true ~allow_disable_promotion:false
+  ;;
+
   let default_lazy = lazy (Term.eval_no_args_empty_env term)
   let default () = Lazy.force default_lazy
 end

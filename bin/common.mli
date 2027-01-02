@@ -48,6 +48,10 @@ module Builder : sig
   val default_target : t -> Arg.Dep.t
   val term : t Cmdliner.Term.t
   val term_no_trace_no_pkg : t Cmdliner.Term.t
+
+  (** Like [term], without the [--disable-promotion] flag. *)
+  val term_no_disable_promotion : t Cmdliner.Term.t
+
   val default : unit -> t
 end
 

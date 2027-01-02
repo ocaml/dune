@@ -167,6 +167,7 @@ module Spec = struct
   type 'path chunk =
     | String of string
     | Path of 'path
+    | Program of 'path
     | Jobs of int
 
   type 'path arg = 'path chunk Array.Immutable.t
@@ -187,7 +188,8 @@ module Spec = struct
   let map_arg arg ~f =
     Array.Immutable.map arg ~f:(function
       | (String _ | Jobs _) as s -> s
-      | Path p -> Path (f p))
+      | Path p -> Path (f p)
+      | Program p -> Program (f p))
   ;;
 
   let bimap t f _g =
@@ -212,6 +214,7 @@ module Spec = struct
           (Array.Immutable.to_list_map x ~f:(function
              | String s -> Sexp.Atom s
              | Path p -> path p
+             | Program p -> List [ Atom "program"; path p ]
              | Jobs _ -> Sexp.List [ Atom "jobs" ])))
     in
     List [ List ([ prog ] @ args); path ocamlfind_destdir ]
@@ -232,6 +235,7 @@ module Spec = struct
           Array.Immutable.to_list_map arg ~f:(function
             | String s -> s
             | Path p -> Path.to_absolute_filename p
+            | Program p -> Path.basename p |> Filename.to_string
             | Jobs jobs -> Int.to_string jobs)
           |> String.concat ~sep:"")
       in

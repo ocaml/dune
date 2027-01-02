@@ -15,7 +15,5 @@ a shell.
   > esac
   > EOF
 
-CR: The script gets a path.
-
   $ build_pkg script
-  path
+  name

@@ -10,7 +10,7 @@ Cram should rewrite the physical test directory when _build is a symlink.
 
 CR: The physical path leaks into the test output.
 
-  $ dune runtest --cache=disabled 2>&1 | censor
+  $ dune runtest 2>&1 | censor
   File "test.t", line 1, characters 0-0:
   --- test.t
   +++ test.t.corrected

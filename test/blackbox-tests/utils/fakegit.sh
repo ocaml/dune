@@ -6,46 +6,22 @@
 # REAL_GIT variable pointing to the actual git
 REAL_GIT=${REAL_GIT:-false}
 
+# Deterministic empty commit written into the rev-store ODB on fetch.
+EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
+FAKE_COMMIT=e12854ec52866021a2508c3c3aa2a5d836592542
+
 case $1 in
-  init)
-    # we pass this over to actual git
-    $REAL_GIT "$@"
-    exit $?
-    ;;
   ls-remote)
     # hardcoded output, just HEAD pointing to a revision
-    echo "058003b274f05b092a391555ffdee8b36f1897b3        HEAD"
+    echo "$FAKE_COMMIT        HEAD"
     ;;
   fetch)
-    # we don't fetch from anywhere
+    # Write a real empty tree and deterministic commit into the rev-store ODB
+    # so in-process libgit2 lookups succeed without network access.
+    $REAL_GIT hash-object -t tree -w --stdin < /dev/null > /dev/null || exit $?
+    printf 'tree %s\nauthor fake <fake@example.com> 0 +0000\ncommitter fake <fake@example.com> 0 +0000\n\nfake commit\n' "$EMPTY_TREE" \
+      | $REAL_GIT hash-object -t commit -w --stdin > /dev/null || exit $?
     exit 0
-    ;;
-  ls-tree)
-    # the revision that HEAD is pointing to, just a single empty file
-    echo "100644 blob e69de29bb2d1d6434b8b29ae775ad8c2e48c5391       0	empty"
-    exit 0
-    ;;
-  cat-file)
-    IFS=':' read -r -a rev_and_path <<< "$3"
-    if [[ -z ${rev_and_path[1]} ]]; then
-      echo ""
-      exit 0
-    fi
-    if [ "${rev_and_path[1]}" = ".gitmodules" ]; then
-      echo "does not exist" >&2
-      exit 128
-    fi
-    echo "Unsupported cat-file command:" "$@" >&2
-    exit 2
-    ;;
-  rev-parse)
-    # let git answer this one
-    if [ "$2" = "--is-bare-repository" ]; then
-      $REAL_GIT "$@"
-      exit $?
-    fi
-    echo "Unsupported rev-parse command:" "$@" >&2
-    exit 2
     ;;
   *)
     # unsupported, exit out

@@ -7,12 +7,12 @@
    tarball.tar.gz
    %{bin:git}
    %{bin:curl}
-   %{bin:ocamlc}
-   (env_var DUNE_CONFIG__REV_STORE_CACHE)))
+   %{bin:ocamlc}))
  (libraries
   dune_tests_common
   git_test_utils
   stdune
+  dune_git2
   dune_pkg
   dune_engine
   dune_scheduler
@@ -57,8 +57,3 @@
  (name pkg)
  (deps
   (alias runtest)))
-
-(env
- (_
-  (env-vars
-   (DUNE_CONFIG__REV_STORE_CACHE enabled))))

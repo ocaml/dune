@@ -27,18 +27,14 @@ Create a revision store that has the commit but not its tree:
 Dune should fetch the commit again. Instead it only checks that the commit
 exists and fails to read the tree:
 
-  $ solve foo 2>&1 | grep -E 'Error|git returned|exit code|ls-tree'
-    ("git returned non-zero exit code",
-     { exit code = 128
-         [ "ls-tree"
+  $ solve foo 2>&1 | grep -E 'Error|libgit2 failed'
+    ("libgit2 failed to lookup commit tree",
   [1]
 
 The revision store stays broken:
 
-  $ solve foo 2>&1 | grep -E 'Error|git returned|exit code|ls-tree'
-    ("git returned non-zero exit code",
-     { exit code = 128
-         [ "ls-tree"
+  $ solve foo 2>&1 | grep -E 'Error|libgit2 failed'
+    ("libgit2 failed to lookup commit tree",
   [1]
 
 The same when the commit is given by a short hash:
@@ -47,10 +43,8 @@ The same when the commit is given by a short hash:
   $ rm dune-workspace
   $ short=$(git -C mock-opam-repository rev-parse --short HEAD)
   $ add_mock_repo_if_needed "git+file://$PWD/mock-opam-repository#$short"
-  $ solve foo 2>&1 | grep -E 'Error|git returned|exit code|ls-tree'
-    ("git returned non-zero exit code",
-     { exit code = 128
-         [ "ls-tree"
+  $ solve foo 2>&1 | grep -E 'Error|libgit2 failed'
+    ("libgit2 failed to lookup commit tree",
   [1]
 
 A revision store that has the commit and its trees but not the files:
@@ -65,10 +59,10 @@ A revision store that has the commit and its trees but not the files:
   $ git -C "$rev_store" cat-file -e $commit:packages/foo/foo.1.0/opam
   [1]
 
-BUG: Dune does not see that the file is missing and leaves the package out:
+BUG: Dune does not fetch the missing file and crashes instead:
 
-  $ solve foo 2>&1 | grep found
-  The following packages couldn't be found: foo
+  $ solve foo 2>&1 | grep -o 'content_of_files failed'
+  content_of_files failed
   [1]
 
 The same for a new version, when an earlier fetch was not interrupted:
@@ -91,8 +85,8 @@ The same for a new version, when an earlier fetch was not interrupted:
   $ git -C "$rev_store" cat-file -e $commit:packages/foo/foo.2.0/opam
   [1]
 
-BUG: Dune leaves out the new version:
+BUG: Dune does not fetch the missing file and crashes instead:
 
-  $ solve foo
-  Solution for dune.lock:
-  - foo.1.0
+  $ solve foo 2>&1 | grep -o 'content_of_files failed'
+  content_of_files failed
+  [1]

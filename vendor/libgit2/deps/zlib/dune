@@ -1,0 +1,9 @@
+(foreign_library
+ (archive_name git2_zlib)
+ (language c)
+ (flags
+  -I
+  .
+  :standard
+  (:include ../../flags/zlib_flags.sexp))
+ (names adler32 inffast inflate inftrees zutil))

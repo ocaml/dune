@@ -454,7 +454,17 @@ end = struct
   end
 end
 
+let initial_cwd = Sys.getcwd ()
 let ( ^/ ) = Filename.concat
+
+let cc_path ~ccomp_type ~os_type path =
+  match ccomp_type, os_type with
+  | `Other, `Win32 ->
+    String.map path ~f:(function
+      | '\\' -> '/'
+      | c -> c)
+  | _, _ -> path
+;;
 
 let fatal fmt =
   ksprintf
@@ -843,8 +853,6 @@ end = struct
       s
     ;;
 
-    let initial_cwd = Sys.getcwd ()
-
     let run_process ?cwd prog args ~split =
       let* () = throttle () in
       let stdout_fn, stdout_fd = open_temp_file () in
@@ -1051,6 +1059,8 @@ module Config : sig
   val os_type : t -> Os_type.t
   val architecture : t -> Arch.t
   val system : t -> string
+  val standard_library : t -> string
+  val ocamlc_c_flags : t -> string list
   val c_compiler : t -> string * string list
 end = struct
   let prog_not_found prog = fatal "Program %s not found in PATH" prog
@@ -1137,6 +1147,7 @@ end = struct
   let os_type t = String.Map.find "os_type" t |> Os_type.of_string
   let architecture t = String.Map.find "architecture" t |> Arch.of_string
   let system t = String.Map.find "system" t
+  let standard_library t = String.Map.find "standard_library" t
 
   let split_words s =
     String.map s ~f:(function
@@ -1144,6 +1155,13 @@ end = struct
       | c -> c)
     |> String.split_on_char ~sep:' '
     |> List.filter ~f:(fun s -> s <> "")
+  ;;
+
+  let ocamlc_c_flags t =
+    let words key =
+      String.Map.find_opt key t |> Option.map ~f:split_words |> Option.value ~default:[]
+    in
+    words "ocamlc_cflags" @ words "ocamlc_cppflags"
   ;;
 
   let c_compiler t =
@@ -1483,6 +1501,122 @@ module Group = struct
   ;;
 end
 
+(* Keep compiler/link flags in sync with vendor/libgit2/flags/dune and
+   src/dune_git2/dune. Vendored libgit2 files and Dune_git2's C stubs are
+   compiled directly with the C compiler (via the [asm_files] path) because
+   vendor/libgit2 subdirectories share duplicate basenames such as [thread.c]
+   and vendored headers must precede system include flags. *)
+module Libgit2 = struct
+  let vendor_path = "vendor/libgit2"
+  let bindings_path = "src/dune_git2"
+
+  let abs_of_rel rel =
+    String.split_on_char ~sep:'/' rel |> List.fold_left ~init:initial_cwd ~f:( ^/ )
+  ;;
+
+  let root = abs_of_rel vendor_path
+  let bindings_dir = abs_of_rel bindings_path
+  let include_dir = root ^/ "include"
+  let zlib_dir = root ^/ "deps" ^/ "zlib"
+  let src_dir = root ^/ "src"
+  let libgit2_src_dir = src_dir ^/ "libgit2"
+  let util_src_dir = src_dir ^/ "util"
+  let libgit2_inc_dirs = [ include_dir; util_src_dir; libgit2_src_dir; zlib_dir ]
+
+  let warning_flag = function
+    | `Msvc -> "/w"
+    | `Other -> "-w"
+  ;;
+
+  let common_c_flags ~ccomp_type ~os_type =
+    let extra =
+      match ccomp_type, os_type with
+      | `Msvc, _ ->
+        [ "-DWIN32"
+        ; "-D_WIN32_WINNT=0x0600"
+        ; "-D_CRT_SECURE_NO_DEPRECATE"
+        ; "-D_CRT_NONSTDC_NO_DEPRECATE"
+        ; "-D_SCL_SECURE_NO_WARNINGS"
+        ]
+      | `Other, `Win32 ->
+        [ "-DWIN32"; "-D_WIN32_WINNT=0x0600"; "-D__USE_MINGW_ANSI_STDIO=1" ]
+      | `Other, _ -> [ "-D_GNU_SOURCE"; "-D_FILE_OFFSET_BITS=64" ]
+    in
+    warning_flag ccomp_type :: "-DZ_PREFIX" :: extra
+  ;;
+
+  let compile_c ~ccomp_type ~os_type ~c_flags ~inc_dirs ~group_flags ~out_file src =
+    let cc_path = cc_path ~ccomp_type ~os_type in
+    let inc_flags = List.concat_map inc_dirs ~f:(fun dir -> [ "-I"; cc_path dir ]) in
+    let src = cc_path src in
+    let out_arg =
+      match ccomp_type with
+      | `Msvc -> [ "/Fo" ^ out_file; "/c"; src ]
+      | `Other -> [ "-o"; out_file; "-c"; src ]
+    in
+    { Source.assembler = `C_comp
+    ; out_file
+    ; flags = inc_flags @ c_flags @ group_flags @ out_arg
+    }
+  ;;
+
+  let vendor_c_files ~ext_obj ~ccomp_type ~os_type ~c_flags =
+    let skip_platform =
+      match os_type with
+      | `Win32 -> "unix"
+      | `Unix | `Cygwin -> "win32"
+    in
+    let rec walk ~inc_dirs ~group_flags ~prefix dir =
+      Io.readdir dir
+      |> List.concat_map ~f:(fun fn ->
+        let path = dir ^/ fn in
+        if Sys.is_directory path
+        then
+          if String.equal fn skip_platform
+          then []
+          else walk ~inc_dirs ~group_flags ~prefix:(prefix ^ "_" ^ fn) path
+        else if Filename.extension fn = ".c" && fn <> "empty.c"
+        then (
+          let out_file = prefix ^ "_" ^ Filename.chop_extension fn ^ ext_obj in
+          [ compile_c ~ccomp_type ~os_type ~c_flags ~inc_dirs ~group_flags ~out_file path
+          ])
+        else [])
+    in
+    walk
+      ~inc_dirs:[ zlib_dir ]
+      ~group_flags:[ warning_flag ccomp_type; "-DZ_PREFIX"; "-DNO_GZIP" ]
+      ~prefix:"vendor_libgit2_zlib"
+      zlib_dir
+    @ walk
+        ~inc_dirs:libgit2_inc_dirs
+        ~group_flags:(common_c_flags ~ccomp_type ~os_type)
+        ~prefix:"vendor_libgit2_src"
+        src_dir
+  ;;
+
+  let binding_c_files ~ext_obj ~ccomp_type ~os_type ~stdlib ~c_flags =
+    let compile ~inc_dirs ~group_flags name =
+      compile_c
+        ~ccomp_type
+        ~os_type
+        ~c_flags
+        ~inc_dirs
+        ~group_flags
+        ~out_file:(name ^ ext_obj)
+        (bindings_dir ^/ name ^ ".c")
+    in
+    [ compile
+        ~inc_dirs:[ include_dir; bindings_dir; stdlib ]
+        ~group_flags:[]
+        "dune_git2_stubs"
+    ; compile
+        ~inc_dirs:(bindings_dir :: libgit2_inc_dirs)
+        ~group_flags:(common_c_flags ~ccomp_type ~os_type)
+        "dune_git2_config"
+    ]
+  ;;
+end
+
 module Library = struct
   let rec merge_sources left right =
     String.Map.union left right ~f:(fun _key (left : _ String.Trie.node) right ->
@@ -1758,6 +1892,8 @@ module Library = struct
         ~architecture
         ~word_size
         ~os_type
+        ~stdlib
+        ~c_flags
     =
     let with_namespace name = with_namespace ~namespace (Module.Path.of_name name) in
     let build_info_module =
@@ -1778,7 +1914,16 @@ module Library = struct
         | None -> []
         | Some x -> [ Module.Name.to_string x ]
       in
-      merge_sources (scan ~module_path ~dir ~include_subdirs) (extra_sources ~dir)
+      let sources =
+        merge_sources (scan ~module_path ~dir ~include_subdirs) (extra_sources ~dir)
+      in
+      if String.equal dir Libgit2.bindings_path
+      then
+        String.Trie.filter_map sources ~f:(fun source ->
+          match source.kind with
+          | C _ | Header -> None
+          | Ml _ | Asm _ -> Some source)
+      else sources
     in
     let modules, path_by_obj =
       let root_module = Option.map root_module ~f:fst in
@@ -1839,6 +1984,14 @@ module Library = struct
           if keep_asm asm ~ccomp_type ~architecture ~os_type
           then `Right (make_asm ~ext_obj ~fn asm)
           else `Skip)
+    in
+    let asm_files =
+      if String.equal dir Libgit2.vendor_path
+      then Libgit2.vendor_c_files ~ext_obj ~ccomp_type ~os_type ~c_flags @ asm_files
+      else if String.equal dir Libgit2.bindings_path
+      then
+        Libgit2.binding_c_files ~ext_obj ~ccomp_type ~os_type ~stdlib ~c_flags @ asm_files
+      else asm_files
     in
     let root_module = Option.map root_module ~f:snd in
     { ocaml_files
@@ -2017,12 +2170,22 @@ let assemble_libraries
       ~architecture
       ~word_size
       ~os_type
+      ~stdlib
+      ~c_flags
   =
   (* In order to assemble all the sources in one place, the executables
        modules are also put in a namespace *)
   local_libraries @ [ Libs.main ]
   |> Fiber.parallel_map
-       ~f:(Library.process ~ext_obj ~ccomp_type ~architecture ~word_size ~os_type)
+       ~f:
+         (Library.process
+            ~ext_obj
+            ~ccomp_type
+            ~architecture
+            ~word_size
+            ~os_type
+            ~stdlib
+            ~c_flags)
 ;;
 
 type status =
@@ -2236,7 +2399,10 @@ let link_flags =
   [ ( [ "macosx" ]
     , List.concat_map ~f:cclib [ "-framework CoreFoundation"; "-framework CoreServices" ]
     )
-  ; windows_system_values, List.concat_map ~f:cclib [ "-lshell32"; "-lole32"; "-luuid" ]
+  ; ( windows_system_values
+    , List.concat_map
+        ~f:cclib
+        [ "-lshell32"; "-lole32"; "-luuid"; "-ladvapi32"; "-lws2_32" ] )
   ; [ "beos" ], cclib "-lbsd" (* flags for Haiku *)
   ]
 ;;
@@ -2255,7 +2421,17 @@ let main () =
     let word_size = Config.word_size ocaml_config in
     let os_type = Config.os_type ocaml_config in
     let architecture = Config.architecture ocaml_config in
-    assemble_libraries task ~ext_obj ~ccomp_type ~architecture ~word_size ~os_type
+    let stdlib = Config.standard_library ocaml_config in
+    let c_flags = Config.ocamlc_c_flags ocaml_config in
+    assemble_libraries
+      task
+      ~ext_obj
+      ~ccomp_type
+      ~architecture
+      ~word_size
+      ~os_type
+      ~stdlib
+      ~c_flags
   in
   let c_files = List.concat_map ~f:(fun (lib : Library.t) -> lib.c_files) libraries in
   let asm_files = List.concat_map ~f:(fun (lib : Library.t) -> lib.asm_files) libraries in

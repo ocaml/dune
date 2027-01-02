@@ -42,8 +42,30 @@ Configure our fake curl to serve the tarball:
   $ echo app.tar >> fake-curls
   $ PORT=1
 
+The locked build ignores the test's OCAMLPATH. Provide mock packages that
+install the already-built dune-private-libs and dune-site libraries:
+
+  $ priv_lib=$(ocamlfind query dune-private-libs)
+  $ site_lib=$(ocamlfind query dune-site)
+  $ mkpkg dune-private-libs <<EOF
+  > install: [
+  >   ["mkdir" "-p" "%{lib}%"]
+  >   ["cp" "-RL" "$priv_lib" "%{lib}%"]
+  > ]
+  > EOF
+  $ mkpkg dune-site <<EOF
+  > depends: [ "dune-private-libs" ]
+  > install: [
+  >   ["mkdir" "-p" "%{lib}%"]
+  >   ["cp" "-RL" "$site_lib" "%{lib}%"]
+  > ]
+  > EOF
+
 Make a package for the executable and the plugin:
   $ mkpkg app <<EOF
+  > depends: [
+  >   "dune-site"
+  > ]
   > build: [
   >   [
   >     "dune"
@@ -106,6 +128,8 @@ We should observe the same behaviour that when running test above.
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
   - app.0.0.1
+  - dune-private-libs.0.0.1
+  - dune-site.0.0.1
   - plugin1.0.0.1
   $ dune build @runtest 2>&1 | dune_cmd sanitize
   Main app starts...

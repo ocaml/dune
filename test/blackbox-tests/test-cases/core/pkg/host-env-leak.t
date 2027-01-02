@@ -1,8 +1,6 @@
-When a locked package has at least one locked dependency, Pkg.build_env
-sets OCAMLPATH and CAML_LD_LIBRARY_PATH, replacing the ambient host
-environment. When a locked package has no locked dependencies, Pkg.build_env
-is empty and the ambient host OCAMLPATH and CAML_LD_LIBRARY_PATH leak into
-the package's build environment.
+Verify that ambient host OCAMLPATH and CAML_LD_LIBRARY_PATH do not leak
+into locked package build environments, whether the package has locked
+dependencies or not.
 
   $ make_lockdir
   $ make_lockpkg dep <<'EOF'
@@ -29,5 +27,5 @@ the package's build environment.
   with-dep:stublibs=isolated
 
   $ OCAMLPATH=/host/ocamlpath CAML_LD_LIBRARY_PATH=/host/stublibs build_pkg no-deps
-  no-deps:ocamlpath=leaked
-  no-deps:stublibs=leaked
+  no-deps:ocamlpath=isolated
+  no-deps:stublibs=isolated

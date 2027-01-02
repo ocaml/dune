@@ -29,15 +29,15 @@ PATH entry) in watch mode on macOS.
   v1
 
 Update the tool and flush the watcher.
-BUG: FSEvents reports [$REAL_EXT/my-tool] while Fs_memo cached
-[$LINK_EXT/my-tool], so the rule is not rebuilt:
+FSEvents remaps the canonical [$REAL_EXT/my-tool] path back to the watched
+[$LINK_EXT/my-tool] prefix so Fs_memo invalidates the rule:
 
   $ printf '#!/bin/sh\necho v2\n' > "$REAL_EXT/my-tool"
   $ with_timeout dune rpc flush-file-watcher --wait
   $ build out
   Success
   $ cat _build/default/out
-  v1
+  v2
 
   $ stop_dune_quiet
   $ rm -rf "$REAL_EXT" "$LINK_PARENT"

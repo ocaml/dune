@@ -100,9 +100,23 @@ let add_atomically ~mode ~src ~dst : Write_result.t =
 let write_atomically ~mode ~content dst : Write_result.t =
   let perm = Permissions.Mode.create ~user:Permissions.read () in
   let dir = Lazy.force Layout.temp_dir |> Path.to_string in
-  match Temp.String_path.temp_file_fd ~perm ~dir ~prefix:"dune" ~suffix:"write" () with
-  | exception e -> Error e
-  | temp_file, fd ->
+  let create () =
+    Temp.String_path.temp_file_fd ~perm ~dir ~prefix:"dune" ~suffix:"write" ()
+  in
+  match
+    match create () with
+    | res -> Ok res
+    | exception (Unix.Unix_error (Unix.ENOENT, _, _) as e) ->
+      (match Fpath.mkdir_p dir with
+       | `Created ->
+         (match create () with
+          | res -> Ok res
+          | exception e -> Error e)
+       | `Already_exists | (exception _) -> Error e)
+    | exception e -> Error e
+  with
+  | Error e -> Error e
+  | Ok (temp_file, fd) ->
     let write_res = Io.write_fd fd content in
     let close_res = Result.try_with (fun () -> Fd.close fd) in
     (match write_res, close_res with

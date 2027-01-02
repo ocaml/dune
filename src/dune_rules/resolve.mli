@@ -106,6 +106,9 @@ type error
 
 val to_result : 'a t -> ('a, error) result
 val raise_error_with_stack_trace : error -> 'a
+val error_repr : error Repr.t
+val error_message : error -> User_message.t
+val fail_with_stack : error -> User_message.t -> _ t
 
 (** Read a [Resolve.t] value inside the action builder monad. *)
 val read : 'a t -> 'a Action_builder.t

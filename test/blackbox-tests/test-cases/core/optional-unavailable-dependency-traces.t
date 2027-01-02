@@ -50,6 +50,16 @@ Case 1: multi-hop transitive optional dependency chain (issue #12544).
   Error: Library "mirage_bootvar_solo5" in
   _build/default/duniverse/mirage-bootvar/solo5 is hidden (optional with
   unavailable dependencies).
+  duniverse/mirage-bootvar/solo5/dune:4: Library "mirage_solo5" in
+  _build/default/duniverse/mirage-solo5/src is hidden (optional with
+  unavailable dependencies).
+  duniverse/mirage-solo5/src/dune:4: Library "mirage_runtime" in
+  _build/default/duniverse/mirage/lib/runtime is hidden (optional with
+  unavailable dependencies).
+  duniverse/mirage/lib/runtime/dune:4: Library "logs" in
+  _build/default/duniverse/logs/src is hidden (optional with unavailable
+  dependencies).
+  duniverse/logs/src/dune:4: Library "missing_result" not found.
   -> required by _build/default/.main.eobjs/native/dune__exe__Main.cmx
   -> required by _build/default/main.exe
   [1]
@@ -88,6 +98,8 @@ trace.
                   ^^^^^^^
   Error: Library "opt_lib" in _build/default/opt is hidden (optional with
   unavailable dependencies).
+  ppx/dune:4: Library "missing_rt" not found.
+  -> required by library "my_ppx" in _build/default/ppx
   -> required by _build/default/.main.eobjs/native/dune__exe__Main.cmx
   -> required by _build/default/main.exe
   [1]
@@ -111,6 +123,8 @@ trace.
                   ^^^^^^^
   Error: Library "opt_lib" in _build/default/opt is hidden (optional with
   unavailable dependencies).
+  helper/dune:3: Library "missing_dep" not found.
+  -> required by library "ppx_helper" in _build/default/helper
   -> required by _build/default/.main.eobjs/native/dune__exe__Main.cmx
   -> required by _build/default/main.exe
   [1]
@@ -166,6 +180,13 @@ virtual library implementations (multi-paragraph error with dependency paths).
                   ^^^^^^^
   Error: Library "opt_lib" in _build/default/opt is hidden (optional with
   unavailable dependencies).
+  Conflicting implementations for virtual library "vlib" in
+  _build/default/vlib:
+  - "impl1" in _build/default/impl1
+    -> required by library "conflict_ppx" in _build/default/ppx
+  - "impl2" in _build/default/impl2
+    -> required by library "conflict_ppx" in _build/default/ppx
+  This cannot work.
   -> required by _build/default/.main.eobjs/native/dune__exe__Main.cmx
   -> required by _build/default/main.exe
   [1]
@@ -208,6 +229,10 @@ Case 4: optional library chain ending in a library disabled by enabled_if.
                   ^^^^^
   Error: Library "outer" in _build/default/outer is hidden (optional with
   unavailable dependencies).
+  outer/dune:4: Library "mid" in _build/default/mid is hidden (optional with
+  unavailable dependencies).
+  mid/dune:4: Library "inner" in _build/default/inner is hidden (unsatisfied
+  'enabled_if').
   -> required by _build/default/.main.eobjs/native/dune__exe__Main.cmx
   -> required by _build/default/main.exe
   [1]
@@ -247,6 +272,9 @@ multi-sentence error).
                   ^^^
   Error: Library "foo" in _build/default/pub is hidden (optional with
   unavailable dependencies).
+  pub/dune:5: Library "priv" is private, it cannot be a dependency of a public
+  library. You need to give "priv" a public name or add a (package ...) field
+  to its stanza.
   -> required by _build/default/.main.eobjs/native/dune__exe__Main.cmx
   -> required by _build/default/main.exe
   [1]

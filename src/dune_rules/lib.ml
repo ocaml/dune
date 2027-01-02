@@ -83,20 +83,23 @@ module Hidden_reason = struct
   type t =
     | Unsatisfied_exists_if
     | Unsatisfied_enabled_if
-    | Optional_with_unavailable_dependencies
+    | Optional_with_unavailable_dependencies of Resolve.error
 
   let repr =
     Repr.variant
       "lib-hidden-reason"
       [ Repr.case0 "Unsatisfied_exists_if" ~test:(function
           | Unsatisfied_exists_if -> true
-          | Unsatisfied_enabled_if | Optional_with_unavailable_dependencies -> false)
+          | Unsatisfied_enabled_if | Optional_with_unavailable_dependencies _ -> false)
       ; Repr.case0 "Unsatisfied_enabled_if" ~test:(function
           | Unsatisfied_enabled_if -> true
-          | Unsatisfied_exists_if | Optional_with_unavailable_dependencies -> false)
-      ; Repr.case0 "Optional_with_unavailable_dependencies" ~test:(function
-          | Optional_with_unavailable_dependencies -> true
-          | Unsatisfied_exists_if | Unsatisfied_enabled_if -> false)
+          | Unsatisfied_exists_if | Optional_with_unavailable_dependencies _ -> false)
+      ; Repr.case
+          "Optional_with_unavailable_dependencies"
+          Resolve.error_repr
+          ~proj:(function
+          | Optional_with_unavailable_dependencies err -> Some err
+          | Unsatisfied_exists_if | Unsatisfied_enabled_if -> None)
       ]
   ;;
 
@@ -135,21 +138,53 @@ module Error = struct
     make ~loc [ Pp.textf "Library %S not found." (Lib_name.to_string name) ]
   ;;
 
+  let strip_error_prefix (message : User_message.t) =
+    match message.paragraphs with
+    | first :: rest ->
+      (match Pp.to_ast first with
+       | Concat (sep, [ prefix; first ])
+         when Ordering.is_eq
+                (Pp.compare ~compare:User_message.Style.compare (Pp.of_ast sep) Pp.space)
+              && Ordering.is_eq
+                   (Pp.compare
+                      ~compare:User_message.Style.compare
+                      (Pp.of_ast prefix)
+                      User_error.prefix) -> Pp.of_ast first :: rest
+       | _ -> message.paragraphs)
+    | [] -> []
+  ;;
+
   let hidden ~loc ~name ~dir ~(reason : Hidden_reason.t) =
-    let reason =
-      match reason with
-      | Unsatisfied_exists_if -> "unsatisfied 'exists_if'"
-      | Unsatisfied_enabled_if -> "unsatisfied 'enabled_if'"
-      | Optional_with_unavailable_dependencies -> "optional with unavailable dependencies"
+    let summary reason =
+      Pp.textf
+        "Library %S in %s is hidden (%s)."
+        (Lib_name.to_string name)
+        (Path.to_string_maybe_quoted dir)
+        reason
     in
-    make
-      ~loc
-      [ Pp.textf
-          "Library %S in %s is hidden (%s)."
-          (Lib_name.to_string name)
-          (Path.to_string_maybe_quoted dir)
-          reason
-      ]
+    match reason with
+    | Unsatisfied_exists_if -> make ~loc [ summary "unsatisfied 'exists_if'" ]
+    | Unsatisfied_enabled_if -> make ~loc [ summary "unsatisfied 'enabled_if'" ]
+    | Optional_with_unavailable_dependencies err ->
+      let message = Resolve.error_message err in
+      let cause =
+        let paragraphs = strip_error_prefix message in
+        match message.loc, paragraphs with
+        | Some loc, first :: rest when not (Loc.is_none loc) ->
+          Pp.O.(
+            Pp.tag User_message.Style.Loc (Loc.pp_file_colon_line loc)
+            ++ Pp.verbatim ": "
+            ++ first)
+          :: rest
+        | _, paragraphs -> paragraphs
+      in
+      User_error.make
+        ~loc
+        ~hints:message.hints
+        ~needs_stack_trace:true
+        (summary "optional with unavailable dependencies" :: cause)
+      |> Resolve.fail_with_stack err
+      |> Memo.return
   ;;
 
   let duplicated ~loc_a ~loc_b ~name =
@@ -1595,6 +1630,8 @@ end = struct
         Resolve.push_stack_frame x ~human_readable_description:(fun () ->
           Dep_path.Entry.Lib.pp { name; path = src_dir }))
     in
+    let raw_requires = requires in
+    let raw_ppx_runtime_deps = ppx_runtime_deps in
     let requires = map_error requires in
     let ppx_runtime_deps = map_error ppx_runtime_deps in
     let* project =
@@ -1664,17 +1701,17 @@ end = struct
            | Disabled_because_of_enabled_if -> Some Hidden_reason.Unsatisfied_enabled_if
            | Optional ->
              (* TODO this could be made lazier *)
-             let requires =
-               List.for_all [ requires.ocaml; requires.melange ] ~f:Resolve.is_ok
-             in
-             let ppx_runtime_deps =
-               List.for_all
-                 [ t.ppx_runtime_deps.ocaml; t.ppx_runtime_deps.melange ]
-                 ~f:Resolve.is_ok
-             in
-             if requires && ppx_runtime_deps
-             then None
-             else Some Optional_with_unavailable_dependencies)
+             List.find_map
+               [ raw_requires.ocaml
+               ; raw_requires.melange
+               ; raw_ppx_runtime_deps.ocaml
+               ; raw_ppx_runtime_deps.melange
+               ]
+               ~f:(fun deps ->
+                 match Resolve.to_result deps with
+                 | Ok _ -> None
+                 | Error error ->
+                   Some (Hidden_reason.Optional_with_unavailable_dependencies error)))
       in
       match hidden with
       | None -> Status.Found t

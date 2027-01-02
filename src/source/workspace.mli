@@ -218,11 +218,11 @@ val hash : t -> int
     the presence of a lock directory. *)
 val pkg_enabled : t -> bool
 
-val find_lock_dir : t -> Path.t -> Lock_dir.t option
+val find_lock_dir : t -> Path.Source.t -> Lock_dir.t option
 
 (** [lock_dir t path] is the "lock_dir" stanza for [path], or the default
     configuration when there is none. *)
-val lock_dir : t -> Path.t -> Lock_dir.t
+val lock_dir : t -> Path.Source.t -> Lock_dir.t
 
 val default_repositories : Dune_pkg.Pkg_workspace.Repository.t list
 

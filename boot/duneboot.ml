@@ -216,6 +216,12 @@ module String = struct
 
   module Trie = Trie.Make (Map)
 
+  let lsplit2 s ~on =
+    match index_opt s on with
+    | None -> None
+    | Some i -> Some (sub s ~pos:0 ~len:i, sub s ~pos:(i + 1) ~len:(length s - i - 1))
+  ;;
+
   let split_lines s =
     let rec loop ~last_is_cr ~acc i j =
       if j = String.length s
@@ -1045,7 +1051,7 @@ module Config : sig
   val os_type : t -> Os_type.t
   val architecture : t -> Arch.t
   val system : t -> string
-  val c_compiler : t -> string
+  val c_compiler : t -> string * string list
 end = struct
   let prog_not_found prog = fatal "Program %s not found in PATH" prog
 
@@ -1104,9 +1110,9 @@ end = struct
     Process.run_and_capture ocamlc [ "-config" ]
     >>| String.split_lines
     >>| List.fold_left ~init:String.Map.empty ~f:(fun acc line ->
-      match Scanf.sscanf line "%[^:]: %s" (fun k v -> k, v) with
-      | key, data -> String.Map.add ~key ~data acc
-      | exception _ ->
+      match String.lsplit2 line ~on:':' with
+      | Some (key, data) -> String.Map.add ~key ~data:(String.trim data) acc
+      | None ->
         fatal "invalid line in output of 'ocamlc -config': %s" (String.escaped line))
   ;;
 
@@ -1131,7 +1137,20 @@ end = struct
   let os_type t = String.Map.find "os_type" t |> Os_type.of_string
   let architecture t = String.Map.find "architecture" t |> Arch.of_string
   let system t = String.Map.find "system" t
-  let c_compiler t = String.Map.find "c_compiler" t
+
+  let split_words s =
+    String.map s ~f:(function
+      | '\t' -> ' '
+      | c -> c)
+    |> String.split_on_char ~sep:' '
+    |> List.filter ~f:(fun s -> s <> "")
+  ;;
+
+  let c_compiler t =
+    match String.Map.find "c_compiler" t |> split_words with
+    | [] -> fatal "c_compiler is empty in ocamlc -config"
+    | prog :: args -> prog, args
+  ;;
 end
 
 let insert_header fn ~header =
@@ -2147,14 +2166,12 @@ let build
               Fiber.parallel_map
                 asm_files
                 ~f:(fun { Source.assembler; flags; out_file } ->
-                  let+ () =
-                    Process.run
-                      ~cwd:build_dir
-                      (match assembler with
-                       | `C_comp -> c_compiler
-                       | `Msvc_asm -> "ml64.exe")
-                      flags
+                  let prog, extra_flags =
+                    match assembler with
+                    | `C_comp -> c_compiler
+                    | `Msvc_asm -> "ml64.exe", []
                   in
+                  let+ () = Process.run ~cwd:build_dir prog (extra_flags @ flags) in
                   out_file))
          >>| fun (x, y) -> x @ y)
   in
@@ -2186,9 +2203,14 @@ let build
       List.iter xs ~f:(fun m -> Format.eprintf "- %s@." m);
       failwith "unused modules found"
   in
+  let obj_args =
+    match obj_files with
+    | [] -> []
+    | _ -> write_args "obj_files" obj_files
+  in
   List.concat
     [ common_build_args name ~external_includes ~external_libraries
-    ; obj_files
+    ; obj_args
     ; args
     ; link_flags
     ; (if static then ccopt "-static" else [])

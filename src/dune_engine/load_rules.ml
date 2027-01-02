@@ -99,11 +99,28 @@ module Build_directory = struct
   ;;
 end
 
-let report_rule_src_dir_conflict dir fn (rule : Rule.t) =
+let report_rule_src_dir_conflict dir fn ~target_kind (rule : Rule.t) =
   let loc =
     match rule.info with
     | From_dune_file loc -> loc
     | Internal -> Loc.in_dir (Path.drop_optional_build_context (Path.build dir))
+  in
+  let hints =
+    match target_kind with
+    | `Directory ->
+      [ Pp.textf
+          "If you want Dune to generate and replace %S, add (mode promote) to the rule \
+           stanza. Alternatively, you can delete %S from the source tree or change the \
+           rule to generate a different target."
+          fn
+          fn
+      ]
+    | `File ->
+      [ Pp.textf
+          "Delete %S from the source tree or change the rule to generate a different \
+           target."
+          fn
+      ]
   in
   User_error.raise
     ~loc
@@ -112,14 +129,7 @@ let report_rule_src_dir_conflict dir fn (rule : Rule.t) =
          the same directory."
         fn
     ]
-    ~hints:
-      [ Pp.textf
-          "If you want Dune to generate and replace %S, add (mode promote) to the rule \
-           stanza. Alternatively, you can delete %S from the source tree or change the \
-           rule to generate a different target."
-          fn
-          fn
-      ]
+    ~hints
 ;;
 
 let report_rule_conflict fn (rule' : Loaded.File_target.t) (rule : Loaded.File_target.t) =
@@ -255,9 +265,9 @@ let no_rule_found fn =
 ;;
 
 let compile_rules ~dir ~sub_dir ~source_dirs ~source_filenames rules =
-  let check_for_source_dir_conflict rule target =
+  let check_for_source_dir_conflict ~target_kind rule target =
     if Filename.Array.Set.mem source_dirs target
-    then report_rule_src_dir_conflict dir (Filename.to_string target) rule
+    then report_rule_src_dir_conflict dir (Filename.to_string target) ~target_kind rule
   in
   let report_conflict target rule1 rule2 =
     report_rule_conflict (Path.Build.relative_fname dir target) rule1 rule2
@@ -275,7 +285,7 @@ let compile_rules ~dir ~sub_dir ~source_dirs ~source_filenames rules =
             ; "targets_root", Path.Build.to_dyn rule.Rule.targets.root
             ];
         ( Filename.Set.fold rule.targets.files ~init:by_file_targets ~f:(fun target acc ->
-            check_for_source_dir_conflict rule target;
+            check_for_source_dir_conflict ~target_kind:`File rule target;
             Filename.Map.update acc target ~f:(function
               | None -> Some (Loaded.File_target.Rule rule)
               | Some other -> report_conflict target other (Rule rule)))
@@ -283,7 +293,7 @@ let compile_rules ~dir ~sub_dir ~source_dirs ~source_filenames rules =
             rule.targets.dirs
             ~init:by_directory_targets
             ~f:(fun target acc ->
-              check_for_source_dir_conflict rule target;
+              check_for_source_dir_conflict ~target_kind:`Directory rule target;
               Filename.Map.update acc target ~f:(function
                 | None -> Some rule
                 | Some other -> report_conflict target (Rule other) (Rule rule))) ))
@@ -539,17 +549,24 @@ let source_paths_to_ignore rules =
       ~f:(fun ((filenames, dirnames) as acc) { Rule.targets; mode; _ } ->
         match mode with
         | Standard | Fallback -> acc
-        | Ignore_source_files | Promote { only = None; _ } ->
+        | Ignore_source_files ->
           ( Filename.Set.union filenames targets.files
           , Filename.Set.union dirnames targets.dirs )
-        | Promote { only = Some pred; _ } ->
+        | Promote { only; into; lifetime = _ } ->
           (* Note that the [only] predicate applies to the files inside the
              directory targets rather than to directory names themselves. *)
           let target_filenames =
-            Filename.Set.filter targets.files ~f:(Predicate.test pred)
+            match only with
+            | None -> targets.files
+            | Some pred -> Filename.Set.filter targets.files ~f:(Predicate.test pred)
           in
-          ( Filename.Set.union filenames target_filenames
-          , Filename.Set.union dirnames targets.dirs ))
+          let filenames = Filename.Set.union filenames target_filenames in
+          let filenames =
+            match into with
+            | None -> Filename.Set.union filenames targets.dirs
+            | Some _ -> filenames
+          in
+          filenames, Filename.Set.union dirnames targets.dirs)
   in
   let of_filename_set set =
     Filename.Set.to_list set |> Filename.Array.Set.of_sorted_list

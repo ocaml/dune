@@ -209,21 +209,35 @@ module Lib = struct
     let decode_osl ~stanza_loc project =
       let+ modes = Ordered_set_lang.decode in
       let standard =
-        Set.default stanza_loc |> Set.to_list |> List.map ~f:(fun (m, k) -> Ocaml m, k)
+        Set.default stanza_loc
+        |> Set.to_list
+        |> List.map ~f:(fun (m, k) -> (Ocaml m, k), `Standard)
       in
-      Ordered_set_lang.eval
-        modes
-        ~standard
-        ~eq:(fun (a, _) (b, _) -> equal a b)
-        ~parse:(fun ~loc s ->
-          let mode =
-            Decoder.parse
-              (Dune_project.set_parsing_context project decode)
-              Univ_map.empty
-              (Atom (loc, Dune_sexp.Atom.of_string s))
-          in
-          mode, Kind.Requested loc)
-      |> of_list
+      let modes =
+        Ordered_set_lang.eval
+          modes
+          ~standard
+          ~eq:(fun ((a, _), _) ((b, _), _) -> equal a b)
+          ~parse:(fun ~loc s ->
+            let mode =
+              Decoder.parse
+                (Dune_project.set_parsing_context project decode)
+                Univ_map.empty
+                (Atom (loc, Dune_sexp.Atom.of_string s))
+            in
+            (mode, Kind.Requested loc), `Explicit)
+      in
+      (* Listing a mode twice is an error, but a mode listed in the field can
+         also come from [:standard]. *)
+      let explicit, standard =
+        List.partition_map modes ~f:(function
+          | mode, `Explicit -> Left mode
+          | mode, `Standard -> Right mode)
+      in
+      List.fold_left standard ~init:(of_list explicit) ~f:(fun acc (mode, kind) ->
+        Map.update acc mode ~f:(function
+          | None -> Some kind
+          | Some _ as kind -> kind))
     ;;
 
     let decode = decode_set decode ~of_list

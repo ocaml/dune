@@ -19,30 +19,18 @@ come from `:standard`.
 `byte` is in `:standard`:
 
   $ test_modes ':standard byte'
-  File "src/dune_lang/stanzas/mode_conf.ml", line 61, characters 8-14:
-  File "src/dune_lang/stanzas/mode_conf.ml", line 61, characters 8-14:
-  Assertion failed
-  Raised at Dune_lang__Mode_conf.set_of_list.(fun) in file
-    "src/dune_lang/stanzas/mode_conf.ml", line 61, characters 8-20
-  Called from Dune_lang__Mode_conf.Map.update in file
-  [1]
+  _build/default/foo.cma
+  _build/default/foo.cmxa
 
   $ test_modes 'byte :standard'
-  File "dune", line 3, characters 8-12:
-  3 |  (modes byte :standard))
-              ^^^^
-  Error: already configured
-  [1]
+  _build/default/foo.cma
+  _build/default/foo.cmxa
 
 So is `best`:
 
   $ test_modes ':standard best'
-  File "dune", lines 1-3, characters 0-45:
-  1 | (library
-  2 |  (name foo)
-  3 |  (modes :standard best))
-  Error: already configured
-  [1]
+  _build/default/foo.cma
+  _build/default/foo.cmxa
 
 A mode that is listed twice is still an error:
 

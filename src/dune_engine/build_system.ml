@@ -401,7 +401,7 @@ let digest_env_subset d deps env =
 
 (* The current version of the rule digest scheme. We should increment it when
    making any changes to the scheme, to avoid collisions. *)
-let rule_digest_version = 41
+let rule_digest_version = 42
 
 let compute_rule_digest ~targets ~facts ~action ~sandbox_mode ~execution_parameters =
   let { Action.Full.action; props } = action in
@@ -462,20 +462,17 @@ module Exec_result = struct
     }
 end
 
-type rule_kind =
-  | Normal_rule
-  | Anonymous_action of
-      { stamp_file : Path.Build.t
-      ; capture_stdout : bool
-      }
-
 module Anonymous_action = struct
+  type kind =
+    | Alias
+    | Capture_stdout
+
   type t =
     { action : Action.Full.t
     ; dir : Path.Build.t
     ; loc : Loc.t
     ; deps : Dep.Set.t
-    ; capture_stdout : bool
+    ; kind : kind
     ; digest : Digest.t
     }
 
@@ -492,6 +489,13 @@ module Anonymous_action = struct
 
   let to_dyn = Repr.to_dyn repr
 end
+
+type rule_kind =
+  | Normal_rule
+  | Anonymous_action of
+      { stamp_file : Path.Build.t
+      ; kind : Anonymous_action.kind
+      }
 
 (* CR-soon amokhov: Instead of wrapping the result into a variant, [build_file_impl]
    could always return [targets : Digest.t Targets.Produced.t], and the latter could
@@ -679,10 +683,10 @@ and execute_action_for_rule
          mode. *)
       match rule_kind with
       | Normal_rule -> action
-      | Anonymous_action { stamp_file; capture_stdout; _ } ->
-        if capture_stdout
-        then Action.with_stdout_to stamp_file action
-        else Action.progn [ action; Action.write_file stamp_file "" ]
+      | Anonymous_action { stamp_file; kind = Capture_stdout } ->
+        Action.with_stdout_to stamp_file action
+      | Anonymous_action { stamp_file; kind = Alias } ->
+        Action.progn [ action; Action.write_file stamp_file "" ]
     in
     let context = Build_context.of_build_path targets.root in
     let root =
@@ -739,7 +743,8 @@ and execute_action_for_rule
         let skip_files =
           match rule_kind with
           | Normal_rule -> Path.Build.Set.empty
-          | Anonymous_action { stamp_file; _ } -> Path.Build.Set.singleton stamp_file
+          | Anonymous_action { stamp_file; kind = _ } ->
+            Path.Build.Set.singleton stamp_file
         in
         Sandbox.move_targets_to_build_dir sandbox ~skip_files ~targets
       in
@@ -1017,9 +1022,9 @@ and execute_rule_action
      the presence of dynamic actions. *)
   >>| fun produced_targets -> { facts; targets = produced_targets }
 
-(* Returns the action's stdout or the empty string if [capture_stdout = false]. *)
+(* Returns the action's stdout or the empty string for alias actions. *)
 and execute_anonymous_action_impl
-      { Anonymous_action.action; dir; loc; deps; capture_stdout; digest }
+      { Anonymous_action.action; dir; loc; deps; kind; digest }
   =
   let target =
     let dir =
@@ -1033,7 +1038,7 @@ and execute_anonymous_action_impl
   let* facts = build_deps deps in
   let+ { facts = _; targets = _ } =
     execute_rule_action
-      ~rule_kind:(Anonymous_action { capture_stdout; stamp_file = target })
+      ~rule_kind:(Anonymous_action { kind; stamp_file = target })
       ~targets
       ~mode:Standard
       ~loc
@@ -1041,9 +1046,14 @@ and execute_anonymous_action_impl
       ~facts
       ~execution_parameters
   in
-  if capture_stdout then Io.read_file_exn (Path.build target) else ""
+  match kind with
+  | Capture_stdout -> Io.read_file_exn (Path.build target)
+  | Alias -> ""
 
-and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture_stdout =
+and execute_anonymous_action
+      { Rule.Anonymous_action.action; dir; loc }
+      ~(kind : Anonymous_action.kind)
+  =
   let* action, deps =
     let+ action, facts = Action_builder.evaluate_and_collect_facts action in
     (* Forget the observed facts so that the memo input does not retain the
@@ -1079,7 +1089,11 @@ and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture
       Action.digest d action_ast;
       digest_locks d locks;
       Digest.Manual.string d (Path.Build.to_string dir);
-      Digest.Manual.bool d capture_stdout;
+      Digest.Manual.int
+        d
+        (match kind with
+         | Alias -> 0
+         | Capture_stdout -> 1);
       Digest.Manual.bool d can_go_in_shared_cache;
       Digest.Manual.bool d can_use_sandbox_policy;
       digest_sandbox_config d sandbox;
@@ -1096,7 +1110,7 @@ and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture
      the execution and avoid such a race condition. *)
   Memo.exec
     (Lazy.force execute_anonymous_action_memo)
-    { Anonymous_action.action; dir; loc; deps; capture_stdout; digest }
+    { Anonymous_action.action; dir; loc; deps; kind; digest }
 
 (* A rule can have multiple targets but calls to [execute_rule] are memoized,
    so the rule will be executed only once. *)
@@ -1175,7 +1189,7 @@ and current_rule_loc () =
 and dep_on_anonymous_action anon =
   Action_builder.record_success
     (Memo.of_thunk (fun () ->
-       let+ (_ : string) = execute_anonymous_action anon ~capture_stdout:false in
+       let+ (_ : string) = execute_anonymous_action anon ~kind:Alias in
        ()))
 
 and dep_on_alias_definition (definition : Rules.Dir_rules.Alias_spec.item) =
@@ -1293,7 +1307,7 @@ and execute_rule_memo =
        execute_rule_impl)
 ;;
 
-let execute_action_stdout anon = execute_anonymous_action anon ~capture_stdout:true
+let execute_action_stdout anon = execute_anonymous_action anon ~kind:Capture_stdout
 let () = Load_rules.set_current_rule_loc current_rule_loc
 
 (* Here we are doing a O(log |S|) lookup in a set S of files in the build

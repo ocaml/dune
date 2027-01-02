@@ -281,3 +281,49 @@ say which patch failed:
   Error: Patch could not be applied to "a": hunk does not match file contents
   -> required by _build/_private/default/.pkg/chain/target
   [1]
+
+Hunk body lines starting with "-- " and "++ " (which look like "--- " and
+"+++ " in the diff) must not confuse prefix detection or trigger path
+validation errors:
+
+  $ mkdir hunk-body-prefix-source
+  $ printf '%s\n' '-- t' > hunk-body-prefix-source/foo.ml
+  $ make_lockpkg hunk-body-prefix <<EOF
+  > (version 0.0.1)
+  > (source (copy $PWD/hunk-body-prefix-source))
+  > (build
+  >  (progn
+  >   (patch hunk.patch)
+  >   (system "cat foo.ml")))
+  > EOF
+  $ make_lockpkg_file hunk-body-prefix hunk.patch <<EOF
+  > diff --git a/foo.ml b/foo.ml
+  > --- a/foo.ml
+  > +++ b/foo.ml
+  > @@ -1 +1 @@
+  > --- t
+  > +++ r
+  > EOF
+  $ build_pkg hunk-body-prefix
+  ++ r
+
+  $ mkdir hunk-body-abs-source
+  $ printf '%s\n' '-- /etc/passwd' > hunk-body-abs-source/foo.ml
+  $ make_lockpkg hunk-body-abs <<EOF
+  > (version 0.0.1)
+  > (source (copy $PWD/hunk-body-abs-source))
+  > (build
+  >  (progn
+  >   (patch hunk.patch)
+  >   (system "cat foo.ml")))
+  > EOF
+  $ make_lockpkg_file hunk-body-abs hunk.patch <<EOF
+  > diff --git a/foo.ml b/foo.ml
+  > --- a/foo.ml
+  > +++ b/foo.ml
+  > @@ -1 +1 @@
+  > --- /etc/passwd
+  > +++ /etc/passwd
+  > EOF
+  $ build_pkg hunk-body-abs 2>&1 | sed 's|_build/\.sandbox/[^/]*/|_build/.sandbox/<hash>/|'
+  ++ /etc/passwd

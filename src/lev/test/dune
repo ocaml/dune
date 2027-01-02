@@ -25,3 +25,17 @@
    (= %{os_type} Unix)))
  (preprocess
   (pps ppx_expect)))
+
+(test
+ (name many_sockets_test)
+ (modules many_sockets_test)
+ (enabled_if
+  (= %{os_type} Win32))
+ (libraries lev unix stdune))
+
+(alias
+ (name runtest-windows)
+ (enabled_if
+  (= %{os_type} Win32))
+ (deps
+  (alias runtest-many_sockets_test)))

@@ -97,3 +97,45 @@ let%expect_test "prefix_of_patch - edit_with_rename" =
   test Patch_examples.edit_with_rename;
   [%expect {| prefix: 1 |}]
 ;;
+
+let test_parse patch =
+  test patch;
+  print_endline "";
+  match
+    Dune_patch.For_tests.parse_patches
+      ~loc:Loc.none
+      ~patch_file:(Path.of_string "test.patch")
+      patch
+  with
+  | patches -> printfn "parsed: %d" (List.length patches)
+  | exception User_error.E msg ->
+    Format.printf "error: %a@." Pp.to_fmt (User_message.pp msg)
+;;
+
+let%expect_test "prefix_of_patch - create without prefix" =
+  test_parse
+    {|--- /dev/null
++++ foo.ml
+@@ -0,0 +1,1 @@
++let x = 1
+|};
+  [%expect
+    {|
+    prefix: 0
+    parsed: 1
+    |}]
+;;
+
+let%expect_test "prefix_of_patch - delete without prefix" =
+  test_parse
+    {|--- foo.ml
++++ /dev/null
+@@ -1,1 +0,0 @@
+-let x = 1
+|};
+  [%expect
+    {|
+    prefix: 0
+    parsed: 1
+    |}]
+;;

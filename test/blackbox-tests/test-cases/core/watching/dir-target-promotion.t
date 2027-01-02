@@ -143,9 +143,10 @@ Dune correctly notices that the contents of . changed because [d1] was created.
   }
 
 
-Here [path_stat] of [d1] changed, because it didn't exist before the build. The
-[dir_contents] cache may be unchanged, or skipped while a force-update has
-evicted its entry. In either case, it must not report a change.
+Because [Target_promotion] creates [d1] without populating [path_stat],
+self-generated events on [d1] skip [path_stat] instead of reporting a spurious
+change. The [dir_contents] cache may be unchanged, or skipped while a
+force-update has evicted its entry. In either case, it must not report a change.
 
   $ dune trace cat | jq_dune '
   > cacheEvent("d1")
@@ -166,7 +167,7 @@ evicted its entry. In either case, it must not report a change.
   {
     "cache_type": "path_stat",
     "path": "d1",
-    "result": "changed"
+    "result": "skipped"
   }
 
 Promoting [d1] finishes writing all files before subscribing to their digests,

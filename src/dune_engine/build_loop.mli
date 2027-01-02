@@ -8,6 +8,12 @@ val create : unit -> t
 (** [run t f] initializes watch-mode file-watcher state and runs [f]. *)
 val run : t -> (unit -> 'a Fiber.t) -> 'a Fiber.t
 
+(** [run_memo t memo] evaluates [memo] without resetting [Memo]'s shared
+    cycle-detection state mid-build and without racing with [Memo.reset]. When
+    no build is active, any pending invalidations are applied first so the
+    computation observes up-to-date state. *)
+val run_memo : t -> 'a Memo.t -> 'a Fiber.t
+
 (** [submit_rpc_request t ~session_id ~request_id ~build] adds a one-shot RPC
     build request. If a build is already running, it is cancelled and restarted
     with [build] included in the combined build request. *)

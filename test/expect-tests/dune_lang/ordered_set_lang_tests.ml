@@ -32,3 +32,49 @@ let%expect_test "Ordered_set_lang.Unexpanded.equal handles :include" =
     different include equal: false
     |}]
 ;;
+
+let%expect_test "Ordered_set_lang.Unexpanded.encode round-trip quoting" =
+  let env = Dune_lang.Pform.Env.initial ~stanza:(3, 0) ~extensions:[] in
+  let ctx = Univ_map.singleton Dune_lang.String_with_vars.decoding_env_key env in
+  let decode s =
+    let ast = Dune_lang.Parser.parse_string ~fname:"<test>" ~mode:Single s in
+    Dune_sexp.Decoder.parse
+      (Dune_sexp.Decoder.enter Dune_lang.Ordered_set_lang.Unexpanded.decode)
+      ctx
+      ast
+  in
+  let roundtrip label input =
+    let u = decode input in
+    let encoded =
+      Dune_sexp.List (Dune_lang.Ordered_set_lang.Unexpanded.encode u)
+      |> Dune_sexp.to_string
+    in
+    match decode encoded with
+    | u' ->
+      Printf.printf
+        "%s: encoded=%s equal=%b has_standard=%b\n"
+        label
+        encoded
+        (Dune_lang.Ordered_set_lang.Unexpanded.equal u u')
+        (Dune_lang.Ordered_set_lang.Unexpanded.has_standard u')
+    | exception User_error.E msg ->
+      Printf.printf
+        "%s: encoded=%s ERROR: %s\n"
+        label
+        encoded
+        (Format.asprintf "%a" Pp.to_fmt (User_message.pp msg) |> String.trim)
+  in
+  roundtrip "nested-list" {|(("b"))|};
+  roundtrip "nested-diff" {|(("a" \ b))|};
+  roundtrip "lit-standard" {|(":standard")|};
+  roundtrip "lit-backslash" {|("\\")|};
+  roundtrip "lit-colon" {|(":foo")|};
+  [%expect
+    {|
+    nested-list: encoded=(("b")) equal=true has_standard=false
+    nested-diff: encoded=(("a" \ b)) equal=true has_standard=false
+    lit-standard: encoded=(":standard") equal=true has_standard=false
+    lit-backslash: encoded=("\\") equal=true has_standard=false
+    lit-colon: encoded=(":foo") equal=true has_standard=false
+    |}]
+;;

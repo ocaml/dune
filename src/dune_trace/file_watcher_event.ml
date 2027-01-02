@@ -5,6 +5,7 @@ type kind =
   | Deleted
   | File_changed
   | Unknown
+  | Subtree_changed
 
 type sync =
   { id : int
@@ -23,6 +24,7 @@ let kind_to_trace_name = function
   | Deleted -> "delete"
   | File_changed -> "changed"
   | Unknown -> "unknown"
+  | Subtree_changed -> "subtree-changed"
 ;;
 
 let kind_repr =
@@ -30,16 +32,19 @@ let kind_repr =
     "file-watcher-event-kind"
     [ Repr.case0 "Created" ~test:(function
         | Created -> true
-        | Deleted | File_changed | Unknown -> false)
+        | Deleted | File_changed | Unknown | Subtree_changed -> false)
     ; Repr.case0 "Deleted" ~test:(function
         | Deleted -> true
-        | Created | File_changed | Unknown -> false)
+        | Created | File_changed | Unknown | Subtree_changed -> false)
     ; Repr.case0 "File_changed" ~test:(function
         | File_changed -> true
-        | Created | Deleted | Unknown -> false)
+        | Created | Deleted | Unknown | Subtree_changed -> false)
     ; Repr.case0 "Unknown" ~test:(function
         | Unknown -> true
-        | Created | Deleted | File_changed -> false)
+        | Created | Deleted | File_changed | Subtree_changed -> false)
+    ; Repr.case0 "Subtree_changed" ~test:(function
+        | Subtree_changed -> true
+        | Created | Deleted | File_changed | Unknown -> false)
     ]
 ;;
 

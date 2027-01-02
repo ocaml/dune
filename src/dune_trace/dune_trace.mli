@@ -340,6 +340,7 @@ module File_watcher_event : sig
     | Deleted
     | File_changed
     | Unknown
+    | Subtree_changed
 
   type sync =
     { id : int

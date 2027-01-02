@@ -643,6 +643,17 @@ module Reduced_stats = struct
   ;;
 end
 
+let is_strict_descendant
+      (path : Path.Outside_build_dir.t)
+      ~(of_ : Path.Outside_build_dir.t)
+  =
+  match path, of_ with
+  | In_source_dir path, In_source_dir of_ ->
+    (not (Path.Source.equal path of_)) && Path.Source.is_descendant path ~of_
+  | External path, External of_ -> Path.External.is_descendant path ~of_
+  | In_source_dir _, External _ | External _, In_source_dir _ -> false
+;;
+
 module Fs_cache = struct
   (* CR-someday amokhov: Persistently store the caches of (some?) operations. *)
 
@@ -679,6 +690,12 @@ module Fs_cache = struct
   ;;
 
   let evict { cache; _ } path = Path.Outside_build_dir.Table.remove cache path
+
+  let iter_descendants { cache; _ } ~dir ~f =
+    Path.Outside_build_dir.Table.iteri cache ~f:(fun path _ ->
+      if is_strict_descendant path ~of_:dir then f path)
+  ;;
+
   let clear { cache; _ } = Path.Outside_build_dir.Table.clear cache
 
   let update { sample; cache; equal; name } path =
@@ -755,6 +772,9 @@ module Watcher : sig
 
   (* Invalidate a path after receiving an event from the file watcher. *)
   val invalidate : Path.Outside_build_dir.t -> Memo.Invalidation.t
+
+  (* Invalidate all the cached paths strictly under a directory. *)
+  val invalidate_subtree : Path.Outside_build_dir.t -> Memo.Invalidation.t
 end = struct
   (* A record of a call to [watch] made while the file watcher was missing. *)
   type watch_record =
@@ -924,6 +944,25 @@ end = struct
         (Memo.Invalidation.combine
            (Memo.Node.invalidate (Memo.node memo_for_watching_directly path) ~reason)
            (Memo.Node.invalidate (Memo.node memo_for_watching_via_parent path) ~reason))
+  ;;
+
+  (* Invalidate every path under [dir] that we have cached, for events that
+     concern a whole subtree without listing its contents, such as a directory
+     being moved. *)
+  let invalidate_subtree dir =
+    let paths = Path.Outside_build_dir.Table.create 16 in
+    let add path = Path.Outside_build_dir.Table.set paths path () in
+    Fs_cache.iter_descendants Fs_cache.Untracked.path_stat ~dir ~f:add;
+    Fs_cache.iter_descendants Fs_cache.Untracked.file_digest ~dir ~f:add;
+    Fs_cache.iter_descendants Fs_cache.Untracked.dir_contents ~dir ~f:add;
+    Path.Source.Table.iteri source_file_copy_targets ~f:(fun src _ ->
+      let path = Path.Outside_build_dir.In_source_dir src in
+      if is_strict_descendant path ~of_:dir then add path);
+    Path.Outside_build_dir.Table.foldi
+      paths
+      ~init:Memo.Invalidation.empty
+      ~f:(fun path () invalidation ->
+        Memo.Invalidation.combine invalidation (invalidate path))
   ;;
 
   let init ~dune_file_watcher =
@@ -1141,7 +1180,11 @@ let handle_fs_event ({ kind; path } : Dune_scheduler.Event.Fs_memo_event.t)
   | `Outside path ->
     (match kind with
      | File_changed -> Watcher.invalidate path
-     | Created | Deleted | Unknown -> invalidate_path_and_its_parent path)
+     | Created | Deleted | Unknown -> invalidate_path_and_its_parent path
+     | Subtree_changed ->
+       Memo.Invalidation.combine
+         (invalidate_path_and_its_parent path)
+         (Watcher.invalidate_subtree path))
 ;;
 
 (* Events were lost, so anything we know about the file system may be stale:

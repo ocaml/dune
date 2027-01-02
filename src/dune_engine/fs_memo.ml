@@ -249,14 +249,11 @@ module Cached_digest = struct
          then Ok x.contents
          else (
            (* The [stat] below follows symlinks. *)
-           let path_string = Path.to_string path in
-           match
-             Dune_digest.Digest_result.catch_fs_errors (fun () ->
-               match Stat.stat path_string with
-               | exception Unix.Unix_error (ENOENT, _, _) -> Error No_such_file
-               | stats -> Ok stats)
-           with
-           | Error e -> Error e
+           match Digest_result.catch_fs_errors (fun () -> Digest_result.stat path) with
+           | Error e ->
+             Workspace_cache.mark_dirty ();
+             Path.Table.remove table path;
+             Error e
            | Ok stats ->
              if Stats.equal_stat x.stats stats
              then (

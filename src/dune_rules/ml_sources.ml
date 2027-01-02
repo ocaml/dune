@@ -441,6 +441,22 @@ let parser_gen_origins (t : t) =
   |> fun map -> add Parser_gen_origin.Menhir map t.modules.menhirs
 ;;
 
+let check_melange_emit_conflicts rev_map modules =
+  Modules.fold_user_written modules ~init:() ~f:(fun m () ->
+    let module_path = Module.path m in
+    match Module_name.Path.Map.find rev_map module_path with
+    | None | Some [] | Some [ _ ] -> ()
+    | Some origins ->
+      let emits =
+        List.filter_map origins ~f:(function
+          | (Origin.Melange _ as emit), _ -> Some emit
+          | (Library _ | Executables _ | Tests _), _ -> None)
+      in
+      (match emits with
+       | [] | [ _ ] -> ()
+       | _ -> raise_module_conflict_error ~module_path emits))
+;;
+
 let modules_and_obj_dir t ~libs ~for_ =
   match
     match for_ with
@@ -480,6 +496,9 @@ let modules_and_obj_dir t ~libs ~for_ =
                 "Library %S appears for the second time in this directory"
                 (Lib_name.to_string (Lib_id.Local.name lib_id))
             ]))
+  | Some (Melange _, modules, obj_dir) ->
+    check_melange_emit_conflicts t.modules.rev_map modules;
+    Memo.return (modules, obj_dir)
   | Some (_, modules, obj_dir) -> Memo.return (modules, obj_dir)
   | None ->
     let map =

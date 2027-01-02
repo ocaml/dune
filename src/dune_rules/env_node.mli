@@ -33,7 +33,8 @@ val local_bin_dirs : t -> Path.t list Memo.t
     precedence over them. *)
 val context_env : t -> Env.t Memo.t
 
-(** Binaries that are symlinked in the associated .bin directory of [dir]. *)
+(** A [.bin] directory on [PATH] contains only binaries bound in that
+    directory. Elsewhere, inherited binaries remain explicit build targets. *)
 val local_binaries : t -> File_binding.Expanded.t list Memo.t
 
 val artifacts : t -> Artifacts.t Memo.t

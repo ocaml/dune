@@ -153,6 +153,15 @@ let make_bin_env expander bin_names =
       Action_builder.of_memo
         (let open Memo.O in
          let* sctx = Super_context.find_exn (Expander.context expander) in
+         (* Load each [.bin] on PATH so stale links are removed even when the
+            requested binary now resolves in a parent directory. *)
+         let* dirs = Super_context.env_node sctx ~dir >>= Env_node.local_bin_dirs in
+         let* () =
+           Memo.parallel_iter dirs ~f:(fun dir ->
+             let dir = Path.as_in_build_dir_exn dir in
+             let+ (_ : Load_rules.Loaded.t) = Load_rules.load_build_dir ~dir in
+             ())
+         in
          Super_context.artifacts_host sctx ~dir)
     in
     let* layout =

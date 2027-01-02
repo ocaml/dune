@@ -81,7 +81,13 @@ let make
   in
   let local_binaries =
     Memo.lazy_ ~name:"local-binaries" (fun () ->
-      Memo.Lazy.force artifacts >>= Artifacts.local_binaries)
+      let+ binaries = Memo.Lazy.force artifacts >>= Artifacts.local_binaries in
+      match config_binaries with
+      | [] -> binaries
+      | _ :: _ ->
+        let dir = Some (Path.Build.drop_build_context_exn dir) in
+        List.filter binaries ~f:(fun binding ->
+          Option.equal Path.Source.equal dir (File_binding.Expanded.dir binding)))
   in
   { base_env; local_bin_dirs; external_env; context_env; artifacts; local_binaries }
 ;;

@@ -25,6 +25,7 @@ Move a binary to the parent while keeping the child's .bin directory on PATH.
   >  (action (system prog)))
   > END
   $ dune build @child/prog
-  child
+  parent
+  $ test ! -e _build/default/child/.bin/prog
   $ dune build @child/prog --build-dir _fresh
   parent

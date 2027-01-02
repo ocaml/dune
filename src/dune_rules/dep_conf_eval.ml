@@ -360,6 +360,16 @@ let rec dep expander : Dep_conf.t -> _ = function
   | Source_tree s ->
     Other
       (let* path = Expander.expand_path expander s in
+       (match path with
+        | In_source_tree _ -> ()
+        | In_build_dir p when not (Path.Build.is_root p) -> ()
+        | External _ | In_build_dir _ ->
+          User_error.raise
+            ~loc:(String_with_vars.loc s)
+            [ Pp.textf
+                "source_tree path %s must be inside the workspace."
+                (Path.to_string_maybe_quoted path)
+            ]);
        let deps = Source_deps.files path in
        Action_builder.dyn_memo_deps deps |> Action_builder.map ~f:Path.Set.to_list)
   | Package p ->

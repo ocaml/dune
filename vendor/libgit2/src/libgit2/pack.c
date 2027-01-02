@@ -897,8 +897,9 @@ static int packfile_unpack_compressed(
 	int error;
 
 	GIT_ERROR_CHECK_ALLOC_ADD(&buffer_len, size, 1);
-	data = git__calloc(1, buffer_len);
+	data = git__malloc(buffer_len);
 	GIT_ERROR_CHECK_ALLOC(data);
+	data[size] = '\0';
 
 	if ((error = git_zstream_init(&zstream, GIT_ZSTREAM_INFLATE)) < 0) {
 		git_error_set(GIT_ERROR_ZLIB, "failed to init zlib stream on unpack");

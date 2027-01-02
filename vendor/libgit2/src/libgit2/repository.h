@@ -21,10 +21,11 @@
 #include "refs.h"
 #include "str.h"
 #include "object.h"
-#include "attrcache.h"
-#include "submodule.h"
-#include "diff_driver.h"
 #include "grafts.h"
+
+typedef struct git_attr_cache git_attr_cache;
+typedef struct git_submodule_cache git_submodule_cache;
+typedef struct git_diff_driver_registry git_diff_driver_registry;
 
 #define DOT_GIT ".git"
 #define GIT_DIR DOT_GIT "/"

@@ -15,6 +15,15 @@
 
 #include "git2.h"
 
+#define GIT_SORT_TIME (1 << 1)
+extern int git_revwalk_new(git_revwalk **out, git_repository *repo);
+extern int git_revwalk_sorting(git_revwalk *walk, unsigned int sort_mode);
+extern int git_revwalk_push(git_revwalk *walk, const git_oid *id);
+extern int git_revwalk_push_glob(git_revwalk *walk, const char *glob);
+extern int git_revwalk_next(git_oid *out, git_revwalk *walk);
+extern git_repository *git_revwalk_repository(git_revwalk *walk);
+extern void git_revwalk_free(git_revwalk *walk);
+
 static int maybe_sha_or_abbrev(
 	git_object **out,
 	git_repository *repo,
@@ -67,6 +76,13 @@ static int build_regex(git_regexp *regex, const char *pattern)
 	return error;
 }
 
+#ifdef GIT_REGEX_NONE
+static int maybe_describe(git_object **out, git_repository *repo, const char *spec)
+{
+	GIT_UNUSED(out); GIT_UNUSED(repo); GIT_UNUSED(spec);
+	return GIT_ENOTFOUND;
+}
+#else
 static int maybe_describe(git_object**out, git_repository *repo, const char *spec)
 {
 	const char *substr;
@@ -89,6 +105,8 @@ static int maybe_describe(git_object**out, git_repository *repo, const char *spe
 
 	return maybe_abbrev(out, repo, substr+2);
 }
+
+#endif
 
 static int revparse_lookup_object(
 	git_object **object_out,

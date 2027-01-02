@@ -41,7 +41,7 @@ int git_zstream_init(git_zstream *zstream, git_zstream_t type)
 	if (zstream->type == GIT_ZSTREAM_INFLATE)
 		zstream->zerr = inflateInit(&zstream->z);
 	else
-		zstream->zerr = deflateInit(&zstream->z, Z_DEFAULT_COMPRESSION);
+		zstream->zerr = Z_STREAM_ERROR;
 	return zstream_seterr(zstream);
 }
 
@@ -49,16 +49,12 @@ void git_zstream_free(git_zstream *zstream)
 {
 	if (zstream->type == GIT_ZSTREAM_INFLATE)
 		inflateEnd(&zstream->z);
-	else
-		deflateEnd(&zstream->z);
 }
 
 void git_zstream_reset(git_zstream *zstream)
 {
 	if (zstream->type == GIT_ZSTREAM_INFLATE)
 		inflateReset(&zstream->z);
-	else
-		deflateReset(&zstream->z);
 	zstream->in = NULL;
 	zstream->in_len = 0;
 	zstream->zerr = Z_STREAM_END;
@@ -122,7 +118,7 @@ int git_zstream_get_output_chunk(
 	if (zstream->type == GIT_ZSTREAM_INFLATE)
 		zstream->zerr = inflate(&zstream->z, zstream->flush);
 	else
-		zstream->zerr = deflate(&zstream->z, zstream->flush);
+		zstream->zerr = Z_STREAM_ERROR;
 
 	if (zstream_seterr(zstream))
 		return -1;

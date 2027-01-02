@@ -23,6 +23,9 @@ typedef pcre2_code *git_regexp;
 # include <regex.h>
 typedef regex_t git_regexp;
 # define GIT_REGEX_INIT { 0 }
+#elif defined(GIT_REGEX_NONE)
+typedef int git_regexp;
+# define GIT_REGEX_INIT 0
 #else
 # error "No regex backend"
 #endif

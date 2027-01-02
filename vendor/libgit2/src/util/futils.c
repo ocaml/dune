@@ -262,7 +262,7 @@ int git_futils_readbuffer_updated(
 
 	if (checksum) {
 		error = git_hash_buf(checksum_new, buf.ptr,
-		                     buf.size, GIT_HASH_ALGORITHM_SHA256);
+		                     buf.size, GIT_HASH_ALGORITHM_SHA1);
 
 		if (error < 0) {
 			git_str_dispose(&buf);
@@ -272,7 +272,7 @@ int git_futils_readbuffer_updated(
 		/*
 		 * If we were given a checksum, we only want to use it if it's different
 		 */
-		if (!memcmp(checksum, checksum_new, GIT_HASH_SHA256_SIZE)) {
+		if (!memcmp(checksum, checksum_new, GIT_HASH_SHA1_SIZE)) {
 			git_str_dispose(&buf);
 			if (updated)
 				*updated = 0;
@@ -280,7 +280,7 @@ int git_futils_readbuffer_updated(
 			return 0;
 		}
 
-		memcpy(checksum, checksum_new, GIT_HASH_SHA256_SIZE);
+		memcpy(checksum, checksum_new, GIT_HASH_SHA1_SIZE);
 	}
 
 	/*

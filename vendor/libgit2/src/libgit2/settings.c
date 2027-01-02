@@ -7,37 +7,26 @@
 
 #include "settings.h"
 
-#include <git2.h>
 #include "alloc.h"
 #include "buf.h"
 #include "cache.h"
 #include "common.h"
-#include "filter.h"
-#include "grafts.h"
 #include "hash.h"
-#include "index.h"
-#include "merge_driver.h"
 #include "pool.h"
 #include "mwindow.h"
 #include "object.h"
 #include "odb.h"
 #include "rand.h"
 #include "refs.h"
+#include "repository.h"
 #include "runtime.h"
 #include "sysdir.h"
 #include "thread.h"
+#include "git2/common.h"
+#include "git2/config.h"
 #include "git2/global.h"
-#include "streams/registry.h"
-#include "streams/mbedtls.h"
-#include "streams/openssl.h"
-#include "streams/socket.h"
-#include "transports/smart.h"
-#include "transports/http.h"
-#include "transports/ssh_libssh2.h"
-
-#ifdef GIT_WIN32
-# include "win32/w32_leakcheck.h"
-#endif
+#include "git2/strarray.h"
+#include "git2/version.h"
 
 /* Declarations for tuneable settings */
 extern size_t git_mwindow__window_size;
@@ -49,6 +38,9 @@ extern int git_odb__packed_priority;
 extern int git_odb__loose_priority;
 extern int git_socket_stream__connect_timeout;
 extern int git_socket_stream__timeout;
+extern bool git_http__expect_continue;
+extern bool git_index__enforce_unsaved_safety;
+extern bool git_smart__ofs_delta_enabled;
 
 char *git__user_agent;
 char *git__user_agent_product;

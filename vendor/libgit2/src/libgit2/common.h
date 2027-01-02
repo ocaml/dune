@@ -14,7 +14,17 @@
 * Include the declarations for deprecated functions; this ensures
 * that they're decorated with the proper extern/visibility attributes.
 */
+#ifdef GIT_DEPRECATE_HARD
+#include "git2/branch.h"
+#include "git2/diff.h"
+#include "git2/filter.h"
+#include "git2/index.h"
+#include "git2/reflog.h"
+#include "fs_path.h"
+#include "pool.h"
+#else
 #include "git2/deprecated.h"
+#endif
 
 #include "posix.h"
 

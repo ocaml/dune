@@ -27,13 +27,21 @@
 #include "filter.h"
 #include "odb.h"
 #include "refdb.h"
-#include "remote.h"
 #include "merge.h"
-#include "diff_driver.h"
 #include "annotated_commit.h"
-#include "submodule.h"
 #include "worktree.h"
 #include "path.h"
+
+#define GIT_REMOTE_ORIGIN "origin"
+extern int git_attr_cache_flush(git_repository *repo);
+extern void git_diff_driver_registry_free(git_diff_driver_registry *reg);
+extern int git_remote_create(git_remote **out, git_repository *repo, const char *name, const char *url);
+extern void git_remote_free(git_remote *remote);
+typedef int (*git_submodule_cb)(git_submodule *sm, const char *name, void *payload);
+extern int git_submodule_cache_init(git_submodule_cache **out, git_repository *repo);
+extern int git_submodule_cache_free(git_submodule_cache *cache);
+extern int git_submodule_foreach(git_repository *repo, git_submodule_cb callback, void *payload);
+extern int git_submodule_open(git_repository **repo, git_submodule *submodule);
 
 #ifdef GIT_WIN32
 # include "win32/w32_util.h"
@@ -1921,12 +1929,20 @@ done:
 	return error;
 }
 
+static int check_extension_entry(const git_config_entry *entry, void *payload)
+{
+	if (git__prefixcmp(entry->name, "extensions.") != 0)
+		return 0;
+
+	return check_valid_extension(entry, payload);
+}
+
 static int check_extensions(git_config *config, int version)
 {
 	if (version < 1)
 		return 0;
 
-	return git_config_foreach_match(config, "^extensions\\.", check_valid_extension, NULL);
+	return git_config_foreach(config, check_extension_entry, NULL);
 }
 
 static int load_objectformat(git_repository *repo, git_config *config)

@@ -114,10 +114,8 @@ void git_filebuf_cleanup(git_filebuf *file)
 	if (file->buffer)
 		git__free(file->buffer);
 
-	/* use the presence of z_buf to decide if we need to deflateEnd */
 	if (file->z_buf) {
 		git__free(file->z_buf);
-		deflateEnd(&file->zs);
 	}
 
 	if (file->path_original)
@@ -148,43 +146,6 @@ static int write_normal(git_filebuf *file, void *source, size_t len)
 			file->last_error = BUFERR_WRITE;
 			return -1;
 		}
-
-		if (file->compute_digest)
-			git_hash_update(&file->digest, source, len);
-	}
-
-	return 0;
-}
-
-static int write_deflate(git_filebuf *file, void *source, size_t len)
-{
-	z_stream *zs = &file->zs;
-
-	if (len > 0 || file->flush_mode == Z_FINISH) {
-		zs->next_in = source;
-		zs->avail_in = (uInt)len;
-
-		do {
-			size_t have;
-
-			zs->next_out = file->z_buf;
-			zs->avail_out = (uInt)file->buf_size;
-
-			if (deflate(zs, file->flush_mode) == Z_STREAM_ERROR) {
-				file->last_error = BUFERR_ZLIB;
-				return -1;
-			}
-
-			have = file->buf_size - (size_t)zs->avail_out;
-
-			if (p_write(file->fd, file->z_buf, have) < 0) {
-				file->last_error = BUFERR_WRITE;
-				return -1;
-			}
-
-		} while (zs->avail_out == 0);
-
-		GIT_ASSERT(zs->avail_in == 0);
 
 		if (file->compute_digest)
 			git_hash_update(&file->digest, source, len);
@@ -316,21 +277,9 @@ int git_filebuf_open_withsize(git_filebuf *file, const char *path, int flags, mo
 
 	compression = flags >> GIT_FILEBUF_DEFLATE_SHIFT;
 
-	/* If we are deflating on-write, */
 	if (compression != 0) {
-		/* Initialize the ZLib stream */
-		if (deflateInit(&file->zs, compression) != Z_OK) {
-			git_error_set(GIT_ERROR_ZLIB, "failed to initialize zlib");
-			goto cleanup;
-		}
-
-		/* Allocate the Zlib cache buffer */
-		file->z_buf = git__malloc(file->buf_size);
-		GIT_ERROR_CHECK_ALLOC(file->z_buf);
-
-		/* Never flush */
-		file->flush_mode = Z_NO_FLUSH;
-		file->write = &write_deflate;
+		git_error_set(GIT_ERROR_ZLIB, "deflate is disabled in minimal libgit2");
+		goto cleanup;
 	} else {
 		file->write = &write_normal;
 	}

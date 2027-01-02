@@ -1,3 +1,5 @@
+#define SHA1DC_NO_STANDARD_INCLUDES 1
+#include "git2_util.h"
 /***
 * Copyright 2017 Marc Stevens <marc@marc-stevens.nl>, Dan Shumow <danshu@microsoft.com>
 * Distributed under the MIT Software License.

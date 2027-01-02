@@ -23,7 +23,7 @@ module Lock_dir = struct
     ; solver_env : Solver_env.Variables.t option
     ; qualifiers : bool option Solver_env.Qualifiers.t
     ; unset_solver_vars : Package_variable_name.Set.t option
-    ; repositories : (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list
+    ; repositories : (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list option
     ; constraints : Dune_lang.Package_dependency.t list
     ; pins : (Loc.t * string) list
     ; depopts : (Loc.t * Package.Name.t) list
@@ -51,8 +51,9 @@ module Lock_dir = struct
           ~get:(fun t -> t.unset_solver_vars)
       ; Repr.field
           "repositories"
-          (Repr.list (Repr.abstract Dune_pkg.Pkg_workspace.Repository.Name.to_dyn))
-          ~get:(fun t -> List.map t.repositories ~f:snd)
+          (Repr.option
+             (Repr.list (Repr.abstract Dune_pkg.Pkg_workspace.Repository.Name.to_dyn)))
+          ~get:(fun t -> Option.map t.repositories ~f:(List.map ~f:snd))
       ; Repr.field
           "constraints"
           (Repr.list (Repr.abstract Dune_lang.Package_dependency.to_dyn))
@@ -96,8 +97,8 @@ module Lock_dir = struct
           (fun s ->
              List.hash Package_variable_name.hash (Package_variable_name.Set.to_list s))
           unset_solver_vars
-      ; List.hash
-          (Tuple.T2.hash Loc.hash Dune_pkg.Pkg_workspace.Repository.Name.hash)
+      ; Option.hash
+          (List.hash (Tuple.T2.hash Loc.hash Dune_pkg.Pkg_workspace.Repository.Name.hash))
           repositories
       ; List.hash Dune_lang.Package_dependency.hash constraints
       ; List.hash (Tuple.T2.hash Loc.hash String.hash) pins
@@ -130,8 +131,9 @@ module Lock_dir = struct
     && Option.equal Solver_env.Variables.equal solver_env t.solver_env
     && Solver_env.Qualifiers.equal (Option.equal Bool.equal) qualifiers t.qualifiers
     && Option.equal Package_variable_name.Set.equal unset_solver_vars t.unset_solver_vars
-    && List.equal
-         (Tuple.T2.equal Loc.equal Dune_pkg.Pkg_workspace.Repository.Name.equal)
+    && Option.equal
+         (List.equal
+            (Tuple.T2.equal Loc.equal Dune_pkg.Pkg_workspace.Repository.Name.equal))
          repositories
          t.repositories
     && List.equal Dune_lang.Package_dependency.equal constraints t.constraints
@@ -151,7 +153,7 @@ module Lock_dir = struct
     ; qualifiers = Solver_env.Qualifiers.unset
     ; unset_solver_vars = None
     ; version_preference = None
-    ; repositories = List.map default_repositories ~f:(fun d -> loc, Repository.name d)
+    ; repositories = None
     ; constraints = []
     ; pins = []
     ; depopts = []
@@ -201,7 +203,7 @@ module Lock_dir = struct
         field_o "unset_solver_vars" (repeat (located Package_variable_name.decode))
       and+ version_preference =
         field_o "version_preference" Dune_pkg.Version_preference.decode
-      and+ repositories = Dune_lang.Ordered_set_lang.field "repositories"
+      and+ repositories = field_o "repositories" Dune_lang.Ordered_set_lang.decode
       and+ constraints =
         field ~default:[] "constraints" (repeat Dune_lang.Package_dependency.decode)
       and+ depopts = field ~default:[] "depopts" (repeat (located Package.Name.decode))
@@ -280,7 +282,7 @@ module Lock_dir = struct
       ; qualifiers
       ; unset_solver_vars
       ; version_preference
-      ; repositories = repositories_of_ordered_set repositories
+      ; repositories = Option.map repositories ~f:repositories_of_ordered_set
       ; constraints
       ; pins
       ; depopts
@@ -288,6 +290,12 @@ module Lock_dir = struct
       }
     in
     fields decode
+  ;;
+
+  let repositories { repositories; _ } =
+    match repositories with
+    | Some repositories -> repositories
+    | None -> List.map default_repositories ~f:(fun d -> Loc.none, Repository.name d)
   ;;
 
   let combined_solver_env t ~dune_version ~current_system =
@@ -1271,7 +1279,8 @@ let lock_dir t path =
     ; solver_env = None
     ; qualifiers = Solver_env.Qualifiers.unset
     ; unset_solver_vars = None
-    ; repositories = List.map t.repos ~f:(fun repo -> Loc.none, Repository.name repo)
+    ; repositories =
+        Some (List.map t.repos ~f:(fun repo -> Loc.none, Repository.name repo))
     ; constraints = []
     ; pins = []
     ; depopts = []

@@ -464,9 +464,9 @@ let%expect_test
     Dune_lang.Package_variable_name.to_string v);
   [%expect
     {|
-    eval_to_bool-empty-var: EXN Failure("Variable name can't be empty")
-    partial_eval-empty-var: EXN Failure("Variable name can't be empty")
-    expand_string-empty-var: EXN Failure("Variable name can't be empty")
+    eval_to_bool-empty-var: OK false
+    partial_eval-empty-var: OK "%{foo:}%"
+    expand_string-empty-var: EXN Failure("Undefined string filter value: \"%{?yes:no}%\"")
     opam22-converter: OK pkgs=[conf-g++] var="installed?yes:no" conv=None
     opam22-extra-colon: OK pkgs=[foo] var="bar:baz" conv=None
     resolve-a+b: OK yes

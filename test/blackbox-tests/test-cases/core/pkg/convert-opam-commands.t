@@ -345,3 +345,14 @@ preserved between opam and dune.
   (depends
    (all_platforms
     (foo bar)))
+
+Malformed closed interpolations like %{foo:}% and %{}% should report a user
+error instead of crashing:
+  $ mkpkg with-empty-var-interpolation <<EOF
+  > build: [ "echo" "%{foo:}%" ]
+  > EOF
+  $ solve with-empty-var-interpolation 2>&1 | grep -E 'Error:|Internal error|Variable name|The variable interpolation:|%\{foo:\}%'
+  Error: Encountered malformed variable interpolation while processing commands
+  The variable interpolation:
+  %{foo:}%
+  [1]

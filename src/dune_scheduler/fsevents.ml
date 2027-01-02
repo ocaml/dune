@@ -178,19 +178,23 @@ module Event = struct
       | Dir
       | File
       | Dir_and_descendants
+      | Symlink
 
     let repr =
       Repr.variant
         "fsevents-kind"
         [ Repr.case0 "Dir" ~test:(function
             | Dir -> true
-            | File | Dir_and_descendants -> false)
+            | File | Dir_and_descendants | Symlink -> false)
         ; Repr.case0 "File" ~test:(function
             | File -> true
-            | Dir | Dir_and_descendants -> false)
+            | Dir | Dir_and_descendants | Symlink -> false)
         ; Repr.case0 "Dir_and_descendants" ~test:(function
             | Dir_and_descendants -> true
-            | Dir | File -> false)
+            | Dir | File | Symlink -> false)
+        ; Repr.case0 "Symlink" ~test:(function
+            | Symlink -> true
+            | Dir | File | Dir_and_descendants -> false)
         ]
     ;;
 
@@ -282,6 +286,7 @@ module Event = struct
         ; "must_scan_dir", Action.Unknown, Kind.Dir_and_descendants
         ; "created_and_modified", Action.Unknown, Kind.File
         ; "removed_and_renamed", Action.Unknown, Kind.File
+        ; "renamed_symlink", Action.Rename, Kind.Symlink
         ]
       in
       let module Decoded = struct

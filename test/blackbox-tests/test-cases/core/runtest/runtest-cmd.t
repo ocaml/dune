@@ -190,7 +190,8 @@ the directory is mispelled.
   [1]
 - Absolute paths that are invalid are rejected clearly:
   $ dune test $PWD/..
-  Error: path outside the workspace: .. from .
+  Error: This path is outside the workspace:
+  $TESTCASE_ROOT/..
   [1]
   $ dune test /a/b/c/
   Error: This path is outside the workspace: /a/b/c/

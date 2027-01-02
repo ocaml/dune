@@ -22,8 +22,4 @@ anonymous actions, such as the dependency analysis of the modules (#16624).
   $ dune trace cat | jq_dune -r '
   >   processesBrief | .prog | sub("\\.opt$"; "")
   >   | select(. == "ocamldep" or . == "t.exe")' | sort
-  ocamldep
-  ocamldep
-  ocamldep
-  ocamldep
   t.exe

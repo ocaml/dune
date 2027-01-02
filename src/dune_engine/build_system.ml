@@ -895,8 +895,9 @@ and execute_rule_action
 
            So it seems to me that such rules should be re-executed. TBC *)
         match rule_kind with
-        | Normal_rule -> false
-        | Anonymous_action _ -> true
+        | Normal_rule | Anonymous_action { kind = Capture_stdout; stamp_file = _ } ->
+          false
+        | Anonymous_action { kind = Alias; stamp_file = _ } -> true
       in
       let force_rerun = !Clflags.force && is_test in
       force_rerun || Dep.Map.mem facts Dep.universe

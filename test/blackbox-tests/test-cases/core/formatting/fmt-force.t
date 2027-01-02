@@ -20,9 +20,8 @@ Without `--force`, the formatter result is cached and not re-run:
   $ dune trace cat | jq_dune -r '
   >   processesBrief | select(.prog == "ocamlformat") | .prog'
 
-With `--force`, the formatter is re-run:
+With `--force`, the formatter is still cached and not re-run:
 
   $ dune fmt --force
   $ dune trace cat | jq_dune -r '
   >   processesBrief | select(.prog == "ocamlformat") | .prog'
-  ocamlformat

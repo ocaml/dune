@@ -55,12 +55,7 @@ module Progress_indicator = struct
   let add_overlay (t : t) = Console.Status_line.add_overlay (Live (fun () -> pp t))
 end
 
-let user_lock_dir_path path =
-  match (path : Path.t) with
-  | In_source_tree _ -> path
-  | In_build_dir _ -> path
-  | External e -> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir e |> Path.source
-;;
+let user_lock_dir_path path = Path.Expert.try_localize_external path
 
 module Platforms_map = Map.Make (Solver_env.Variables.Set)
 

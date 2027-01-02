@@ -45,10 +45,9 @@ at the right location, in our custom build dir.
   $ [ -e "${default_dev_tool_lock_dir}"/lock.dune ] || echo "Lock dir does not exist in default location"
   Lock dir does not exist in default location
 
-Passing the same build directory as an absolute path should also work, but
-currently triggers an internal error.
+Passing the same build directory as an absolute path also works:
 
-  $ dune tools install ocamlformat --build-dir="$PWD/$custom_build_dir" 2>err
-  [1]
-  $ grep 'Local.relative' err
-    ("Local.relative: received absolute path",
+  $ dune tools install ocamlformat --build-dir="$PWD/$custom_build_dir"
+  Solution for
+  $TESTCASE_ROOT/_other_build/.dev-tools.locks/ocamlformat:
+  - ocamlformat.0.26.2

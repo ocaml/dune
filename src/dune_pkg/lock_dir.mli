@@ -82,7 +82,7 @@ module Pkg : sig
     :  Package_name.t
     -> Package_version.t option
     -> lock_dir:Path.t
-    -> Path.Source.t
+    -> Path.t
 
   (** Merge platform-specific fields from two packages. Raises a code error if
       the packages differ in non-platform-specific fields. *)
@@ -198,9 +198,10 @@ val packages_on_platform
   -> platform:Solver_env.Variables.t
   -> Pkg.t Package_name.Map.t
 
-(** Returns the path that the lock dir would be in the source. Might return
+(** Returns the path that the lock dir would be in the source, or the lock dir
+    itself if it is not in the source tree, as tool lock dirs. Might return
     paths that don't exist, if the lock dir wasn't copied from there. *)
-val in_source_tree : Path.t -> Path.Source.t
+val in_source_tree : Path.t -> Path.t
 
 (** Returns a [Loc.t] which refers to the source tree lock dir path instead of
     the build dir lock dir path. *)

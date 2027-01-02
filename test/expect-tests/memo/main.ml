@@ -2502,3 +2502,114 @@ let%expect_test "node_staged creates independent lazy nodes" =
     calls: 4
     |}]
 ;;
+
+let%expect_test "push_stack_frame: zero restore nodes, errors, and restore-time cycles" =
+  let desc s () = Pp.text s in
+  let frame_descs frames =
+    List.filter_map frames ~f:(fun frame ->
+      Memo.Stack_frame.human_readable_description frame
+      |> Option.map ~f:(fun pp -> Format.asprintf "%a" Pp.to_fmt pp))
+  in
+  let inner =
+    Memo.create "psf-inner" ~input:(module Int) (fun n -> Memo.return (n + 1))
+  in
+  let outer =
+    Memo.create
+      "psf-outer"
+      ~input:(module Int)
+      (fun n ->
+         Memo.push_stack_frame ~human_readable_description:(desc "frame-a") (fun () ->
+           Memo.exec inner n))
+  in
+  Memo.Metrics.reset ();
+  printf "outer 1 = %d\n" (run_memo outer 1);
+  print_metrics ();
+  Memo.reset Memo.Invalidation.empty;
+  printf "outer 1 (zero rebuild) = %d\n" (run_memo outer 1);
+  print_metrics ();
+  [%expect
+    {|
+    outer 1 = 2
+    Memo graph: 0/0/0 nodes/edges/blocked (restore), 2/1/0 nodes/edges/blocked (compute)
+    Memo cycle detection graph: 0/0/0 nodes/edges/paths
+    outer 1 (zero rebuild) = 2
+    Memo graph: 2/1/0 nodes/edges/blocked (restore), 0/0/0 nodes/edges/blocked (compute)
+    Memo cycle detection graph: 0/0/0 nodes/edges/paths
+    |}];
+  (* Restore-time cycle: node_a is Restoring, node_b switches to Computing and
+     cycles back to node_a. Both custom stack frames must appear in the cycle. *)
+  let cycle_enabled = Memo.Var.create false ~name:"psf-cycle-enabled" in
+  let node_a_ref = ref None in
+  let node_b =
+    Memo.create
+      "psf-b"
+      ~input:(module Unit)
+      (fun () ->
+         let* enabled = Memo.Var.read cycle_enabled in
+         if enabled
+         then
+           Memo.push_stack_frame ~human_readable_description:(desc "frame-b") (fun () ->
+             Memo.exec (Option.value_exn !node_a_ref) ())
+         else Memo.return 42)
+  in
+  let node_a =
+    Memo.create
+      "psf-a"
+      ~input:(module Unit)
+      (fun () ->
+         Memo.push_stack_frame ~human_readable_description:(desc "frame-a") (fun () ->
+           Memo.exec node_b ()))
+  in
+  node_a_ref := Some node_a;
+  Memo.Metrics.reset ();
+  printf "initial a = %d\n" (run_memo node_a ());
+  Memo.Metrics.assert_invariants ();
+  Memo.reset (Memo.Var.set cycle_enabled true);
+  Memo.Metrics.reset ();
+  (match
+     try Ok (run_memo node_a ()) with
+     | Memo.Error.E err -> Error (Memo.Error.get err)
+     | Memo.Cycle_error.E _ as exn -> Error exn
+   with
+   | Ok _ -> assert false
+   | Error (Memo.Cycle_error.E cycle) ->
+     printf
+       "cycle: %s\n"
+       (String.concat ~sep:" -> " (frame_descs (Memo.Cycle_error.get cycle)))
+   | Error exn -> raise exn);
+  Memo.Metrics.assert_invariants ();
+  [%expect
+    {|
+    initial a = 42
+    cycle: frame-b -> frame-a
+    |}];
+  (* Non_reproducible exception raised inside push_stack_frame must still be
+     treated as non-reproducible and preserve the custom frame on the stack. *)
+  let attempts = ref 0 in
+  let non_repro =
+    Memo.create
+      "psf-non-repro"
+      ~input:(module Unit)
+      (fun () ->
+         Memo.push_stack_frame ~human_readable_description:(desc "frame-nr") (fun () ->
+           incr attempts;
+           if !attempts = 1
+           then raise (Memo.Non_reproducible (Failure "transient"))
+           else Memo.return "ok"))
+  in
+  (match
+     try Ok (run (Memo.exec non_repro ())) with
+     | Memo.Error.E err -> Error (Memo.Error.get err, frame_descs (Memo.Error.stack err))
+   with
+   | Ok _ -> assert false
+   | Error (Failure msg, stack) ->
+     printf "attempt 1 error=%s stack=[%s]\n" msg (String.concat ~sep:"; " stack)
+   | Error (exn, _) -> raise exn);
+  Memo.reset_if_necessary Memo.Invalidation.empty;
+  printf "attempt 2 = %s\n" (run_memo non_repro ());
+  [%expect
+    {|
+    attempt 1 error=transient stack=[frame-nr]
+    attempt 2 = ok
+    |}]
+;;

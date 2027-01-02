@@ -5,7 +5,7 @@ open Fiber.O
 (* The dependencies discovered by the currently running computation. We keep it in
      fiber-local storage (rather than on the call-stack frame) so that parallel branches
      can each collect into their own sub-collector. *)
-type t = Dep_node.packed Deps.Dynamic.t ref
+type t = (Dep_node.packed, Custom_stack_frame.t) Deps.Dynamic.t ref
 
 let enabled = ref true
 let set_enabled value = enabled := value
@@ -17,8 +17,21 @@ let var : t Fiber.Var.t = Fiber.Var.create inactive
 let create () : t = if !enabled then ref Deps.Dynamic.empty else disabled
 let run_apply t ~f x = Fiber.Var.set_apply var t f x
 
-let get t : Dep_node.packed Deps.t =
+let get t : (Dep_node.packed, Custom_stack_frame.t) Deps.t =
   if is_disabled t then Deps.empty else Deps.Dynamic.to_static !t
+;;
+
+let with_frame frame f =
+  Fiber.Var.get var
+  >>= fun parent ->
+  if is_inactive parent || is_disabled parent
+  then f ()
+  else (
+    let sub = ref Deps.Dynamic.empty in
+    Fiber.finalize_now
+      (fun () -> Fiber.Var.set_apply var sub f ())
+      ~finally:(fun () ->
+        parent := Deps.Dynamic.append_frame !parent ~frame (Deps.Dynamic.to_static !sub)))
 ;;
 
 let add t dep_node = t := Deps.Dynamic.append_seq !t ~node:(Dep_node.T dep_node)

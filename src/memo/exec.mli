@@ -19,3 +19,9 @@ val report_and_collect_errors
 
 (** Restore-or-compute a memoized node, returning its value (reraising cached errors). *)
 val exec_dep_node : ('i, 'o) Dep_node.t -> 'o Fiber.t
+
+(** Run [f ()] under a lightweight custom stack frame without allocating a [Dep_node]. *)
+val push_stack_frame
+  :  human_readable_description:(unit -> User_message.Style.t Pp.t)
+  -> (unit -> 'a Fiber.t)
+  -> 'a Fiber.t

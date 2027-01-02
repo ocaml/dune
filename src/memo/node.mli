@@ -45,6 +45,19 @@ module M : sig
       | Computing of { compute : unit Computation0.t }
   end
 
+  and Custom_stack_frame : sig
+    type t =
+      { id : Id.t
+      ; human_readable_description : unit -> User_message.Style.t Pp.t
+      }
+  end
+
+  and Stack_frame : sig
+    type t =
+      | Dep_node : ('a, 'b) Dep_node.t -> t
+      | Custom of Custom_stack_frame.t
+  end
+
   and Dep_node : sig
     type ('i, 'o) t =
       { id : Id.t
@@ -53,14 +66,14 @@ module M : sig
       ; mutable state : State.t
       ; mutable value : 'o Value0.t
       ; mutable runs : Run.Pair.t
-      ; mutable deps : packed Deps.t
+      ; mutable deps : (packed, Custom_stack_frame.t) Deps.t
       }
 
     and packed = T : ('a, 'b) t -> packed [@@unboxed]
   end
 
   and Cycle_error : sig
-    type t = Dep_node.packed list
+    type t = Stack_frame.t list
 
     exception E of t
   end
@@ -68,7 +81,7 @@ module M : sig
   and Error : sig
     type t =
       { exn : exn
-      ; rev_stack : Dep_node.packed list
+      ; rev_stack : Stack_frame.t list
       }
 
     exception E of t
@@ -90,7 +103,14 @@ module M : sig
       | Uninitialized
   end
 
-  and Dag : (Import.Dag.S with type value := Dep_node.packed)
+  and Dag_node_value : sig
+    type t =
+      { dep_node : Dep_node.packed
+      ; mutable children_added_to_dag : Custom_stack_frame.t list Dag.Id.Map.t
+      }
+  end
+
+  and Dag : (Import.Dag.S with type value := Dag_node_value.t)
 
   and Lazy_dag_node : sig
     type t = Dag.node Option.Unboxed.t ref
@@ -102,6 +122,15 @@ module M : sig
       ; dag_node : Lazy_dag_node.t
       }
   end
+end
+
+module Custom_stack_frame : sig
+  type t = M.Custom_stack_frame.t =
+    { id : Id.t
+    ; human_readable_description : unit -> User_message.Style.t Pp.t
+    }
+
+  val create : human_readable_description:(unit -> User_message.Style.t Pp.t) -> t
 end
 
 module Dep_node : sig
@@ -118,7 +147,7 @@ module Dep_node : sig
         immediate [Run.Pair.t]. [last_changed_at] is the run when the value last changed;
         [last_validated_at] is the run when it was last confirmed up to date. Invariant:
         [last_changed_at <= last_validated_at]. *)
-    ; mutable deps : packed Deps.t
+    ; mutable deps : (packed, Custom_stack_frame.t) Deps.t
       (** The dependencies captured at [last_validated_at], in the order they were depended
         on. *)
     }
@@ -136,24 +165,37 @@ module Dep_node : sig
     val id : t -> Id.t
     val equal : t -> t -> bool
     val to_dyn_without_state : t -> Dyn.t
-    val as_instance_of : t -> 'i Type_eq.Id.t -> 'i option
-    val human_readable_description : t -> User_message.Style.t Pp.t option
   end
 end
 
+module Stack_frame : sig
+  type t = M.Stack_frame.t =
+    | Dep_node : ('a, 'b) Dep_node.t -> t
+    | Custom of Custom_stack_frame.t
+
+  val of_dep_node_packed : Dep_node.packed -> t
+  val id : t -> Id.t
+  val equal : t -> t -> bool
+  val name : t -> string
+  val input : t -> Dyn.t
+  val to_dyn : t -> Dyn.t
+  val as_instance_of : t -> 'i Type_eq.Id.t -> 'i option
+  val human_readable_description : t -> User_message.Style.t Pp.t option
+end
+
 module Cycle_error : sig
-  type t = Dep_node.packed list
+  type t = Stack_frame.t list
 
   exception E of t
 
   val get : 'a -> 'a
-  val to_dyn : Dep_node.packed list Dyn.builder
+  val to_dyn : Stack_frame.t list Dyn.builder
 end
 
 module Error : sig
   type t = M.Error.t =
     { exn : exn
-    ; rev_stack : Dep_node.packed list
+    ; rev_stack : Stack_frame.t list
     }
 
   exception E of t
@@ -161,17 +203,17 @@ module Error : sig
   val rotate_cycle : is_desired_head:('a -> bool) -> 'a list -> 'a list option
 
   val shorten_stack_leading_to_cycle
-    :  rev_stack:Dep_node.packed list
-    -> Dep_node.packed list
-    -> Dep_node.packed list * Dep_node.packed list
+    :  rev_stack:Stack_frame.t list
+    -> Stack_frame.t list
+    -> Stack_frame.t list * Stack_frame.t list
 
-  val get_exn_and_stack : t -> exn * Dep_node.packed list
+  val get_exn_and_stack : t -> exn * Stack_frame.t list
   val get : t -> exn
-  val stack : t -> Dep_node.packed list
+  val stack : t -> Stack_frame.t list
 
   (** Push [stack_frame] onto the stack of an [Error.E] (wrapping a bare exception in
       [Error.E] if needed). *)
-  val extend_stack : exn -> stack_frame:Dep_node.packed -> exn
+  val extend_stack : exn -> stack_frame:Stack_frame.t -> exn
 
   val to_dyn : t -> Dyn.t
 end
@@ -234,11 +276,13 @@ val validate_value : ('a, 'b) Dep_node.t -> unit
 val update_value
   :  ('a, 'b) Dep_node.t
   -> 'b Value.t
-  -> deps:Dep_node.packed Deps.t
+  -> deps:(Dep_node.packed, Custom_stack_frame.t) Deps.t
   -> unit
 
 (** The dependencies of a node, if it is up to date in the current run. *)
-val get_cached_deps_in_current_run : ('a, 'b) Dep_node.t -> Dep_node.packed Deps.t option
+val get_cached_deps_in_current_run
+  :  ('a, 'b) Dep_node.t
+  -> (Dep_node.packed, Custom_stack_frame.t) Deps.t option
 
 module State : sig
   type t = M.State.t =
@@ -270,18 +314,22 @@ module Stack_frame_with_state : sig
   val create : dag_node:Lazy_dag_node.t -> dep_node:('a, 'b) Dep_node.t -> t
 
   val dep_node : t -> Dep_node.packed
+  val stack_frame : t -> Stack_frame.t
   val dag_node : t -> Dag.node
-  val children_added_to_dag : t -> Dag.Id.Set.t
-  val record_child_added_to_dag : t -> dag_node_id:Dag.Id.t -> unit
 end
 
 module Call_stack : sig
-  type t = Stack_frame_with_state.t list
+  type entry =
+    | Dep_node of Stack_frame_with_state.t
+    | Custom of Custom_stack_frame.t
+
+  type t = entry list
 
   val call_stack_var : t Fiber.Var.t
   val get_call_stack : unit -> t Fiber.t
-  val get_call_stack_without_state : unit -> Dep_node.packed list Fiber.t
+  val get_call_stack_without_state : unit -> Stack_frame.t list Fiber.t
   val push_frame : Stack_frame_with_state.t -> (unit -> 'a Fiber.t) -> 'a Fiber.t
+  val push_custom_frame : Custom_stack_frame.t -> ('a -> 'b Fiber.t) -> 'a -> 'b Fiber.t
   val cycle_error_in_the_current_run : Cycle_error.t option ref
   val reset_cycle_error_in_the_current_run : unit -> unit
 

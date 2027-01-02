@@ -9,23 +9,24 @@ open Fiber.O
    elements; single elements are represented as [Singleton], and empty sections as
    [Empty]. *)
 module Static = struct
-  type 'node t =
+  type ('node, 'frame) t =
     | Empty
     | Singleton of 'node
-    | Seq of 'node t Array.Immutable.t
-    | Par of 'node t Array.Immutable.t
+    | Frame of 'frame * ('node, 'frame) t
+    | Seq of ('node, 'frame) t Array.Immutable.t
+    | Par of ('node, 'frame) t Array.Immutable.t
 
   let seq_section_length = function
     | Empty -> 0
     | Seq arr -> Array.Immutable.length arr
-    | Singleton _ | Par _ -> 1
+    | Singleton _ | Frame _ | Par _ -> 1
   ;;
 
   let rec first_seq_element = function
     | [] -> Code_error.raise "Deps.Static.flatten_seqs: nonempty section expected" []
     | Empty :: sections -> first_seq_element sections
     | Seq arr :: _ -> Array.Immutable.get arr 0
-    | ((Singleton _ | Par _) as section) :: _ -> section
+    | ((Singleton _ | Frame _ | Par _) as section) :: _ -> section
   ;;
 
   let copy_seq_section section ~dst ~pos =
@@ -38,12 +39,12 @@ module Static = struct
         dst
         pos
         (Array.Immutable.length arr)
-    | (Singleton _ | Par _) as section -> dst.(pos) <- section
+    | (Singleton _ | Frame _ | Par _) as section -> dst.(pos) <- section
   ;;
 
   (* Dynamic sections are most-recent-first, so flatten them directly into their final array
      by filling it from the end. *)
-  let flatten_seqs_rev (sections : 'node t list) : 'node t =
+  let flatten_seqs_rev (sections : ('node, 'frame) t list) : ('node, 'frame) t =
     let length =
       List.fold_left sections ~init:0 ~f:(fun length section ->
         length + seq_section_length section)
@@ -63,7 +64,7 @@ module Static = struct
   let par_section_length = function
     | Empty -> 0
     | Par arr -> Array.Immutable.length arr
-    | Singleton _ | Seq _ -> 1
+    | Singleton _ | Frame _ | Seq _ -> 1
   ;;
 
   let first_par_element sections =
@@ -74,7 +75,7 @@ module Static = struct
         match sections.(i) with
         | Empty -> loop (i + 1)
         | Par arr -> Array.Immutable.get arr 0
-        | (Singleton _ | Seq _) as section -> section)
+        | (Singleton _ | Frame _ | Seq _) as section -> section)
     in
     loop 0
   ;;
@@ -89,7 +90,7 @@ module Static = struct
         dst
         pos
         (Array.Immutable.length arr)
-    | (Singleton _ | Seq _) as section -> dst.(pos) <- section
+    | (Singleton _ | Frame _ | Seq _) as section -> dst.(pos) <- section
   ;;
 
   (* Flatten a parallel section of [num_threads] threads, where thread [i]'s section is
@@ -101,7 +102,7 @@ module Static = struct
     Array.iter sections ~f:(fun section ->
       (match section with
        | Empty | Par _ -> already_flat := false
-       | Singleton _ | Seq _ -> ());
+       | Singleton _ | Frame _ | Seq _ -> ());
       length := !length + par_section_length section);
     match !length with
     | 0 -> Empty
@@ -119,24 +120,30 @@ module Static = struct
   ;;
 end
 
-type 'node t = 'node Static.t
+type ('node, 'frame) t = ('node, 'frame) Static.t
 
 let empty = Static.Empty
 
 let is_empty = function
   | Static.Empty -> true
-  | Singleton _ | Seq _ | Par _ -> false
+  | Singleton _ | Frame _ | Seq _ | Par _ -> false
 ;;
 
 module Dynamic = struct
   (* The most recently discovered section is at the head of the list. *)
-  type 'node t = 'node Static.t list
+  type ('node, 'frame) t = ('node, 'frame) Static.t list
 
   let empty = []
 
   let append_seq t ~node =
     Counter.incr Metrics.Compute.edges;
     Static.Singleton node :: t
+  ;;
+
+  let append_frame t ~frame inner =
+    match inner with
+    | Static.Empty -> t
+    | _ -> Static.Frame (frame, inner) :: t
   ;;
 
   let append_par_init t ~num_threads ~f =
@@ -146,20 +153,28 @@ module Dynamic = struct
   ;;
 
   (* The list is most-recent-first, so flatten it into the array from the end. *)
-  let to_static (t : 'node t) : 'node Static.t = Static.flatten_seqs_rev t
+  let to_static (t : ('node, 'frame) t) : ('node, 'frame) Static.t =
+    Static.flatten_seqs_rev t
+  ;;
 end
 
 (* Note that dependencies should be checked in the order in which they were depended on to
    avoid recomputations of dependencies that are no longer relevant, and to eliminate
    spurious dependency cycles. This is why [changed_or_not] checks sequential sections in
    order rather than in parallel. *)
-let changed_or_not (t : 'node t) ~f =
-  let rec loop ~ok_to_recompute_eagerly (t : 'node Static.t) =
+let changed_or_not (t : ('node, 'frame) t) ~is_current ~with_frame ~f =
+  let rec loop ~ok_to_recompute_eagerly (t : ('node, 'frame) Static.t) =
     match t with
     | Empty -> Fiber.return Changed_or_not.Unchanged
     | Singleton node ->
       Counter.add Metrics.Restore.edges 1;
       f ~ok_to_recompute_eagerly node
+    | Frame (frame, inner) ->
+      (match inner with
+       | Singleton node when is_current node ->
+         Counter.add Metrics.Restore.edges 1;
+         f ~ok_to_recompute_eagerly node
+       | _ -> with_frame frame (fun () -> loop ~ok_to_recompute_eagerly inner))
     | Seq arr -> seq arr 0
     | Par arr ->
       Fiber.map_reduce_array
@@ -171,6 +186,7 @@ let changed_or_not (t : 'node t) ~f =
           | Static.Singleton node ->
             Counter.add Metrics.Restore.edges 1;
             f ~ok_to_recompute_eagerly:true node
+          | Static.Frame _ as frame -> loop ~ok_to_recompute_eagerly:true frame
           | other -> loop ~ok_to_recompute_eagerly:false other)
   and seq arr index =
     if index < Array.Immutable.length arr
@@ -185,10 +201,11 @@ let changed_or_not (t : 'node t) ~f =
 ;;
 
 module For_debugging = struct
-  let to_list (t : 'node t) =
+  let to_list (t : ('node, _) t) =
     let rec loop acc = function
       | Static.Empty -> acc
       | Singleton node -> node :: acc
+      | Frame (_, inner) -> loop acc inner
       | Seq arr | Par arr ->
         Array.Immutable.fold_right arr ~init:acc ~f:(fun t acc -> loop acc t)
     in
@@ -200,6 +217,7 @@ module For_debugging = struct
       match t with
       | Empty -> Dyn.variant "Empty" []
       | Singleton node -> Dyn.variant "Singleton" [ node_to_dyn node ]
+      | Frame (_, inner) -> loop inner
       | Seq arr -> Dyn.variant "Seq" [ Dyn.list loop (Array.Immutable.to_list arr) ]
       | Par arr -> Dyn.variant "Par" [ Dyn.list loop (Array.Immutable.to_list arr) ]
     in

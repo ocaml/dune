@@ -32,6 +32,23 @@ module M = struct
   end =
     State
 
+  and Custom_stack_frame : sig
+    type t =
+      { id : Id.t
+        (* [id] is placed first so polymorphic comparison in [Exn_set] never
+           reaches [human_readable_description]. *)
+      ; human_readable_description : unit -> User_message.Style.t Pp.t
+      }
+  end =
+    Custom_stack_frame
+
+  and Stack_frame : sig
+    type t =
+      | Dep_node : (_, _) Dep_node.t -> t
+      | Custom of Custom_stack_frame.t
+  end =
+    Stack_frame
+
   and Dep_node : sig
     type ('i, 'o) t =
       { id : Id.t
@@ -64,7 +81,7 @@ module M = struct
              eliminate spurious dependency cycles. Asynchronous functions induce a
              partial (rather than total) order on dependencies, so [deps] should be
              a linearisation of this partial order. *)
-        mutable deps : packed Deps.t
+        mutable deps : (packed, Custom_stack_frame.t) Deps.t
       }
 
     and packed = T : (_, _) t -> packed [@@unboxed]
@@ -72,11 +89,11 @@ module M = struct
     Dep_node
 
   and Cycle_error : sig
-    type t = Dep_node.packed list
+    type t = Stack_frame.t list
 
     exception E of t
   end = struct
-    type t = Dep_node.packed list
+    type t = Stack_frame.t list
 
     exception E of t
   end
@@ -84,14 +101,14 @@ module M = struct
   and Error : sig
     type t =
       { exn : exn
-      ; rev_stack : Dep_node.packed list
+      ; rev_stack : Stack_frame.t list
       }
 
     exception E of t
   end = struct
     type t =
       { exn : exn
-      ; rev_stack : Dep_node.packed list
+      ; rev_stack : Stack_frame.t list
       }
 
     exception E of t
@@ -132,10 +149,25 @@ module M = struct
   end =
     Value0
 
-  and Dag : (Import.Dag.S with type value := Dep_node.packed) =
+  and Dag_node_value : sig
+    type t =
+      { dep_node : Dep_node.packed
+      ; (* Maps each child [Dag.node] ID added from this caller to the custom
+           stack frames between this caller and that child on the call stack
+           (in caller-to-callee order). Serves dual purpose:
+           (1) prevents adding the same edge twice to the cycle-detection DAG;
+           (2) marks callers already added to the DAG and lets us reconstruct
+               custom stack frames in cycle error reports without adding them
+               as vertices in the DAG. *)
+        mutable children_added_to_dag : Custom_stack_frame.t list Dag.Id.Map.t
+      }
+  end =
+    Dag_node_value
+
+  and Dag : (Import.Dag.S with type value := Dag_node_value.t) =
     Import.Dag.Make
       (struct
-        type t = Dep_node.packed
+        type t = Dag_node_value.t
       end)
       ()
 
@@ -159,6 +191,12 @@ module M = struct
     Computation0
 end
 
+module Custom_stack_frame = struct
+  include M.Custom_stack_frame
+
+  let create ~human_readable_description = { id = Id.gen (); human_readable_description }
+end
+
 module Dep_node = struct
   include M.Dep_node
 
@@ -177,27 +215,59 @@ module Dep_node = struct
     let id (T t) = t.id
     let equal (T a) (T b) = Id.equal a.id b.id
     let to_dyn_without_state (T t) = to_dyn_without_state t
-
-    let as_instance_of (type i) (T t) (witness : i Type_eq.Id.t) : i option =
-      match t.spec.witness with
-      | None -> None
-      | Some w ->
-        (match Type_eq.Id.same witness w with
-         | Some Type_eq.T -> Some t.input
-         | None -> None)
-    ;;
-
-    let human_readable_description (T t) =
-      Option.bind t.spec.human_readable_description ~f:(fun f -> f t.input)
-    ;;
   end
+end
+
+module Stack_frame = struct
+  include M.Stack_frame
+
+  let of_dep_node_packed (Dep_node.T t) = Dep_node t
+
+  let id = function
+    | Dep_node t -> t.id
+    | Custom { id; _ } -> id
+  ;;
+
+  let equal a b = Id.equal (id a) (id b)
+
+  let name = function
+    | Dep_node t -> t.spec.name
+    | Custom _ -> "stack-frame"
+  ;;
+
+  let input = function
+    | Dep_node t -> Dep_node.input_to_dyn t
+    | Custom _ -> Dyn.Unit
+  ;;
+
+  let to_dyn = function
+    | Dep_node t -> Dep_node.to_dyn_without_state t
+    | Custom _ -> Dyn.Tuple [ String "stack-frame"; Unit ]
+  ;;
+
+  let as_instance_of (type i) t (witness : i Type_eq.Id.t) : i option =
+    match t with
+    | Custom _ -> None
+    | Dep_node t ->
+      (match t.spec.witness with
+       | None -> None
+       | Some w ->
+         (match Type_eq.Id.same witness w with
+          | Some Type_eq.T -> Some t.input
+          | None -> None))
+  ;;
+
+  let human_readable_description = function
+    | Dep_node t -> Option.bind t.spec.human_readable_description ~f:(fun f -> f t.input)
+    | Custom { human_readable_description; _ } -> Some (human_readable_description ())
+  ;;
 end
 
 module Cycle_error = struct
   include M.Cycle_error
 
   let get t = t
-  let to_dyn = Dyn.list Dep_node.Packed.to_dyn_without_state
+  let to_dyn = Dyn.list Stack_frame.to_dyn
 end
 
 module Error = struct
@@ -210,18 +280,16 @@ module Error = struct
   ;;
 
   let shorten_stack_leading_to_cycle ~rev_stack cycle =
-    let ids_in_cycle = Id.Set.of_list_map cycle ~f:Dep_node.Packed.id in
+    let ids_in_cycle = Id.Set.of_list_map cycle ~f:Stack_frame.id in
     match
       List.split_while
-        ~f:(fun frame -> not (Id.Set.mem ids_in_cycle (Dep_node.Packed.id frame)))
+        ~f:(fun frame -> not (Id.Set.mem ids_in_cycle (Stack_frame.id frame)))
         rev_stack
     with
     | rev_stack, [] -> rev_stack, cycle
     | rev_stack, node_in_cycle :: _ ->
       let cycle =
-        rotate_cycle
-          ~is_desired_head:(Dep_node.Packed.equal node_in_cycle)
-          (List.rev cycle)
+        rotate_cycle ~is_desired_head:(Stack_frame.equal node_in_cycle) (List.rev cycle)
         |> Option.value_exn
         |> List.rev
       in
@@ -250,10 +318,7 @@ module Error = struct
 
   let to_dyn t =
     let open Dyn in
-    record
-      [ "exn", Exn.to_dyn t.exn
-      ; "stack", Dyn.list Dep_node.Packed.to_dyn_without_state (stack t)
-      ]
+    record [ "exn", Exn.to_dyn t.exn; "stack", Dyn.list Stack_frame.to_dyn (stack t) ]
   ;;
 end
 
@@ -314,7 +379,8 @@ module Lazy_dag_node = struct
       ~none:(fun () ->
         let (dag_node : Dag.node) =
           Counter.incr Metrics.Cycle_detection.nodes;
-          Dag.create_node dep_node
+          Dag.create_node
+            { M.Dag_node_value.dep_node; children_added_to_dag = Dag.Id.Map.empty }
         in
         t := Option.Unboxed.some dag_node;
         dag_node)
@@ -439,9 +505,8 @@ module Stack_frame_with_state : sig
   (* Create a new stack frame related to restoring or computing a [dep_node]. *)
   val create : dag_node:Lazy_dag_node.t -> dep_node:_ Dep_node.t -> t
   val dep_node : t -> Dep_node.packed
+  val stack_frame : t -> Stack_frame.t
   val dag_node : t -> Dag.node
-  val children_added_to_dag : t -> Dag.Id.Set.t
-  val record_child_added_to_dag : t -> dag_node_id:Dag.Id.t -> unit
 end = struct
   type phase =
     | Restore_from_cache
@@ -450,50 +515,33 @@ end = struct
   type t =
     { dep_node : Dep_node.packed
     ; dag_node : Lazy_dag_node.t
-    ; (* This [children_added_to_dag] table serves dual purpose:
-
-         (1) guarantee that we never add the same edge twice to the cycle
-         detection graph;
-
-         (2) to mark the "forcing" stacks in the computation graph that were
-         already added to the cycle detection graph.
-
-         For the purpose (2) a simple [bool] could suffice instead, but we can't
-         ensure (1) without an explicit set representation.
-
-         Implementation note: We use [Dag.Id.Set.t] instead of [Dag.Id.Table.t]
-         for two reasons: (i) the new cycle detection algorithm reduces the size
-         of the DAG, so [children_added_to_dag] will often be empty or small,
-         and in these cases [Set] is fast enough; (ii) we don't have hash sets
-         in Stdune and using [unit] hash maps is disturbing. *)
-      mutable children_added_to_dag : Dag.Id.Set.t
     }
 
   let to_dyn t = Dep_node.Packed.to_dyn_without_state t.dep_node
-
-  let create ~dag_node ~dep_node =
-    { dep_node = Dep_node.T dep_node; dag_node; children_added_to_dag = Dag.Id.Set.empty }
-  ;;
-
+  let create ~dag_node ~dep_node = { dep_node = Dep_node.T dep_node; dag_node }
   let dep_node t = t.dep_node
+  let stack_frame t = Stack_frame.of_dep_node_packed t.dep_node
   let dag_node t = Lazy_dag_node.force t.dag_node ~dep_node:t.dep_node
-
-  let record_child_added_to_dag t ~dag_node_id =
-    t.children_added_to_dag <- Dag.Id.Set.add t.children_added_to_dag dag_node_id
-  ;;
-
-  let children_added_to_dag t = t.children_added_to_dag
 end
 
 module Call_stack = struct
-  type t = Stack_frame_with_state.t list
+  type entry =
+    | Dep_node of Stack_frame_with_state.t
+    | Custom of Custom_stack_frame.t
+
+  type t = entry list
 
   (* The variable holding the call stack for the current context. *)
   let call_stack_var : t Fiber.Var.t = Fiber.Var.create []
   let get_call_stack () = Fiber.Var.get call_stack_var
 
+  let entry_to_stack_frame = function
+    | Dep_node frame -> Stack_frame_with_state.stack_frame frame
+    | Custom frame -> Stack_frame.Custom frame
+  ;;
+
   let get_call_stack_without_state () =
-    get_call_stack () >>| List.map ~f:Stack_frame_with_state.dep_node
+    get_call_stack () >>| List.map ~f:entry_to_stack_frame
   ;;
 
   let push_frame (frame : Stack_frame_with_state.t) f =
@@ -501,9 +549,13 @@ module Call_stack = struct
        single effect, without reading the stack first or allocating a thunk per push. *)
     Fiber.Var.update_apply
       call_stack_var
-      ~f:(fun stack -> frame :: stack)
+      ~f:(fun stack -> Dep_node frame :: stack)
       Implicit_output.forbid
       f
+  ;;
+
+  let push_custom_frame (frame : Custom_stack_frame.t) f x =
+    Fiber.Var.update_apply call_stack_var ~f:(fun stack -> Custom frame :: stack) f x
   ;;
 
   (* As soon as we hit a cycle error in the current run, we stop adding new edges to the
@@ -513,6 +565,29 @@ module Call_stack = struct
      current run; it is reset by [reset]. *)
   let cycle_error_in_the_current_run : Cycle_error.t option ref = ref None
   let reset_cycle_error_in_the_current_run () = cycle_error_in_the_current_run := None
+
+  (* Reconstruct the full stack-frame cycle by interleaving the custom stack frames
+     recorded on each DAG edge. [cycle] is in reverse dependency order ([v; ...; w]),
+     so each adjacent pair [(curr, next)] corresponds to a DAG edge [next -> curr],
+     and the closing edge is [v -> w] with [closing_frames]. *)
+  let expand_cycle ~closing_frames (cycle : Dag.node list) : Stack_frame.t list =
+    let push_rev_frames frames acc =
+      List.fold_right frames ~init:acc ~f:(fun f acc -> Stack_frame.Custom f :: acc)
+    in
+    let rec loop acc = function
+      | [] -> List.rev acc
+      | [ last ] ->
+        let acc = Stack_frame.of_dep_node_packed (Dag.value last).dep_node :: acc in
+        List.rev (push_rev_frames closing_frames acc)
+      | curr :: (next :: _ as rest) ->
+        let acc = Stack_frame.of_dep_node_packed (Dag.value curr).dep_node :: acc in
+        let edge_frames =
+          Dag.Id.Map.find_exn (Dag.value next).children_added_to_dag (Dag.node_id curr)
+        in
+        loop (push_rev_frames edge_frames acc) rest
+    in
+    loop [] cycle
+  ;;
 
   (* Add all edges leading from the root of the call stack to [dag_node] to the cycle
      detection DAG. *)
@@ -524,15 +599,17 @@ module Call_stack = struct
           comment on [cycle_error_in_the_current_run]). Report the first cycle below. *)
        ()
      | None ->
-       let rec add_path_impl stack dag_node edges_added =
+       let rec add_path_impl stack dag_node between edges_added =
          match stack with
          | [] -> Ok (), edges_added
-         | frame :: stack ->
+         | Custom frame :: stack ->
+           add_path_impl stack dag_node (frame :: between) edges_added
+         | Dep_node frame :: stack ->
            let dag_node_id = Dag.node_id dag_node in
-           let children_added_to_dag =
-             Stack_frame_with_state.children_added_to_dag frame
-           in
-           (match Dag.Id.Set.mem children_added_to_dag dag_node_id with
+           let caller_dag_node = Stack_frame_with_state.dag_node frame in
+           let caller_value = Dag.value caller_dag_node in
+           let children_added_to_dag = caller_value.children_added_to_dag in
+           (match Dag.Id.Map.mem children_added_to_dag dag_node_id with
             | true ->
               (* Here we know that the current [frame] has already been traversed in a
                  previous [add_path_to] call. Therefore, the DAG already contains all the
@@ -540,21 +617,21 @@ module Call_stack = struct
                  might as well stop here and save time. *)
               Ok (), edges_added
             | false ->
-              let caller_dag_node = Stack_frame_with_state.dag_node frame in
               (match Dag.add_assuming_missing caller_dag_node dag_node with
                | exception Dag.Cycle cycle ->
-                 Error (List.map cycle ~f:Dag.value), edges_added
+                 Error (expand_cycle ~closing_frames:between cycle), edges_added
                | () ->
                  let edges_added = edges_added + 1 in
-                 let not_traversed_before = Dag.Id.Set.is_empty children_added_to_dag in
-                 Stack_frame_with_state.record_child_added_to_dag frame ~dag_node_id;
+                 let not_traversed_before = Dag.Id.Map.is_empty children_added_to_dag in
+                 caller_value.children_added_to_dag
+                 <- Dag.Id.Map.set children_added_to_dag dag_node_id between;
                  (match not_traversed_before with
-                  | true -> add_path_impl stack caller_dag_node edges_added
+                  | true -> add_path_impl stack caller_dag_node [] edges_added
                   | false ->
                     (* Same optimisation as above: no need to traverse again. *)
                     Ok (), edges_added)))
        in
-       let result, edges_added = add_path_impl stack dag_node 0 in
+       let result, edges_added = add_path_impl stack dag_node [] 0 in
        Counter.add Metrics.Cycle_detection.edges edges_added;
        (match result with
         | Ok () -> ()

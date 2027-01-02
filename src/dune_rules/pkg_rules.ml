@@ -2337,13 +2337,12 @@ let which ~packages context program =
   Filename.Map.find binaries program
 ;;
 
-let tool_binaries name ~packages =
+let tool_binaries name package =
   let universe = Package_universe.Tool name in
   let* db = DB.get universe in
+  let* pkg = Resolve.resolve db Loc.none package universe in
   let+ { binaries; dep_info = _ } =
-    Memo.parallel_map packages ~f:(fun package ->
-      Resolve.resolve db Loc.none package universe)
-    >>= Action_expander.Artifacts_and_deps.of_closure
+    Action_expander.Artifacts_and_deps.of_closure [ pkg ]
   in
   binaries
 ;;

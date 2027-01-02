@@ -227,7 +227,7 @@ let probe_action (ctx : Build_context.t) probe =
       Detect.action
         { c_compiler; ccomp_type = Ocaml_config.ccomp_type ocaml_config; flags; probe }
       |> Action.chdir ctx.build_dir
-      |> Action.Full.make
+      |> Action.Full.make ~sandbox:Sandbox_config.no_special_requirements
       |> Action.Full.add_env env
   in
   Rule.Anonymous_action.make ~dir:ctx.build_dir action

@@ -232,7 +232,8 @@ module Forget = Action_ext.Make (struct
 let forget = Forget.action
 
 let action (context : Context.t) ~src ~dst =
-  A.action (src, dst, if Context.merlin context then Spec.Yes else No) |> Action.Full.make
+  A.action (src, dst, if Context.merlin context then Spec.Yes else No)
+  |> Action.Full.make ~sandbox:Sandbox_config.no_special_requirements
 ;;
 
 let builder context ~src ~dst =

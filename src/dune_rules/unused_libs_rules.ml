@@ -48,22 +48,11 @@ let gen_rules_for_context cctx compile_info ~loc =
         let* requires = Resolve.Memo.read requires in
         classify_libs sctx requires |> Action_builder.of_memo
       in
-      let* results =
-        Ocamlobjinfo.rules
-          sctx
-          toolchain
-          ~dir:build_dir
-          ~sandbox:(Some Sandbox_config.needs_sandboxing)
-          ~units
+      let* results = Ocamlobjinfo.rules sctx toolchain ~dir:build_dir ~units
       and* external_modules =
         List.map external_lib_archives ~f:(fun (lib, (loc, archive)) ->
           let+ modules =
-            Ocamlobjinfo.archive_rules
-              sctx
-              toolchain
-              ~dir:build_dir
-              ~sandbox:(Some Sandbox_config.needs_sandboxing)
-              ~archive
+            Ocamlobjinfo.archive_rules sctx toolchain ~dir:build_dir ~archive
           in
           lib, (loc, modules))
         |> Action_builder.all
@@ -96,7 +85,7 @@ let gen_rules_for_context cctx compile_info ~loc =
             if is_used then acc else if is_allowed then acc else (dep_loc, lib) :: acc))
       in
       match unused_libs with
-      | [] -> Action_builder.return (Action.progn [])
+      | [] -> Action_builder.return Action.Full.empty
       | (loc, _) :: _ ->
         Action_builder.fail
           { fail =
@@ -110,8 +99,5 @@ let gen_rules_for_context cctx compile_info ~loc =
           }
     in
     let unused_libs_alias = Alias.make Alias0.unused_libs ~dir in
-    Rules.Produce.Alias.add_action
-      [ unused_libs_alias ]
-      ~loc
-      (action |> Action_builder.map ~f:Action.Full.make)
+    Rules.Produce.Alias.add_action [ unused_libs_alias ] ~loc action
 ;;

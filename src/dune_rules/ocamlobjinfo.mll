@@ -52,7 +52,7 @@ let parse_archive s =
   Lexing.from_string s
   |> archive Module_name.Unique.Set.empty
 
-let rules sctx (ocaml : Ocaml_toolchain.t) ~dir ~sandbox ~units =
+let rules ?sandbox sctx (ocaml : Ocaml_toolchain.t) ~dir ~units =
   let no_approx =
     if Ocaml.Version.ooi_supports_no_approx ocaml.version then
       [Command.Args.A "-no-approx"]
@@ -79,9 +79,9 @@ let rules sctx (ocaml : Ocaml_toolchain.t) ~dir ~sandbox ~units =
   |> Action_builder.of_memo
 ;;
 
-let archive_rules sctx (ocaml : Ocaml_toolchain.t) ~dir ~sandbox ~archive =
+let archive_rules sctx (ocaml : Ocaml_toolchain.t) ~dir ~archive =
   let action =
-    Command.run' ?sandbox
+    Command.run'
       ~dir:(Path.build dir) ocaml.ocamlobjinfo
       [ Dep archive ]
   in

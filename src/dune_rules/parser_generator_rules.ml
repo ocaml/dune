@@ -11,11 +11,7 @@ let tool =
   in
   fun sctx ~loc ~dir ~build_dir args ~for_ ->
     let tool_bin = tool_bin sctx ~loc ~dir ~for_ in
-    Command.run_dyn_prog
-      ~sandbox:Sandbox_config.needs_sandboxing
-      ~dir:build_dir
-      tool_bin
-      args
+    Command.run_dyn_prog ~dir:build_dir tool_bin args
 ;;
 
 let add_rule sctx ~dir ~build_dir ~mode ~flags ~expander (loc, m) ~for_ =

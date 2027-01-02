@@ -139,6 +139,7 @@ type t =
   ; name : string
   ; dur : Time.Span.t option
   ; kind : Kind.t
+  ; from_action : bool
   }
 
 let bytes_of_words words =
@@ -220,7 +221,7 @@ let find_pid fields key =
     if n > 0 then Some (Pid.of_int_exn n) else None)
 ;;
 
-let parse_kind ~cat ~name fields =
+let parse_kind ~cat ~name ~from_action fields =
   match cat, name with
   | "process", "finish" ->
     let prog = Option.value (find_atom fields "prog") ~default:"<unknown>" in
@@ -352,7 +353,7 @@ let parse_kind ~cat ~name fields =
     let pid = find_pid fields "pid" in
     let root = find_atom fields "root" in
     Kind.Config_init { version; pid; root }
-  | "config", "exit" when Option.is_none (find_atom fields "digest") -> Kind.Config_exit
+  | "config", "exit" when not from_action -> Kind.Config_exit
   | _, _ -> Kind.Generic (generic_fields fields)
 ;;
 
@@ -360,8 +361,9 @@ let of_sexp (sexp : Csexp.t) =
   match sexp with
   | Csexp.List (Atom cat :: Atom name :: ts :: fields) ->
     Option.map (parse_times ts) ~f:(fun dur ->
-      let kind = parse_kind ~cat ~name fields in
-      { cat; name; dur; kind })
+      let from_action = Option.is_some (find_atom fields "digest") in
+      let kind = parse_kind ~cat ~name ~from_action fields in
+      { cat; name; dur; kind; from_action })
   | _ -> None
 ;;
 
@@ -383,7 +385,7 @@ let format_cmd prog args =
   | args -> prog ^ " " ^ String.concat ~sep:" " args
 ;;
 
-let summary { cat; name; dur; kind } =
+let summary { cat; name; dur; kind; from_action = _ } =
   let join_opt xs = List.filter_opt xs |> String.concat ~sep:" " in
   let format_run_id id = Printf.sprintf "run #%d" (Run_id.to_int id) in
   let dur_str =

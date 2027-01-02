@@ -1,62 +1,31 @@
-Reproduce `Melange_rules.setup_runtime_assets_rules` crashing with an internal
-`Code_error` (`Map.of_list_map_exn`) when multiple `runtime_deps` paths resolve
-to the same directory target (either explicitly or via `glob_files`).
+Multiple runtime dependencies inside the same directory target should produce
+a single copy of the directory, whether listed explicitly or matched by a glob.
 
-  $ cat > dune-project <<'EOF'
-  > (lang dune 3.24)
-  > (using melange 0.1)
-  > EOF
-
-  $ cat > main.ml <<'EOF'
-  > let () = ()
-  > EOF
-
-Case 1: multiple explicit paths inside the same directory target
-
+  $ make_melange_project 3.24 0.1
+  $ touch explicit.ml globbed.ml
   $ cat > dune <<'EOF'
   > (rule
-  >  (target (dir some_dir))
+  >  (target (dir assets))
   >  (action
-  >   (bash "mkdir some_dir && echo a > some_dir/a.txt && echo b > some_dir/b.txt")))
-  > 
+  >   (bash "mkdir assets && echo a > assets/a.txt && echo b > assets/b.txt")))
   > (melange.emit
   >  (alias mel)
-  >  (target output)
+  >  (target explicit)
+  >  (modules explicit)
   >  (emit_stdlib false)
-  >  (runtime_deps ./some_dir/a.txt ./some_dir/b.txt))
-  > EOF
-
-CR: `setup_runtime_assets_rules` maps each path independently to a `copy_dir`
-rule for `output/some_dir` without deduplicating, crashing with a `Code_error`:
-
-  $ dune build @mel 2>&1 | sed '/^Raised at /,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Map.of_list_map_exn", { key = "default/output/some_dir" })
-  [1]
-
-Case 2: `(glob_files ./some_dir/*.txt)` matching multiple files inside the
-directory target
-
-  $ cat > dune <<'EOF'
-  > (rule
-  >  (target (dir some_dir))
-  >  (action
-  >   (bash "mkdir some_dir && echo a > some_dir/a.txt && echo b > some_dir/b.txt")))
-  > 
+  >  (runtime_deps ./assets/a.txt ./assets/b.txt))
   > (melange.emit
   >  (alias mel)
-  >  (target output)
+  >  (target globbed)
+  >  (modules globbed)
   >  (emit_stdlib false)
-  >  (runtime_deps (glob_files ./some_dir/*.txt)))
+  >  (runtime_deps (glob_files ./assets/*.txt)))
   > EOF
 
-  $ dune build @mel 2>&1 | sed '/^Raised at /,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Map.of_list_map_exn", { key = "default/output/some_dir" })
-  [1]
+  $ dune build @mel
+  $ cat _build/default/explicit/assets/{a,b}.txt
+  a
+  b
+  $ cat _build/default/globbed/assets/{a,b}.txt
+  a
+  b

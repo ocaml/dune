@@ -30,3 +30,8 @@
 (cram
  (applies_to workspace-root-change.t)
  (deps %{bin:cksum} %{bin:cut}))
+
+(cram
+ (applies_to linked-build-dir.t)
+ (enabled_if
+  (= %{os_type} Unix)))

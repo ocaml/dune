@@ -219,3 +219,12 @@ When the cache is disabled, an invalid DUNE_CACHE_ROOT should not be forced.
 
   $ rm -rf _build
   $ DUNE_CACHE=disabled DUNE_CACHE_ROOT=relative dune build --config-file config target
+
+Test that auto storage mode uses hardlinks on the same filesystem without
+leaving probe files behind.
+
+  $ rm -rf $DUNE_CACHE_ROOT _build
+  $ DUNE_CACHE_STORAGE_MODE=auto dune build --config-file config target
+  $ dune_cmd stat hardlinks _build/default/target
+  2
+  $ find _build -maxdepth 1 -name '*hardlink-probe*'

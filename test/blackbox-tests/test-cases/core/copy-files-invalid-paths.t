@@ -10,13 +10,7 @@ fail during rule generation:
   > (copy_files (enabled_if false) (files .))
   > EOF
 
-  $ dune build @default 2>&1 | sed '/^Raised at /,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Path.Local.parent:exn t is root", { t = "." })
-  [1]
+  $ dune build @default
 
 `(copy_files .)` at the workspace root:
 
@@ -24,12 +18,11 @@ fail during rule generation:
   > (copy_files .)
   > EOF
 
-  $ dune build @default 2>&1 | sed '/^Raised at /,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Path.parent:exn t is root", { t = In_source_tree "." })
+  $ dune build @default
+  File "dune", line 1, characters 12-13:
+  1 | (copy_files .)
+                  ^
+  Error: Invalid copy_files pattern ".". The format is <dir>/<glob>.
   [1]
 
 `(copy_files /)` with an absolute root path:
@@ -38,12 +31,11 @@ fail during rule generation:
   > (copy_files /)
   > EOF
 
-  $ dune build @default 2>&1 | sed '/^Raised at /,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Path.parent:exn t is root", { t = External "/" })
+  $ dune build @default
+  File "dune", line 1, characters 12-13:
+  1 | (copy_files /)
+                  ^
+  Error: Invalid copy_files pattern "/". The format is <dir>/<glob>.
   [1]
 
 `(copy_files _build/default/foo/*.txt)` referencing the build directory:
@@ -52,8 +44,9 @@ fail during rule generation:
   > (copy_files _build/default/foo/*.txt)
   > EOF
 
-  $ dune build @default 2>&1 | sed '/^Raised at /,$d; s/File "[^"]*", line [0-9]*, characters [0-9-]*:/File <redacted>:/g'
-  File <redacted>:
-  File <redacted>: Assertion
-  failed
+  $ dune build @default
+  File "dune", line 1, characters 12-36:
+  1 | (copy_files _build/default/foo/*.txt)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Cannot copy files from the build directory _build/default/foo.
   [1]

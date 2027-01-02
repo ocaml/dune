@@ -2203,9 +2203,14 @@ let build
       List.iter xs ~f:(fun m -> Format.eprintf "- %s@." m);
       failwith "unused modules found"
   in
+  let obj_args =
+    match obj_files with
+    | [] -> []
+    | _ -> write_args "obj_files" obj_files
+  in
   List.concat
     [ common_build_args name ~external_includes ~external_libraries
-    ; obj_files
+    ; obj_args
     ; args
     ; link_flags
     ; (if static then ccopt "-static" else [])

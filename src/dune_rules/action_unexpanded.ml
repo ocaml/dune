@@ -372,20 +372,29 @@ end = struct
     ;;
 
     let source_tree_if_directory sw env acc =
-      let build =
-        let open Action_builder.O in
-        let* path = Expander.expand_path env sw in
-        match Path.extract_build_context_dir path with
-        | None -> Action_builder.return ()
-        | Some _ ->
-          let deps =
-            let open Memo.O in
-            let+ deps, _files = Source_deps.files path in
-            deps, ()
-          in
-          Action_builder.dyn_memo_deps deps
-      in
-      Memo.return (build, acc)
+      if not env.infer
+      then Memo.return (Action_builder.return (), acc)
+      else (
+        let build =
+          let open Action_builder.O in
+          let* path = Expander.expand_path env sw in
+          match Path.as_in_build_dir path with
+          | None -> Action_builder.return ()
+          | Some build_path when Path.Build.is_root build_path -> Action_builder.return ()
+          | Some build_path ->
+            Action_builder.of_memo (Load_rules.is_target build_path)
+            >>= (function
+             | Yes Directory -> Action_builder.path path
+             | Under_directory_target_so_cannot_say -> Action_builder.return ()
+             | No | Yes File ->
+               let deps =
+                 let open Memo.O in
+                 let+ deps, _files = Source_deps.files path in
+                 deps, ()
+               in
+               Action_builder.dyn_memo_deps deps)
+        in
+        Memo.return (build, acc))
     ;;
 
     let add_or_remove_target ~what ~f sw env acc =

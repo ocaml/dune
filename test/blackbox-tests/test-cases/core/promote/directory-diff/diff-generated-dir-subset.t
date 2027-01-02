@@ -113,11 +113,8 @@ Single file inside a generated directory target (differing):
   +v2
   [1]
 
-Promoted directory target after removing a previously promoted subdirectory.
-
-CR: `source_tree_if_directory` walks `Source_tree` for `p/sub` and adds a
-dependency on the stale promoted `p/sub/x`, causing the build to fail instead
-of diffing against an absent `p/sub`:
+Promoted directory target after removing a previously promoted subdirectory
+diffs against an absent `p/sub` rather than reading stale promoted files:
 
   $ cat > dune <<'EOF'
   > (rule
@@ -156,16 +153,9 @@ of diffing against an absent `p/sub`:
   > EOF
 
   $ dune build @runtest
-  File "dune", lines 1-8, characters 0-114:
-  1 | (rule
-  2 |  (targets (dir p))
-  3 |  (mode promote)
-  4 |  (action
-  5 |   (bash
-  6 |    "\| mkdir -p p/other
-  7 |    "\| echo v2 > p/other/y
-  8 |   )))
-  Error: This rule defines a directory target "p" that matches the requested
-  path "p/sub/x" but the rule's action didn't produce it
-  -> required by alias runtest in dune:18
+  File "p/sub/x", line 1, characters 0-0:
+  --- p/sub/x
+  +++ b/x
+  @@ -0,0 +1 @@
+  +v2
   [1]

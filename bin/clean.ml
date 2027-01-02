@@ -28,7 +28,19 @@ let command =
     | paths ->
       let remove_build_path path =
         Dune_engine.Rule_cache.remove_target path;
-        Dune_engine.Rule_cache.delete_subtree path
+        Dune_engine.Rule_cache.delete_subtree path;
+        if
+          not
+            (Path.Build.is_descendant
+               path
+               ~of_:Dune_engine.Dpath.Build.anonymous_actions_dir)
+        then (
+          let actions_path =
+            Path.Build.append_local
+              Dune_engine.Dpath.Build.anonymous_actions_dir
+              (Path.Build.local path)
+          in
+          Dune_engine.Rule_cache.delete_subtree actions_path)
       in
       (* Paths already inside the build directory are removed as is. Source paths
          (including the project root) are resolved against every build context,

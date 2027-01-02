@@ -1,6 +1,5 @@
 Targeted `dune clean <path>` (including `dune clean sub` and `dune clean .`)
-does not clean or invalidate `_build/.actions/<ctx>/...`, so anonymous actions
-and tests hit stale cache entries instead of re-running.
+forces alias rules and tests under the cleaned path to re-run on the next build.
 
   $ make_dune_project 3.24
 
@@ -14,12 +13,14 @@ and tests hit stale cache entries instead of re-running.
   $ dune build @sub/runtest
   TEST RAN
 
-CR: Cleaning `sub` should force `@sub/runtest` to re-run, but it stays cached:
+Cleaning `sub` forces `@sub/runtest` to re-run:
 
   $ dune clean sub
   $ dune build @sub/runtest
+  TEST RAN
 
-CR: Cleaning `.` should also force `@sub/runtest` to re-run, but it stays cached:
+Cleaning `.` also forces `@sub/runtest` to re-run:
 
   $ dune clean .
   $ dune build @sub/runtest
+  TEST RAN

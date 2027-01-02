@@ -40,10 +40,10 @@ module Database = struct
   let remove_target path =
     Fs_memo.Source_file_copy_cache.remove path;
     let t = Workspace_cache.rule_cache () in
-    Workspace_cache.mark_dirty ();
     match Path.Build.Table.find t.digests path with
     | None -> ()
     | Some { produced_targets; generation; _ } ->
+      Workspace_cache.mark_dirty ();
       let head = Targets.Produced.head produced_targets in
       let is_same_entry (entry : Workspace_cache.Rule_cache.Entry.t) =
         phys_equal entry.produced_targets produced_targets

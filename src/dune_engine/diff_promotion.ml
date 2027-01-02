@@ -221,7 +221,7 @@ let group_by_targets db =
 
 let create_directory dst =
   let path = Path.source dst in
-  match Path.Untracked.stat path with
+  match Path.Untracked.lstat path with
   | Ok { Unix.st_kind = S_DIR; _ } -> ()
   | Error (ENOENT, _, _) -> Path.mkdir_p path
   | Ok _ ->

@@ -117,8 +117,20 @@ let rec pp_or_list () = function
   | x :: xs -> sprintf "%S, %a" x pp_or_list xs
 ;;
 
-let valid_maintenance_intent =
+let valid_maintenance_intent lang_version =
   let open Decoder in
+  let is_keyword = List.mem ~equal:String.equal maintenance_intent_list in
+  let hint intent =
+    Pp.textf "Use %s instead." (Dune_sexp.to_string (Quoted_string intent))
+  in
+  let* sexp = peek_exn in
+  (match sexp with
+   | List (loc, [ Atom (_, A keyword) ]) when is_keyword keyword ->
+     User_error.raise
+       ~loc
+       ~hints:[ hint (sprintf "(%s)" keyword) ]
+       [ Pp.text "Maintenance intent patterns containing parentheses must be quoted." ]
+   | _ -> ());
   map_validate (located string) ~f:(fun (loc, str) ->
     let rec parse_part i =
       if i >= String.length str
@@ -143,7 +155,7 @@ let valid_maintenance_intent =
         match str.[i] with
         | ')' ->
           let token = String.sub str ~pos:start ~len:(i - start) in
-          if List.mem ~equal:String.equal maintenance_intent_list token
+          if is_keyword token
           then after_token (i + 1)
           else
             Error
@@ -177,13 +189,29 @@ let valid_maintenance_intent =
         | _ -> Error "missing dot after intent")
     in
     match parse_part 0 with
-    | Ok () -> Ok str
-    | Error msg -> Error (User_error.make ~loc [ Pp.text msg ]))
+    | Error msg -> Error (User_error.make ~loc [ Pp.text msg ])
+    | Ok () when lang_version < (3, 27) -> Ok str
+    | Ok () ->
+      let parts = String.split str ~on:'.' in
+      if List.exists parts ~f:is_keyword
+      then (
+        let corrected =
+          String.concat_map parts ~sep:"." ~f:(fun part ->
+            if is_keyword part then sprintf "(%s)" part else part)
+        in
+        Error
+          (User_error.make
+             ~loc
+             ~hints:[ hint corrected ]
+             [ Pp.text "Maintenance intent keywords must be enclosed in parentheses." ]))
+      else Ok str)
 ;;
 
 let decode_maintenance_intent =
   let open Decoder in
-  Syntax.since Stanza.syntax (3, 18) >>> repeat valid_maintenance_intent
+  Syntax.since Stanza.syntax (3, 18)
+  >>> let* lang_version = Syntax.get_exn Stanza.syntax in
+      repeat (valid_maintenance_intent lang_version)
 ;;
 
 let decode ?since () =

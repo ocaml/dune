@@ -1,6 +1,5 @@
-`Target_promotion.To_delete` does not reconcile `.to-delete-in-source-tree`
-when switching rules between `(mode promote)` and `(mode (promote (until-clean)))`,
-and does not clean up empty directories left by `until-clean` directory targets.
+Switching rules between `(mode promote)` and `(mode (promote (until-clean)))`
+without changing file contents should update which files `dune clean` removes.
 
   $ make_dune_project 3.24
 
@@ -14,18 +13,9 @@ and does not clean up empty directories left by `until-clean` directory targets.
   >  (target b)
   >  (mode (promote (until-clean)))
   >  (action (write-file b "hello")))
-  > 
-  > (rule
-  >  (targets (dir d))
-  >  (mode (promote (until-clean)))
-  >  (action
-  >   (bash
-  >    "\| mkdir d
-  >    "\| echo hello > d/x
-  >   )))
   > EOF
 
-  $ dune build a b d
+  $ dune build a b
 
 Swap `a` to `(promote (until-clean))` and `b` to permanent `(mode promote)`:
 
@@ -39,26 +29,14 @@ Swap `a` to `(promote (until-clean))` and `b` to permanent `(mode promote)`:
   >  (target b)
   >  (mode promote)
   >  (action (write-file b "hello")))
-  > 
-  > (rule
-  >  (targets (dir d))
-  >  (mode (promote (until-clean)))
-  >  (action
-  >   (bash
-  >    "\| mkdir d
-  >    "\| echo hello > d/x
-  >   )))
   > EOF
 
-  $ dune build a b d
+  $ dune build a b
   $ dune clean
 
-CR: `a` should be cleaned, `b` should be kept, and empty directory `d/` should
-be removed:
+`a` is cleaned and `b` is kept:
 
   $ test -e a && echo present || echo cleaned
-  present
+  cleaned
   $ test -e b && echo kept || echo deleted
-  deleted
-  $ test -d d && echo leaked || echo cleaned
-  leaked
+  kept

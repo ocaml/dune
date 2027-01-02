@@ -1031,31 +1031,19 @@ let fsevents_standard_event_impl
       ~(kind : Fsevents.Event.Kind.t)
       path
   =
-  if
-    let ignored_build_path =
-      match Path.as_in_build_dir path with
-      | None -> false
-      | Some path ->
-        (* Tool lock directories live in the build directory but are inputs. *)
-        (match Path.Build.explode path |> Filename.L.to_string with
-         | ".dev-tools.locks" :: _ -> false
-         | _ -> true)
-    in
-    ignored_build_path || should_exclude (Path.to_string path)
+  if Option.is_some (Path.as_in_build_dir path) || should_exclude (Path.to_string path)
   then None
   else (
     let fs_memo_event kind =
       Some (Filesystem_event (Event.Fs_memo_event (Fs_memo_event.create ~kind ~path)))
     in
     match kind with
-    | Dir_and_descendants -> Some (Filesystem_event Event.Queue_overflow)
+    | Dir_and_descendants -> fs_memo_event Subtree_changed
     | Dir ->
       (match action with
-       | Remove | Rename | Unknown ->
-         (* FSEvents can report directory-wide or ambiguous changes without
-            listing all affected descendants. Until Fs_memo supports subtree
-            invalidation, over-invalidate by clearing the filesystem caches. *)
-         Some (Filesystem_event Queue_overflow)
+       (* FSEvents does not always report the descendants of a removed, moved
+          or ambiguously changed directory. *)
+       | Remove | Rename | Unknown -> fs_memo_event Subtree_changed
        | Create -> fs_memo_event Created
        | Modify -> fs_memo_event Unknown)
     | File ->
@@ -1091,10 +1079,10 @@ let%expect_test "fsevents standard event handling" =
   [%expect
     {|
     { path = In_source_tree "x"; kind = File_changed }
-    Queue_overflow
-    Queue_overflow
-    Queue_overflow
-    Queue_overflow
+    { path = In_source_tree "x"; kind = Subtree_changed }
+    { path = In_source_tree "x"; kind = Subtree_changed }
+    { path = In_source_tree "x"; kind = Subtree_changed }
+    { path = In_source_tree "x"; kind = Subtree_changed }
     None
     None
     |}]

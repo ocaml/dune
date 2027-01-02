@@ -27,8 +27,6 @@ tool and never fall back to the one in PATH.
   > EOF
 
   $ dune fmt --preview
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected

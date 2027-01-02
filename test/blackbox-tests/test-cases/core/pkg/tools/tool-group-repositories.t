@@ -55,8 +55,6 @@ A builtin tool:
 A tool group can use other repositories:
 
   $ dune tools exec bar
-  Solution for _build/.dev-tools.locks/bar:
-  - bar.0.0.1
        Running 'bar'
   bar from other
 
@@ -81,7 +79,5 @@ A tool can be pinned to a directory with an opam directory without files:
   >  (lock_dir (repositories mock) (pins pinned)))
   > EOF2
   $ dune tools exec pinned
-  Solution for _build/.dev-tools.locks/pinned:
-  - pinned.dev
        Running 'pinned'
   hello from pinned

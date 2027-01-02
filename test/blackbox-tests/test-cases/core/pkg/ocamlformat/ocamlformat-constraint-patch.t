@@ -25,9 +25,8 @@ locked.
   > EOF
 
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.0.1
-  - patched.0.0.1
+  $ grep version $(tool_lock_dir ocamlformat)/patched.pkg
+  (version 0.0.1)
   $ dune build
   $ dune tools exec ocamlformat
        Running 'ocamlformat'

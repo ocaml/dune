@@ -26,8 +26,6 @@ Installing tool groups with `dune tools install`.
 A group is installed by name:
 
   $ dune tools install foo
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.0.0.1
 
 Its binaries are made available by `dune tools env`:
 
@@ -37,11 +35,6 @@ Its binaries are made available by `dune tools env`:
 Several groups can be installed at once:
 
   $ dune tools install foo other
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.0.0.1
-  Solution for _build/.dev-tools.locks/other:
-  - bar.0.0.1
-  - baz.0.0.1
 
   $ (eval $(dune tools env) && bar && baz)
   hello from bar
@@ -51,11 +44,6 @@ Without arguments, every declared group is installed:
 
   $ rm -rf _build
   $ dune tools install
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.0.0.1
-  Solution for _build/.dev-tools.locks/other:
-  - bar.0.0.1
-  - baz.0.0.1
   $ (eval $(dune tools env) && foo && bar && baz)
   hello from foo
   hello from bar
@@ -96,8 +84,6 @@ A binary provided by several installed groups is ambiguous:
   >  (lock_dir (repositories mock)))
   > EOF
   $ dune tools install dup
-  Solution for _build/.dev-tools.locks/dup:
-  - dup.0.0.1
   $ dune exec foo
   Error: Program "foo" is provided by several tool groups: foo, dup.
   [1]

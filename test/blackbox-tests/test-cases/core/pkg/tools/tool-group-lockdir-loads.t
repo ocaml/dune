@@ -13,10 +13,6 @@ packages. The tool depends on two packages with no dependencies of their own.
   > (tool_group (tools demo) (lock_dir (repositories mock)))
   > EOF
   $ dune tools install demo
-  Solution for _build/.dev-tools.locks/demo:
-  - a.0.0.1
-  - b.0.0.1
-  - demo.0.0.1
 
 Rebuild the installed targets to exclude solving and installation from the trace.
 

@@ -45,8 +45,6 @@ A new release does not change a tool that is already locked, but one that is not
 uses it:
 
   $ dune tools exec foo
-  Solution for _build/.dev-tools.locks/foo:
-  - foo.1
        Running 'foo'
   foo 1
   $ release 2
@@ -54,8 +52,6 @@ uses it:
        Running 'foo'
   foo 1
   $ dune tools exec ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.2
        Running 'ocamlformat'
   ocamlformat 2
 

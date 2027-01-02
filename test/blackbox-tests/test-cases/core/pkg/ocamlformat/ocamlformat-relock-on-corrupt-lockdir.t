@@ -11,13 +11,10 @@ Make a fake ocamlformat package
 
 Install ocamlformat once to generate the lockdir.
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.0
 
 Delete ocamlformat's lockfile.
-  $ rm "${dev_tool_lock_dir}"/ocamlformat.pkg
+  $ rm "$(tool_lock_dir ocamlformat)"/ocamlformat.pkg
 
 Reinstall ocamlformat.
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.0
+  $ test -e "$(tool_lock_dir ocamlformat)"/ocamlformat.pkg

@@ -43,8 +43,6 @@ We have no lock dir for ocamlformat, it should use the one from path
 Installing ocamlformat via `dune tools install` should work:
 
   $ dune tools install ocamlformat
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.26.2
 
 Formatting should use the locked ocamlformat with the feature flag enabled:
 

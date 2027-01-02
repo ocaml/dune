@@ -79,8 +79,6 @@ default context uses it, foo does not:
   -> required by _build/foo/lib/.utop/utop.bc
   [1]
   $ dune utop lib
-  Solution for _build/.dev-tools.locks/utop:
-  - utop.0.0.1
   utop dev tool
   $ dune utop --context foo lib
   File "_build/foo/lib", line 1, characters 0-0:

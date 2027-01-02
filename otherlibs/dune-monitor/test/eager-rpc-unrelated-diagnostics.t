@@ -54,12 +54,13 @@ Match status text, not terminal escape sequences or redraw counts.
   $ monitor_output="$TMPDIR/diagnostic-monitor-output"
   $ wait_for_monitor () {
   >   for _ in $(seq 1 1000); do
-  >     if grep -a -q "$1" "$monitor_output"; then return; fi
+  >     if grep -a -q "$1" "$monitor_output" 2>/dev/null; then return; fi
   >     sleep 0.01
   >   done
-  >   tr '\r' '\n' < "$monitor_output"
+  >   [ -f "$monitor_output" ] && tr '\r' '\n' < "$monitor_output"
   >   return 1
   > }
+  $ : > "$monitor_output"
   $ INSIDE_EMACS=1 DUNE_CONFIG__THREADED_CONSOLE=disabled \
   >   dune monitor --plain >"$monitor_output" 2>&1 &
   $ MONITOR_PID=$!
@@ -67,6 +68,7 @@ Match status text, not terminal escape sequences or redraw counts.
   $ kill "$MONITOR_PID"
   $ wait "$MONITOR_PID" 2>/dev/null || true
   $ start_dune
+  $ : > "$monitor_output"
   $ INSIDE_EMACS=1 DUNE_CONFIG__THREADED_CONSOLE=disabled \
   >   dune monitor --plain --quit-on-disconnect \
   >   >"$monitor_output" 2>&1 &

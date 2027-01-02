@@ -136,10 +136,10 @@ module Cached_digest = struct
     | Eq | Gt ->
       let max_timestamp = ref (Time.of_ns 0) in
       let filter (data : _ file) =
-        let mtime = Stats.mtime data.stats in
-        match Time.compare mtime now with
+        let timestamp = Stats.newest_timestamp data.stats in
+        match Time.compare timestamp now with
         | Lt ->
-          max_timestamp := Time.max !max_timestamp mtime;
+          max_timestamp := Time.max !max_timestamp timestamp;
           true
         | Gt | Eq -> false
       in
@@ -204,7 +204,7 @@ module Cached_digest = struct
   ;;
 
   let set_max_timestamp (cache : t) (stat : Stat.t) =
-    cache.max_timestamp <- Time.max cache.max_timestamp stat.mtime
+    cache.max_timestamp <- Time.max cache.max_timestamp (Time.max stat.mtime stat.ctime)
   ;;
 
   let set_with_stat (cache : t) ~table path contents stat =

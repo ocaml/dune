@@ -119,12 +119,20 @@ let build_finish t (build_result : Build_outcome.t) =
 ;;
 
 let invalidation_of_file_events events =
-  List.fold_left events ~init:Memo.Invalidation.empty ~f:(fun acc event ->
-    Memo.Invalidation.combine
-      acc
-      (match (event : Event.File_watcher_event.t) with
-       | Fs_memo_event event -> Fs_memo.handle_fs_event event
-       | Queue_overflow -> Fs_memo.handle_queue_overflow ()))
+  let flush acc batch =
+    match batch with
+    | [] -> acc
+    | _ :: _ -> Memo.Invalidation.combine acc (Fs_memo.handle_fs_events (List.rev batch))
+  in
+  let rec loop acc batch = function
+    | [] -> flush acc batch
+    | Event.File_watcher_event.Fs_memo_event event :: rest ->
+      loop acc (event :: batch) rest
+    | Queue_overflow :: rest ->
+      let acc = flush acc batch in
+      loop (Memo.Invalidation.combine acc (Fs_memo.handle_queue_overflow ())) [] rest
+  in
+  loop Memo.Invalidation.empty [] events
 ;;
 
 let next_watch_run_id t =

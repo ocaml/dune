@@ -1189,6 +1189,42 @@ let handle_fs_event ({ kind; path } : Dune_scheduler.Event.Fs_memo_event.t)
      | Created | Deleted | Unknown -> invalidate_path_and_its_parent path)
 ;;
 
+let handle_fs_events (events : Dune_scheduler.Event.Fs_memo_event.t list) =
+  match events with
+  | [] -> Memo.Invalidation.empty
+  | [ event ] -> handle_fs_event event
+  | _ :: _ ->
+    let seen = Path.Outside_build_dir.Table.create (List.length events) in
+    let invalidate_once path acc =
+      if Path.Outside_build_dir.Table.mem seen path
+      then acc
+      else (
+        Path.Outside_build_dir.Table.set seen path ();
+        Memo.Invalidation.combine acc (Watcher.invalidate path))
+    in
+    let invalidate_with_parent path acc =
+      let acc = invalidate_once path acc in
+      match Path.Outside_build_dir.parent path with
+      | None -> acc
+      | Some parent -> invalidate_once parent acc
+    in
+    List.fold_left
+      events
+      ~init:Memo.Invalidation.empty
+      ~f:(fun acc ({ kind; path } : Dune_scheduler.Event.Fs_memo_event.t) ->
+        match Path.destruct_build_dir path with
+        | `Inside path ->
+          Platform.assert_os Darwin;
+          invalidate_with_parent
+            (External
+               (Path.External.of_string (Path.to_absolute_filename (Path.build path))))
+            acc
+        | `Outside path ->
+          (match kind with
+           | File_changed -> invalidate_once path acc
+           | Created | Deleted | Unknown -> invalidate_with_parent path acc))
+;;
+
 (* Events were lost, so anything we know about the file system may be stale:
    forget it all, not only the results computed from it. *)
 let handle_queue_overflow () =

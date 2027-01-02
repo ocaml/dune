@@ -77,14 +77,11 @@ and re-execute the rule.
   ------------------------------------------
   {"cache_type":"dir_contents","path":"dir","result":"changed"}
   {"cache_type":"dir_contents","path":"dir/file-7","result":"skipped"}
-  {"cache_type":"dir_contents","path":"dir/file-7","result":"skipped"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
   {"cache_type":"file_digest","path":"dir","result":"skipped"}
   {"cache_type":"file_digest","path":"dir/file-7","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir/file-7","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"path_stat","path":"dir","result":"unchanged"}
-  {"cache_type":"path_stat","path":"dir/file-7","result":"skipped"}
   {"cache_type":"path_stat","path":"dir/file-7","result":"skipped"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
 

@@ -22,6 +22,7 @@ end
 val init : dune_file_watcher:Dune_scheduler.File_watcher.t option -> Memo.Invalidation.t
 
 val handle_fs_event : Dune_scheduler.Event.Fs_memo_event.t -> Memo.Invalidation.t
+val handle_fs_events : Dune_scheduler.Event.Fs_memo_event.t list -> Memo.Invalidation.t
 
 (** Forget everything known about the file system, after events were lost. *)
 val handle_queue_overflow : unit -> Memo.Invalidation.t

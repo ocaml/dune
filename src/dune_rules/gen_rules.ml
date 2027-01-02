@@ -182,7 +182,7 @@ end = struct
              let error_loc = String_with_vars.loc glob in
              Path.relative (Path.source src_dir) src_glob ~error_loc
            with
-           | In_source_tree s -> Some (Path.Source.parent_exn s)
+           | In_source_tree s -> Path.Source.parent s
            | In_build_dir _ | External _ -> None)
       in
       { empty_none with source_dirs }

@@ -298,7 +298,17 @@ let copy_files sctx ~dir ~expander ~src_dir (def : Copy_files.t) =
            "%s is not a sub-directory of %s. This"
            (Path.to_string_maybe_quoted glob_in_src)
            (Path.Source.to_string_maybe_quoted src_dir));
-  let src_in_src = Path.parent_exn glob_in_src in
+  let src_in_src =
+    match Path.parent glob_in_src with
+    | Some p -> p
+    | None ->
+      User_error.raise
+        ~loc
+        [ Pp.textf
+            "Invalid copy_files pattern %S. The format is <dir>/<glob>."
+            (Path.to_string glob_in_src)
+        ]
+  in
   let glob = Path.basename glob_in_src |> Filename.to_string |> Glob.of_string_exn loc in
   let context = Super_context.context sctx in
   let src_in_build =
@@ -309,7 +319,13 @@ let copy_files sctx ~dir ~expander ~src_dir (def : Copy_files.t) =
   in
   let* exists_or_generated =
     match src_in_src with
-    | In_build_dir _ -> assert false
+    | In_build_dir _ ->
+      User_error.raise
+        ~loc
+        [ Pp.textf
+            "Cannot copy files from the build directory %s."
+            (Path.to_string_maybe_quoted src_in_src)
+        ]
     | External ext -> Fs_memo.dir_exists (External ext)
     | In_source_tree src_in_src ->
       Source_tree.find_dir src_in_src

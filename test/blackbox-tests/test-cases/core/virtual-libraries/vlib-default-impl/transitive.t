@@ -48,25 +48,12 @@ The default implementation of a can itself select b_alt.
   $ run a
   alternate
 
-CR: Listing both virtual libraries should preserve that choice. Instead Dune
-also selects b_default and reports the same conflict in either order.
+Listing both virtual libraries preserves that choice, in either order.
 
-  $ run a b > a-b.log 2>&1
-  [1]
-  $ run b a > b-a.log 2>&1
-  [1]
-  $ diff a-b.log b-a.log
-  $ cat a-b.log
-  Error: Conflicting implementations for virtual library "b" in
-  _build/default/b:
-  - "b_default" in _build/default/b_default
-  - "b_alt" in _build/default/b_alt
-    -> required by library "a_default" in _build/default/a_default via default
-       implementation for library "a" in _build/default/a
-  This cannot work.
-  -> required by executable main in dune:1
-  -> required by _build/default/.main.eobjs/native/dune__exe__Main.cmx
-  -> required by _build/default/main.exe
+  $ run a b
+  alternate
+  $ run b a
+  alternate
 
 An implementation of b cannot serve as the default for a.
 

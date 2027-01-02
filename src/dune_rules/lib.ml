@@ -2055,7 +2055,7 @@ end = struct
                 R.modify (fun s ->
                   { s with
                     vlib_default_parent =
-                      Map.Multi.cons s.vlib_default_parent lib ancestor
+                      Map.Multi.cons s.vlib_default_parent vlib ancestor
                   })
               in
               visit ~stack:(lib.info :: stack) None vlib ~for_

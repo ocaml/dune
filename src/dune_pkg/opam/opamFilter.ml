@@ -93,8 +93,17 @@ let filter_ident_of_string s =
     if len >= 2 && s.[0] = '?' && s.[len - 1] = ':'
     then (
       match Stdune.String.lsplit2 (String.sub s 1 (len - 2)) ~on:':' with
-      | Some (pkg, var) when var <> "" ->
-        Some ([ Some (OpamPackage.name_of_opam_string pkg) ], var_of_string var, None)
+      | Some (pkg, rest) when rest <> "" ->
+        let var, converter =
+          match Stdune.String.lsplit2 rest ~on:'?' with
+          | None -> rest, None
+          | Some (var, conv) ->
+            (match Stdune.String.rsplit2 conv ~on:':' with
+             | Some (iftrue, iffalse) -> var, Some (iftrue, iffalse)
+             | None -> failwith "Malformed variable interpolation")
+        in
+        if String.contains var ':' then failwith "Malformed variable interpolation";
+        Some ([ Some (OpamPackage.name_of_opam_string pkg) ], var_of_string var, converter)
       | _ -> None)
     else None
   in

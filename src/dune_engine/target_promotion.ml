@@ -147,6 +147,11 @@ let promote ~(targets : _ Targets.Produced.t) ~(promote : Rule.Promote.t) ~promo
            (Pp.textf "Cannot promote to directory %S."))
   in
   let relocate = Path.Source.append_local destination_root in
+  let promote_until_clean =
+    match promote.lifetime with
+    | Until_clean -> true
+    | Unlimited -> false
+  in
   let directory_target_error ~unix_error ~dst_dir msgs =
     User_error.raise
       ~needs_stack_trace:true
@@ -156,6 +161,8 @@ let promote ~(targets : _ Targets.Produced.t) ~(promote : Rule.Promote.t) ~promo
   in
   let create_directory_if_needed ~dir =
     let dst_dir = relocate dir in
+    if not (Path.Source.is_root dst_dir)
+    then if promote_until_clean then To_delete.add dst_dir else To_delete.remove dst_dir;
     (* It is OK to use [Untracked.path_stat] on [dst_dir] here because below we
        will use [Fs_memo.dir_contents] to subscribe to [dst_dir]'s contents, so
        Dune will notice its deletion. Furthermore, if we used a tracked version,
@@ -186,11 +193,6 @@ let promote ~(targets : _ Targets.Produced.t) ~(promote : Rule.Promote.t) ~promo
       match promote.only with
       | None -> fun (_ : Path.Local.t) -> true
       | Some pred -> fun target -> Predicate.test pred (Path.Local.basename target)
-    in
-    let promote_until_clean =
-      match promote.lifetime with
-      | Until_clean -> true
-      | Unlimited -> false
     in
     let files =
       Targets.Produced.all_files_seq targets

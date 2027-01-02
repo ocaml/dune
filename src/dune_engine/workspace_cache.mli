@@ -67,6 +67,7 @@ module Source_file_copy : sig
     ; mutable src_stats : Fs_memo.Stats.t option
     ; dst_stats : Fs_memo.Stats.t
     ; dst_digest : Digest.t
+    ; generation : int
     }
 end
 
@@ -85,19 +86,25 @@ module Rule_cache : sig
   type t =
     { rules : Entry.t Path.Build.Table.t
     ; digests : Entry.t Path.Build.Table.t
-    ; invalidated_subtrees : int Path.Build.Table.t
-      (* A digest is only valid if its generation is greater or equal to the
-         generation of all of its parents. *)
-    ; mutable generation : int
     }
-
-  val is_generation_valid : t -> Path.Build.t -> generation:int -> bool
 end
 
 val file : Path.t
 val fs_memo : unit -> Fs_memo.t
 val rule_cache : unit -> Rule_cache.t
 val source_file_copies : unit -> Source_file_copy.t Path.Build.Table.t
+
+(** Monotonic generation counter incremented by {!invalidate_subtree}. *)
+val subtree_generation : unit -> int
+
+(** Mark [root] and all its descendants as invalidated for entries recorded
+    before the new generation. *)
+val invalidate_subtree : Path.Build.t -> unit
+
+(** A cached entry at [path] is valid iff its [generation] is at least the
+    invalidation generation of [path] and all of its ancestors. *)
+val is_generation_valid : Path.Build.t -> generation:int -> bool
+
 val loaded_from_disk : unit -> bool
 val at_exit : At_exit.t
 val load_fs_memo : unit -> Fs_memo.t option

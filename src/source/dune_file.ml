@@ -598,6 +598,14 @@ let ensure_dune_project_file_exists =
     | Error -> impl ~is_error:true project
 ;;
 
+let find_fname project ~has_file =
+  if Dune_project.accept_alternative_dune_file_name project && has_file alternative_fname
+  then Some alternative_fname
+  else if has_file fname
+  then Some fname
+  else None
+;;
+
 let load ~dir (status : Source_dir_status.t) project ~gitignore ~files ~parent =
   let has_file fn =
     Filename.Array.Set.mem files fn
@@ -607,16 +615,7 @@ let load ~dir (status : Source_dir_status.t) project ~gitignore ~files ~parent =
             ~name:(Filename.to_string fn)
             ~is_dir:false)
   in
-  let file =
-    if status = Data_only
-    then None
-    else if
-      Dune_project.accept_alternative_dune_file_name project && has_file alternative_fname
-    then Some alternative_fname
-    else if has_file fname
-    then Some fname
-    else None
-  in
+  let file = if status = Data_only then None else find_fname project ~has_file in
   let parent =
     Option.bind parent ~f:(fun parent ->
       Dir_map.descend parent.plain (Path.Source.basename dir))

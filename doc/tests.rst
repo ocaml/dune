@@ -694,6 +694,22 @@ access their contents in the test script ``run.t``:
      $ wc -l $(ls bar) | awk '{ print $1 }'
      1231
 
+Put the ``(cram)`` stanza for ``wc.t`` in the ``dune`` file in its parent
+directory. Dune treats ``wc.t/dune`` as test data and ignores its stanzas.
+Starting with Dune language 3.27, Dune warns when it finds a ``dune`` file next
+to ``run.t``. If you enable ``(accept_alternative_dune_file_name)``, Dune also
+warns about ``dune-file`` and gives it precedence when both files exist.
+
+If the test needs this file as data, you can disable the warning in
+``dune-project``:
+
+.. code:: dune
+
+   (warnings (dune_file_in_cram_test disabled))
+
+If you already have a ``warnings`` stanza, add
+``(dune_file_in_cram_test disabled)`` to that stanza.
+
 .. seealso:: :doc:`(cram) stanza reference </reference/dune/cram>`
 
 Testing an OCaml Program

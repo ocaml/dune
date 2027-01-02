@@ -28,12 +28,9 @@ let emit_hint warning =
 let maybe_emit warning f = function
   | `Disabled -> Memo.return ()
   | `Enabled ->
-    let+ message =
-      let+ message = f () in
-      let hints = emit_hint warning in
-      { message with User_message.hints }
-    in
-    User_warning.emit_message message
+    let+ message = f () in
+    let hints = message.User_message.hints @ emit_hint warning in
+    User_warning.emit_message { message with hints }
 ;;
 
 let emit t context f =

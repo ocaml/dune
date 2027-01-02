@@ -8,6 +8,9 @@
 
 (gitignore enable)
 
+;; Directory cram tests use dune files as test data.
+(warnings (dune_file_in_cram_test disabled))
+
 (generate_opam_files true)
 (opam_file_location inside_opam_directory)
 

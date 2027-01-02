@@ -447,8 +447,36 @@ let rules ~sctx ~dir tests project =
     with_package_mask spec.packages (fun () -> test_rule ~sctx ~dir spec test))
 ;;
 
+let dune_file_in_cram_test =
+  Warning.make
+    ~default:(fun version -> if version >= (3, 27) then `Enabled else `Disabled)
+    ~name:"dune_file_in_cram_test"
+    ~since:(3, 27)
+;;
+
+let warn_about_dune_file =
+  Memo.create
+    "warn-about-dune-file-in-cram-test"
+    ~input:(module Path.Source)
+    (fun file ->
+       let dir = Path.Source.parent_exn file in
+       Warning_emit.emit
+         dune_file_in_cram_test
+         (Warning_emit.Context.source_dir_or_enable (Path.Source.parent dir))
+         (fun () ->
+            User_message.make
+              ~loc:(Loc.in_file (Path.source file))
+              ~hints:
+                [ Pp.text "Put the cram stanza in the parent directory's dune file." ]
+              [ Pp.text "Dune treats this dune file as test data and ignores its stanzas."
+              ]
+            |> Memo.return))
+  |> Memo.exec
+;;
+
 let cram_tests dir =
-  match Dune_project.cram (Source_tree.Dir.project dir) with
+  let project = Source_tree.Dir.project dir in
+  match Dune_project.cram project with
   | false -> Memo.return []
   | true ->
     let path = Source_tree.Dir.path dir in
@@ -466,21 +494,24 @@ let cram_tests dir =
         match Cram_test.is_cram_suffix name with
         | false -> Memo.return None
         | true ->
-          let+ sub_dir = Source_tree.Dir.sub_dir_as_t sub_dir in
+          let* sub_dir = Source_tree.Dir.sub_dir_as_t sub_dir in
+          let dir = Source_tree.Dir.path sub_dir in
           let fname = Cram_test.fname_in_dir_test in
-          let test =
-            let dir = Source_tree.Dir.path sub_dir in
-            let file = Path.Source.relative_fname dir fname in
-            Cram_test.Dir { file; dir }
-          in
+          let file = Path.Source.relative_fname dir fname in
+          let test = Cram_test.Dir { file; dir } in
           let files = Source_tree.Dir.filenames sub_dir in
           if Filename.Array.Set.is_empty files
-          then None
+          then Memo.return None
+          else if not (Filename.Array.Set.mem files fname)
+          then Memo.return (Some (Error (Missing_run_t test)))
           else
-            Some
-              (if Filename.Array.Set.mem files fname
-               then Ok test
-               else Error (Missing_run_t test)))
+            let+ () =
+              let has_file = Filename.Array.Set.mem files in
+              match Source.Dune_file.find_fname project ~has_file with
+              | None -> Memo.return ()
+              | Some name -> warn_about_dune_file (Path.Source.relative_fname dir name)
+            in
+            Some (Ok test))
     in
     file_tests @ dir_tests
 ;;

@@ -6,6 +6,9 @@ open Import
 val statically_evaluated_stanzas : string list
 val fname : Filename.t
 
+(** Select the dune file name, preferring [dune-file] when enabled. *)
+val find_fname : Dune_project.t -> has_file:(Filename.t -> bool) -> Filename.t option
+
 type kind =
   | Plain
   | Ocaml_script

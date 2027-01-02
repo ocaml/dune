@@ -114,6 +114,6 @@ let%expect_test
     sticky run 1
     sticky run 2
     sticky_runs: 2
-    state: Restarting_current_build
+    state: Initializing
     |}]
 ;;

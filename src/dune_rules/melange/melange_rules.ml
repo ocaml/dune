@@ -661,15 +661,28 @@ let setup_emit_cmj_rules
 
 module Runtime_deps = struct
   type targets =
-    { copy : (Path.t * Path.Build.t) list
+    { files : Path.t list
+    ; dirs : Path.t list
     ; deps : Path.t list
     }
-
-  let empty = { copy = []; deps = [] }
 
   let eval_local ~sctx ~dir (loc, deps) =
     let* expander = Super_context.expander sctx ~dir in
     Lib_file_deps.eval ~expander ~loc ~paths:Allow_all deps
+  ;;
+
+  let copy_source src =
+    match Path.destruct_build_dir src with
+    | `Inside path ->
+      let+ ancestor = Dir_status.find_directory_target_ancestor path in
+      (match ancestor with
+       | None -> Either.Left src
+       | Some dir -> Either.Right (Path.build dir))
+    | `Outside path ->
+      let+ is_dir = Fs_memo.is_directory path in
+      (match is_dir with
+       | Ok true -> Either.Right src
+       | Ok false | Error _ -> Either.Left src)
   ;;
 
   let targets =
@@ -687,7 +700,7 @@ module Runtime_deps = struct
       Lib_file_deps.raise_disallowed_external_path ~loc (Lib_info.name lib_info) src
     in
     fun sctx ~dir ~output ~for_ (mel : Melange_stanzas.Emit.t) ->
-      let+ deps =
+      let* deps =
         match for_ with
         | `Emit -> eval_local ~sctx ~dir mel.runtime_deps
         | `Library lib_info ->
@@ -697,63 +710,48 @@ module Runtime_deps = struct
              let dir = Lib_info.src_dir (Lib_info.as_local_exn lib_info) in
              eval_local ~sctx ~dir (loc, dep_conf))
       in
-      match output with
-      | Output_kind.Public_library { lib_dir; _ } ->
-        Path.Set.fold ~init:empty deps ~f:(fun src ({ copy; deps = _ } as acc) ->
-          (match Path.as_external src with
-           | None -> ()
-           | Some src_e ->
-             (match Path.as_external lib_dir with
-              | Some lib_dir_e when Path.External.is_descendant src_e ~of_:lib_dir_e -> ()
-              | Some _ | None -> raise_external_dep_error src ~for_));
-          let dst = Output_kind.output_path output src in
-          { acc with copy = (src, dst) :: copy })
-      | Private_library_or_emit _ ->
-        Path.Set.fold ~init:empty deps ~f:(fun src ({ copy; deps } as acc) ->
-          match Path.as_in_build_dir src with
-          | None -> { acc with deps = src :: deps }
-          | Some src_build ->
-            let dst = Output_kind.output_path output (Path.build src_build) in
-            { acc with copy = (src, dst) :: copy })
+      let copy, deps =
+        match output with
+        | Output_kind.Public_library { lib_dir; _ } ->
+          let lib_dir = Path.as_external lib_dir in
+          Path.Set.iter deps ~f:(fun src ->
+            match Path.as_external src, lib_dir with
+            | None, _ -> ()
+            | Some p, Some dir when Path.External.is_descendant p ~of_:dir -> ()
+            | Some _, _ -> raise_external_dep_error src ~for_);
+          Path.Set.to_list deps, []
+        | Private_library_or_emit _ ->
+          List.partition (Path.Set.to_list deps) ~f:Path.is_in_build_dir
+      in
+      let+ files, dirs =
+        Memo.parallel_map copy ~f:copy_source >>| List.partition_map ~f:Fun.id
+      in
+      { files; dirs = List.sort_uniq dirs ~compare:Path.compare; deps }
   ;;
 end
 
 let setup_runtime_assets_rules sctx ~scope ~dir ~mode ~promote_in_source ~output ~for_ mel
   =
-  Runtime_deps.targets sctx ~dir ~output ~for_ mel
-  >>= fun { Runtime_deps.copy; deps } ->
+  let* { Runtime_deps.files; dirs; deps } =
+    Runtime_deps.targets sctx ~dir ~output ~for_ mel
+  in
   let loc = mel.loc in
   let project = Scope.project scope in
-  Memo.parallel_map copy ~f:(fun (src, dst) ->
+  let copy ~kind src =
+    let dst = Output_kind.output_path output src in
     let mode =
       compute_promote_in_source ~promote_in_source ~project ~dir ~output ~mode ~src ~dst
     in
-    Memo.Option.bind
-      (Path.as_in_build_dir src)
-      ~f:Dir_status.find_directory_target_ancestor
-    >>= function
-    | None ->
-      Memo.Option.map (Path.as_outside_build_dir src) ~f:Fs_memo.is_directory
-      >>= fun is_dir ->
-      let dst, builder =
-        match is_dir with
-        | Some (Ok true) -> Either.Right dst, Action_builder.copy_dir ~src ~dst
-        | Some (Ok false) | Some (Error _) | None ->
-          Either.Left dst, Action_builder.copy ~src ~dst
-      in
-      let+ () = add_rule sctx ~loc ~dir ~mode builder in
-      dst
-    | Some directory_target_ancestor ->
-      let new_src = Path.build directory_target_ancestor in
-      let dst =
-        let rel = Path.reach ~from:src new_src in
-        Path.Build.relative dst rel
-      in
-      let builder = Action_builder.copy_dir ~src:new_src ~dst in
-      let+ () = add_rule sctx ~loc ~dir ~mode builder in
-      Either.Right dst)
-  >>| List.partition_map ~f:Fun.id
-  >>= fun (file_deps, directory_targets) ->
+    let builder =
+      match kind with
+      | `File -> Action_builder.copy ~src ~dst
+      | `Directory -> Action_builder.copy_dir ~src ~dst
+    in
+    let+ () = add_rule sctx ~loc ~dir ~mode builder in
+    dst
+  in
+  let* file_deps = Memo.parallel_map files ~f:(copy ~kind:`File)
+  and* directory_targets = Memo.parallel_map dirs ~f:(copy ~kind:`Directory) in
   let+ () =
     let paths =
       List.concat_map [ file_deps; directory_targets ] ~f:(List.map ~f:Path.build) @ deps

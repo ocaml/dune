@@ -214,6 +214,7 @@ module Source_file_copy = struct
     let src_path = Path.source src in
     let dst_path = Path.build dst in
     Rule_cache.remove_target dst;
+    Fs_memo.Source_file_copy_cache.track_target ~src ~dst;
     (match remove_target_file dst with
      | Ok () -> ()
      | Error exn -> Exn.reraise exn);

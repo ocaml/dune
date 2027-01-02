@@ -41,13 +41,12 @@ let remove_dot_slash_from_event : Inotify.Event.t -> Inotify.Event.t = function
 ;;
 
 let watch, collect_events =
-  (* Files used to mark the beginning and end of tests. *)
-  let beginning_of_test_file =
-    Temp.create Temp.File ~prefix:"BEGINNING_OF_TEST" ~suffix:""
-  in
-  let end_of_test_file = Temp.create Temp.File ~prefix:"END_OF_TEST" ~suffix:"" in
-  let beginning_of_test_file = Path.to_string beginning_of_test_file in
-  let end_of_test_file = Path.to_string end_of_test_file in
+  (* Files used to mark the beginning and end of tests, in their own directory
+     since only directories can be watched. *)
+  let markers_dir = Temp.create Temp.Dir ~prefix:"markers" ~suffix:"" in
+  let markers_dir = Path.to_string markers_dir in
+  let beginning_of_test_file = markers_dir / "BEGINNING_OF_TEST" in
+  let end_of_test_file = markers_dir / "END_OF_TEST" in
   create_file beginning_of_test_file;
   create_file end_of_test_file;
   let events = Queue.create () in
@@ -60,8 +59,7 @@ let watch, collect_events =
         Condition.signal cond))
   in
   let watch fn = Inotify.add inotify fn in
-  watch beginning_of_test_file;
-  watch end_of_test_file;
+  watch markers_dir;
   let next_events () =
     Mutex.protect mutex (fun () ->
       while Queue.is_empty events do
@@ -117,9 +115,9 @@ let%expect_test "Simple test" =
   @@ fun () ->
   let fn = "file" in
   create_file fn;
-  watch fn;
+  watch ".";
   create_file fn;
-  print_events (collect_events ());
+  print_events (List.map (collect_events ()) ~f:remove_dot_slash_from_event);
   [%expect {| modified  file |}]
 ;;
 
@@ -189,14 +187,15 @@ let gen_changes files =
       ]
     | File, fn ->
       create_file fn;
-      (* We get the event twice because we are watching both the file and the
-         directory *)
-      [ Modified fn; Modified fn ])
+      [ Modified fn ])
 ;;
 
 let setup1 ~depth ~files_per_dir ~sub_dirs_per_dir =
   let files = gen_tree ~depth ~files_per_dir ~sub_dirs_per_dir in
-  List.iter files ~f:(fun (_kind, fn) -> watch fn);
+  List.iter files ~f:(fun (kind, fn) ->
+    match kind with
+    | Dir -> watch fn
+    | File -> ());
   files, collect_events
 ;;
 
@@ -242,10 +241,7 @@ let%expect_test "Check that FS events are reported chronologically" =
     unlinked  new-dir
     unlinked  new-file
     modified  f1
-    modified  f1
     modified  f2
-    modified  f2
-    modified  f3
     modified  f3
     created   d1/new-file
     modified  d1/new-file
@@ -253,10 +249,7 @@ let%expect_test "Check that FS events are reported chronologically" =
     unlinked  d1/new-dir
     unlinked  d1/new-file
     modified  d1/f1
-    modified  d1/f1
     modified  d1/f2
-    modified  d1/f2
-    modified  d1/f3
     modified  d1/f3
     created   d1/d1/new-file
     modified  d1/d1/new-file
@@ -264,10 +257,7 @@ let%expect_test "Check that FS events are reported chronologically" =
     unlinked  d1/d1/new-dir
     unlinked  d1/d1/new-file
     modified  d1/d1/f1
-    modified  d1/d1/f1
     modified  d1/d1/f2
-    modified  d1/d1/f2
-    modified  d1/d1/f3
     modified  d1/d1/f3
     created   d1/d2/new-file
     modified  d1/d2/new-file
@@ -275,10 +265,7 @@ let%expect_test "Check that FS events are reported chronologically" =
     unlinked  d1/d2/new-dir
     unlinked  d1/d2/new-file
     modified  d1/d2/f1
-    modified  d1/d2/f1
     modified  d1/d2/f2
-    modified  d1/d2/f2
-    modified  d1/d2/f3
     modified  d1/d2/f3
     created   d2/new-file
     modified  d2/new-file
@@ -286,10 +273,7 @@ let%expect_test "Check that FS events are reported chronologically" =
     unlinked  d2/new-dir
     unlinked  d2/new-file
     modified  d2/f1
-    modified  d2/f1
     modified  d2/f2
-    modified  d2/f2
-    modified  d2/f3
     modified  d2/f3
     created   d2/d1/new-file
     modified  d2/d1/new-file
@@ -297,10 +281,7 @@ let%expect_test "Check that FS events are reported chronologically" =
     unlinked  d2/d1/new-dir
     unlinked  d2/d1/new-file
     modified  d2/d1/f1
-    modified  d2/d1/f1
     modified  d2/d1/f2
-    modified  d2/d1/f2
-    modified  d2/d1/f3
     modified  d2/d1/f3
     created   d2/d2/new-file
     modified  d2/d2/new-file
@@ -308,11 +289,9 @@ let%expect_test "Check that FS events are reported chronologically" =
     unlinked  d2/d2/new-dir
     unlinked  d2/d2/new-file
     modified  d2/d2/f1
-    modified  d2/d2/f1
-    modified  d2/d2/f2
     modified  d2/d2/f2
     modified  d2/d2/f3
-    modified  d2/d2/f3 |}]
+    |}]
 ;;
 
 (* Check interleaving more specifically *)

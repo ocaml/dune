@@ -75,16 +75,9 @@ let repr =
 ;;
 
 let to_dyn = Repr.to_dyn repr
-
-let ocamlpath_sep =
-  if Sys.cygwin
-  then (* because that's what ocamlfind expects *)
-    ';'
-  else Bin.path_sep
-;;
-
-let ocamlpath_var = Env.Var.of_string "OCAMLPATH"
-let ocamlfind_ignore_dups_in = Env.Var.of_string "OCAMLFIND_IGNORE_DUPS_IN"
+let ocamlpath_sep = Ocaml.Env.ocamlpath_sep
+let ocamlpath_var = Ocaml.Env.ocamlpath_var
+let ocamlfind_ignore_dups_in = Ocaml.Env.ocamlfind_ignore_dups_in
 let path_var = Bin.parse_path ~sep:ocamlpath_sep
 let ocamlpath_of_env env = Env.get env ocamlpath_var |> Option.map ~f:path_var
 

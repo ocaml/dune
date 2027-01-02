@@ -24,7 +24,6 @@
   stdune
   ocaml
   dune_util
-  dune_findlib
   dune_pkg
   dune_engine
   dune_section

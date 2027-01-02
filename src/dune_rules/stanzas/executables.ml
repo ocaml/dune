@@ -264,17 +264,25 @@ module Link_mode = struct
   ;;
 
   let decode =
-    enter
-      (let+ mode = Mode_conf.decode
-       and+ kind = Binary_kind.decode in
-       make mode kind)
-    <|> simple
-    <|> enter
-          (keyword "byte"
-           >>> sum
-                 [ "js", Syntax.since Stanza.syntax (1, 11) >>> return js
-                 ; "wasm", Syntax.since Stanza.syntax (3, 17) >>> return wasm
-                 ])
+    peek_exn
+    >>= function
+    | List _ ->
+      enter
+        (let+ mode = Mode_conf.decode
+         and+ kind = Binary_kind.decode in
+         make mode kind)
+      <|> enter
+            (keyword "byte"
+             >>> sum
+                   [ "js", Syntax.since Stanza.syntax (1, 11) >>> return js
+                   ; "wasm", Syntax.since Stanza.syntax (3, 17) >>> return wasm
+                   ])
+    | Atom (loc, a) when String.equal (Dune_lang.Atom.to_string a) "c" ->
+      User_error.raise
+        ~loc
+        [ Pp.text "Unknown value c" ]
+        ~hints:[ Pp.text "use (byte c) to embed bytecode in a C file" ]
+    | _ -> simple
   ;;
 
   let simple_encode link_mode =

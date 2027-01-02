@@ -583,11 +583,18 @@ let create_sh_script cram_stanzas ~temp_dir ~setup_scripts (shell : Cram_stanza.
 let make_run_env env ~temp_dir ~cwd =
   let env = Env.add env ~var:Env.Var._LC_ALL ~value:"C" in
   let temp_dir = Path.relative temp_dir "tmp" in
+  let physical_cwd =
+    Path.to_absolute_filename cwd
+    |> Path.External.of_string
+    |> Path.External.normalize
+    |> Path.External.to_string
+  in
   let env =
     Dune_util.Build_path_prefix_map.extend_build_path_prefix_map
       env
       `New_rules_have_precedence
       [ Some { source = Path.to_absolute_filename cwd; target = "$TESTCASE_ROOT" }
+      ; Some { source = physical_cwd; target = "$TESTCASE_ROOT" }
       ; Some { source = Path.to_absolute_filename temp_dir; target = "$TMPDIR" }
       ]
   in
@@ -863,7 +870,7 @@ module Run = struct
       }
 
     let name = "cram-run"
-    let version = 8
+    let version = 9
     let runs_process = true
     let can_run_in_action_runner = true
 
@@ -1011,7 +1018,7 @@ module Action = struct
     type ('path, _) t = 'path
 
     let name = "cram"
-    let version = 3
+    let version = 4
     let runs_process = true
     let can_run_in_action_runner = true
     let bimap path f _ = f path

@@ -377,23 +377,35 @@ let directory_targets t ~dir =
 ;;
 
 let find_directory_target_ancestor =
-  let rec find_directory_target_ancestor ~dir src =
+  let parent_within_context dir =
+    match Path.Build.parent dir with
+    | Some parent when not (Path.Build.is_root parent) -> Some parent
+    | None | Some _ -> None
+  in
+  let rec loop ~dir src =
+    let check_parent () =
+      match parent_within_context dir with
+      | None -> Memo.return None
+      | Some parent -> loop ~dir:parent src
+    in
     DB.get ~dir
     >>= function
     | Lock_dir _ -> Memo.return None
-    | Generated ->
-      let parent = Path.Build.parent_exn dir in
-      find_directory_target_ancestor ~dir:parent src
-    | ( Group_root _
-      | Is_component_of_a_group_but_not_the_root _
-      | Source_only _
-      | Standalone _ ) as dir_status ->
-      let+ directory_targets = directory_targets dir_status ~dir in
-      Path.Build.Map.find_key directory_targets ~f:(fun dir_target ->
-        Path.Build.is_descendant ~of_:dir_target src)
+    | Generated | Source_only _ -> check_parent ()
+    | Is_component_of_a_group_but_not_the_root { group_root; _ } ->
+      loop ~dir:group_root src
+    | (Group_root _ | Standalone _) as dir_status ->
+      directory_targets dir_status ~dir
+      >>= fun directory_targets ->
+      (match
+         Path.Build.Map.find_key directory_targets ~f:(fun dir_target ->
+           Path.Build.is_descendant ~of_:dir_target src)
+       with
+       | Some _ as found -> Memo.return found
+       | None -> check_parent ())
   in
   fun src ->
-    match Path.Build.parent src with
+    match parent_within_context src with
     | None -> Memo.return None
-    | Some dir -> find_directory_target_ancestor ~dir src
+    | Some dir -> loop ~dir src
 ;;

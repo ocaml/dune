@@ -36,6 +36,7 @@ in a subsequent RPC build when no files changed in between.
   -> _build/default/a
   Error: Build failed with 1 error.
   [1]
+  $ wait_for_watch_build_summary 1
   $ with_timeout dune build ./good
   Error: Dependency cycle between:
      _build/default/a
@@ -65,7 +66,7 @@ files changed in between.
   >  (action
   >   (bash "if [ ! -f \"$MARKERS/started\" ]; then
   >            touch \"$MARKERS/started\";
-  >            sleep 10;
+  >            sleep 60;
   >          fi;
   >          echo ok > good")))
   > (rule
@@ -89,6 +90,7 @@ files changed in between.
   boom
   Error: Build failed with 1 error.
   [1]
+  $ wait_for_watch_build_summary 1
   $ with_timeout dune build ./good
   [1]
   $ cat _build/default/good

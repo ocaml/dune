@@ -553,21 +553,27 @@ let cctx
     ~instances
 ;;
 
-let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile_info =
+let library_rules
+      (lib : Library.t)
+      ~cctx
+      ~expander
+      ~lib_info
+      ~source_modules
+      ~dir_contents
+      ~compile_info
+  =
   let modules = Compilation_context.modules cctx in
   let obj_dir = Compilation_context.obj_dir cctx in
   let implements = Compilation_context.implements cctx in
   let sctx = Compilation_context.super_context cctx in
   let dir = Compilation_context.dir cctx in
   let scope = Compilation_context.scope cctx in
-  let lib_config = (Compilation_context.ocaml cctx).lib_config in
   let top_sorted_modules =
     let impl_only = Modules.With_vlib.impl_only modules in
     Dep_graph.top_closed_implementations
       (Compilation_context.dep_graphs cctx).impl
       impl_only
   in
-  let* expander = Super_context.expander sctx ~dir in
   let for_ = Compilation_context.for_ cctx in
   let* () = Virtual_rules.setup_copy_rules_for_impl ~sctx ~dir implements in
   let* () = Check_rules.add_cycle_check sctx ~dir top_sorted_modules in
@@ -584,13 +590,6 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
   and* () =
     Memo.when_ (Compilation_context.bin_annot cctx) (fun () ->
       Ocaml_index.cctx_rules cctx)
-  in
-  let lib_info =
-    Library.to_lib_info
-      lib
-      ~expander:(Memo.return (Expander.to_expander0 expander))
-      ~dir
-      ~lib_config
   in
   let+ () =
     Memo.when_
@@ -653,10 +652,19 @@ let resolve_compile_info (lib : Library.t) ~dir ~scope =
   lib_id, local_lib, compile_info
 ;;
 
-let compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_ =
+let compile_context_data
+      lib
+      ~sctx
+      ~dir_contents
+      ~expander
+      ~scope
+      ~lib_id
+      ~local_lib
+      ~compile_info
+      ~for_
+  =
   let dir = Dir_contents.dir dir_contents in
   let libs = Scope.libs scope in
-  let* lib_id, local_lib, compile_info = resolve_compile_info lib ~dir ~scope in
   let* source_modules =
     Dir_contents.ml dir_contents ~for_ >>= Ml_sources.modules ~libs ~for_:(Library lib_id)
   in
@@ -673,7 +681,7 @@ let compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_ =
       ~lib_info:(Lib.info local_lib)
       ~for_
   in
-  local_lib, compile_info, source_modules, cctx
+  source_modules, cctx
 ;;
 
 let compile_context_of_local_lib sctx (local_lib : Lib.Local.t) ~for_ =
@@ -692,12 +700,22 @@ let compile_context_of_local_lib sctx (local_lib : Lib.Local.t) ~for_ =
   | Some lib ->
     let* expander = Super_context.expander sctx ~dir
     and* scope = Scope.DB.find_by_dir dir in
+    let* lib_id, local_lib, compile_info = resolve_compile_info lib ~dir ~scope in
     (* [compile_context_data] produces the rules of the modules of the library
        as implicit output. They belong to the directory of the library and are
        produced again when it is loaded through [rules], so drop them. *)
-    let+ (_, _, _, cctx), _rules =
+    let+ (_, cctx), _rules =
       Rules.collect (fun () ->
-        compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_)
+        compile_context_data
+          lib
+          ~sctx
+          ~dir_contents
+          ~expander
+          ~scope
+          ~lib_id
+          ~local_lib
+          ~compile_info
+          ~for_)
     in
     cctx
 ;;
@@ -705,34 +723,6 @@ let compile_context_of_local_lib sctx (local_lib : Lib.Local.t) ~for_ =
 let rules (lib : Library.t) ~sctx ~dir_contents ~expander ~scope =
   let dir = Dir_contents.dir dir_contents in
   let buildable = lib.buildable in
-  let f ~for_ =
-    let* local_lib, compile_info, source_modules, cctx =
-      compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_
-    in
-    let* () =
-      let { Mode.Dict.byte; _ } = Lib_info.archives (Lib.info local_lib) in
-      let has_impl = Compilation_context.modules cctx |> Modules.With_vlib.has_impl in
-      match for_, byte, has_impl with
-      | Ocaml, _ :: _, false ->
-        let dir = Compilation_context.obj_dir cctx |> Obj_dir.jsoo_dir in
-        (* JSOO archive rules are generated lazily below [dir]. Without
-           implementation modules, no eagerly generated rule mentions it. The
-           standard alias records [dir] in the rule map so stale-artifact cleanup
-           keeps it. *)
-        Rules.Produce.Alias.add_deps
-          (Alias.make Alias0.all ~dir)
-          (Action_builder.return ())
-      | _ -> Memo.return ()
-    in
-    let* () =
-      match buildable.ctypes with
-      | None -> Memo.return ()
-      | Some _ ->
-        Ctypes_rules.gen_rules ~loc:(fst lib.name) ~cctx ~buildable ~sctx ~scope ~dir
-    in
-    let+ merlin = library_rules lib ~cctx ~source_modules ~dir_contents ~compile_info in
-    cctx, merlin
-  in
   let+ cctxs =
     let* lib_info =
       let+ lib_config =
@@ -755,17 +745,66 @@ let rules (lib : Library.t) ~sctx ~dir_contents ~expander ~scope =
       in
       Compilation_mode.Set.of_lib_mode_set effective_modes
     in
-    Memo.parallel_map (Compilation_mode.Set.to_list modes) ~f:(fun for_ ->
-      let* _, _, compile_info = resolve_compile_info lib ~dir ~scope in
-      let* () = Buildable_rules.gen_select_rules sctx compile_info ~dir ~for_ in
-      let+ r =
-        Buildable_rules.with_lib_deps
-          (Super_context.context sctx)
-          merlin_ident
-          ~dir
-          ~f:(fun () -> f ~for_)
+    match Compilation_mode.Set.to_list modes with
+    | [] -> Memo.return []
+    | modes ->
+      let* lib_id, local_lib, compile_info = resolve_compile_info lib ~dir ~scope in
+      let f ~for_ =
+        let* source_modules, cctx =
+          compile_context_data
+            lib
+            ~sctx
+            ~dir_contents
+            ~expander
+            ~scope
+            ~lib_id
+            ~local_lib
+            ~compile_info
+            ~for_
+        in
+        let* () =
+          let { Mode.Dict.byte; _ } = Lib_info.archives (Lib.info local_lib) in
+          let has_impl = Compilation_context.modules cctx |> Modules.With_vlib.has_impl in
+          match for_, byte, has_impl with
+          | Ocaml, _ :: _, false ->
+            let dir = Compilation_context.obj_dir cctx |> Obj_dir.jsoo_dir in
+            (* JSOO archive rules are generated lazily below [dir]. Without
+               implementation modules, no eagerly generated rule mentions it. The
+               standard alias records [dir] in the rule map so stale-artifact cleanup
+               keeps it. *)
+            Rules.Produce.Alias.add_deps
+              (Alias.make Alias0.all ~dir)
+              (Action_builder.return ())
+          | _ -> Memo.return ()
+        in
+        let* () =
+          match buildable.ctypes with
+          | None -> Memo.return ()
+          | Some _ ->
+            Ctypes_rules.gen_rules ~loc:(fst lib.name) ~cctx ~buildable ~sctx ~scope ~dir
+        in
+        let+ merlin =
+          library_rules
+            lib
+            ~cctx
+            ~expander
+            ~lib_info
+            ~source_modules
+            ~dir_contents
+            ~compile_info
+        in
+        cctx, merlin
       in
-      for_, Some r)
+      Memo.parallel_map modes ~f:(fun for_ ->
+        let* () = Buildable_rules.gen_select_rules sctx compile_info ~dir ~for_ in
+        let+ r =
+          Buildable_rules.with_lib_deps
+            (Super_context.context sctx)
+            merlin_ident
+            ~dir
+            ~f:(fun () -> f ~for_)
+        in
+        for_, Some r)
   in
   Compilation_mode.Per_mode.of_list cctxs ~init:None
 ;;

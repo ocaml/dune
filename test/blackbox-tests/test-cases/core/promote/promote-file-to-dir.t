@@ -47,3 +47,49 @@ We can promote:
 
   $ [ -f my_cram.t/run.t ] && echo promted to a file
   promted to a file
+
+Also test replacing a staged file with a nested subdirectory (e.g. a -> a/b/c):
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (alias nested)
+  >  (deps (sandbox always))
+  >  (action
+  >   (progn
+  >    (write-file a.expected new)
+  >    (diff? a a.expected))))
+  > EOF
+  $ dune build @nested
+  File "a", line 1, characters 0-0:
+  --- a
+  +++ a.expected
+  @@ -0,0 +1 @@
+  +new
+  \ No newline at end of file
+  [1]
+
+Now replace `a` with a nested path `a/b/c`:
+
+  $ mkdir -p a/b
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (alias nested)
+  >  (deps (sandbox always))
+  >  (action
+  >   (progn
+  >    (run mkdir -p a/b)
+  >    (write-file a/b/c.expected new)
+  >    (diff? a/b/c a/b/c.expected))))
+  > EOF
+  $ dune build @nested
+  File "a/b/c", line 1, characters 0-0:
+  --- a/b/c
+  +++ a/b/c.expected
+  @@ -0,0 +1 @@
+  +new
+  \ No newline at end of file
+  [1]
+  $ dune promote a/b/c
+  Promoting _build/default/a/b/c.expected to a/b/c.
+  $ cat a/b/c; echo
+  new

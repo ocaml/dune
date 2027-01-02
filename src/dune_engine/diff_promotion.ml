@@ -140,17 +140,27 @@ let register_intermediate how ~source_file ~correction_file =
     Dune_trace.Event.Promote.register `Staged src source_file);
   let staging = File.in_staging_area source_file in
   let staging_dir = Path.Build.parent_exn staging in
-  let mkdir_p () = Fpath.mkdir_p_strict (Path.Build.to_string staging_dir) in
-  (match
-     match mkdir_p () with
-     | `Not_a_dir ->
-       Path.rm_rf (Path.build staging_dir);
-       mkdir_p ()
-     | x -> x
-   with
-   | `Already_exists | `Created -> ()
-   | `Not_a_dir ->
-     Code_error.raise "dir was deleted" [ "staging_dir", Path.Build.to_dyn staging_dir ]);
+  let rec ensure_staging_dir dir =
+    let dir_s = Path.Build.to_string dir in
+    match Fpath.mkdir_p_strict dir_s with
+    | `Already_exists | `Created -> ()
+    | `Not_a_dir ->
+      Path.rm_rf (Path.build dir);
+      (match Fpath.mkdir_p_strict dir_s with
+       | `Already_exists | `Created -> ()
+       | `Not_a_dir ->
+         Code_error.raise "dir was deleted" [ "staging_dir", Path.Build.to_dyn dir ])
+    | exception Unix.Unix_error (Unix.ENOTDIR, _, _) ->
+      (match Path.Build.parent dir with
+       | Some parent when not (Path.Build.equal dir staging_area) ->
+         ensure_staging_dir parent;
+         ensure_staging_dir dir
+       | _ ->
+         Code_error.raise
+           "failed to create promotion staging dir"
+           [ "staging_dir", Path.Build.to_dyn staging_dir ])
+  in
+  ensure_staging_dir staging_dir;
   Path.rm_rf (Path.build staging);
   (match how with
    | `Move ->

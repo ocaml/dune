@@ -1,8 +1,5 @@
 (** Utilities for collecting performance metrics *)
 
-(** Reset all metrics to zero. *)
-val reset : unit -> unit
-
 module Build : sig
   val add_process_times
     :  elapsed_time:Time.Span.t

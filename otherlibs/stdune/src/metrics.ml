@@ -42,8 +42,6 @@ module Build = struct
   ;;
 end
 
-let reset () = ()
-
 module type Stat = sig
   val count : Counter.t
   val bytes : Counter.t

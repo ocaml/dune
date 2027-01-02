@@ -157,6 +157,7 @@ and start_restoring : 'i 'o. ('i, 'o) Dep_node.t -> Cycle_error.t Changed_or_not
         validate_value node;
         Fiber.return ()
       | Cancelled { dependency_cycle } ->
+        last_saw_non_reproducible_exn_at := Run.current ();
         update_value node (Error (cancelled ~dependency_cycle)) ~deps:Deps.empty;
         Fiber.return ()
       | Changed ->

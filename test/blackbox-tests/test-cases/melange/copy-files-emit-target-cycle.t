@@ -17,8 +17,10 @@ Case 1: copy_files in the melange.emit directory itself:
   > EOF
 
   $ dune build @melange
-  Error: Dependency cycle between:
-     Computing directory contents of _build/default
+  File "dune", line 4, characters 12-32:
+  4 | (copy_files output/nonexistent/*)
+                  ^^^^^^^^^^^^^^^^^^^^
+  Error: Cannot find directory: output/nonexistent
   [1]
 
 Case 2: copy_files in a library depended on by melange.emit:
@@ -44,7 +46,8 @@ Case 2: copy_files in a library depended on by melange.emit:
   > EOF
 
   $ dune build @melange
-  Error: Dependency cycle between:
-     Computing directory contents of _build/default/bar
-  -> required by alias melange
+  File "bar/dune", line 4, characters 12-35:
+  4 | (copy_files ../output/nonexistent/*)
+                  ^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Cannot find directory: output/nonexistent
   [1]

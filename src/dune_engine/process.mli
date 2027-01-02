@@ -70,17 +70,15 @@ module Io : sig
   (** Copy files to stdout in order, respecting the stdout policy. *)
   val cat : output t -> loc:Loc.t -> Path.t list -> unit
 
-  (** Create a [t] representing redirecting the input or to a file or reading
-      input from the file. The returned channel can only be used by a single
-      call to {!run}. If you want to use it multiple times, you need to use
-      [clone]. *)
+  (** Create a single-use file redirection owned and closed by {!run}. *)
   val file : Path.t -> ?perm:Permissions.Mode.t -> 'a mode -> 'a t
+
+  (** Create a caller-owned file redirection that stays open across {!run}
+      calls until closed with {!release}. *)
+  val owned_file : Path.t -> ?perm:Permissions.Mode.t -> 'a mode -> 'a t
 
   (** Call this when you no longer need this redirection *)
   val release : 'a t -> unit
-
-  (** [multi_use t] returns a copy for which [release] does nothing *)
-  val multi_use : 'a t -> 'a t
 end
 
 module Build : sig
@@ -119,8 +117,10 @@ val exec_locally
   -> Process_runner.request
   -> Process_runner.response Fiber.t
 
-(** [run ?dir ?stdout_to prog args] spawns a sub-process and wait for its
-    termination. [stdout_to] [stderr_to] are released *)
+(** [run ?dir ?stdout_to prog args] spawns a sub-process and waits for its
+    termination. Single-use file redirections created with {!Io.file} are
+    closed once the process has been spawned; caller-owned redirections created
+    with {!Io.owned_file} remain open until {!Io.release}. *)
 val run
   :  ?dir:Path.t
   -> display:Display.t

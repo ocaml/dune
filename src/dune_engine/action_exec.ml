@@ -76,17 +76,8 @@ let rec exec t ~ectx ~eenv : unit Fiber.t =
     (match Path.Untracked.stat path with
      | Ok { st_kind = S_REG; _ } -> exec t ~ectx ~eenv
      | Ok _ | Error _ -> Fiber.return ())
-  | Progn ts -> exec_list ts ~ectx ~eenv
-  | Concurrent ts ->
-    Fiber.parallel_iter ts ~f:(fun t ->
-      let eenv =
-        { eenv with
-          stdout_to = Process.Io.multi_use eenv.stdout_to
-        ; stderr_to = Process.Io.multi_use eenv.stderr_to
-        ; stdin_from = Process.Io.multi_use eenv.stdin_from
-        }
-      in
-      exec t ~ectx ~eenv)
+  | Progn ts -> Fiber.sequential_iter ts ~f:(exec ~ectx ~eenv)
+  | Concurrent ts -> Fiber.parallel_iter ts ~f:(exec ~ectx ~eenv)
   | Echo strs ->
     Process.Io.write_stdout
       eenv.stdout_to
@@ -202,14 +193,16 @@ and redirect t ~ectx ~eenv ?in_ ?out () =
     match in_ with
     | None -> eenv.stdin_from, ignore
     | Some (Stdin, fn) ->
-      let in_ = Process.Io.file fn Process.Io.In in
+      let in_ = Process.Io.owned_file fn Process.Io.In in
       in_, fun () -> Process.Io.release in_
   in
   let stdout_to, stderr_to, release_out =
     match out with
     | None -> eenv.stdout_to, eenv.stderr_to, ignore
     | Some (outputs, fn, perm) ->
-      let out = Process.Io.file fn Process.Io.Out ~perm:(File_perm.to_unix_perm perm) in
+      let out =
+        Process.Io.owned_file fn Process.Io.Out ~perm:(File_perm.to_unix_perm perm)
+      in
       let stdout_to, stderr_to =
         match outputs with
         | Stdout -> out, eenv.stderr_to
@@ -222,17 +215,6 @@ and redirect t ~ectx ~eenv ?in_ ?out () =
   release_in ();
   release_out ()
 
-and exec_list ts ~ectx ~eenv : unit Fiber.t =
-  match ts with
-  | [] -> Fiber.return ()
-  | [ t ] -> exec t ~ectx ~eenv
-  | t :: rest ->
-    let stdout_to = Process.Io.multi_use eenv.stdout_to in
-    let stderr_to = Process.Io.multi_use eenv.stderr_to in
-    let stdin_from = Process.Io.multi_use eenv.stdin_from in
-    let* () = exec t ~ectx ~eenv:{ eenv with stdout_to; stderr_to; stdin_from } in
-    exec_list rest ~ectx ~eenv
-
 and exec_pipe outputs ts ~ectx ~eenv : unit Fiber.t =
   let tmp_file () =
     Dtemp.file ~prefix:"dune-pipe-action-" ~suffix:("." ^ Outputs.to_string outputs)
@@ -243,14 +225,13 @@ and exec_pipe outputs ts ~ectx ~eenv : unit Fiber.t =
     | [ last_t ] ->
       let eenv =
         match outputs with
-        | Stderr -> { eenv with stdout_to = Process.Io.multi_use eenv.stderr_to }
+        | Stderr -> { eenv with stdout_to = eenv.stderr_to }
         | _ -> eenv
       in
       let+ () = redirect_in last_t ~ectx ~eenv Stdin in_ in
       Dtemp.destroy File in_
     | t :: ts ->
       let out = tmp_file () in
-      let eenv = { eenv with stderr_to = Process.Io.multi_use eenv.stderr_to } in
       let* () = redirect t ~ectx ~eenv ~in_:(Stdin, in_) ~out:(Stdout, out, Normal) () in
       Dtemp.destroy File in_;
       loop ~in_:out ts
@@ -259,12 +240,6 @@ and exec_pipe outputs ts ~ectx ~eenv : unit Fiber.t =
   | [] -> assert false
   | t1 :: ts ->
     let out = tmp_file () in
-    let eenv =
-      match outputs with
-      | Outputs -> eenv
-      | Stdout -> { eenv with stderr_to = Process.Io.multi_use eenv.stderr_to }
-      | Stderr -> { eenv with stdout_to = Process.Io.multi_use eenv.stdout_to }
-    in
     let* () = redirect_out t1 ~ectx ~eenv ~perm:Normal outputs out in
     loop ~in_:out ts
 ;;

@@ -349,7 +349,10 @@ let rec reduce_aux ?no_undef_expand ~default_str env =
   | FNot e -> logop1 (fun e -> FNot e) not (reduce e)
   | FDefined e ->
     (match reduce e with
-     | FUndef _ -> FBool false
+     | FUndef f ->
+       (match no_undef_expand with
+        | Some true -> FUndef (FDefined f)
+        | Some false | None -> FBool false)
      | _ -> FBool true)
 
 and reduce ?no_undef_expand ?(default_str = Some (fun _ -> "")) env e =

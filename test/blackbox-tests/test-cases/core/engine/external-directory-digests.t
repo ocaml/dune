@@ -1,10 +1,9 @@
 A plain path in (deps) declares a file dependency, even when it names an external
-directory. Dune hashes that directory recursively, but validates the cached
-digest using only the directory's own stat. Editing an existing child leaves
-that stat unchanged, so the rule incorrectly reuses stale output.
+directory. Dune hashes that directory recursively without caching the recursive
+digest by only the top-level directory's stat, so editing an existing child
+invalidates the rule.
 
-Contrast (source_tree inputs), which tracks child files and detects the edit.
-The trace shows the missed invalidation; the output comparison shows stale data.
+Contrast (source_tree inputs), which tracks child files and also detects the edit.
 
   $ export DUNE_TRACE=+cache
   $ mkdir -p external-inputs project/inputs
@@ -44,15 +43,15 @@ The trace shows the missed invalidation; the output comparison shows stale data.
   ["external.result","tree.result"]
 
 Only child contents change, leaving the external directory's statistics alone.
-Both targets are requested, but only the source-tree rule is invalidated.
+Both targets are requested and both rules are invalidated.
 
   $ echo changed > ../external-inputs/input
   $ echo changed > inputs/input
   $ build
   $ misses
-  ["tree.result"]
+  ["external.result","tree.result"]
   $ cat _build/default/external.result _build/default/tree.result
-  original
+  changed
   changed
 
 Changing a child from an executable regular file to a symlink changes the

@@ -228,9 +228,12 @@ module Cached_digest = struct
          concurrent processes modifying the [path], so this function can actually
          return [No_such_file] even if the caller managed to obtain the [stats]. *)
       let result = digest_path_with_stats path stats in
-      Result.iter result ~f:(fun digest ->
-        let ({ table; _ } as cache : t) = Lazy.force cache in
-        set_with_stat cache ~table path digest stats);
+      (match stats.kind with
+       | S_DIR -> ()
+       | _ ->
+         Result.iter result ~f:(fun digest ->
+           let ({ table; _ } as cache : t) = Lazy.force cache in
+           set_with_stat cache ~table path digest stats));
       result
     in
     fun path ->
@@ -240,7 +243,7 @@ module Cached_digest = struct
         | Error error -> Error error)
   ;;
 
-  let peek (cache : t) ~table path ~f ~emit =
+  let peek (cache : t) ~table ~cache_dirs path ~f ~emit =
     match Path.Table.find table path with
     | None -> None
     | Some (x : _ file) ->
@@ -258,7 +261,12 @@ module Cached_digest = struct
            with
            | Error e -> Error e
            | Ok stats ->
-             if Stats.equal_stat x.stats stats
+             if (not cache_dirs) && File_kind.equal stats.kind S_DIR
+             then (
+               Workspace_cache.mark_dirty ();
+               Path.Table.remove table path;
+               f path stats)
+             else if Stats.equal_stat x.stats stats
              then (
                (* Even though we're modifying the [stats_checked] field, we don't
                   need to mark the workspace cache dirty here. This is because
@@ -294,6 +302,7 @@ module Cached_digest = struct
         peek
           cache
           ~table
+          ~cache_dirs:false
           path
           ~f:digest_path_with_stats
           ~emit:(fun path ~old_contents ~new_contents ~old_stats ~new_stats ->
@@ -353,6 +362,7 @@ module Cached_digest = struct
             peek
               cache
               ~table
+              ~cache_dirs:true
               path
               ~f:(fun path _stat -> readdir path)
               ~emit:(fun path ~old_contents ~new_contents ~old_stats ~new_stats ->

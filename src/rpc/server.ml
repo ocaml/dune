@@ -163,6 +163,7 @@ module Session = struct
           received, the ivar for the response will be filled. *)
       ; mutable requests_in_flight : Request.t Dune_rpc.Private.Id.Map.t
       ; mutable pollers : Long_poll.Poller.t Dune_rpc.Private.Id.Map.t
+      ; active_sets : Long_poll.Active_sets.t
       ; name : string
       }
 
@@ -220,6 +221,7 @@ module Session = struct
       ; pending = Table.create (module Dune_rpc.Private.Id) 16
       ; requests_in_flight = Dune_rpc.Private.Id.Map.empty
       ; pollers = Dune_rpc.Private.Id.Map.empty
+      ; active_sets = Long_poll.Active_sets.create ()
       ; name
       }
     ;;
@@ -248,7 +250,9 @@ module Session = struct
                |> Fiber.parallel_iter ~f:Long_poll.Poller.fire_cancel
              in
              ())
-          ~finally:(fun () -> Close.finish t.close)
+          ~finally:(fun () ->
+            Long_poll.Active_sets.clear t.active_sets;
+            Close.finish t.close)
     ;;
 
     let id t = t.id
@@ -556,14 +560,23 @@ module Handler = struct
   ;;
 
   let implement_long_poll (rpc : _ t) proc source ~equal ~diff =
-    let active_set = Long_poll.Active_set.create () in
+    let key =
+      Long_poll.Active_sets.make_key
+        ~name:(Method.Name.to_string (Procedures.Poll.poll proc).decl.method_)
+    in
     implement_poll
       rpc
       proc
-      ~on_cancel:(fun _session poller ->
-        Long_poll.Active_set.cancel active_set poller;
+      ~on_cancel:(fun session poller ->
+        Option.iter
+          (Long_poll.Active_sets.find session.base.active_sets key)
+          ~f:(fun active_set -> Long_poll.Active_set.cancel active_set poller);
         Fiber.return ())
-      ~on_poll:(Long_poll.make_on_poll active_set source ~equal ~diff)
+      ~on_poll:(fun session poller ->
+        let active_set =
+          Long_poll.Active_sets.find_or_create session.base.active_sets key
+        in
+        Long_poll.make_on_poll active_set source ~equal ~diff session poller)
   ;;
 
   type registered_procedures = Versioned.registered_procedures =
@@ -858,6 +871,7 @@ let serve_with_active_sessions
            (* already reported above *)
            ())
       ~finally:(fun () ->
+        session.pollers <- Dune_rpc.Private.Id.Map.empty;
         Table.remove active_sessions id;
         Console.Status_line.refresh ()))
 ;;

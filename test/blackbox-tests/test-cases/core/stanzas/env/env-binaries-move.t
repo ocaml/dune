@@ -22,9 +22,7 @@ prog should not require the unrelated missing script.
   $ echo '(env (_ (binaries (parent.sh as prog))))' > dune
   $ echo '(env (_ (binaries (missing.sh as other))))' > child/dune
 
-CR: The incremental build still runs the old child program.
-
   $ dune build @child/prog
-  child
+  parent
   $ dune build @child/prog --build-dir _fresh
   parent

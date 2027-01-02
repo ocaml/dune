@@ -17,16 +17,16 @@ type where =
   | Original_path
 
 type path =
-  | Resolved of
-      { binding : File_binding.Expanded.t
-      ; path : Path.Build.t
-      }
+  | Resolved of File_binding.Expanded.t
   | Origin of origin list
 
 type local_bins = path Filename.Map.t
 
 type t =
   { context : Context.t
+  ; (* The nearest directory declaring binaries also stages inherited ones
+       in its [.bin], so depend on the links there. *)
+    env_bin_dir : Path.Build.t
   ; (* Mapping from binary lookup names to their definitions. On Windows, a
        trailing [.exe] is removed from lookup names, while [Origin.dst] retains
        the actual install filename.
@@ -49,7 +49,7 @@ let force { local_bins; _ } =
 let local_binaries { local_bins; _ } =
   let+ local_bins = Memo.Lazy.force local_bins in
   Filename.Map.to_list_filter_map local_bins ~f:(fun _ -> function
-    | Resolved p -> Some p.binding
+    | Resolved binding -> Some binding
     | Origin _origins -> None)
 ;;
 
@@ -93,7 +93,10 @@ let analyze_binary t ~dir name =
             | None -> `None))
     in
     (match Option.bind lookup_name ~f:(Filename.Map.find local_bins) with
-     | Some (Resolved p) -> Memo.return (`Resolved (Path.build p.path))
+     | Some (Resolved binding) ->
+       Memo.return
+         (`Resolved
+             (File_binding.Expanded.dst_path binding ~dir:t.env_bin_dir |> Path.build))
      | None -> which ()
      | Some (Origin origins) ->
        Memo.List.filter origins ~f:(fun origin ->
@@ -171,15 +174,17 @@ let binary_available t ~dir name =
   | `Resolved _ | `In_lock_dir _ | `In_path _ | `Origin _ -> true
 ;;
 
-let add_binaries t ~dir l =
-  let local_bins =
-    Memo.lazy_ ~name:"Artifacts.Bin.add_binaries" (fun () ->
-      let+ local_bins = Memo.Lazy.force t.local_bins in
-      List.fold_left l ~init:local_bins ~f:(fun acc binding ->
-        let path = File_binding.Expanded.dst_path binding ~dir:(local_bin dir) in
-        Filename.Map.set acc (Path.Build.basename path) (Resolved { binding; path })))
-  in
-  { t with local_bins }
+let add_binaries t ~dir = function
+  | [] -> t
+  | bindings ->
+    let env_bin_dir = local_bin dir in
+    let local_bins =
+      Memo.Lazy.map ~name:"Artifacts.Bin.add_binaries" t.local_bins ~f:(fun init ->
+        List.fold_left bindings ~init ~f:(fun acc binding ->
+          let path = File_binding.Expanded.dst_path binding ~dir:env_bin_dir in
+          Filename.Map.set acc (Path.Build.basename path) (Resolved binding)))
+    in
+    { t with local_bins; env_bin_dir }
 ;;
 
 let set_visible_packages t ~visible_packages = { t with visible_packages }
@@ -195,5 +200,9 @@ let create =
         , Origin (Appendable_list.to_list sources) ))
       |> Filename.Map.of_list_exn)
   in
-  { context; local_bins; visible_packages = Package.Name.Selection.All }
+  { context
+  ; local_bins
+  ; env_bin_dir = local_bin (Context.build_dir context)
+  ; visible_packages = Package.Name.Selection.All
+  }
 ;;

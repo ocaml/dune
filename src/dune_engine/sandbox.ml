@@ -49,7 +49,7 @@ let init =
   fun () -> Lazy.force init
 ;;
 
-type snapshot = [ `Dir | `File of Stat.t ] Path.Map.t
+type snapshot = [ `Dir | `File of Stat.t ] Path.Build.Map.t
 
 type real =
   { dir : Path.Build.t
@@ -161,10 +161,10 @@ let create_dir t dir =
          match Path.Build.parent dir with
          | None -> snapshot
          | Some parent ->
-           let path = Path.build (map_real_path t dir) in
-           if Path.Map.mem snapshot path
+           let path = map_real_path t dir in
+           if Path.Build.Map.mem snapshot path
            then snapshot
-           else loop (Path.Map.set snapshot path `Dir) parent
+           else loop (Path.Build.Map.set snapshot path `Dir) parent
        in
        loop snapshot dir)
 ;;
@@ -250,27 +250,29 @@ let add_deps t facts ~expand_aliases =
                  match Path.as_in_build_dir path with
                  | None -> snapshot
                  | Some p ->
-                   let dst = Path.build (map_real_path t p) in
-                   Path.Map.set snapshot dst (`File (Stat.stat (Path.to_string dst)))));
+                   let dst = map_real_path t p in
+                   Path.Build.Map.set
+                     snapshot
+                     dst
+                     (`File (Stat.stat (Path.Build.to_string dst)))));
           t.deps <- Path.Set.union t.deps deps)
       in
       ())
 ;;
 
 let snapshot t =
-  let root = Path.build t.dir in
   let start = Time.now () in
   let snapshot =
     Fpath.traverse
-      ~dir:(Path.to_string root)
-      ~init:Path.Map.empty
+      ~dir:(Path.Build.to_string t.dir)
+      ~init:Path.Build.Map.empty
       ~on_dir:(fun ~dir fname acc ->
-        let path = Path.relative_fname (Path.relative root dir) fname in
-        Path.Map.add_exn acc path `Dir)
+        let path = Path.Build.relative_fname (Path.Build.relative t.dir dir) fname in
+        Path.Build.Map.add_exn acc path `Dir)
       ~on_file:(fun ~dir fname acc ->
-        let p = Path.relative_fname (Path.relative root dir) fname in
-        let stats = Stat.stat (Path.to_string p) in
-        Path.Map.add_exn acc p (`File stats))
+        let p = Path.Build.relative_fname (Path.Build.relative t.dir dir) fname in
+        let stats = Stat.stat (Path.Build.to_string p) in
+        Path.Build.Map.add_exn acc p (`File stats))
       ~on_other:`Ignore
       ~on_symlink:`Ignore
       ()
@@ -403,22 +405,20 @@ let register_snapshot_promotion t (targets : Targets.Validated.t) ~old_snapshot 
   let new_snapshot = snapshot t in
   (* Same as promotion: make the file writable when copying to the source
      tree. *)
-  let in_source_tree p =
-    Path.extract_build_context_dir_maybe_sandboxed p |> Option.value_exn |> snd
-  in
+  let in_source_tree = Path.Build.drop_build_context_maybe_sandboxed_exn in
   let diffs = ref [] in
   let add_copy_file p = diffs := p :: !diffs in
   let deletes = ref [] in
   let add_delete what file = deletes := (what, in_source_tree file) :: !deletes in
   let target_root_in_sandbox = map_real_path t targets.root in
   let () =
-    Path.Map.iter2 old_snapshot new_snapshot ~f:(fun p before after ->
+    Path.Build.Map.iter2 old_snapshot new_snapshot ~f:(fun p before after ->
       if
         not
-          (let dir = Path.as_in_build_dir_exn (Path.parent_exn p) in
+          (let dir = Path.Build.parent_exn p in
            Path.Build.equal dir target_root_in_sandbox
            &&
-           let basename = Path.basename p in
+           let basename = Path.Build.basename p in
            Filename.Set.mem targets.files basename
            || Filename.Set.mem targets.dirs basename)
       then (
@@ -445,13 +445,13 @@ let register_snapshot_promotion t (targets : Targets.Validated.t) ~old_snapshot 
   Fiber.fork_and_join_unit
     (fun () ->
        Fiber.parallel_iter !diffs ~f:(fun path ->
-         let source = Path.drop_optional_sandbox_root path in
+         let (_ : Path.Build.t option), source = Path.Build.split_sandbox_root path in
          Diff_action.exec
            ~sandbox:None
            ~patch_back:(Some (Path.build t.dir))
            t.loc
-           { Diff.file1 = source
-           ; file2 = Path.as_in_build_dir_exn path
+           { Diff.file1 = Path.build source
+           ; file2 = path
            ; optional = true
            ; mode = Text
            ; directory_diffs = true

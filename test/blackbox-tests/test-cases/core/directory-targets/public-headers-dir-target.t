@@ -29,6 +29,7 @@ directory target `gen` rather than changing the install set:
   $ dune build mypkg.install
   $ grep 'gen' _build/default/mypkg.install
     "_build/install/default/lib/mypkg/gen/a.h" {"gen/a.h"}
+    "_build/install/default/lib/mypkg/gen/b.h" {"gen/b.h"}
 
 Case 2: directory target inside an `include_subdirs` group
 
@@ -50,3 +51,4 @@ Case 2: directory target inside an `include_subdirs` group
   $ dune build mypkg.install
   $ grep 'gen' _build/default/mypkg.install
     "_build/install/default/lib/mypkg/sub/gen/a.h" {"sub/gen/a.h"}
+    "_build/install/default/lib/mypkg/sub/gen/b.h" {"sub/gen/b.h"}

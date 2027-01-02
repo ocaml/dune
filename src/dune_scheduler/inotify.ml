@@ -60,6 +60,10 @@ type t =
   { fd : Fd.t
   ; mutex : Mutex.t
   ; watch_table : (Inotify_watch.t, string) Table.t
+  ; waiting : (string, String.Set.t) Table.t
+    (** Map of directory we want to watch whose parent does not exist, indexed
+        by the closest ancestor we are currently watching instead to notice
+        their creation. *)
   ; emit_events : Event.t list -> unit
   }
 
@@ -67,13 +71,75 @@ let select_events : Inotify.selector list =
   [ S_Create; S_Delete; S_Close_write; S_Move_self; S_Moved_from; S_Moved_to ]
 ;;
 
-let add t path =
-  Mutex.protect t.mutex (fun () ->
-    let watch =
-      Inotify.add_watch (Fd.unsafe_to_unix_file_descr t.fd) path select_events
+(** [watch_or_wait t path] watches [path] if it is an existing
+    directory. Otherwise it watches its closest existing ancestor and remembers
+    in [t.waiting] to reassess if some closer ancestor or [path] itself
+    appears. Must be called with [t.mutex] held. *)
+let watch_or_wait t path =
+  let add_watch t path =
+    match Inotify.add_watch (Fd.unsafe_to_unix_file_descr t.fd) path select_events with
+    | watch ->
+      (* XXX why are we just overwriting existing watches? *)
+      Table.set t.watch_table watch path;
+      true
+    | exception Unix.Unix_error ((ENOENT | ENOTDIR), _, _) -> false
+  in
+  if not (add_watch t path)
+  then (
+    let rec watch_ancestor dir =
+      let ancestor = Filename.dirname dir in
+      if String.equal ancestor dir
+      then None
+      else if add_watch t ancestor
+      then Some ancestor
+      else watch_ancestor ancestor
     in
-    (* XXX why are we just overwriting existing watches? *)
-    Table.set t.watch_table watch path)
+    match watch_ancestor path with
+    | None -> ()
+    | Some ancestor ->
+      (* XXX there is a pathological case where some ancestor or [path] itself
+         was created in the meantime, and we watch an obsolete ancestor.*)
+      let waiting =
+        Table.find t.waiting ancestor |> Option.value ~default:String.Set.empty
+      in
+      Table.set t.waiting ancestor (String.Set.add waiting path))
+;;
+
+let add t path = Mutex.protect t.mutex (fun () -> watch_or_wait t path)
+
+(** [directory_created t ~parent name] are the directory waited-upon that exist now that
+    the [name] directory was created in [parent].
+
+    Must be called with [t.mutex] held. *)
+let directory_created t ~parent name =
+  let readdir dir =
+    match Sys.readdir dir with
+    | entries ->
+      Array.to_list entries
+      |> List.sort ~compare:String.compare
+      |> List.map ~f:(Filename.concat dir)
+    | exception Sys_error _ -> []
+  in
+  match Table.find t.waiting parent with
+  | None -> []
+  | Some waiting ->
+    let woken =
+      let woken, still_waiting =
+        String.Set.partition waiting ~f:(fun path ->
+          String.equal path name
+          || String.starts_with ~prefix:(Filename.concat name "") path)
+      in
+      let () =
+        if String.Set.is_empty still_waiting
+        then Table.remove t.waiting parent
+        else Table.set t.waiting parent waiting
+      in
+      woken
+    in
+    String.Set.to_list woken
+    |> List.concat_map ~f:(fun path ->
+      watch_or_wait t path;
+      readdir path)
 ;;
 
 let process_raw_events t events =
@@ -104,7 +170,15 @@ let process_raw_events t events =
               | None -> path
               | Some fn -> Filename.concat path fn
             in
-            List.map ev_kinds ~f:(fun ev -> ev, trans_id, fn))))
+            List.concat_map ev_kinds ~f:(fun (ev : Inotify.event_kind) ->
+              let created =
+                match ev with
+                | Create | Moved_to ->
+                  directory_created t ~parent:path fn
+                  |> List.map ~f:(fun path -> Inotify.Create, trans_id, path)
+                | _ -> []
+              in
+              (ev, trans_id, fn) :: created))))
   in
   let pending_mv, actions =
     List.fold_left
@@ -146,10 +220,11 @@ let%expect_test "inotify move cookies are local to one batch" =
   let watch_table = Table.create (module Inotify_watch) 1 in
   Table.set watch_table watch "";
   let t =
-    { fd = Fd.unsafe_of_unix_file_descr Unix.stdin
+    { emit_events = ignore
+    ; fd = Fd.unsafe_of_unix_file_descr Unix.stdin
     ; mutex = Mutex.create ()
+    ; waiting = Table.create (module String) 10
     ; watch_table
-    ; emit_events = ignore
     }
   in
   let process events =
@@ -195,10 +270,11 @@ let pump_events t =
 ;;
 
 let create ~emit_events =
-  let fd = Inotify.create () |> Fd.unsafe_of_unix_file_descr in
-  let mutex = Mutex.create () in
-  let watch_table = Table.create (module Inotify_watch) 10 in
-  let t = { fd; mutex; watch_table; emit_events } in
+  let fd = Inotify.create () |> Fd.unsafe_of_unix_file_descr
+  and mutex = Mutex.create ()
+  and waiting = Table.create (module String) 10
+  and watch_table = Table.create (module Inotify_watch) 10 in
+  let t = { fd; mutex; watch_table; waiting; emit_events } in
   pump_events t;
   t
 ;;

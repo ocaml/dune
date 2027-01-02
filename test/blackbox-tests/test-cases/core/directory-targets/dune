@@ -5,7 +5,7 @@
 (cram
  (enabled_if
   (<> %{os_type} "Win32"))
- (applies_to readonly-subdir.t))
+ (applies_to readonly-subdir.t cache-readonly-subdir.t))
 
 (cram
  (enabled_if

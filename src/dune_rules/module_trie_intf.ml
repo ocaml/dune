@@ -12,6 +12,7 @@ module type S = sig
     | Map of 'a t
 
   val empty : 'a t
+  val is_empty : 'a t -> bool
   val map : 'a t -> f:('a -> 'b) -> 'b t
   val mapi : 'a t -> f:(key -> 'a -> 'b) -> 'b t
   val of_map : 'a map -> 'a t
